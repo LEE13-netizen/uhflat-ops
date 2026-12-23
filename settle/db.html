@@ -173,6 +173,7 @@ details.opt{margin-top:var(--sp-3)}
       <div class="av-upload"><label class="btn main" id="drop">윙스 파일 올리기<input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls"></label></div>
     </div>
     <div class="av-more"><ul class="files" id="files"></ul></div>
+    <div id="lostBox" hidden></div><!-- 재검수 C10: 못 읽은 윙스 줄 -->
     <div id="pw"></div>
     <div id="errs"></div>
     <details class="opt"><summary>표기 바꾸기(보통은 그대로)</summary>
@@ -251,7 +252,7 @@ details.opt{margin-top:var(--sp-3)}
   "use strict";
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const st = { wings: null, parts: [], unread: 0, blank: 0, mats: null, out: null, files: [], rc: null };
+  const st = { wings: null, parts: [], unread: 0, un: null, mats: null, out: null, files: [], rc: null };
 
   SettleStore.ready().then(S => { if (S.mode === "nologin") return; $("who").textContent = (S.me.name || "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : ""); steps(0); pickInit(); });
   // ---------- 날짜 고르기(2026-12-21): 1년 전 ~ 90일 뒤. 윙스 파일 날짜면 그 날짜 띠로, 아니면 OPS 손님 목록만(guest_recon, 16칸 복사는 윙스 값이 있어야 함) ----------
@@ -306,7 +307,7 @@ details.opt{margin-top:var(--sp-3)}
       if (x.done) continue;
       if (x.enc) { if (!x.asked) { x.asked = true; askPw(x, rows); } continue; }
       x.done = true;
-      if (x.kind === "wings") { const part = { name: x.f.name, w: x.w }; st.parts.push(part); if (!st.files.some(f => f.sha256 === x.sha)) st.files.push({ kind: "sdb", name: x.f.name, sha256: x.sha, rows: x.w.rows.length }); out.push({ wings: true, name: x.f.name, txt: `윙스 ${x.w.rows.length}건${x.w.isSeocho ? "" : " — 서초 프로퍼티가 아닌 것으로 보입니다(속초 파일 등). 확인해 주세요"}`, bad: !x.w.isSeocho, blank: Math.max(0, ((x.w.ota && x.w.ota.total) || 0) - x.w.rows.length) }); part.line = out[out.length - 1]; }
+      if (x.kind === "wings") { const part = { name: x.f.name, w: x.w }; st.parts.push(part); if (!st.files.some(f => f.sha256 === x.sha)) st.files.push({ kind: "sdb", name: x.f.name, sha256: x.sha, rows: x.w.rows.length }); out.push({ wings: true, name: x.f.name, txt: `윙스 ${x.w.rows.length}건 읽음 · 받은 줄 ${x.w.ota.total} · 못 읽은 줄 ${x.w.ota.lost.length}${x.w.isSeocho ? "" : " — 서초 프로퍼티가 아닌 것으로 보입니다(속초 파일 등). 확인해 주세요"}`, bad: !x.w.isSeocho }); part.line = out[out.length - 1]; }
       else if (x.kind === "sheet") { const r = SettleDb.readSheet(x.bytes, x); if (r.error) out.push({ name: x.f.name, txt: r.error, bad: true, unread: true }); else { st.mats = r.mats; st.files.push({ kind: "sheet", name: x.f.name, sha256: x.sha, rows: 0 }); out.push({ name: x.f.name, txt: "예약표 " + r.label }); } }
       else out.push({ name: x.f.name, txt: SettleDb.maskLong(x.msg) || "윙스 전체 고객 목록이나 예약표가 아닙니다", bad: true, unread: true });
       x.bytes = null;   // 원본 바이트는 바로 놓아 준다
@@ -314,9 +315,9 @@ details.opt{margin-top:var(--sp-3)}
     // [2026-12-22 재검수 C6] 윙스 파일이 여러 개면 합친다(겹친 예약 한 번만). 내용이 다르면 어느 쪽이 맞는지 모르므로 멈춤
     const mg = st.parts.length ? SettleDb.mergeWings(st.parts) : null;
     if (mg) { st.wings = mg.w; st.parts.forEach((p, n) => { p.line.dup = mg.dup[n]; }); }
-    st.unread = out.filter(o => o.unread).length; st.blank = out.reduce((n, o) => n + (o.blank || 0), 0);
+    st.unread = out.filter(o => o.unread).length; st.un = mg && !mg.clash.length ? SettleDb.unread(mg.w, kdate(0)) : null; drawLost();
     const waiting = rows.filter(x => x.enc).map(x => ({ name: x.f.name, txt: "비밀번호가 걸린 파일 — 아래에 비밀번호를 넣어 주세요", bad: true }));
-    $("files").innerHTML = out.concat(waiting).map(o => `<li class="${o.bad ? "bad" : ""}"><span class="n">${o.bad ? "! " : "✓ "}${esc(o.name)}</span><span class="k">${esc(o.txt + (o.dup ? ` · 앞 파일과 겹친 예약 ${o.dup}건은 한 번만` : "") + (o.blank ? ` · 객실 · 날짜가 비어 빠진 줄 ${o.blank}건` : ""))}</span></li>`).join("");
+    $("files").innerHTML = out.concat(waiting).map(o => `<li class="${o.bad ? "bad" : ""}"><span class="n">${o.bad ? "! " : "✓ "}${esc(o.name)}</span><span class="k">${esc(o.txt + (o.dup ? ` · 앞 파일과 겹친 예약 ${o.dup}건은 한 번만` : ""))}</span></li>`).join("");
     { const wf = st.files.filter(f => f.kind === "sdb"), sh = wf.map(f => String(f.sha256 || "")).join(" ");
       $("srcW").innerHTML = wf.length ? `<span class="av-dot"></span>${mg ? mg.w.rows.length : 0}줄 · 지문 ${esc(sh.slice(0, 4))}…${esc(sh.slice(-4))}` : `<span class="av-dot ${waiting.length || out.some(o => o.bad) ? "h" : "n"}"></span>${waiting.length ? "비밀번호 필요" : "없음"}`; }
     if (rows.some(x => x.enc)) return;
@@ -383,8 +384,17 @@ details.opt{margin-top:var(--sp-3)}
   }
   // 「정상 완료」를 막는 까닭(다 읽고 다 맞춰 봤을 때만): 못 읽은 파일 · 모르는 상태 · 상태 칸 없음 — 판정 · 저장 · 다음 할 일이 같이 씀
   function holds() {
+    const u = st.un || {}, q = (k, t) => u[k] && u[k].length ? t.replace("n", u[k].length) : "";
     const W = st.wings ? st.wings.rows : [], uk = W.filter(w => SettleDb.stOf(w) === "unknown").length;
-    return [st.unread ? `읽지 못한 파일 ${st.unread}개` : "", uk ? `모르는 상태 ${uk}건 확인` : "", W.some(w => w.noSts) ? "상태 칸 없음 — 취소 확인 못 함" : ""].filter(Boolean);
+    return [st.unread ? `읽지 못한 파일 ${st.unread}개` : "", uk ? `모르는 상태 ${uk}건 확인` : "", W.some(w => w.noSts) ? "상태 칸 없음 — 취소 확인 못 함" : "",
+      q("date", "날짜를 못 읽은 줄 n건"), q("resno", "예약번호가 빈 줄 n건"), q("late", "입실일이 됐는데 객실이 빈 줄 n건"), q("multi", "여러 방 줄 n건 — 복사에서 뺌"), q("same", "완전히 같은 줄 n묶음")].filter(Boolean);
+  }
+  // 못 읽은 줄 목록(까닭마다) — 이름 없이 예약번호 · 객실 · 날짜만
+  function drawLost() {
+    const u = st.un, b = $("lostBox"); if (!u) { b.hidden = true; b.innerHTML = ""; return; }
+    const G2 = [["date", "날짜를 못 읽음", x => x.dateRaw], ["resno", "예약번호가 빔", x => x.room + " · 입실 " + R().md(x.ci)], ["late", "입실일이 됐는데 객실이 빔", x => "입실 " + R().md(x.ci)], ["multi", "방이 여러 개 — 복사에서 뺌, 방마다 시트에 직접 적으세요", x => (x.roomRaw || x.wingsRoom) + " · 입실 " + R().md(x.ci)], ["same", "완전히 같은 줄 — 복사에는 모두 들어감, 윙스에서 확인", x => R().roomTxt(x.dong, x.room) + " · 입실 " + R().md(x.ci) + " · 같은 줄 " + x.n + "개"], ["early", "배정 전(내일부터 입실) — 확인하지 않아도 됨", x => "입실 " + R().md(x.ci)]].filter(g => u[g[0]].length);
+    const bad = G2.some(g => g[0] !== "early"); b.hidden = !G2.length;
+    b.innerHTML = G2.length ? `<${bad ? 'div class="verdict wait"' : 'p class="note"'}>${bad ? "! " : ""}${esc(G2.map(g => g[1].split(" — ")[0] + " " + u[g[0]].length + "건").join(" · "))}</${bad ? "div" : "p"}><details class="opt"><summary>줄 보기</summary>${G2.map(g => `<p class="sub"><b>${esc(g[1])}</b><br>${u[g[0]].map(x => esc([x.no || x.resNo ? "윙스 예약 " + (x.no || x.resNo) : "예약번호 빈칸", g[2](x)].join(" · "))).join("<br>")}</p>`).join("")}</details>` : "";
   }
   function drawRc() { drawRc0(); foldRc(); drawDate(); stepsNow(); }
   // 다음 할 일 한 줄: 틀린 줄(윙스 ↔ 예약표) + 확인 필요(16칸 빈 값)를 함께(윙스만 올려도 16열이 바로 나오므로)
@@ -436,7 +446,7 @@ details.opt{margin-top:var(--sp-3)}
       $("rcList").innerHTML = ""; $("rcHelp").textContent = ""; return;
     }
     if (!probs.length) {
-      const done = (r.probs.length ? ` · 확인함 ${r.probs.length}건` : "") + (st.blank ? ` · 객실 · 날짜가 비어 대조에서 빠진 줄 ${st.blank}건` : "");
+      const done = (r.probs.length ? ` · 확인함 ${r.probs.length}건` : "") + (st.un && st.un.early.length ? ` · 배정 전 ${st.un.early.length}건(내일부터 입실)` : "");
       if (holds().length) {   // 다 읽고 다 맞춰 봤을 때만 「정상 완료」
         $("rcVerdict").innerHTML = `<div class="verdict wait">! ${esc(holds().join(" · "))}${st.unread ? " — 위 빨간 파일 줄 확인" : ""}<small>읽은 윙스 ${r.nWLive}건 · 예약표 ${r.nL}건은 모두 맞음${done}</small></div>` + basisLine(r);
         $("rcList").innerHTML = ""; $("rcHelp").textContent = ""; return;
@@ -485,7 +495,7 @@ details.opt{margin-top:var(--sp-3)}
     try {
       const S = await SettleStore.ready();
       await S.api.note("recon_ack", { kind: "sdb", target: R().kindName(p.kind), room: p.roomId || undefined, from: p.ci });
-      const o = ackGet(); o[p.id] = Date.now(); ackPut(o); drawRc();
+      const o = ackGet(); o[p.id] = Date.now(); ackPut(o); drawRc(); if (st.out && !st.rc.left) save(S);   // 마지막 틀린 줄까지 확인하면 결과를 다시 남김
 
     } catch (x) { b.disabled = false; b.textContent = "확인함"; const s = document.createElement("span"); s.className = "failed"; s.textContent = "! 기록하지 못했습니다 — " + x.message; b.after(s); setTimeout(() => s.remove(), 6000); }
   });
@@ -496,7 +506,7 @@ details.opt{margin-top:var(--sp-3)}
   function drawDate() {
     if (!st.wings) { $("dts").innerHTML = ""; $("dateSub").textContent = "윙스 파일을 올리면 그 파일의 체크인 날짜가 아래 띠로 나옵니다"; if (st.dsel) { $("dPickD").value = st.dsel; drawExt(st.dsel); } return; }
     const ack = ackGet(), noList = !!(st.rc && !st.rc.list.length), probs = st.rc && !noList ? st.rc.res.probs.filter(p => !ack[p.id]) : [];   // OPS 목록이 비면 대조 어긋남은 넣지 않음(대조 카드가 "비어 있음"으로 알림)
-    const D = SettleDb.byDate(st.wings.rows, st.out, probs, id => R().splitRoom(id));
+    const D = SettleDb.byDate(st.wings.rows, st.out, probs, id => R().splitRoom(id), st.un ? st.un.date.concat(st.un.resno, st.un.late) : []);
     st.dd = D;
     if (!st.dsel) st.dsel = D.first || "";
     if (!st.dfil) st.dfil = "all";
@@ -641,12 +651,15 @@ details.opt{margin-top:var(--sp-3)}
     try {
       const out = st.out, all = out.r.res.main.concat(out.r.res.annex);
       const period = all.length ? OPS.Settle.sdb.isoOfSerial(Math.min(...all.map(x => x.row[0]).filter(n => typeof n === "number"))) : new Date().toISOString().slice(0, 10);
-      const key = await SettleStore.sha256(new TextEncoder().encode(st.files.map(f => f.sha256).sort().join(",") + "|" + $("optTrip").value + "|" + $("optAirbnb").value));
+      const key0 = await SettleStore.sha256(new TextEncoder().encode(st.files.map(f => f.sha256).sort().join(",") + "|" + $("optTrip").value + "|" + $("optAirbnb").value));
+      // 재검수: 실행 기록 상태에 대조 결과도(틀린 줄이 있는데 「정상 완료」로 남던 것). 같은 파일이라도 결과가 바뀌면 새 기록
+      const v = SettleDb.view(out), C = st.rc, cmp = !!(C && C.list && C.list.length), ack = ackGet(), left = cmp ? C.res.probs.filter(p => !ack[p.id]) : [], inB = (p, t) => { const d = p.wi >= 0 ? st.wings.rows[p.wi].dong : R().splitRoom(p.roomId).dong; return (d === "annex" ? "신관" : "본관") === t.name; };
+      const status = left.length ? "불일치 있음" : !cmp || holds().length || v.issues.length || v.tiles.some(t => t.rows !== t.wings) ? "확인 대기" : "정상 완료";
+      const key = await SettleStore.sha256(new TextEncoder().encode([key0, status, left.length, v.issues.length, holds().join()].join("|")));
       if (await S.api.findRun("sdb", period, key)) { box.innerHTML = '<span class="saved">✓ 이미 기록된 변환입니다(같은 파일 · 같은 표기)</span>'; return; }
       for (const f of st.files) await S.api.putFile({ kind: f.kind, sha256: f.sha256, name: f.name, rows: f.rows, total: null });
-      const v = SettleDb.view(out);
-      await S.api.putRun({ kind: "sdb", period, files_key: key, engine_ver: SettleDb.ENGINE_VER, status: v.issues.length || holds().length || v.tiles.some(t => t.rows !== t.wings) ? "확인 대기" : "정상 완료" },
-        v.tiles.map(t => ({ channel: t.name, sheet_total: 0, platform_total: 0, diff: 0, n_all: t.rows, n_ok: t.rows === t.wings ? t.rows : 0, n_mismatch: v.issues.filter(i => i.b === t.name).length, n_missing: Math.abs(t.wings - t.rows), n_dup: 0 })));
+      await S.api.putRun({ kind: "sdb", period, files_key: key, engine_ver: SettleDb.ENGINE_VER, status },
+        v.tiles.map(t => ({ channel: t.name, sheet_total: 0, platform_total: 0, diff: 0, n_all: t.rows, n_ok: t.rows === t.wings ? t.rows : 0, n_mismatch: v.issues.filter(i => i.b === t.name).length + left.filter(p => inB(p, t)).length, n_missing: Math.abs(t.wings - t.rows), n_dup: 0 })));
       box.innerHTML = '<span class="saved">✓ 기록 저장됨(파일 지문 · 건수만)</span>';
     } catch (e) { box.innerHTML = `<span class="failed">! ${esc(e.message)}</span><button type="button" class="btn" id="retry">다시 보내기</button>`; $("retry").onclick = async () => save(await SettleStore.ready()); }
   }

@@ -50,8 +50,6 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [g('main-801'
   rec('⑤ 틀린 파일 뒤에 더 올려도 겹친 건수가 맞는 파일 줄에 · 못 읽은 표시는 남음', v.files.length === 3 && /c\.xlsx.*겹친 예약 1건/.test(v.files[2]) && /읽지 못한 파일 1개/.test(v.verdict), JSON.stringify(v.files));
   await put([['x.xlsx', [A1]]], true); v = await see();
   rec('⑤ 같은 이름을 바로 고쳐 올리면 풀려서 정상 완료', v.files.length === 3 && /정상 완료/.test(v.verdict), JSON.stringify(v.files));
-  await fresh(); await put([['b.xlsx', [B1, B2, w('AGD70000009', '', '2026-12-17', '2026-12-18')]]]); v = await see();
-  rec('⑥ 객실이 비어 말없이 빠지던 줄을 건수로 보임(파일 줄 · 판정 아래)', /빠진 줄 1건/.test(v.files[0]) && /대조에서 빠진 줄 1건/.test(v.verdict), JSON.stringify({ f: v.files, v: v.verdict.slice(0, 80) }));
   await fresh(); await put([['b.xlsx', [B1, B2]]]); v = await see();
   rec('파일 하나는 예전 그대로(정상 완료 · 겹침 글 없음)', /정상 완료/.test(v.verdict) && v.n16 === 2 && !/겹친/.test(v.files[0]), JSON.stringify({ v: v.verdict, f: v.files, s: v.status }));
   rec('화면 오류 없음', !log.length, log.join(' | ') || '0');

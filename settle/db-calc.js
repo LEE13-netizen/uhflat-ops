@@ -41,7 +41,12 @@
     });
     rows.forEach((x, i) => { x.order = i; });
     const o = list.map(x => x.w.ota || {});
-    return { w: { rows, prop: list[0].w.prop, isSeocho: list.every(x => x.w.isSeocho), ota: { has: o.some(x => x.has), n: rows.filter(x => x.ota).length, rows: rows.length } }, dup, clash };
+    return { w: { rows, prop: list[0].w.prop, isSeocho: list.every(x => x.w.isSeocho), ota: { has: o.some(x => x.has), n: rows.filter(x => x.ota).length, rows: rows.length, total: o.reduce((a, x) => a + (x.total || 0), 0), lost: lostOf(o, seen) } }, dup, clash };
+  }
+  // 여러 파일의 못 읽은 줄: 같은 줄은 한 번만, 다른 파일에서 제대로 읽힌 예약이면 뺀다
+  function lostOf(otas, seen) {
+    const got = new Set();
+    return otas.flatMap(o => o.lost || []).filter(x => { const k = [keyOf(x.no), x.room, x.ci, x.co, x.dateRaw].join("|"); if (got.has(k) || (x.no && seen.has(keyOf(x.no)))) return false; got.add(k); return true; });
   }
   function readSheet(bytes, k) {
     const wb = G.XLSX.read(bytes, { type: "array", sheets: [k.nm, k.na] });
@@ -59,7 +64,7 @@
       // 2026-12-22 Ops 후속: 카드번호 모양으로 비운 칸도 "못 구한 연락처" → 내보낼 때 객실 호수(sheetRow)
       if (/(?:\d[ -]?){13,}/.test(c)) { x.row[14] = ""; x.src = Object.assign({}, x.src, { contact: "객실번호(카드번호 모양 비움)" }); cardFix++; r.issues.push({ b, w: x.w || {}, text: "연락처 칸에 카드번호처럼 보이는 숫자가 있어 객실 호수로 바꿨습니다 — 예약표 메모 확인" }); }
     }));
-    r.issues = r.issues.filter(i => stOf(i.w) !== "cancel");   // 취소 줄은 시트로 나가지 않으므로 16칸 확인도 하지 않음(결정 470)
+    r.issues = r.issues.filter(i => isOut(i.w));   // 취소 줄 · 여러 방 줄은 시트로 나가지 않으므로 16칸 확인도 하지 않음(결정 470)
     return { r, cardFix };
   }
   // [2026-12-17 대표 지시 "윙스 자료 넣으면 바로 출력" · "필요한건 고객 성함 체크인아웃 날짜 리드타임 뭐 금액 투숙객단위 … 해봐야 연락처정도"]
@@ -111,9 +116,12 @@
   //   모르는 상태 글자는 「체크인」으로 단정하지 않고 그 칸을 비워 둠(화면이 "모르는 상태 n건"). 상태 칸이 없는 파일은 예전처럼 「체크인」(화면이 "취소 확인 못 함").
   //   판정은 대조 카드와 같은 함수(db-recon wState · wKnown, 원칙 4). 엔진(sdb.js, 원본 복사)은 상태를 보지 않으므로 여기서 처리
   function stOf(w) { const R = G.SettleDbRecon; if (!R || !w || w.noSts) return "nosts"; const s = R.wState(w.status); return s !== "live" ? s : R.wKnown(w.status) ? "live" : "unknown"; }
-  const outRows = (out, b, ci, year) => out.r.res[b].filter(x => stOf(x.w) !== "cancel" && (ci == null || x.w.ci === ci) && (!year || String(x.w.ci).slice(0, 4) === year));
+  // 방이 여러 개인 줄(재검수 C10)도 뺀다 — "33073507호" 같은 없는 방으로 나가지 않게, 직원이 방마다 직접 적음
+  const many = w => !!(w && G.SettleDbRecon && G.SettleDbRecon.multiRoom(w));
+  const isOut = w => stOf(w) !== "cancel" && !many(w);
+  const outRows = (out, b, ci, year) => out.r.res[b].filter(x => isOut(x.w) && (ci == null || x.w.ci === ci) && (!year || String(x.w.ci).slice(0, 4) === year));
   // 상태별 줄(취소 · 노쇼 · 모름) — 화면 안내용(이름 없음)
-  function stateRows(out, kind, ci, b) { return !out ? [] : ["main", "annex"].filter(k => !b || k === b).flatMap(k => out.r.res[k].filter(x => stOf(x.w) === kind && (ci == null || x.w.ci === ci)).map(x => ({ b: k, no: String(x.w.room), ci: x.w.ci, status: x.w.status || "(빈칸)" }))); }
+  function stateRows(out, kind, ci, b) { return !out ? [] : ["main", "annex"].filter(k => !b || k === b).flatMap(k => out.r.res[k].filter(x => stOf(x.w) === kind && !many(x.w) && (ci == null || x.w.ci === ci)).map(x => ({ b: k, no: String(x.w.room), ci: x.w.ci, status: x.w.status || "(빈칸)" }))); }
   // 체크인 해(시트 탭이 해마다 다름 — A26). 취소만 있는 해는 빼고
   const years = (out, b) => !out ? [] : [...new Set((b ? [b] : ["main", "annex"]).flatMap(k => outRows(out, k).map(x => String(x.w.ci).slice(0, 4))))].sort();
   // 화면에 보일 것(이름 · 연락처 없음)
@@ -156,7 +164,7 @@
   // [2026-12-15 대표 지시 · 결정 248~250] 날짜별 명단: 체크인 날짜(248 = 가)마다 본관 · 신관 줄 + 어긋남(249 = 가: 대조 + 16열 확인 필요).
   //   입력은 이미 화면에 있는 값뿐(윙스 줄 · 변환 결과 · 대조 결과) — 저장 · 서버 호출 없음. 이름 · 연락처 번호는 넣지 않는다(연락처는 있음/없음만).
   //   wings = readWings rows, out = convert 결과(없으면 null), probs = 대조 probs([확인함] 뺀 것, 없으면 []), split = 목록 객실 id → { dong, no }
-  function byDate(wings, out, probs, split) {
+  function byDate(wings, out, probs, split, lost) {
     const W = wings || [], days = new Map(), idx = new Map();
     W.forEach((w, i) => idx.set(w, i));
     const day = ci => { if (!days.has(ci)) days.set(ci, { ci, main: [], annex: [], other: [], bad: 0, warn: 0 }); return days.get(ci); };
@@ -166,7 +174,9 @@
     if (out) ["main", "annex"].forEach(b => out.r.res[b].forEach(x => { const i = idx.get(x.w); if (i == null) return; const L = lines[i];
       L.nat = String(x.row[11] == null ? "" : x.row[11]); L.tel = String(x.row[14] == null ? "" : x.row[14]).trim() !== ""; L.row16 = true; }));
     if (out) out.r.issues.forEach(it => { const i = idx.get(it.w); if (i == null) return; lines[i].marks.push({ t: "warn", text: maskLong(it.text), fix: "예약표 메모 · 윙스 확인" }); });
-    const extra = [];
+    // 재검수 C10: 상태를 모르는 줄 · 여러 방 줄도 그날을 "맞음"으로 두지 않음
+    W.forEach((w, i) => { if (stOf(w) === "unknown") lines[i].marks.push({ t: "warn", text: `모르는 윙스 상태 "${w.status || "(빈칸)"}"`, fix: "투숙/취소 칸 직접 적기" }); if (many(w) && stOf(w) !== "cancel") { lines[i].room = "여러 방 " + (w.roomRaw || w.wingsRoom); lines[i].marks.push({ t: "warn", text: "방이 여러 개라 복사에서 뺌", fix: "방마다 시트에 직접 적기" }); } });
+    const extra = (lost || []).filter(x => x.ci).map(x => ({ wi: -1, dong: "", room: x.room || "객실 빈칸", no: "", ci: x.ci, co: x.co, partner: "", status: x.status, nat: "", tel: null, marks: [{ t: "warn", text: x.why === "room" ? "윙스 객실 빈칸 — 읽지 못함" : x.why === "resno" ? "윙스 예약번호 빈칸 — 읽지 못함" : "윙스 날짜를 읽지 못함", fix: "윙스 확인" }] }));
     (probs || []).forEach(p => {
       const m = { t: "bad", text: p.lines.map(l => l.f ? `${l.f}: 예약표 ${l.s} ↔ WINGS ${l.w}` : `${l.s} · ${l.w}`).join(" · "), fix: p.fix, id: p.id };
       if (p.wi >= 0 && lines[p.wi]) lines[p.wi].marks.push(m);
@@ -193,13 +203,20 @@
   // [2026-12-22 대표 지시] 날짜별 DB 복사: 변환 결과의 체크인 날짜마다 본관 · 신관 줄 수(날짜 순)
   function copyDays(out) {
     const m = new Map(); if (!out) return [];
-    ["main", "annex"].forEach(b => out.r.res[b].forEach(x => { const ci = x.w && x.w.ci; if (!ci) return; const e = m.get(ci) || { ci, main: 0, annex: 0 }; if (stOf(x.w) !== "cancel") e[b]++; m.set(ci, e); }));
+    ["main", "annex"].forEach(b => out.r.res[b].forEach(x => { const ci = x.w && x.w.ci; if (!ci) return; const e = m.get(ci) || { ci, main: 0, annex: 0 }; if (isOut(x.w)) e[b]++; m.set(ci, e); }));
     return [...m.values()].sort((a, b) => (a.ci < b.ci ? -1 : 1));
   }
   // 여러 날짜 한 번에: 체크인 날짜 순으로 이어 붙임
   function rowsDates(out, b, cis) { return cis.slice().sort().reduce((a, ci) => a.concat(rowsDate(out, b, ci)), []); }
+  // [재검수 C10 · C22] 다 읽지 못한 것 한 곳: 날짜 · 예약번호 못 읽음 = 늘 확인, 객실 빔 = 입실일이 오늘까지면 확인 · 내일부터는 "배정 전" 안내만, 취소 줄은 세지 않음. 여러 방 줄 · 완전히 같은 줄도
+  function unread(w, today) {
+    const R = G.SettleDbRecon, ota = (w && w.ota) || {}, L = (ota.lost || []).filter(x => R.wState(x.status) !== "cancel"), rows = ((w && w.rows) || []).filter(x => stOf(x) !== "cancel");
+    const sig = x => CMP.map(([k]) => String(x[k] == null ? "" : x[k])).join("\t") + "\t" + (keyOf(x.resNo) || x.resNo), n = new Map(); rows.forEach(x => { const k = sig(x); n.set(k, (n.get(k) || []).concat([x])); });
+    return { date: L.filter(x => x.why === "date"), resno: L.filter(x => x.why === "resno"), late: L.filter(x => x.why === "room" && x.ci <= today), early: L.filter(x => x.why === "room" && x.ci > today),
+      multi: rows.filter(many), same: [...n.values()].filter(a => a.length > 1).map(a => Object.assign({ n: a.length }, a[0])), nCancel: (ota.lost || []).length - L.length };
+  }
   // 윙스 상태 글자마다 건수 — 취소를 뜻하는 모르는 글자가 있으면 사람이 알아볼 수 있게(질문 133)
   function statusWords(rows) { const m = {}; (rows || []).forEach(w => { const k = w.status || "(빈칸)"; m[k] = (m[k] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); }
   const HEAD16 = () => D().HEAD.slice();
-  G.SettleDb = { kindOf, mergeWings, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, rowsDates, copyDays, stOf, stateRows, years, statusWords, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
+  G.SettleDb = { kindOf, mergeWings, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, rowsDates, copyDays, stOf, stateRows, years, unread, isOut, statusWords, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

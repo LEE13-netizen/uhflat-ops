@@ -50,7 +50,7 @@
   // C13(재검수 ③): 금액이 적혔는데 플랫폼 색도 메모도 없어 매출로 읽지 않는 칸 — 합계에는 넣지 않고(계산 기준 그대로) 따로 보인다. by = "ci" 체크인 날짜(일일) | "night" 밤(월)
   function unsorted(parts, inR, bld, by) {
     const g = new Map();
-    (parts || []).forEach(p => (bld && bld !== "all" && p.bld !== bld ? [] : p.payload.nights || []).forEach(n => { const a = Number(n[3]) || 0, ad = String(n[6] || n[0]).slice(0, 10); if (n[2] !== "hb" || a <= 0 || !inR(by === "ci" ? ad : String(n[0]).slice(0, 10))) return;
+    (parts || []).forEach(p => (bld && bld !== "all" && p.bld !== bld ? [] : p.payload.nights || []).forEach(n => { const a = Number(n[3]) || 0, ad = String(n[6] || n[0]).slice(0, 10); if (n[2] !== "hb" || !a || !inR(by === "ci" ? ad : String(n[0]).slice(0, 10))) return;
       const k = n[1] + "|" + ad, e = g.get(k) || { room: String(n[1]), d: ad, a: 0 }; e.a += a; g.set(k, e); }));
     const list = [...g.values()].sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : x.room - y.room));
     return { n: list.length, a: list.reduce((s, e) => s + e.a, 0), list };
@@ -71,7 +71,7 @@
   // 예약 묶음 list + 기타 결제 → 날짜 × 플랫폼
   function tally(list, parts, from, to, bld) {
     const out = {}, B = bld && bld !== "all" ? bld : null;
-    list.forEach(g => { const o = out[g.ad] || (out[g.ad] = {}), e = o[g.ch] || (o[g.ch] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); e.sheet += g.a; e.n_all++; });
+    list.forEach(g => { const o = out[g.ad] || (out[g.ad] = {}), e = o[g.ch] || (o[g.ch] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); e.sheet += g.a; e.n_all++; if (!g.a && isNoCh(g.ch)) e.n_zero = (e.n_zero || 0) + 1; });   // n_zero = 0원 · 플랫폼 모름(「점검」 메모만 있는 칸, F9)
     const inR = d => !((from && d < from) || (to && d > to));
     const mis = G.SettleBld ? G.SettleBld.misc(parts, inR)[B || "all"] : null;
     if (mis) Object.keys(mis).forEach(d => { const a = mis[d]; if (!a) return; const o = out[d] || (out[d] = {}), e = o["기타 결제"] || (o["기타 결제"] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); e.sheet += a; e.n_all++; });

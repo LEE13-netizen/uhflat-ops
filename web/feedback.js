@@ -124,10 +124,12 @@
       body = `<div class="sp-tabs fb-f">${[["open", "처리할 것"], ["done", "반영됨"], ["hold", "보류"], ["all", "전체"]].map(([k, n]) => `<button type="button" data-fbf="${k}" aria-pressed="${st.filter === k}">${n} ${st.all ? cnt(k) : ""}</button>`).join("")}</div>
         <section class="sp-card">${st.all == null ? `<p class="sp-g">불러오는 중…</p>` : list.length ? list.map(x => card(x, true)).join("") : `<p class="sp-g">해당하는 의견이 없습니다.</p>`}</section>`;
     }
+    const oldB = $("fbBody"), typed = oldB && box.contains(oldB) ? oldB.value : "";   // 2026-12-23 재검수 A8: 보내기 실패 · 다시 그리기로 쓰던 글이 지워지지 않게
     box.innerHTML = `<div class="sp-head"><b>의견 보내기</b><button type="button" class="x2" data-fb="close" aria-label="닫기">×</button></div>
       ${st.msg ? `<p class="sp-msg ${st.err ? "err" : ""}" role="status">${esc(st.msg)}</p>` : ""}
       <div class="sp-tabs">${tabs.map(([k, n]) => `<button type="button" data-fbtab="${k}" aria-pressed="${st.tab === k}">${n}</button>`).join("")}</div>
       ${body}`;
+    if (typed && $("fbBody")) $("fbBody").value = typed;
   }
 
   async function show(tab) {
@@ -171,7 +173,7 @@
         const { error } = await SB().from("feedback").insert({ kind: st.kind, body, author_id: a.uid, author_name: String(a.name || a.label || "").slice(0, 40), dept: String(a.dept || "").slice(0, 8), ctx: context() });
         if (error) throw dbErr(error);
         st.msg = "보냈습니다. 처리 상태와 답변은 \"내가 보낸 것\"에서 볼 수 있습니다."; st.err = false; st.kind = "";
-      } catch (err) { st.msg = err.message; st.err = true; }
+      } catch (err) { st.msg = "보내지 못했습니다 · 쓰던 글은 그대로 있습니다. [보내기]를 다시 누르세요. (" + err.message + ")"; st.err = true; }
       st.busy = false; render(); return;
     }
     const id = f.dataset.fbid;
@@ -182,7 +184,7 @@
       const patch = { status: v.status, reply };
       if (reply !== (cur.reply || "") || v.status !== cur.status) Object.assign(patch, { replied_by: A().uid, replied_at: new Date().toISOString() });
       const { error } = await SB().from("feedback").update(patch).eq("id", id);
-      if (error) { st.msg = dbErr(error).message; st.err = true; } else { st.msg = "저장했습니다. 보낸 사람 메뉴에 표시됩니다."; st.err = false; await loadAll().catch(() => {}); }
+      if (error) { st.msg = "저장 안 됨 · 쓰던 답변은 그대로 있습니다. (" + dbErr(error).message + ")"; st.err = true; render(); const n = [...document.querySelectorAll("#fbPanel form[data-fbid]")].find(x => x.dataset.fbid === id); if (n) n.replaceWith(f); return; } else { st.msg = "저장했습니다. 보낸 사람 메뉴에 표시됩니다."; st.err = false; await loadAll().catch(() => {}); }
       render();
     }
   });

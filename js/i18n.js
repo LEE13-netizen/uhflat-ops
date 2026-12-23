@@ -250,6 +250,8 @@
     ["예약자 정보 자동 삭제가 36시간 넘게 돌지 않았습니다. 화면에서는 지난 값을 지우고 있지만, SYSTEM OWNER에게 알려 주십시오.", "Guest info auto-delete has not run for over 36 hours. Old values are hidden here, but please tell the SYSTEM OWNER."],
     ["번호를 누르면 전화, [문자]는 안내 문구가 채워진 문자가 열립니다.", "Tap a number to call; [Text] opens a message with the notice filled in."],
     ["업무 · 인수인계 · 비고에는 옮겨 적지 않습니다.", "Do not copy it into tasks, handovers or notes."],
+    ["오늘 들어올 손님 보기", "Show arriving guest"], ["들어올 손님 보기", "Show arriving guest"], ["나가는 손님 보기", "Show departing guest"], ["나간 손님 보기", "Show departed guest"],
+    ["오늘 들어올 손님", "Arriving today"], ["들어올 손님", "Arriving guest"], ["나가는 손님", "Departing guest"], ["나간 손님", "Departed guest"], ["투숙 중 손님", "Staying guest"], ["입실한 손님", "Checked-in guest"],
     ["이 날짜 예약자 정보 없음", "No guest info for this date"], ["투숙 기간이 없어 적을 수 없습니다", "no stay period, so it cannot be entered"], ["투숙 날짜가 없어 적을 수 없습니다", "no stay dates, so it cannot be entered"],
     ["예약자 정보를 저장했습니다.", "Guest info saved."], ["예약자 정보", "Guest info"], ["연락처(주)", "Phone (main)"], ["연락처(보조)", "Phone (2nd)"],
     ["예약자명", "Guest name"], ["예약번호", "Booking no."], ["예약자", "Guest"],

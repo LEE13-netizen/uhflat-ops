@@ -275,6 +275,20 @@
       bad.sort((a, c) => a.line - c.line); n.bad = bad.length;
       rows.sort((a, c) => a.line - c.line);
       return { rows, bad, n };
+    },
+    // [web] 2026-12-23 재검수 A7: 붙인 표가 고른 동 표가 맞는지 — 호수 묶음이 다른 동에 더 맞거나(또는 10개 이상인데 80% 미만), 비번이 다른 동의 지금 비번과 더 많이 같으면 stop.
+    //   한계: 두 동에 모두 있는 호수만 몇 줄 붙이고 OPS에 비번도 없으면 구별할 수 없다 → 화면이 동을 먼저 고르게 하고, 많이 바뀌면 숫자로 한 번 더 묻는다
+    fit(text, b, blds, rooms, cur) {
+      const by = {}; blds.concat(b).forEach(k => { by[k] = {}; });
+      Object.entries(rooms || {}).forEach(([id, r]) => { if (r && by[r.b]) by[r.b][String(r.no)] = id; });   // 숨긴 행(직원 방)도 그 동 호수로 센다
+      const m = new Map();
+      String(text || "").split(/\r?\n/).forEach(ln => { if (!ln.trim()) return; const c = ln.split("\t").map(x => x.trim()), p = c.length > 1 ? c : ln.trim().split(/\s{2,}|\s+(?=\S+$)/), no = roomNo(p[0]); if (no) m.set(no, p.length > 1 ? pwNorm(p[p.length - 1]) : ""); });
+      const hit = k => [...m.keys()].filter(no => by[k][no]).length, same = k => [...m].filter(([no, pw]) => pw && by[k][no] && (cur || {})[by[k][no]] === pw).length;
+      const n = m.size, o = { n, hit: hit(b), same: same(b), other: "", hitO: 0, sameO: 0, stop: "" };
+      blds.filter(k => k !== b).forEach(k => { const h = hit(k), q = same(k); if (!o.other || h > o.hitO || (h === o.hitO && q > o.sameO)) { o.other = k; o.hitO = h; o.sameO = q; } });
+      if (n && (o.hitO > o.hit || (n >= 10 && o.hit < n * 0.8))) o.stop = "no";
+      else if (o.sameO >= 2 && o.sameO > o.same && o.sameO >= n / 2) o.stop = "pw";
+      return o;
     }
   };
   OPS.DoorPw = D;

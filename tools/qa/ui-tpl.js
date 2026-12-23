@@ -108,6 +108,9 @@ const closeDlg = async page => { await page.evaluate(() => { const d = document.
   rec('B3 프론트 직원: 새 템플릿·공통 값 버튼 없음', foTools === 0, `버튼 ${foTools}개`);
   const sent = await sendFromRoom(page, 'annex-1001', '체크인 전날');
   let s = await sheet(page);
+  // 2026-12-23 재검수 A6: 퇴실 처리 전에는 객실 창이 나가는 손님을 보이므로 안내도 그 손님 날짜로 시작 → 숙박 칩에서 들어올 손님으로 1번
+  rec('C1-0 퇴실 처리 전 객실 창에서 연 안내 = 나가는 손님 날짜로 시작', s.cin === '2026-11-30' && s.cout === '2026-12-02', `${s.cin}~${s.cout}`);
+  await page.click('#tpCand [data-tpcand="0"]'); await page.waitForTimeout(300); s = await sheet(page);
   rec('C1 객실 화면 "안내 보내기" → 객실·체크인·체크아웃 자동(투숙 기간과 같음) · 건물 신관 자동', sent && s.room === '1001' && s.b === 'annex' && s.cin === '2026-12-02' && s.cout === '2026-12-06' && s.bld === '신관' && /\[신관\]/.test(s.pv), `객실 ${s.b} ${s.room} · ${s.cin}~${s.cout} · 건물 칩 ${s.bld}`);
   rec('C2 후보가 둘(오늘 입실·오늘 퇴실)이면 칩으로 고름', s.cands === 2, `후보 칩 ${s.cands}개`);
   rec('C3 예약자명·도어락을 채우기 전 복사 꺼짐 + 이유', s.dis && /예약자명/.test(s.why) && /도어락/.test(s.why), `꺼짐 ${s.dis} · "${s.why.slice(0, 50)}"`);

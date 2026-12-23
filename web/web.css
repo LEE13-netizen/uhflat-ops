@@ -1973,6 +1973,7 @@ button:not(:disabled):active,[role=button]:not([aria-disabled=true]):active{filt
 .gsbox h4,.dlg .gsbox h4{margin:0 0 6px;padding-top:0;border-top:0}
 .gsbox .sdt.mk b{text-decoration:underline dotted}
 .gsbox p.gsub{margin:-2px 0 6px;font-size:13px;color:var(--muted);line-height:1.45}
+.gwho{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:2px 0 6px}.gwho .btn{margin-left:auto}@media(max-width:760px){.gwho .btn{min-height:44px}}   /* 2026-12-23 재검수 A6: 누구 정보인지 꼬리표 */
 .gsbox .gl{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:2px 8px;align-items:baseline;padding:3px 0}
 .gsbox,.gsbox .gl,.gsbox .gl>*{min-width:0}.gsbox .gl>:not(.gk){overflow-wrap:anywhere}   /* 2026-12-19 대표(Mac Safari) "룸타입 글씨 짤린다" 방어: 긴 이름 · 띄어쓰기 없는 코드도 칸 안에서 줄바꿈 */
 .gsbox .gv{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;min-width:0}

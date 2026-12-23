@@ -12,7 +12,7 @@ body.sv7{background:var(--bg);background-image:var(--bg-grid,none);background-re
 .sv7-tabs{display:inline-flex;background:var(--fill);border-radius:12px;padding:3px;gap:2px}
 .sv7-tabs a{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:9px;color:var(--muted);font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap}
 .sv7-tabs a:hover{color:var(--ink)}
-.sv7-tabs a[aria-current=page]{background:var(--seg-on);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.sv7-tabs a[aria-current=page]{background:var(--seg-on);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgb(0 0 0/.12),inset 0 0 0 1px var(--seg-ln)}
 .sv7-tabs a:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 @media (max-width:760px){
   .sv7 .top .who{display:none}

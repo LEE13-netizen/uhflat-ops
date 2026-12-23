@@ -259,7 +259,7 @@ table.ct td.ctvia{font-weight:700;white-space:nowrap;color:var(--ink)}
 table.ct td.via-라인{background:#00FF00;color:#000}table.ct td.via-문자{background:#999999;color:#000}table.ct td.via-왓츠앱{background:#93C47D;color:#000}
 table.ct td.via-위챗{background:#A2C4C9;color:#000}table.ct td.via-카톡{background:#FFFF00;color:#000}
 table.ct tr.ck-lite td.ctsent,table.ct tr.ck-full td.ctsent{background:var(--s-stay);color:#000}
-table.ct td.ctsent .notes1{color:#000}
+table.ct :is(tr.ck-lite,tr.ck-full) td.ctsent .noteoff,table.ct td.ctsent .notes1{color:#000}
 table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000}
 @media(max-width:600px){
   table.ct thead tr,table.ct tr[data-ctrow]{grid-template-columns:4.6em 4.4em auto minmax(0,1fr)}
@@ -372,6 +372,14 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
   .ctcard .ctwrap{overflow:visible}
   table.ct thead th{position:sticky;top:var(--ctstk,0px);z-index:5;background:var(--card);box-shadow:inset 0 -1px 0 var(--line)}   /* 붙었을 때 아래 선(토큰 선 색, 그림자 아님) */
   :root[data-size=lg] table.ct thead th{top:calc(var(--ctstk,0px) / 1.15)}
+  /* 재검수 C4: 표가 카드보다 넓을 때만 js/app.js ctFit이 붙임 — 칸 좁히기(메모 최소 폭 · 여백 · 발송확인 줄바꿈) → 모자라면 표만 옆으로 밀기(이때 머리 줄 붙이기 없음) */
+  .ctwrap.cttight table.ct :is(th,td){padding-inline:3px}
+  .ctwrap.cttight table.ct :is(th,td).ctmemoc{min-width:7em}
+  .ctwrap.cttight table.ct td.ctsent{white-space:normal}
+  .ctwrap.cttight table.ct td.ctsent .notes1{white-space:nowrap}
+  .ctwrap.cttight table.ct td.ctsent .noteoff{display:inline-block;min-width:6.5em;vertical-align:middle}
+  .ctcard .ctwrap.ctslide{overflow-x:auto}
+  .ctwrap.ctslide table.ct thead th{position:static}
 }
 
 /* ===== 2026-12-19 디자인 교정 C(커맨드 센터 v7 남색 판 기준, docs/디자인교정-전수표.md S2 · S3 · 6-2) — 모양만 =====

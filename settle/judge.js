@@ -3,8 +3,28 @@
    계산하지 않는다: 엔진 결과를 센 수만 받는다. 저장 상태는 DB가 받는 값(정상 완료 · 불일치 있음 · 확인 대기) 그대로. */
 (function (G) {
   "use strict";
-  const clean = c => !c.no && !c.unread && !c.unk && !c.noCol && !c.fx && !(c.noBld && c.noBld.length) && !c.miss && c.ok + (c.out || 0) === c.n;                                   // 받은 것을 모두 대조했나
+  const clean = c => !c.no && !c.unread && !c.unk && !c.noCol && !c.fx && !c.neg && !(c.noBld && c.noBld.length) && !c.miss && c.ok + (c.out || 0) === c.n;                                   // 받은 것을 모두 대조했나
+  // 한 판정(재검수 ③ 2차, Ops 11기): 저장 상태 · 화면 앞머리 · 다음 할 일 · 날짜 요약이 모두 이 결과를 쓴다. 확실히 맞다고 할 수 없는 까닭이 하나라도 있으면 「정상 완료」가 아니다
+  //   o = { problems, compared, lines(파일 줄), miss(예약표에 있는데 못 맞춘 예약), days: [대조한 날의 날짜 상태 — settle/daystate.js], more: [{ t 까닭, fix 다음 할 일 }] }
+  //   → { k: "ok" | "bad" | "wait", status(DB 값), wait: [{ t, fix }], why, fix }
+  function verdict(o) {
+    const L = o.lines || {}, I = G.SettleInfile, wait = [], add = (t, fix) => { if (t && !wait.some(x => x.t === t)) wait.push({ t, fix }); };
+    if (!o.compared) add("대조한 예약 0건", "날짜 · 파일이 맞는지 보고 다시 올리기");
+    if (I) I.why(L).forEach(t => add(t, I.fix(L)));
+    if (L.no) add(`올린 파일 ${L.no}줄 대조 못 함`, "그 달 예약표 파일을 함께 올리기");
+    if (o.miss) add(`예약표에 있는데 대조 못 함 ${o.miss}건`, "예약표 메모에 예약번호 적기(「대조 못 함」 예약)");
+    if (L.n !== undefined && !L.no && !clean(L) && !wait.length) add("올린 파일에 대조하지 못한 줄이 있음", "날짜 · 파일이 맞는지 보고 다시 올리기");
+    (o.more || []).forEach(x => add(x.t, x.fix));
+    const M = new Map(), md = d => +d.slice(5, 7) + "/" + +d.slice(8, 10);
+    (o.days || []).forEach(s => (s.k === "pre" ? s.miss : []).concat((s.rest || []).map(x => `${x.ch} 설명 안 됨`)).forEach(t => { if (!(I && I.dup(t)) && !wait.some(x => /^(구분 없는|채널 모름)/.test(t) && x.t.slice(0, 4) === t.slice(0, 4))) M.set(t, (M.get(t) || []).concat(s.d)); }));
+    M.forEach((ds, t) => add(`${t}(${ds.slice(0, 3).map(md).join(" · ")}${ds.length > 3 ? ` 외 ${ds.length - 3}일` : ""})`, / 파일 없음$/.test(t) ? "빠진 플랫폼 파일을 함께 올리기" : /파일 기간 밖/.test(t) ? "그 날짜까지 든 플랫폼 파일로 다시 올리기" : /채널 모름/.test(t) ? "예약표 메모에 플랫폼 · 예약번호 적기" : /구분 없는/.test(t) ? "예약표 칸에 플랫폼 색이나 메모 넣기" : "표에서 그 날짜 확인하기"));
+    const k = o.problems ? "bad" : wait.length ? "wait" : "ok";
+    return { k, status: k === "ok" ? "정상 완료" : k === "bad" ? "불일치 있음" : "확인 대기", wait, why: wait.map(x => x.t).join(" · "), fix: wait.length ? wait[0].fix : "" };
+  }
+  // 두 엔진(일일 · 월)이 같은 예약을 말하나: 예약번호 뒤 4자리가 같으면 같은 예약, 번호가 없으면 같은 날 · 겹치는 방
+  const nums = r => String(r || "").split(/\s*[·,]\s*/).map(x => x.replace(/[^0-9]/g, "")).filter(Boolean);
+  const same = (a, b) => (a.l4 && b.l4 ? a.l4 === b.l4 : a.d === b.d && nums(a.room).some(x => nums(b.room).includes(x)));
   const status = c => (c.problems ? "불일치 있음" : c.compared && clean(c) ? "정상 완료" : "확인 대기");
   const text = (c, unit) => (c && c.got ? `받은 줄 ${c.got} · 읽은 줄 ${c.read} · 못 읽은 줄 ${c.unread}` + (c.n ? " · " : "") : "") + (c && c.n ? `올린 ${unit === "예약" ? `파일의 이 달 예약 ${c.n}건` : `${c.n}줄(취소 제외)`} 중 ${c.ok}${unit === "예약" ? "건" : "줄"} 대조` + (c.no ? ` · ${c.no}${unit === "예약" ? "건" : "줄"} 못 함` : "") + (c.out ? ` · ${c.out}줄은 범위 밖(다른 달)` : "") : "");
-  G.SettleJudge = { clean, status, text };
+  G.SettleJudge = { verdict, same, clean, status, text };
 })(typeof window !== "undefined" ? window : globalThis);

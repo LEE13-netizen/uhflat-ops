@@ -165,6 +165,7 @@
     // [2026-12-22 대표 지시 — 결정 271 중 연락처만 바꿈] 못 구한 연락처 = 빈칸 → 객실 호수(본관 · 신관 모두, 윙스 표기 "3xxx"가 아니라 실제 호수)
     if (/^객실번호/.test(String(s.contact || ""))) r[14] = x.w && x.w.room ? String(x.w.room) : String(r[14] == null ? "" : r[14]).replace(/^3(\d{3,4})$/, (m, d) => String(+d));
     if (s.nation === "기본값") r[11] = "";
+    if (typeof r[10] === "number" && isFinite(r[10])) r[10] = Math.round(r[10]);   // C23: 3박 100,000원 → 33333.333… 그대로 시트에 붙던 것(원 단위로)
     { const k = stOf(x.w); if (k === "noshow") r[13] = "노쇼"; else if (k === "unknown") r[13] = ""; }   // 결정 470
     return r;
   }

@@ -57,7 +57,7 @@
 
   // files: [{ name, bytes(Uint8Array) }], tolerance: 원
   // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 대조한다(파일을 함께 올리면 파일이 우선 — 예비)
-  function run(files, tolerance, sync, picks) {
+  function core(files, tolerance, sync, picks) {
     const E = R(), out = { files: [], notices: [], errors: [] };
     const sheets = [], plats = [], bads = [];
     files.forEach(f => {
@@ -98,6 +98,8 @@
       info.total = (e && e.rows || []).reduce((s, r) => s + (r.cancelled ? 0 : (num(r.amount) || 0)), 0);
     });
     if (out.errors.length) return out;      // 읽지 못한 파일이 있으면 계산하지 않는다(일부만 대조해 "정상"으로 보이는 것을 막음)
+    // C23: 올린 플랫폼 파일이 모두 0줄이면 예약표 탓으로 말하지 않는다
+    if (G.SettleInfile && plats.length && plats.every(x => x[1].kind === "platform" && x[1].inf && !x[1].rows && !x[1].inf.k)) { out.errors.push(G.SettleInfile.zero(plats.map(x => x[1]))); return out; }
     // 재검수 ③ C3: 같은 예약이 파일마다 다르면 사람이 고를 때까지 계산하지 않는다
     { const p = G.SettleFilePick && plats.length > 1 ? G.SettleFilePick.apply(E, plats.map(x => Object.assign(x[1], { at: x[0].at })), picks) : null; if (p && p.ask) { out.ask = p.ask; return out; } if (p) out.pick = p; }
 
@@ -254,11 +256,32 @@
     out.skipped = Object.keys(skip).sort().filter(c => !(G.SettleDirect && G.SettleDirect.noMethod(E.findChannelDef(c) || c))).map(c => ({ channel: c, n: skip[c] }));
     // 재검수 ③: 대조한 예약이 0건이면 절대 「정상 완료」가 아니다
     out.nCompared = out.noPlatform ? 0 : out.channels.reduce((a, c) => a + c.n_ok, 0) + out.problems.length;
-    if (useSync && rg) { const y = []; for (let m = rg.from.slice(0, 7); m <= rg.to.slice(0, 7) && y.length < 24; m = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7)) y.push(m); out.lines.noBld = G.SettleSync.noBld(sync.parts, y); }
+    if ((useSync || book && book.length) && rg) { const y = []; for (let m = rg.from.slice(0, 7); m <= rg.to.slice(0, 7) && y.length < 24; m = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7)) y.push(m); out.lines.noBld = G.SettleSync.noBld(useSync ? sync.parts : book, y); }   // 예약표 파일도(신관 탭이 없는 파일, N9)
+    { const U = book && G.SettleLedger && rg ? G.SettleLedger.unsorted(book, x => inRange(x, rg), "all", "ci").list : []; out.uns = U; }   // 구분 없는 금액 칸(색도 메모도 없음) — 합계에 못 넣었으므로 정상 완료가 아님(N3)
     out.status = G.SettleJudge.status(Object.assign({ problems: out.problems.length, compared: out.nCompared }, out.lines, { miss: out.miss.length }));   // 일부만 대조됐어도 「확인 대기」(settle/judge.js — 월 정산과 같은 판정)
     out.engine_ver = ENGINE_VER;
     return out;
   }
 
-  G.SettleDaily = { run, isSheet, maskLong, bizDate, ENGINE_VER };
+  // 날짜 상태로 까닭을 모은다 — 화면의 날짜별 완료 상태와 같은 함수(settle/daystate.js). 직접 확인(대조 방법 없는 플랫폼)은 화면이 더한다
+  const daysOf = r => { if (!G.SettleDayState || !G.SettleExplain || !G.SettleIssues || !r.range) return []; const o = [], K = c => R().findChannelDef(c) || c, led = r.book && G.SettleLedger ? G.SettleLedger.sheetByCheckin(r.book, r.range.from, r.range.to, K) : null;
+    for (let t = Date.parse(r.range.from); t <= Date.parse(r.range.to) && o.length < 400; t += 864e5) { const d = new Date(t).toISOString().slice(0, 10); o.push(G.SettleDayState.of({ d, r, bld: "all", issues: [], led: led && led[d], direct: [] })); }
+    return o; };
+  const l4 = no => String(no || "").replace(/[^A-Za-z0-9]/g, "").slice(-4), pk = p => ({ d: p.date, room: p.roomText, l4: l4(p.resNo) });
+  // 일일 대조 + 월 대조(같은 파일)의 불일치를 합쳐 한 판정으로(N7 · N8). 월 경계 나눔은 월 정산에서만 본다(예약 전체 금액은 맞음)
+  function run(files, tolerance, sync, picks) {
+    const r = core(files, tolerance, sync, picks); if (r.errors.length || r.ask || r.outRange || !G.SettleJudge.verdict) return r;
+    if (!r.range) { r.J = G.SettleJudge.verdict({ problems: r.problems.length, compared: r.nCompared, lines: r.lines, miss: r.miss.length }); r.status = r.J.status; return r; }
+    const M = G.SettleMonth && G.SettleMonth.raw ? G.SettleMonth.raw(files, tolerance, sync, picks, [r.range.from, r.range.to]) : [];
+    M.filter(p => !p.boundary && !/^(SPLIT|SPLIT_ERR)$/.test(p.status) && !/그 기준으로는 맞음/.test(p.why) && inRange(p.checkin, r.range)).forEach(p => {
+      const x = { status: p.label, date: p.checkin, room: p.rooms, roomText: roomText(p.rooms), bld: p.bld, channel: p.ch, chKey: R().findChannelDef(p.ch) || p.ch, resNo: p.resNo, sheetAmount: p.sheet, platformAmount: p.plat, diff: p.diff, reason: "월 정산 대조에서 다름 — " + (p.why || p.label), fromMonth: true };
+      if (r.problems.some(q => G.SettleJudge.same(pk(q), pk(x)))) return;
+      r.problems.push(x);   // 그 플랫폼 줄도 「맞음」이 아니게(표 · 채널 요약)
+      [r.byDate].concat(r.byDateB ? [r.byDateB[x.bld || "none"]] : []).forEach(T => { const e = T && T[x.date] && T[x.date][x.chKey]; if (e) { e.n_bad = (e.n_bad || 0) + 1; if (e.n_ok) e.n_ok--; } });
+      const c = r.channels.find(y => y.channel === x.chKey); if (c) { c.n_mismatch++; if (c.n_ok) c.n_ok--; } });
+    r.problems.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    r.J = G.SettleJudge.verdict({ problems: r.problems.length, compared: r.nCompared, lines: r.lines, miss: r.miss.length, days: daysOf(r) }); r.status = r.J.status;
+    return r;
+  }
+  G.SettleDaily = { run, core, daysOf, pk, isSheet, maskLong, bizDate, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

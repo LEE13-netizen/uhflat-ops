@@ -3,7 +3,7 @@
 const ROOT = process.argv[2], X = require(process.argv[3] || 'xlsx'), L = require('./settle-case-lib.js')(ROOT, X), { AG, memo, file, HEAD } = L;
 let fail = 0; const ok = (c, m) => { if (!c) fail++; console.log((c ? '[PASS] ' : '[FAIL] ') + m); };
 const d1 = '2026-12-10', d2 = '2026-12-11', no = '1800000001', bk = a => ({ main: [[501, d1, 1, a, AG, memo(no)]] }), F = (n, a, s, more) => file(n + '.xlsx', [[no, a, d1, d2, s]].concat(more || []));
-const both = (book, files, pick) => { const w = L.scr(), s = L.sync(book), picks = {}, first = w.SettleDaily.run(files, 0, s, {}); if (pick && first.ask) picks[first.ask.set] = first.ask.files.find(f => f.name === pick + '.xlsx').sha256;
+const both = (book, files, pick) => { const w = L.scr(), s = L.sync(book), picks = {}, first = w.SettleDaily.run(files, 0, s, {}); if (pick && first.ask) picks[first.ask.set] = first.ask.files.find(f => f.name === pick + '.xlsx').sha256; if (pick && first.ask) { const t = w.SettleDaily.run(files, 0, s, picks); if (t.ask) picks[t.ask.set] = 'both'; }
   const r = w.SettleDaily.run(files, 0, s, picks), l = w.SettleMonth.load(files, s, picks); return { w, first, r, l, m: l.ask || l.errors.length ? null : w.SettleMonth.month('2026-12', 0) }; };
 const plat = r => Object.values(r.byDate[d1] || {}).reduce((a, c) => a + (c.platform || 0), 0);
 // 1) 시트 90,000 + 옛 100,000 + 새 90,000
@@ -16,8 +16,8 @@ const plat = r => Object.values(r.byDate[d1] || {}).reduce((a, c) => a + (c.plat
 { const f = [F('확정', 100000), F('취소', 100000, '취소')], a = both(bk(100000), f), c = both(bk(100000), f, '취소'), k = both(bk(100000), f, '확정'); ok(a.first.ask && plat(c.r) === 0 && c.r.status === '불일치 있음' && c.m.status !== '정상 완료' && k.r.status === '정상 완료' && k.m.status === '정상 완료', `C3 확정 + 취소: 취소를 고르면 불일치(${c.r.status} · ${c.m.status}), 확정을 고르면 정상 완료`); }
 // 3) 묻지 않아야 하는 것
 [['같은 파일 두 번', [F('a', 100000), F('b', 100000)], 100000], ['같은 파일 안 부분 환불', [F('a', 100000, null, [[no, -30000, d1, d2]])], 70000], ['다른 파일의 환불 줄', [F('a', 100000), F('b', -30000)], 70000], ['겹친 파일 + 환불 줄', [F('a', 100000), F('b', 100000, null, [[no, -30000, d1, d2]])], 70000], ['둘 다 취소(금액만 다름)', [F('a', 100000, '취소'), F('b', 0, '취소')], null]].forEach(([n, f, a]) => {
-  const x = both(a === null ? { main: [[502, d1, 1, 1000, AG, memo('1800000005')]] } : bk(a), f); const far = /다른 파일|겹친/.test(n);   // 다른 파일의 환불은 일일 엔진이 한 예약으로 합치지 못해 원래부터 2건으로 보임(합계는 맞음, 정상 완료로 잘못 나오지 않음)
-  ok(!x.first.ask && !x.l.ask && (a === null || plat(x.r) === a && x.r.status === (far ? '불일치 있음' : '정상 완료') && x.m.status === '정상 완료'), `묻지 않음: ${n}${a === null ? '' : ` = 플랫폼 ${plat(x.r)} · 일일 ${x.r.status} · 월 ${x.m.status}`}`); });
+  const x = both(a === null ? { main: [[502, d1, 1, 1000, AG, memo('1800000005')]] } : bk(a), f); const far = /다른 파일|겹친/.test(n);   // 다른 파일의 환불은 일일 엔진이 한 예약으로 합치지 못해 원래부터 2건으로 보임(합계는 맞음). 월도 일일과 같은 판정(N7) — 특이사항으로 끝낸다
+  ok(!x.first.ask && !x.l.ask && (a === null || plat(x.r) === a && x.r.status === (far ? '불일치 있음' : '정상 완료') && x.m.status === (far ? '불일치 있음' : '정상 완료')), `묻지 않음: ${n}${a === null ? '' : ` = 플랫폼 ${plat(x.r)} · 일일 ${x.r.status} · 월 ${x.m.status}`}`); });
 // 4) 상태 글자
 ['Cancelled', 'Canceled', 'CANCELLED BY GUEST'].forEach(s => { const x = both(bk(100000), [F('a', 100000, s)]); ok(plat(x.r) === 0 && x.r.status === '불일치 있음' && x.m.status !== '정상 완료' && !x.r.lines.unk, `아고다 「${s}」 = 취소로 계산(${x.r.status} · ${x.m.status})`); });
 { const x = both(bk(100000), [F('a', 100000, '승인 대기')]), h = x.w.SettleInfile.html(x.r.files[0].inf), D = x.w.SettleDayState.of({ d: d1, r: x.r, bld: 'all', issues: [] }); ok(x.r.status === '확인 대기' && x.m.status === '확인 대기' && /모르는 상태 「승인 대기」 1건\(2째 줄\)/.test(h) && D.k === 'pre' && x.r.files[0].inf.k === 0, `모르는 상태 → 확인 대기 · 그날 ${D.text}`); }

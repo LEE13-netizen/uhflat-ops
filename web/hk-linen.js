@@ -42,7 +42,7 @@
     if (!def) return null;
     const x = out && extra ? extra : { large: 0, small: 0 };
     const v = {}; ALL.forEach(k => { if (def[k] != null) v[k] = N(def[k]); });   // 기본값을 모르는 품목은 칸을 만들지 않는다(참고 표시 없음)
-    v.large = N(def.large) + N(x.large); v.small = N(def.small) + N(x.small);
+    TW.forEach(k => { if (def[k] != null) v[k] = N(def[k]) + N(x[k]); });
     return v;
   }
   // 기본값과 같은가 — 기본값을 아는 품목만 비교(타입별 표가 없는 방의 침구 6품목은 비교할 것이 없음)
@@ -60,8 +60,8 @@
     if (c) return c;
     return d ? Object.assign({ mode: "std" }, d) : null;
   }
-  // 한 줄 글: 수건 2품목은 늘 · 침구류는 0이 아닌 것만(8품목이 다 나오면 줄이 너무 길다)
-  const txt = v => TW.concat(BEDK.filter(k => N(v && v[k])), N(v && v.bed) ? ["bed"] : []).map(k => `${SH[k]} ${N(v && v[k])}`).join(" · ");
+  // 한 줄 글: 수건 2품목은 늘 · 침구류는 0이 아닌 것만(8품목이 다 나오면 줄이 너무 길다) · null(기본 수량을 안 정한 수건)은 0으로 쓰지 않고 뺀다
+  const txt = v => TW.filter(k => !(v && v[k] === null)).concat(BEDK.filter(k => N(v && v[k])), N(v && v.bed) ? ["bed"] : []).map(k => `${SH[k]} ${N(v && v[k])}`).join(" · ");
   // 청소 줄 · 누른 뒤 한 줄에 붙일 글(앞에 " · " 포함). 불출 더한 것이 있으면 밝힌다(자동값이 어디서 왔는지 — 원칙 8)
   function lineTxt(v, extra) {
     if (!v) return "";

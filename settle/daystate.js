@@ -56,6 +56,8 @@
       if (lost >= 1) miss.push(`예약표에 대조 안 된 금액 ${lost.toLocaleString("ko-KR")}원`); else if (ln && !n && !all.length && !miss.length && !np) miss.push(`예약표 예약 ${ln}건 대조 안 됨`);
       const nl = r.lines && r.lines.days[d]; if (nl) miss.push(`플랫폼 파일 ${nl}줄 대조 못 함(예약표 기간 밖)`);   // 재검수 ③
       if (r.lines && r.lines.unread) miss.push(`플랫폼 파일에 못 읽은 줄 ${r.lines.unread} — 어느 날 예약인지 모름`);   // 재검수 ③ C4: 고치기 전에는 어느 날도 「일치」라고 할 수 없음
+      if (r.lines && r.lines.noCol) miss.push("상태 칸을 못 찾은 플랫폼 파일 있음 — 취소를 가릴 수 없음");   // 재검수 ③ C3
+      { const u = r.lines && r.lines.unkD ? (r.lines.unkD[d] || 0) : 0; if (u) miss.push(`모르는 상태 예약 ${u}건 — 취소인지 확인`); }
       if (o.led) np += o.led["기타 결제"] ? 1 : 0;
     }
     const bad = all.length + extra.length, left = leftD.length + leftM.length + rest.length, why = [];

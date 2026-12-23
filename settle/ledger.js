@@ -108,7 +108,7 @@
     const file = a.file ? won(a.platform) : `<span class="q">—</span>`;
     const diff = a.diff == null ? `<span class="q">—</span>` : Math.round(a.diff) ? `<span class="x">${sign(a.diff)}</span>` : "0원";
     const c = colorOf(a.ch), sw = c ? `<i class="pl-sw" style="background:${c}" aria-hidden="true"></i>` : `<i class="pl-sw pl-sw0" aria-hidden="true"></i>`;
-    return `<li class="av-grp pl-r pl-${a.state}" data-ch="${esc(a.ch)}"${c ? ` style="--pl-c:${c}"` : ""}><span class="pc">${sw}${esc(a.ch)}</span><span class="pn">${a.n_all}${u || "건"}</span><span class="ps" data-k="예약표">${won(a.sheet)}</span><span class="pp" data-k="파일">${file}</span><span class="pd" data-k="차이">${diff}</span><span class="pst"><span class="av-dot ${s[0]}"></span>${esc(s[1])}</span></li>`;
+    return `<li class="av-grp pl-r pl-${a.state}" data-ch="${esc(a.ch)}"${c ? ` style="--pl-c:${c}"` : ""}><span class="pc">${sw}${esc(a.ch)}</span><span class="pn">${a.n_all}${u || "건"}</span><span class="ps" data-k="예약표">${won(a.sheet)}</span><span class="pp" data-k="파일">${file}</span><span class="pd" data-k="차이">${diff}</span><span class="pst"><span class="av-dot ${s[0]}"></span>${esc(s[1])}${a.tag ? `<span class="pl-tag">${esc(a.tag)}</span>` : ""}</span></li>`;
   }
   function foot(list, ids, label, u) {
     const S = list.reduce((s, a) => s + a.sheet, 0), F = list.filter(a => a.file), P = list.reduce((s, a) => s + a.platform, 0), N = list.reduce((s, a) => s + a.n_all, 0), Dt = F.reduce((s, a) => s + (a.diff || 0), 0);   // 차이 합 = 줄마다 차이(월은 엔진이 대조한 예약 기준)

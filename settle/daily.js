@@ -57,7 +57,7 @@
 
   // files: [{ name, bytes(Uint8Array) }], tolerance: 원
   // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 대조한다(파일을 함께 올리면 파일이 우선 — 예비)
-  function run(files, tolerance, sync) {
+  function run(files, tolerance, sync, picks) {
     const E = R(), out = { files: [], notices: [], errors: [] };
     const sheets = [], plats = [];
     files.forEach(f => {
@@ -93,11 +93,14 @@
       info.total = (e && e.rows || []).reduce((s, r) => s + (r.cancelled ? 0 : (num(r.amount) || 0)), 0);
     });
     if (out.errors.length) return out;      // 읽지 못한 파일이 있으면 계산하지 않는다(일부만 대조해 "정상"으로 보이는 것을 막음)
+    // 재검수 ③ C3: 같은 예약이 파일마다 다르면 사람이 고를 때까지 계산하지 않는다
+    { const p = G.SettleFilePick && plats.length > 1 ? G.SettleFilePick.apply(E, plats.map(x => Object.assign(x[1], { at: x[0].at })), picks) : null; if (p && p.ask) { out.ask = p.ask; return out; } if (p) out.pick = p; }
 
     // 3) 대조(원본 "대조 실행" 그대로). 연동 자료: 대신 메모 · 가짜 번호로 엔진 입력을 만들어 같은 대조(settle/sheet-sync.js)
     let opts = { tolerance: tolerance || 0 }, SY = null;
     if (useSync) { SY = G.SettleSync.apply(E, sync.parts, sync.salt, G); opts = Object.assign(opts, SY.runDayOpts); out.syncStats = SY.stats; }
     const shown = x => (SY ? SY.clean(x) : x), resShown = x => (SY ? SY.disp(x) : x);
+    if (out.pick) out.notices.push(...G.SettleFilePick.note(out.pick));
     const d = E.runDay(opts);
     if (d.alerts.length) out.notices.push(...d.alerts.map(a => maskLong(shown(a))));
     if (d.notice) out.notices.push(shown(d.notice));

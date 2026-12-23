@@ -15,7 +15,7 @@
   // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 계산(파일을 함께 올리면 파일이 우선 — 예비)
   let B = null, HAVE = null, PARTS = null, FCH = [], INF = {};   // INF = 올린 파일 전체의 받은 · 읽은 · 못 읽은 줄
   //   // HAVE = 연동 자료에 칸이 있는 달(재검수 ③), 예약표 파일이면 null
-  function load(files, sync) {
+  function load(files, sync, picks) {
     B = null; HAVE = null; PARTS = null; FCH = []; INF = {};
     const E = R(), out = { files: [], errors: [], months: [] };
     const sheets = [], plats = [];
@@ -48,6 +48,8 @@
       (e && e.rows || []).forEach(r => { const m = String(r.checkin || "").slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) months[m] = (months[m] || 0) + 1; });
     });
     if (out.errors.length) return out;
+    // 재검수 ③ C3: 같은 예약이 파일마다 다르면 사람이 고를 때까지 계산하지 않는다
+    { const p = G.SettleFilePick && plats.length > 1 ? G.SettleFilePick.apply(E, plats.map(x => Object.assign(x[1], { at: x[0].at })), picks) : null; if (p && p.ask) { out.ask = p.ask; return out; } if (p) out.pick = p; }
     // 연동 자료: 플랫폼 파일을 읽은 뒤(대신 메모가 플랫폼 값으로 만들어짐) 엔진 입력을 넣는다 — settle/sheet-sync.js
     if (useSync) { B = G.SettleSync.apply(E, sync.parts, sync.salt, G); out.syncStats = B.stats; HAVE = G.SettleSync.monthsOf(sync.parts); PARTS = sync.parts; }
     else if (G.SettleCover) { const p = G.SettleCover.partsOf(E); PARTS = p.length ? p : null; }

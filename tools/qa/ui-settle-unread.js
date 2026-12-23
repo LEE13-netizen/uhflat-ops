@@ -23,7 +23,8 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8765/', W = process.env.S || 
     rec(id + ' 못 읽은 줄 3: 파일 줄 · 판정에 보이고 정상 완료 아님', /받은 줄 4 · 읽음 1 · 못 읽음 3/.test(y.f) && /못 읽은 줄 3/.test(y.all) && /못 읽은 줄 고쳐 다시 올리기/.test(y.all) && !/정상 완료(?!가)|틀린 줄이 없습니다|✓ 일치|일치 1\b/.test(y.all) && /대조 전/.test(y.all) && !/✓ 아고다/.test(y.f), (y.all.match(/.{60}못 읽은 줄 3.{60}/) || [''])[0]);
     await pg.evaluate(() => document.querySelectorAll('#files details').forEach(x => { x.open = true; })); const t = (await pg.innerText('#files')).replace(/\s+/g, ' ');
     rec(id + ' 펼치면 줄 번호 · 이유 · 고칠 곳(손님 이름 없음)', /3째 줄 예약번호가 비어 있음/.test(t) && /4째 줄 체크인 날짜 「12\/11\/2026」/.test(t) && /시트 「Sheet2」.*따로 저장/.test(t) && !/X Y/.test(t), t.slice(-170));
-    const w = {}; for (const v of [1440, 390]) { await pg.setViewportSize({ width: v, height: 844 }); await pg.waitForTimeout(200); w[v] = await pg.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth); await pg.screenshot({ path: path.join(W, 'shots', `settle-unread-${id === '월' ? 'month' : 'day'}-${v}.png`) }).catch(() => {}); }
+    const tg = await pg.$$eval('.pl-r[data-ch]', L => L.map(x => x.dataset.ch + ':' + ((x.querySelector('.pl-tag') || {}).textContent || ''))); rec(id + ' 그 플랫폼 줄에도 「못 읽은 줄 3」 꼬리표', tg.includes('아고다:못 읽은 줄 3') && !/▸|undefined/.test(tg.join()), tg.join(' | '));
+    const w = {}; for (const v of [1440, 390]) { await pg.setViewportSize({ width: v, height: 844 }); await pg.waitForTimeout(200); w[v] = await pg.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth); await pg.screenshot({ path: path.join(W, 'shots', `settle-unread-${id === '월' ? 'month' : 'day'}-${v}.png`), fullPage: true }).catch(() => {}); }
     rec(id + ' 가로 밀림 없음(1440 · 390)', w[1440] && w[390], JSON.stringify(w)); await pg.setViewportSize({ width: 1440, height: 900 });
   }
   rec('화면 오류 없음', !log.length, log.slice(0, 2).join(' | ') || '0');

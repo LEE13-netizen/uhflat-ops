@@ -200,3 +200,9 @@ body{background:var(--bg-grid,none),var(--bg)}
 /* C15(재검수 ③): 대조하지 못한 예약 — 플랫폼 줄 아래 접힘 */
 .lk>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--warn);font-weight:600}
 .lk-r{padding:6px 0;border-top:1px solid var(--line)}.lk-r .sub{display:block}
+/* 재검수 ③ C3: 파일 고르기 */
+.fp-b { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; height: auto; min-height: 44px; margin-top: 8px; padding: 8px 12px; text-align: left; white-space: normal; }
+.fp-b span { font-weight: 400; font-size: 12px; }
+.fp-w { color: var(--warn); font-size: 13px; }
+.pl-r .pst { flex-wrap: wrap; }
+.pl-r .pl-tag { flex: 1 0 100%; text-align: right; color: var(--warn); font-weight: 700; white-space: normal; }

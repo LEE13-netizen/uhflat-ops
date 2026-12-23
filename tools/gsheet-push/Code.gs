@@ -79,8 +79,11 @@ function settleDry() {
   var out = stPayload_(x.E, { mac: stMac_(Utilities.getUuid()), months: x.months }), t3 = Date.now();
   console.log('읽기 ' + (t1 - t0) + 'ms · 응답 ' + r.kb + 'KB · 엔진 ' + (t2 - t1) + 'ms(칸 ' + x.cells + ' · 대조 대상 ' + x.rows + ') · 묶음 ' + (t3 - t2) + 'ms' + x.note);
   out.parts.forEach(function (p) { console.log('  ' + p.ym + ' ' + p.bld + ': 칸 ' + p.cells + ' · 밤 ' + p.nights + ' · 메모 ' + Object.keys(p.payload.memo).length + ' · 장부 ' + p.payload.ledger.length + ' · 점검 ' + p.payload.checks.length + ' · ' + Math.round(JSON.stringify(p.payload).length / 1024) + 'KB' + (p.cells ? '' : ' — 칸 0, 보내지 않음')); console.log('    ' + settleKb_(p.payload)); });
+  console.log('글자로 적힌 금액 ' + stTextN_(out) + '칸');
   console.log('전체 ' + (Date.now() - t0) + 'ms');
 }
+// 금액이 글자로 적힌 칸 수(값 없음, 합친 칸은 1칸)
+function stTextN_(out) { var o = {}; out.parts.forEach(function (p) { p.payload.nights.forEach(function (n) { if (n[2] === 'txt') o[n[1] + '|' + n[6]] = 1; }); }); return Object.keys(o).length; }
 // 묶음 항목별 크기(KB, 값 없음). 메모는 한 메모에만 있는 낱말(t) · 낱말 번호(x) 몫, 따로 낱말 사전(tk, v2)
 function settleKb_(pl) {
   var kb = function (v) { return Math.round(JSON.stringify(v === undefined ? null : v).length / 1024); }, t = 0, x = 0, n = 0;
@@ -111,12 +114,12 @@ function syncSettle_(force) {
     if (!force && P.getProperty('SETTLE_DONE') === key) { last.push('변경 없음 — 서버 안 부름'); return; }
     var x = settleMerge_(r);
     if (!x.cells) { targets.forEach(function (k) { try { post_(SETTLE_URLS[k], secret, { step: 'fail', code: 'head' }); } catch (e) {} }); last.push('예약표 칸 없음'); return; }
-    var okAll = true, sent = settleSent_(force), skip = 0, empty = 0;
+    var okAll = true, sent = settleSent_(force), skip = 0, empty = 0, txt = null;
     targets.forEach(function (k) {
       try {
         var salt = post_(SETTLE_URLS[k], secret, { step: 'salt' }).salt;
         if (!salt) throw new Error('열쇠 없음');
-        var out = stPayload_(x.E, { mac: stMac_(salt), months: x.months }), got = [], mine = sent.t[k] || (sent.t[k] = {});
+        var out = stPayload_(x.E, { mac: stMac_(salt), months: x.months }), got = [], mine = sent.t[k] || (sent.t[k] = {}); txt = stTextN_(out);
         out.parts.forEach(function (p) {
           if (!p.cells) { got.push(p.ym.slice(5) + p.bld.charAt(0) + ':empty'); empty++; return; }   // 칸 0 묶음은 보내지 않음 — 서버의 옛 자료를 빈 값으로 덮지 않게
           // 바뀐 묶음만 보냄(2026-12-18 Ops 9기): 오늘 이미 같은 묶음을 보냈으면 건너뜀. 하루 첫 실행 · syncSettleNow는 모두 보냄
@@ -132,7 +135,7 @@ function syncSettle_(force) {
     });
     P.setProperty('SETTLE_DONE', okAll ? key : '');
     P.setProperty('SETTLE_SENT', JSON.stringify(sent));
-    last.push('읽기 ' + r.ms + 'ms · ' + r.kb + 'KB' + (skip ? ' · 같은 묶음 ' + skip + '개 안 보냄' : '') + (empty ? ' · 칸 0 묶음 ' + empty + '개 안 보냄' : '') + x.note);
+    last.push('읽기 ' + r.ms + 'ms · ' + r.kb + 'KB' + (skip ? ' · 같은 묶음 ' + skip + '개 안 보냄' : '') + (empty ? ' · 칸 0 묶음 ' + empty + '개 안 보냄' : '') + (txt === null ? '' : ' · 글자로 적힌 금액 ' + txt + '칸') + x.note);
   } catch (e) {
     last.push('전체 오류: ' + String(e && e.message || e).slice(0, 120));
     console.error(last[last.length - 1]);
@@ -267,7 +270,7 @@ function settleMerge_(r) {
     Object.keys(k.days).sort().forEach(function (d) { if (k.days[d].misc) misc.push({ date: d, amount: k.days[d].misc }); });   // 기타 결제 = 장부의 그날 「매출 반영」 줄 합(엔진 miscFeeRows와 같은 줄)
   });
   var dates = {}; (so.sheetDates || []).concat(sn.sheetDates || []).forEach(function (d) { dates[d] = 1; });
-  var st = { sheetCells: join('sheetCells', function (x) { return stYmd_(x.date); }), sheetNights: join('sheetNights', function (x) { return String(x.d); }), sheetSpans: so.sheetSpans === null || sn.sheetSpans === null ? null : join('sheetSpans', function (x) { return String(x.ad); }), sheetBooks: books, sheetBook: books.main, sheetDates: Object.keys(dates).sort(), miscFeeRows: misc };
+  var st = { sheetCells: join('sheetCells', function (x) { return stYmd_(x.date); }), sheetNights: join('sheetNights', function (x) { return String(x.d); }), sheetTexts: join('sheetTexts', function (x) { return x.d; }), sheetSpans: so.sheetSpans === null || sn.sheetSpans === null ? null : join('sheetSpans', function (x) { return String(x.ad); }), sheetBooks: books, sheetBook: books.main, sheetDates: Object.keys(dates).sort(), miscFeeRows: misc };
   var dualE = Eo.roomBld(101) === 'main' ? Eo : En, colE = own('main', cur) === 'n' ? [En, Eo] : [Eo, En];
   var txt = []; r.months.forEach(function (m) { if (m >= y1m) ['main', 'annex'].forEach(function (b) { txt.push(+m.slice(5) + '월 ' + (b === 'main' ? '본관' : '신관') + ' ' + (own(b, m) === 'n' ? '새해' : '앞 해') + '(' + (cn[b + '|' + m] || 0) + '/' + (co[b + '|' + m] || 0) + '박)'); }); });
   return { E: { state: function () { return st; }, roomBld: dualE.roomBld, findChannelDef: Eo.findChannelDef, resNoOrderKey: Eo.resNoOrderKey, cmPayOf: Eo.cmPayOf, getPlatformColors: function () { return colE[0].getPlatformColors() || colE[1].getPlatformColors(); } },

@@ -1,0 +1,69 @@
+/* 정산 「예약표」 금액 = 파일을 올리기 전 · 뒤 늘 같은 값(재검수 ③ C8 · C12 · C13 · C14, Ops 11기) — 일일(daily.js) · 월(month-calc.js) 같이 씀
+   엔진은 예약번호를 읽은 칸만 대조하므로, 엔진 합계로 표를 다시 그리면 번호 없는 칸 · 파일 없는 플랫폼 · 현장결제가 조용히 빠졌다.
+   → 표의 「예약표」 칸 · 예약 수 = 예약표 장부(연동 nights, SettleLedger.bookings). 엔진은 플랫폼 파일 금액 · 판정만 맡는다(계산 기준 그대로).
+   → 장부에 있는데 대조하지 못한 예약(miss)과, 합계는 맞는데 날짜 · 달로 나뉘어 보이는 차이(items)를 따로 돌려준다 — 차이 풀이 · 상태가 쓴다. */
+(function (G) {
+  "use strict";
+  const N = { split: "나눠 적음(월 경계 · 방 옮김, 합계는 맞음)", tol: "허용차 안 차이", other: "다른 플랫폼 예약과 맞춰짐", span: "달을 넘는 칸(밤으로 나눔)", miss: "예약표에 있는데 대조 못 함" };
+  const rooms = x => String(x == null ? "" : x).split(/\s*[·,]\s*/).filter(Boolean).map(r => String(Number(r) || r));
+  const day = v => (typeof v === "string" ? v.slice(0, 10) : v && v.toISOString ? v.toISOString().slice(0, 10) : "");
+  const num = v => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));
+
+  // 예약표 파일을 올려 돌릴 때도 같은 장부 — 엔진이 읽은 밤 원장(sheetNights)을 연동 묶음과 같은 모양으로(예약번호는 화면 메모리에만)
+  function partsOf(E) {
+    const s = E.state(), P = {}, at = (d, b) => { const ym = d.slice(0, 7), k = ym + b; return P[k] || (P[k] = { ym, bld: b, payload: { ym, nights: [], misc: [], book: { days: {} } } }); };
+    (s.sheetNights || []).forEach(n => at(day(n.d), Number(n.room) >= 3000 ? "annex" : "main").payload.nights.push([day(n.d), n.room, n.k, n.a, n.ch || "", n.no ? 1 : 0, day(n.ad) || "", n.n || 1, n.res ? E.normKey(n.res) : ""]));
+    (s.miscFeeRows || []).forEach(m => { const d = day(m.date); if (d) at(d, "main").payload.misc.push([d, m.amount]); });
+    const bk = s.sheetBooks || { main: s.sheetBook }; ["main", "annex"].forEach(b => { const D = (bk[b] && bk[b].days) || {}; Object.keys(D).forEach(d => { if (D[d] && D[d].misc) at(d, b).payload.book.days[d] = D[d]; }); });
+    return Object.values(P);
+  }
+  // 일일. o = { parts, recon(엔진 줄), rg, chKey, kindOf, plat: [{ res:[번호…], d, ch, a, bld }], fileChs, tol, normKey }
+  //   → { led: { all, main, annex }(날짜 × 플랫폼), miss: [{ d, bld, ch, room, amt, why }], items: [{ d, bld, ch, k, v }] }
+  function daily(o) {
+    const L = G.SettleLedger, B = L.bookings(o.parts, null, null, o.chKey), files = new Set(o.fileChs || []), at = new Map(), tokHit = new Map(), byRes = new Map();
+    const inR = d => !o.rg || (d >= o.rg.from && d <= o.rg.to);
+    B.forEach(b => b.rooms.forEach(r => at.set(r + "|" + b.ad, b)));
+    o.recon.forEach(r => { if (num(r.sheetAmount) === null) return; const d = day(r.date), k = o.kindOf(r);
+      rooms(r.room).forEach(rm => { const b = at.get(rm + "|" + d); if (!b) return; if (!b.hit || b.hit === "skip") b.hit = k; if (b.tok) tokHit.set(b.tok, b.hit); if (r.resNo && k !== "skip") { b.res = o.normKey(r.resNo); b.ech = r.status !== "취소건" && r.channel ? o.chKey(r.channel) : null; } }); });
+    B.forEach(b => { if (!b.hit && b.tok && tokHit.has(b.tok)) b.hit = tokHit.get(b.tok); });   // 같은 예약의 이어진 칸(2차 합산)
+    B.forEach(b => { if (b.ech && L.isNoCh(b.ch)) b.ch = b.ech; });   // 장부가 채널을 못 읽은 칸만 엔진이 맞춘 플랫폼 줄로 옮긴다(합계는 그대로)
+    const miss = B.filter(b => inR(b.ad) && b.a && !b.hit && files.has(b.ch) && !L.isNonPlat(b.ch) && !L.isNoCh(b.ch)).map(b => ({ d: b.ad, bld: b.bld, ch: b.ch, room: b.rooms[0], n: b.rooms.length, amt: b.a, why: b.tok ? "엔진이 대조하지 못한 칸" : "예약표 메모에 예약번호가 없습니다 → 메모에 플랫폼 · 예약번호를 적으면 다음 반영 때 대조됩니다" }));
+    const items = miss.map(m => ({ d: m.d, bld: m.bld, ch: m.ch, k: N.miss, v: m.amt }));
+    B.forEach(b => { if (b.hit === "bad" && b.ech && b.ech !== b.ch && inR(b.ad)) { items.push({ d: b.ad, bld: b.bld, ch: b.ch, k: N.other, v: b.a }); items.push({ d: b.ad, bld: b.bld, ch: b.ech, k: N.other, v: -b.a }); } });   // 불일치 줄은 엔진 플랫폼 아래에 보이므로 그쪽 차이 풀이를 맞춘다
+    // 합계가 맞는 예약: 날짜 · 동 · 플랫폼마다 예약표 − 파일이 0이 아니면 까닭을 붙인다(표에는 차이로 보이므로)
+    B.forEach(b => { if (b.res && b.hit === "ok") { const g = byRes.get(b.res) || byRes.set(b.res, { s: 0, p: 0, e: new Map() }).get(b.res), k = b.ad + "|" + b.bld + "|" + b.ch; g.s += b.a; g.e.set(k, (g.e.get(k) || 0) + b.a); } });
+    (o.plat || []).forEach(x => { const g = byRes.get((x.res || []).find(r => r && byRes.has(r))); if (!g) return; const k = x.d + "|" + (x.bld || "") + "|" + x.ch; g.p += x.a; g.e.set(k, (g.e.get(k) || 0) - x.a); });
+    byRes.forEach(g => { if (!g.p || Math.abs(g.s - g.p) > Math.max(1, o.tol || 0)) return; const e = [...g.e].filter(([, v]) => Math.abs(v) >= 1); const chs = new Set(e.map(([k]) => k.split("|")[2]));
+      e.forEach(([k, v]) => { const [d, bld, ch] = k.split("|"); if (inR(d)) items.push({ d, bld, ch, k: e.length < 2 ? N.tol : chs.size > 1 ? N.other : N.split, v }); }); });
+    const led = {}; ["all", "main", "annex"].forEach(b => { led[b] = L.tally(B.filter(x => (b === "all" || x.bld === b) && inR(x.ad)), o.parts, o.rg && o.rg.from, o.rg && o.rg.to, b); });
+    return { led, miss, items };
+  }
+  // 엔진 날짜표(eng) + 장부(led) → 예약표 · 예약 수는 장부, 파일 · 맞음 · 불일치는 엔진. 못 함(n_lack) = 번호 없는 칸 + 파일 기간 밖
+  function merge(eng, led, miss, files) {
+    const out = {}, F = new Set(files || []), cell = (d, ch) => { const o = out[d] || (out[d] = {}); return o[ch] || (o[ch] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0, n_skip: 0, n_miss: 0, n_lack: 0 }); };
+    Object.keys(led).forEach(d => Object.keys(led[d]).forEach(ch => { const e = cell(d, ch); e.sheet = led[d][ch].sheet; e.n_all = led[d][ch].n_all; }));
+    Object.keys(eng).forEach(d => Object.keys(eng[d]).forEach(ch => { const x = eng[d][ch]; if (!x.platform && !x.n_bad && !x.n_ok && !x.n_skip && !((led[d] || {})[ch])) return; const e = cell(d, ch); e.platform = x.platform; e.n_ok = x.n_ok; e.n_bad = x.n_bad; e.n_skip = x.n_skip || 0; if (F.has(ch)) e.n_lack += e.n_skip; }));
+    miss.forEach(m => { const e = cell(m.d, m.ch); e.n_miss++; e.n_lack++; });
+    return out;
+  }
+
+  // 월. o = { parts, M, rows(엔진 줄), chKey, fileChs, bld } → 그 달 밤 금액(표의 「예약표」)과 엔진이 대조한 금액의 차이를 줄마다 풀이
+  //   → { miss: [{ d, bld, ch, room, amt, why }], items: [{ bld, ch, k, v }] }
+  function month(o) {
+    const L = G.SettleLedger, files = new Set(o.fileChs || []), inM = d => d.slice(0, 7) === o.M, cells = new Map(), items = [], add = (bld, ch, k, v) => { if (Math.abs(v) >= 1) items.push({ bld, ch, k, v }); };
+    o.rows.forEach(r => { (r.cells || []).forEach(c => cells.set(String(Number(c.room) || c.room) + "|" + c.d, { r, c })); if (r.status === "OK") add(r.bldOf, o.chKey(r.ch), N.tol, r.diff || 0); });
+    const g = new Map();
+    (o.parts || []).forEach(p => (p.payload.nights || []).forEach(n => { const d = String(n[0]).slice(0, 10); if (n[2] !== "sold" || !inM(d)) return; const ad = String(n[6] || d).slice(0, 10), k = String(n[1]) + "|" + ad;
+      const ch0 = String(n[4] || "").trim(), e = g.get(k) || g.set(k, { k, bld: p.bld, ch: !ch0 || L.isNoCh(ch0) ? "채널 미확인" : o.chKey(ch0), room: String(n[1]), ad, a: 0, n: 0, tok: n[8] }).get(k); e.n++; e.a += Number(n[3]) || 0; }));
+    const miss = [], moves = [];
+    g.forEach(e => { const hit = cells.get(e.k);
+      if (!hit) { if (e.a && files.has(e.ch) && !L.isNonPlat(e.ch) && !L.isNoCh(e.ch)) { miss.push({ d: e.ad, bld: e.bld, ch: e.ch, room: e.room, n: 1, amt: e.a, why: e.tok ? "엔진이 대조하지 못한 칸" : "예약표 메모에 예약번호가 없습니다 → 메모에 플랫폼 · 예약번호를 적으면 다음 반영 때 대조됩니다" }); add(e.bld, e.ch, N.miss, e.a); } return; }
+      const rc = o.chKey(hit.r.ch || ""), own = inM(hit.c.d) ? Number(hit.c.amt) || 0 : 0;
+      if (rc && L.isNoCh(e.ch)) { moves.push({ bld: e.bld, from: e.ch, to: rc, v: e.a, n: e.n }); add(e.bld, rc, N.span, e.a - own); return; }   // 장부가 채널을 못 읽은 칸 → 엔진이 맞춘 플랫폼 줄
+      add(e.bld, e.ch, N.span, e.a - own);
+      if (rc && rc !== e.ch) { add(e.bld, e.ch, N.other, own); add(hit.r.bldOf, rc, N.other, -own); } });
+    // 앞 달에서 넘어온 칸의 이 달 밤 · 이 달 칸인데 밤이 다음 달에만 있는 경우는 위 span이 함께 센다
+    return { miss, items, moves };
+  }
+  G.SettleCover = { partsOf, daily, merge, month, NAME: N };
+})(typeof window !== "undefined" ? window : globalThis);

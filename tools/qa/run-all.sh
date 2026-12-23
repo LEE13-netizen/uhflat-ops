@@ -111,6 +111,10 @@ node "$QA/gsheet-settle-test.js" "$ROOT" "$W/node_modules/xlsx" "$W/stfx/예약�
 say "4-5. 정산 연동(결정 270 · 272): 예약표 파일 대신 구글이 보낸 정산 줄로 일일 · 월 대조 = 파일 올리기(가짜 예약표 + 플랫폼 5종) · 묶음에 손님 값 없음 · 서버 검사"
 python3 "$QA/settle-sync-fixture.py" "$W/ssfx" >/dev/null 2>&1 || { echo "[FAIL] 가짜 자료를 만들지 못함"; FAIL=1; }
 node "$QA/settle-sync-test.js" "$ROOT" "$W/node_modules/xlsx" "$W/ssfx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+# 재검수 ③: 파일을 올리기 전 · 뒤 예약표 금액이 같은지, 빠진 예약 · 나뉜 차이가 풀이되는지(지어낸 값)
+node "$QA/settle-same-sheet-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+node "$QA/settle-infile-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+node "$QA/settle-two-files-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 T_BASE=$((SECONDS-T_BASE))
 fi
 UI_MINE=$(printf '%s\n' "$MINE" | grep -x 'ui-.*')

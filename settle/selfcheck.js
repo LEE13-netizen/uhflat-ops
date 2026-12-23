@@ -95,10 +95,11 @@
   }
 
   // 월 합계 옆 "어디까지 검사받은 금액인지" 한 줄(설계 3장) — plat: 그 달 플랫폼 대조 결과 { done, problems } 또는 null, misc: 기타 결제 합계
+  // plat = { problems, compared: 대조한 예약 수, lack: 자료가 없어 대조 못 한 예약 수 } — 대조 0건 · 자료 부족이면 「통과」라고 하지 않는다(재검수 ③)
   function coverage(r, plat, misc) {
     const A = G.SettleAudit, parts = [];
     parts.push(r.items.length ? `자체 점검 확인 필요 ${r.items.length}건` : "자체 점검 통과");
-    parts.push(!plat ? "플랫폼 대조 전" : plat.problems ? `플랫폼 대조 불일치 ${plat.problems}건` : "플랫폼 대조까지 통과");
+    parts.push(!plat ? "플랫폼 대조 전" : plat.problems ? `플랫폼 대조 불일치 ${plat.problems}건` : plat.compared === 0 ? "플랫폼 대조 못 함(대조한 예약 0건)" : plat.unread && plat.unread.length ? plat.unread.join(" · ") : plat.lack ? `플랫폼 대조 일부만(자료 부족 ${plat.lack}건)` : "플랫폼 대조까지 통과");
     if (misc) parts.push(`기타 결제 ${A.won(misc)}원 = 대조할 파일 없음`);
     return parts.join(" · ");
   }

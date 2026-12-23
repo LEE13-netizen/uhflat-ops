@@ -1,7 +1,7 @@
 // 홈 = 커맨드 센터(2026-12-19 대표 지시 "메인 화면을 커맨드센터로 두고 홈으로 돌아가기를 모든 화면에 반영해서 돌아갈수있께 … 아이콘도 좀 넣어줘 커맨드센터용으로")
 //   ① 첫 화면 = 커맨드 센터(295) · 제목 · 메뉴에 같은 아이콘
 //   ② 모든 화면(메뉴에 보이는 것 전부 + 운영판 보기 3개) 위에 [커맨드 센터] 1번 → 커맨드 센터 · 빠진 화면 0
-//   ③ 머리줄 UHC 로고 = 홈 · 휴대폰 왼쪽 아래 둥근 단추(커맨드 센터에서는 숨김, 44px 이상, 넘침 0) · 띄운 창 × 옆 홈 → 창 닫고 커맨드 센터
+//   ③ 머리줄 UHC 로고 = 홈 · 휴대폰 맨 아래 홈 줄(커맨드 센터에서는 숨김, 44px 이상, 넘침 0) · 띄운 창 × 옆 홈 → 창 닫고 커맨드 센터
 //   ④ 0074 전: 돌아가기 줄은 지금처럼 「운영판」 · 단순 화면(룸메이드): 둥근 홈 단추를 두지 않음 — [전체 방 보기]의 [← 뒤로] 1번이 첫 목록(같은 뜻 단추 하나, 원칙 6)
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
@@ -125,7 +125,7 @@ async function boot(b, auth, opt) {
         rec('③ 휴대폰 홈 단추: 아래로 내리는 동안 비켜 있음(누르기 막힘) · 위로 올리면 다시(C6)', dn.away && dn.pe === 'none' && !up, JSON.stringify({ dn, up })); }
       await page.click('#homeFab'); await page.waitForTimeout(300);
       const on = await onC(page), f1 = await page.evaluate(() => document.getElementById('homeFab').hidden);
-      rec('③ 휴대폰: 커맨드 센터에선 숨김 · 다른 화면에선 왼쪽 아래 둥근 단추(44px 이상 · 넘침 0) → 커맨드 센터', f0 && !f.hid && f.w >= 44 && f.h >= 44 && f.l < 40 && f.bot < 60 && f.sw <= f.cw && on && f1, JSON.stringify({ f0, f, on, f1 }));
+      rec('③ 휴대폰: 커맨드 센터에선 숨김 · 다른 화면에선 맨 아래 한 줄(44px 이상 · 화면 폭 · 넘침 0 — 2026-12-23 E3) → 커맨드 센터', f0 && !f.hid && f.w >= 44 && f.h >= 44 && f.l === 0 && f.bot === 0 && f.w === f.cw && f.sw <= f.cw && on && f1, JSON.stringify({ f0, f, on, f1 }));
       await ctx.close(); }
     { const { ctx, page } = await boot(b, { dept: 'FO' }, { missing: true });
       await shut(page); await page.evaluate(() => document.querySelector('#tabs [data-tab="rooms"]').click()); await page.waitForTimeout(300);

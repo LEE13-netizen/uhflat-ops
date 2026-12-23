@@ -910,12 +910,12 @@
     if (keep) { const el = $(keep.id); if (el) { try { el.focus({ preventScroll: true }); if (keep.a != null) el.setSelectionRange(keep.a, keep.b); } catch (e) {} } }
   }
   // 2026-12-21 대표 지시(원문 "자동기록 칸이 상단 자리를 침범함 교정 필요"): PC에서 [자동 기록 n]이 칸 머리(absolute)에 떠서 탭 「오늘 업무 · 알림」을 덮음 →
-  //   탭이 보일 때는 [자동 기록 n]을 탭 줄 오른쪽 끝 자리(.chtabrow, 탭과 나란히 · 겹침 0)로 옮기고, 탭이 없으면 칸 머리로 되돌림. 단추 · 동작 · 결정 365(처음 닫힘)는 그대로
+  //   2026-12-23 E12(재검수): 탭 줄에 두니 칸이 400px일 때 탭 「공지 · 오늘 업무 · 알림」이 그 단추에 밀려 안 보임 → 거르기 칩 줄(.chchiprow) 끝으로. 칩이 한 줄에 안 들어가면 다음 줄로(밀어야 보이는 칩 0)
+  //   탭이 보일 때는 [자동 기록 n]을 그 자리(겹침 0)로 옮기고, 탭이 없으면 칸 머리로 되돌림. 단추 · 동작 · 결정 365(처음 닫힘)는 그대로
   function placeAuto() {
-    const row = $("chatTabRow"), tb = $("chatTabs"), hb = $("chatAutoBtn"), hd = document.querySelector("#chatPane .chhead"); if (!row || !tb || !hb || !hd) return;
+    const row = $("chatTabRow"), tb = $("chatTabs"), hb = $("chatAutoBtn"), hd = document.querySelector("#chatPane .chhead"), cr = $("chatChipRow"); if (!row || !tb || !hb || !hd || !cr) return;
     const inRow = !!S.embed && !tb.hidden; row.hidden = !!tb.hidden;
-    if (inRow && hb.parentNode !== row) row.appendChild(hb); else if (!inRow && hb.parentNode !== hd) hd.appendChild(hb);
-    row.classList.toggle("au", inRow && !hb.hidden);
+    if (inRow && hb.parentNode !== cr) cr.appendChild(hb); else if (!inRow && hb.parentNode !== hd) hd.appendChild(hb);
   }
   document.addEventListener("ops:cctabs", () => { if (S.embed) paintTabs(); });
   addEventListener("ops:notices", () => { if (S.embed) paintTabs(); });
@@ -1046,15 +1046,19 @@
   function paintBadge() {
     const n = S.unread, t = n > 99 ? "99+" : String(n);
     document.querySelectorAll(".chbadge").forEach(b => { b.textContent = n ? t : ""; b.hidden = !n; });
-    document.querySelectorAll("[data-chopen]").forEach(b => b.setAttribute("aria-label", (b.id === "chatFab" && maidCC() ? "커맨드 센터" : "업무 대화") + (n ? ` · 안 읽은 글 ${n}개` : "")));
+    document.querySelectorAll("[data-chopen]").forEach(b => b.setAttribute("aria-label", (b.id === "chatFab" ? fabName() : "업무 대화") + (n ? ` · 안 읽은 글 ${n}개` : "")));
   }
   // [web] 2026-12-19 대표 지시(Ops 11기 전달, 원문 "메이드 우측 채팅 톡방을 커맨드센터로 표기 확실하기 해서. 구현"):
   //   룸메이드 단순 화면(#fsView.fshk)에서는 오른쪽 아래 둥근 단추 = 커맨드 센터 아이콘 + 글자 「커맨드 센터」, 열린 창 제목도 「커맨드 센터」(한 화면 한 이름 — 원칙 6).
   //   다른 화면(머리줄 [업무 대화] · 시설 단순 화면 등)의 이름은 그대로 — 바꿀지는 대표에게 따로 묻는다(Ops 11기)
+  // [web] 2026-12-23 E2(재검수 — 결정 467): 떠 있던 둥근 단추가 [+ 린넨] · [✔ 입실 가능] · [오늘 가능]을 가림 → 단순 화면 맨 아래 단추 줄(.fsbar)의 한 칸으로.
+  //   js/app.js가 줄을 그릴 때 OPS.chatBarBtn()을 넣는다. 이름 · 누름 1번 · 안 읽은 수는 그대로
   const maidCC = () => !!document.querySelector("#fsView.fshk");
+  const fabName = () => maidCC() ? "커맨드 센터" : "업무 대화";
+  OPS.chatBarBtn = hk => { if (!S.on) return ""; const nm = hk ? "커맨드 센터" : "업무 대화", n = S.unread;
+    return `<button type="button" id="chatFab" class="fshelp fscc" data-chopen="1" aria-label="${nm}${n ? ` · 안 읽은 글 ${n}개` : ""}"><span class="chfi">${hk && OPS.Icons ? OPS.Icons.svg("center") : ICON}</span><span class="chft">${nm}</span><em class="chbadge"${n ? "" : " hidden"}>${n > 99 ? "99+" : n || ""}</em></button>`; };
   function ccLabel() {
-    const m = maidCC(), f = $("chatFab"), nm = m ? "커맨드 센터" : "업무 대화";
-    if (f) { const want = m ? "cc" : ""; if (f.dataset.cc !== want) { f.dataset.cc = want; f.classList.toggle("cc", m); f.querySelector(".chfi").innerHTML = m && OPS.Icons ? OPS.Icons.svg("center") : ICON; f.querySelector(".chft").textContent = m ? nm : ""; } }
+    const nm = fabName();
     const p = $("chatPane"); if (p) { p.setAttribute("aria-label", nm); const h = p.querySelector(".chhead h2"); if (h && h.firstChild && h.firstChild.nodeType === 3 && h.firstChild.nodeValue !== nm) h.firstChild.nodeValue = nm; }
   }
 
@@ -1067,7 +1071,7 @@
         <h2>업무 대화<small><i class="chlive" aria-hidden="true"></i>지점 전체 방 · 글은 1년 보관</small></h2><span id="chatAutoBtn" hidden></span></div>
       <div class="chtabrow" id="chatTabRow" hidden><div class="chtabs" id="chatTabs" role="tablist" aria-label="커맨드 센터 칸" hidden></div></div><div class="chtabp" id="chatTabP" role="tabpanel" hidden></div>
       <div class="chstat" id="chatStat" role="group" aria-label="업무 상태" hidden></div>
-      <div class="chchips" id="chatChips" role="group" aria-label="거르기"></div>
+      <div class="chchiprow" id="chatChipRow"><div class="chchips" id="chatChips" role="group" aria-label="거르기"></div></div>
       <p class="chmsgline" id="chatMsg" role="status" hidden></p>
       <div class="chbody"><div class="chfeed" id="chatFeed" aria-live="polite"></div><aside class="chauto" id="chatAuto" aria-label="자동 기록" hidden></aside></div>
       <div id="chatInBox">${inputHtml()}</div>`;
@@ -1197,11 +1201,6 @@
       const b = document.createElement("button"); b.type = "button"; b.id = "chatBtn"; b.className = "tgl chatbtn"; b.dataset.chopen = "1";
       b.innerHTML = `${ICON}<span>업무 대화</span><em class="chbadge" hidden></em>`;
       top.insertBefore(b, fd && fd.parentNode === top ? fd : null);
-    }
-    if (!$("chatFab")) {
-      const f = document.createElement("button"); f.type = "button"; f.id = "chatFab"; f.className = "chatfab"; f.dataset.chopen = "1";
-      f.innerHTML = `<span class="chfi">${ICON}</span><span class="chft"></span><em class="chbadge" hidden></em>`;
-      document.body.appendChild(f);
     }
     ccLabel(); paintBadge();
   }

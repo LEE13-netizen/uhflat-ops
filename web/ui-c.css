@@ -410,7 +410,7 @@
 #auditPanel .al-auto{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 #auditPanel .al-auto .sp-g{margin:0}
 
-/* 2026-12-19 홈 = 커맨드 센터(대표 지시): 아이콘 · 돌아가기 줄 · 로고 · 휴대폰 왼쪽 아래 둥근 단추 · 띄운 창 × 옆 */
+/* 2026-12-19 홈 = 커맨드 센터(대표 지시): 아이콘 · 돌아가기 줄 · 로고 · 휴대폰 맨 아래 한 줄 · 띄운 창 × 옆 */
 .ccico{flex:none;vertical-align:-4px}
 .backbar.ccback .home{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 #tabs [data-tab="center"] .ccico{margin-right:8px;vertical-align:-3px}
@@ -419,11 +419,15 @@ header .mark[data-home]{cursor:pointer;border-radius:var(--r-ctl,10px)}
 header .mark[data-home]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .homefab{display:none}
 @media (max-width:720px){
-  .homefab:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:40;width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:var(--shadow-2,0 4px 14px rgba(0,0,0,.14));font-weight:600;line-height:1}
-  .homefab span{font-size:11px}
-  .homefab{transition:transform .2s ease,opacity .2s ease}.homefab.away{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}   /* C6: 내리는 동안 비켜 있음 */
+  /* 2026-12-23 E3(재검수): 둥근 단추가 글자 · 단추 위에 떠 있던 것 → 맨 아래 한 줄(불투명, 단순 화면 아래 단추 줄과 같은 자리). 본문 · 붙은 줄 · 알림은 그 위로 */
+  body.hasfab{--homebar:calc(49px + env(safe-area-inset-bottom,0px))}
+  .homefab:not([hidden]){display:flex;align-items:center;justify-content:center;gap:8px;position:fixed;left:0;right:0;bottom:0;z-index:40;width:100%;height:var(--homebar);padding:0 0 env(safe-area-inset-bottom,0px);border:0;border-top:1px solid var(--line);border-radius:0;background:var(--card);color:var(--ink);font-size:15px;font-weight:600;line-height:1}
+  .homefab:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+  body.hasfab .opstoast,body.hasfab .undobar{bottom:calc(var(--homebar) + 10px)}
+  body.hasfab .bulkbar,body.hasfab .asgb-foot{bottom:calc(var(--homebar) + 8px)}
+  .homefab{transition:transform .2s ease,opacity .2s ease}.homefab.away{transform:translateY(100%);opacity:0;pointer-events:none}   /* C6: 내리는 동안 비켜 있음 */
   @media(prefers-reduced-motion:reduce){.homefab{transition:none}}
-  body.hasfab footer{padding-bottom:84px}
+  body.hasfab footer{padding-bottom:calc(var(--homebar) + 16px)}
 }
 #dlg .dlg>.dlghome{position:sticky;top:6px;z-index:3;float:right;margin:0 6px 0 0;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:0;background:var(--fill,var(--soft));color:var(--ink)}
 #dlg .dlg>.dlghome:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}

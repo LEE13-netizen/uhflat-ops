@@ -1367,6 +1367,8 @@ body.ctltv .viewsw{display:none!important}
 .top>.whead-theme{flex:none}
 @media(min-width:601px){.top>.whead-theme{margin-left:auto}.top>.whead-theme~.me{margin-left:0}.top>#connDot~.whead-theme{margin-left:0}}
 @media(max-width:600px){.top>.whead-theme{width:38px;height:38px;padding:0;justify-content:center}.top>.whead-theme span{display:none}.top>.whead-theme svg{width:18px;height:18px}body.webhead .top{column-gap:6px}body.webhead .top .whoami{padding:0 4px}}
+/* 2026-12-23 E7(재검수): SYSTEM OWNER 휴대폰 머리줄은 단추가 하나 더 있어 합이 400px → 화면이 옆으로 늘고 밝기 단추가 잘림. 그 폭에서만 시계를 뺀다(휴대폰 맨 위에 시각이 있음, 단추는 모두 그대로) */
+@media(max-width:419px){.top:has(#adminBtn:not([hidden])) .clock{display:none}.top:has(#adminBtn:not([hidden]))>#connDot{margin-left:auto}}
 /* [web] 2026-12-02 야간 기록(직원이 직접 적는 예약 오류·시설·컴플레인) */
 .nl-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center}
 .nl-k{margin:0;font-size:13px;font-weight:700;color:var(--muted)}

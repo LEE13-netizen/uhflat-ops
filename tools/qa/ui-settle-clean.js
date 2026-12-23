@@ -251,7 +251,7 @@ function makeBook(day) {
     const rooms = {}; ['1201', '1202', '1203', '1204', '1205', '1206', '1207', '1208', '1209'].forEach(n => { rooms['main-' + n] = { b: 'main', no: n, type: '' }; }); rooms['annex-101'] = { b: 'annex', no: '101', type: 'FS' };
     localStorage.setItem('opsFrame:v1:roomSvc', JSON.stringify(svc));
     localStorage.setItem('opsFrame:v1:deliveries', JSON.stringify(dels));
-    localStorage.setItem('opsFrame:v1:roomDays', JSON.stringify({ [d1]: { cleanSheet: { 'main-1208': '준비완료', 'main-1209': '준비완료', 'main-1206': '객실청소' } } }));   // 청소표 연동 종류(1206은 준비완료 아님 → 그대로 확인 필요)
+    localStorage.setItem('opsFrame:v1:roomDays', JSON.stringify({ [d1]: { cleanSheet: { 'main-1208': '준비완료', 'main-1209': '준비완료', 'main-1206': '객실청소', 'main-1201': '객실청소', 'main-1202': '객실청소', 'main-1203': '재실청소', 'main-1204': '재실청소', 'main-1205': '객실청소', 'main-1207': '객실청소', 'annex-101': '전체재실' } }, [d2]: { cleanSheet: { 'main-1201': '객실청소', 'annex-101': '재실청소' } } }));   // 청소표 연동 종류(1206은 준비완료 아님 → 그대로 확인 필요)
     localStorage.setItem('opsFrame:v1:property', JSON.stringify({ main: { rooms } }));
     // 단가 · 업체 = 정산 기준값 한 곳(서버 settle_config, 시험판은 이 기기 opsSettleLocal:v1:cfg)
     localStorage.setItem('opsSettleLocal:v1:cfg', JSON.stringify({ clean_vendor: '가짜업체', clean_prices: { hist: [{ from: d2, prices: { main: { A: { 청소: 30000, 재실: 15000 } } }, by: '시험', at: 1 }], delivOn: { main: true, annex: false } } }));

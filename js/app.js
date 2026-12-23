@@ -90,10 +90,10 @@
   // 2026-12-23 재검수 B4: 채팅에 붙는 순간(ops-chat-on) 옮길 화면 — 처음 들어온 첫 화면이거나, 커맨드 센터를 보다 새로고침한 때만. 보던 다른 화면을 되살린 것이면 "" = 옮기지 않음.
   //   h = 1: 채팅에 붙기 전 임시 첫 화면에서 저장한 자리(직원이 고른 화면이 아니라 다음에도 첫 화면으로 본다)
   let chatWant = "", navved = false;
-  const viewSave = () => { try { if (!st.locked) sessionStorage.setItem(VIEW_KEY, JSON.stringify({ r: st.role, t: st.tab, d: st.rdate, td: st.today, rb: st.rb, sb: st.svcB || "", pb: st.pb || "", h: chatWant && !navved ? 1 : 0 })); } catch (e) {} };
+  const viewSave = () => { try { if (!st.locked) sessionStorage.setItem(VIEW_KEY, JSON.stringify({ r: st.role, t: st.tab, d: st.rdate, td: st.today, rb: st.rb, sb: st.svcB || "", pb: st.pb || "", h: chatWant && !navved && st.tab === (HOME[st.role] || "board") ? 1 : 0 })); } catch (e) {} };
   {
-    const t0 = mem.get("tab", ""), v0 = viewLoad(), has = t => !!t && TABS.some(x => x.id === t);
-    const back = has(t0) ? t0 : v0 && !v0.h && has(v0.t) ? v0.t : "", wait = !!back && TABS.some(x => x.id === back && x.chat) && !chatOn();   // wait = 채팅에 붙어야 열리는 화면(커맨드 센터)
+    const t0 = mem.get("tab", ""), v0 = viewLoad(), has = t => !!t && TABS.some(x => x.id === t && (x.chat || tabOk(x)));   // 없는 메뉴 · 볼 수 없는 메뉴면 처음 들어온 것처럼 첫 화면
+    const back = has(t0) ? t0 : v0 && !(v0.h && v0.t === (HOME[st.role] || "board")) && has(v0.t) ? v0.t : "", wait = !!back && TABS.some(x => x.id === back && x.chat) && !chatOn();   // wait = 채팅에 붙어야 열리는 화면(커맨드 센터)
     st.tab = wait || !back ? homeTab(st.role) : back; chatWant = wait ? back : back ? "" : "home"; mem.set("tab", "");
     if (v0) {
       if (v0.td === st.today && /^\d{4}-\d{2}-\d{2}$/.test(v0.d || "")) st.rdate = v0.d;

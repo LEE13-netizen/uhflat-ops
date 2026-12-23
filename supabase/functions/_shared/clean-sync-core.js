@@ -184,7 +184,13 @@
              file: { id: meta.fileId, name: meta.fileName, modified: meta.modified }, ms: meta.ms || 0, why: meta.why || "" };
   }
 
-  const API = { kstDate, kstHour, addDays, fileNameOf, driveQuery, pickFile, checkDate, contentMatch, judgeDateDiff, CONTENT_MIN, rowGuard, ROWS_MIN, ROWS_DROP, HOLD_MS, diff, applyPayload, fnv, EARLY_HOUR, rootOk, boundsOf, fitRanges, PUSH_FAIL };
+  // 「전체재실 마침」 날짜(clean_room_ref.full_ok)를 올려도 되는 때인가 — 그날 09:00(한국)부터.
+  //   새 청소표는 어제 표를 복사해 만들기 때문에, 자정~아침에 읽으면 어제 완료 표시가 오늘 완료로 남는다(한 번 남으면 늦은 날짜만 남기는 규칙이라 되돌아가지 않음).
+  //   운영 기록 12/14~12/23: 09시 전 완료 27건(12/16 00:01 · 12/21 00:16) 중 24건이 거짓, 그 밖의 날 첫 완료는 모두 10:11 이후(2026-12-23, Ops 11기 지시)
+  const DONE_FROM_HOUR = 9;
+  const doneOk = (nowMs, date) => nowMs >= Date.parse(date + "T00:00:00+09:00") + DONE_FROM_HOUR * 3600e3;
+
+  const API = { kstDate, kstHour, DONE_FROM_HOUR, doneOk, addDays, fileNameOf, driveQuery, pickFile, checkDate, contentMatch, judgeDateDiff, CONTENT_MIN, rowGuard, ROWS_MIN, ROWS_DROP, HOLD_MS, diff, applyPayload, fnv, EARLY_HOUR, rootOk, boundsOf, fitRanges, PUSH_FAIL };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanSyncCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

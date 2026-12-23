@@ -111,6 +111,16 @@ ok(!googleCalled, "서버는 구글을 부르지 않음(보내기 방식)");
 let nApply = count("gsheet_apply_clean"); s = await script();
 ok(s.file.status === "nochange" && !s.data && count("gsheet_apply_clean") === nApply && last("gsheet_sync_mark")?.body.p.status === "nochange", "수정 시각 같음 → 읽을 칸을 주지 않고 \"변경 없음\"(성공으로 표시)");
 
+// 2-1) 전체재실 마침(ok)은 그날 09:00(한국)부터만 올림 — 새벽에 읽은 어제 표 복사본의 완료 표시가 오늘 완료로 굳지 않게(2026-12-23)
+{
+  const real = Date.now, at = (h: string) => Date.parse(today + "T" + h + ":00+09:00");
+  const oks = () => Object.values(last("gsheet_ref_put")!.body.p.rooms).filter((v: any) => v.ok).length, us = () => Object.values(last("gsheet_ref_put")!.body.p.rooms).filter((v: any) => typeof v.u === "number").length;
+  const keep = [state.file_id, state.file_modified], keepSeen = seen, R: number[][] = [];
+  for (const h of ["00:16", "08:59", "09:00"]) { Date.now = () => at(h); state.file_modified = null; const n = count("gsheet_ref_put"); s = await script(); R.push([oks(), us(), count("gsheet_ref_put") - n]); }
+  Date.now = real; [state.file_id, state.file_modified] = keep; seen = keepSeen;
+  ok(R.every(x => x[2] === 1) && R[0][0] === 0 && R[1][0] === 0 && R[2][0] > 0 && R[0][1] > 0 && R[0][1] === R[2][1], "00:16 · 08:59 읽기 = 마침 0건(기준 숫자는 그대로), 09:00 읽기 = 마침 " + R[2][0] + "건");
+}
+
 // 3) 부르는 사람 확인
 const heads: Record<string, string>[] = [{}, { "x-sync-secret": "wrong" }, { "x-sync-secret": "push-secre" }, { "x-sync-secret": "push-secret-x" }, { "x-sync-secret": "" }, { Authorization: "Bearer tok-fo" }];
 const bad = []; for (const h of heads) bad.push(await post({ step: "plan" }, h));

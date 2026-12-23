@@ -22,13 +22,16 @@
   const roomTxt = (dong, no) => (dong === "annex" ? "신관 " : "") + no + "호";
   const md = iso => { const p = String(iso || "").split("-"); return p.length === 3 ? (+p[1]) + "/" + (+p[2]) : String(iso || ""); };
 
-  // WINGS 상태 글자 → 예약 / 취소 / 노쇼. 실제 글자 종류는 질문 133(대표 · 프론트가 알려 줌) 뒤 보강 — 모르는 글자는 "예약"
+  // WINGS 상태 글자 → 예약 / 취소 / 노쇼. 모르는 글자는 대조에서는 "예약"(known()으로 따로 알림)
+  //   2026-12-23 결정 470: 옛 야간 검수 na/가 쓰던 윙스 코드를 넣음 — X가 든 코드(X · CX · RX · XX) · RC = 취소(na/ staffLogKindLabel · v3dWingsStays), NS = 노쇼, RR · RS · CI · CO … = 정상(na/ CI_STS_CODES)
   function wState(t) {
     const s = String(t || "").trim();
-    if (/취소|cancel|^cxl$|^cx$|^cn$/i.test(s)) return "cancel";
+    if (/취소|cancel|^(cxl|cx|cn|x|xx|rx|rc)$/i.test(s)) return "cancel";
     if (/노쇼|no[\s-]?show|^ns$/i.test(s)) return "noshow";
     return "live";
   }
+  // 아는 상태 글자인가(취소 · 노쇼 · 정상). 아니면 화면이 "모르는 상태"로 알리고 체크인으로 단정하지 않는다
+  const wKnown = t => wState(t) !== "live" || /^(rr|rs|r|ci|i|in|co|o|out|du|ok|예약|예약완료|예약확정|확정|재실|투숙|투숙중|입실|체크인|퇴실|체크아웃|check[\s-]?in|check[\s-]?out|reserved|confirmed)$/i.test(String(t || "").trim());
   const W_TXT = { live: "예약", cancel: "취소", noshow: "노쇼" };
   const L_TXT = { future: "예정", stay: "투숙", out: "퇴실", noshow: "노쇼", gone: "예약표에서 사라짐" };
   const wGone = s => s === "cancel" || s === "noshow";
@@ -53,6 +56,7 @@
       for (let i = 0; i < Math.min(aoa.length, 15); i++) {
         const r = (aoa[i] || []).map(hk), cr = r.findIndex(x => R0.includes(x)), co = r.findIndex(x => O0.includes(x));
         if (cr < 0) continue;
+        out.sts = r.some(x => x === "상태" || x === "sts");   // readWings가 읽는 상태 칸이 있는가(없으면 취소를 알 수 없음)
         out.total = aoa.slice(i + 1).filter(x => t((x || [])[cr])).length;   // 2026-12-22 재검수: 예약번호가 있는 줄 수(readWings가 객실 · 날짜 빈 줄을 말없이 빼서 비교용)
         if (co < 0) return out;
         out.has = true;
@@ -65,7 +69,7 @@
   // readWings 줄마다 .ota(글자 그대로, 없으면 "")를 붙인다. 돌려줌 = { has, n(OTA번호 있는 줄) }
   function addOta(rows, wb, X) {
     const m = otaMap(wb, X); let n = 0;
-    (rows || []).forEach(w => { w.ota = m.map.get(norm(w.resNo)) || ""; if (w.ota) n++; });
+    (rows || []).forEach(w => { w.ota = m.map.get(norm(w.resNo)) || ""; if (w.ota) n++; w.noSts = m.sts === false; });
     return { has: m.has, n, rows: (rows || []).length, total: m.total == null ? (rows || []).length : m.total };
   }
   // OTA번호 → 맞출 열쇠들(전체 + 6자리 넘는 조각 — 윙스 접미번호 "-1" 등은 버림, 옛 야간 검수 na/와 같은 규칙)
@@ -214,5 +218,5 @@
     };
   }
   const kindName = k => KIND[k];
-  G.SettleDbRecon = { compare, memoIndex, otaMap, addOta, otaKeys, resKeysOf, resShow, chunks, sheetBookings, kindName, wState, chan, splitRoom, roomTxt, md, W_TXT, L_TXT, BN };
+  G.SettleDbRecon = { compare, memoIndex, otaMap, addOta, otaKeys, resKeysOf, resShow, chunks, sheetBookings, kindName, wState, wKnown, chan, splitRoom, roomTxt, md, W_TXT, L_TXT, BN };
 })(typeof window !== "undefined" ? window : globalThis);

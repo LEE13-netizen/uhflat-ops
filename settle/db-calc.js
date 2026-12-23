@@ -59,6 +59,7 @@
       // 2026-12-22 Ops 후속: 카드번호 모양으로 비운 칸도 "못 구한 연락처" → 내보낼 때 객실 호수(sheetRow)
       if (/(?:\d[ -]?){13,}/.test(c)) { x.row[14] = ""; x.src = Object.assign({}, x.src, { contact: "객실번호(카드번호 모양 비움)" }); cardFix++; r.issues.push({ b, w: x.w || {}, text: "연락처 칸에 카드번호처럼 보이는 숫자가 있어 객실 호수로 바꿨습니다 — 예약표 메모 확인" }); }
     }));
+    r.issues = r.issues.filter(i => stOf(i.w) !== "cancel");   // 취소 줄은 시트로 나가지 않으므로 16칸 확인도 하지 않음(결정 470)
     return { r, cardFix };
   }
   // [2026-12-17 대표 지시 "윙스 자료 넣으면 바로 출력" · "필요한건 고객 성함 체크인아웃 날짜 리드타임 뭐 금액 투숙객단위 … 해봐야 연락처정도"]
@@ -106,6 +107,15 @@
     out.contacts = contacts && contacts.rows ? { filled: fillContacts(out, contacts.rows) } : { err: (contacts && contacts.err) || "" };
     return out;
   }
+  // [2026-12-23 대표 결정 470 = 가] 시트로 나가는 모든 길(날짜 복사 · 행 복사 · 엑셀)에서 윙스 취소 줄은 빼고, 노쇼는 투숙/취소 칸 「노쇼」 + 금액 그대로.
+  //   모르는 상태 글자는 「체크인」으로 단정하지 않고 그 칸을 비워 둠(화면이 "모르는 상태 n건"). 상태 칸이 없는 파일은 예전처럼 「체크인」(화면이 "취소 확인 못 함").
+  //   판정은 대조 카드와 같은 함수(db-recon wState · wKnown, 원칙 4). 엔진(sdb.js, 원본 복사)은 상태를 보지 않으므로 여기서 처리
+  function stOf(w) { const R = G.SettleDbRecon; if (!R || !w || w.noSts) return "nosts"; const s = R.wState(w.status); return s !== "live" ? s : R.wKnown(w.status) ? "live" : "unknown"; }
+  const outRows = (out, b, ci, year) => out.r.res[b].filter(x => stOf(x.w) !== "cancel" && (ci == null || x.w.ci === ci) && (!year || String(x.w.ci).slice(0, 4) === year));
+  // 상태별 줄(취소 · 노쇼 · 모름) — 화면 안내용(이름 없음)
+  function stateRows(out, kind, ci, b) { return !out ? [] : ["main", "annex"].filter(k => !b || k === b).flatMap(k => out.r.res[k].filter(x => stOf(x.w) === kind && (ci == null || x.w.ci === ci)).map(x => ({ b: k, no: String(x.w.room), ci: x.w.ci, status: x.w.status || "(빈칸)" }))); }
+  // 체크인 해(시트 탭이 해마다 다름 — A26). 취소만 있는 해는 빼고
+  const years = (out, b) => !out ? [] : [...new Set((b ? [b] : ["main", "annex"]).flatMap(k => outRows(out, k).map(x => String(x.w.ci).slice(0, 4))))].sort();
   // 화면에 보일 것(이름 · 연락처 없음)
   function view(out) {
     const S = out.r.stats, g = (b, k) => S[b][k] || 0;
@@ -118,15 +128,17 @@
   // 내려받기 파일(na/ sdbXlsx와 같은 모양: 본관 · 신관 DB 시트 + 확인 필요)
   function xlsx(out) {
     const X = G.XLSX, E = D(), wb = X.utils.book_new();
-    ["main", "annex"].forEach(b => {
-      const aoa = [E.HEAD].concat(out.r.res[b].map(sheetRow)), ws = X.utils.aoa_to_sheet(aoa);
+    const ys = years(out), parts = ["main", "annex"].flatMap(b => ys.length > 1 ? ys.map(y => [b, y]) : [[b, ""]]);   // 해가 섞이면 시트도 해마다(A26)
+    parts.forEach(([b, y]) => {
+      const aoa = [E.HEAD].concat(outRows(out, b, null, y).map(sheetRow)), ws = X.utils.aoa_to_sheet(aoa);
       for (let r = 1; r < aoa.length; r++) for (const c of [0, 1, 6]) { const a = X.utils.encode_cell({ r, c }); if (ws[a] && ws[a].t === "n") ws[a].z = "yyyy-mm-dd"; }
       ws["!cols"] = [12, 12, 8, 8, 22, 12, 12, 8, 6, 12, 12, 7, 7, 9, 26, 10].map(w => ({ wch: w }));
-      X.utils.book_append_sheet(wb, ws, `서초(${BN[b]}) DB`);
+      X.utils.book_append_sheet(wb, ws, `${y ? y + "년 " : ""}서초(${BN[b]}) DB`);
     });
-    const iss = [["동", "윙스 객실", "체크인", "체크아웃", "예약번호", "내용"]].concat(out.r.issues.map(i => [BN[i.b], i.w && i.w.wingsRoom, i.w && i.w.ci, i.w && i.w.co, i.w && i.w.resNo, i.text]));
+    const iss = [["동", "윙스 객실", "체크인", "체크아웃", "예약번호", "내용"]].concat(out.r.issues.map(i => [BN[i.b], i.w && i.w.wingsRoom, i.w && i.w.ci, i.w && i.w.co, i.w && i.w.resNo, i.text]))
+      .concat(["cancel", "noshow", "unknown"].flatMap(k => stateRows(out, k).map(x => [BN[x.b], x.no, x.ci, "", "", k === "cancel" ? "윙스 취소 — DB 시트에서 뺌" : k === "noshow" ? "노쇼로 넣음" : `모르는 윙스 상태 "${x.status}" — 투숙/취소 칸 비움`])));
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(iss), "확인 필요");
-    const first = out.r.res.main[0] || out.r.res.annex[0];
+    const first = outRows(out, "main")[0] || outRows(out, "annex")[0];
     return { bytes: X.write(wb, { type: "array", bookType: "xlsx" }), name: `서초_DB변환_${first ? E.isoOfSerial(first.row[0]) : ""}.xlsx` };
   }
   // [2026-12-17 대표 결정 271 = 가 "모두 권장안"] 못 구한 칸은 내보낼 때 빈칸: 국적을 못 찾아 KOR로 채운 칸(연락처는 2026-12-22부터 호수 — 아래).
@@ -136,10 +148,11 @@
     // [2026-12-22 대표 지시 — 결정 271 중 연락처만 바꿈] 못 구한 연락처 = 빈칸 → 객실 호수(본관 · 신관 모두, 윙스 표기 "3xxx"가 아니라 실제 호수)
     if (/^객실번호/.test(String(s.contact || ""))) r[14] = x.w && x.w.room ? String(x.w.room) : String(r[14] == null ? "" : r[14]).replace(/^3(\d{3,4})$/, (m, d) => String(+d));
     if (s.nation === "기본값") r[11] = "";
+    { const k = stOf(x.w); if (k === "noshow") r[13] = "노쇼"; else if (k === "unknown") r[13] = ""; }   // 결정 470
     return r;
   }
   // 행 복사(머리글 없이 16열 탭 구분) — 날짜 복사와 같은 함수(rowsDate)
-  function tsv(out, b) { return rowsDate(out, b, null).map(r => r.join("\t")).join("\n"); }
+  function tsv(out, b, year) { return rowsDate(out, b, null, year).map(r => r.join("\t")).join("\n"); }
   // [2026-12-15 대표 지시 · 결정 248~250] 날짜별 명단: 체크인 날짜(248 = 가)마다 본관 · 신관 줄 + 어긋남(249 = 가: 대조 + 16열 확인 필요).
   //   입력은 이미 화면에 있는 값뿐(윙스 줄 · 변환 결과 · 대조 결과) — 저장 · 서버 호출 없음. 이름 · 연락처 번호는 넣지 않는다(연락처는 있음/없음만).
   //   wings = readWings rows, out = convert 결과(없으면 null), probs = 대조 probs([확인함] 뺀 것, 없으면 []), split = 목록 객실 id → { dong, no }
@@ -171,29 +184,22 @@
   //   지금(나) = 화면 [서초(본관) 복사] · [서초(신관) 복사]가 탭 구분 글로 복사. 나중(가) = 구글 스크립트가 시트 탭에 직접 쓸 때도 이 함수의 줄을 그대로 쓴다.
   //   칸 순서 = 시트 머리(2행)와 같은 HEAD 16칸: 체크인 · 체크아웃 · 객실타입 · 투숙 인원 · 예약자 성함 · 플랫폼 · 예약날짜 · 리드타임 · 숙박일 · 숙박비 · ADR · 국적 · 지역 · 투숙/취소 · 연락처 · 투숙인 구성.
   //   날짜 = yyyy-mm-dd, 숫자 = 쉼표 없는 숫자 글자(na/ tsv와 같음). 머리 줄은 넣지 않는다.
-  function rowsDate(out, b, ci) {
+  function rowsDate(out, b, ci, year) {
     const E = D(), iso = n => n === "" || n === null || n === undefined ? "" : E.isoOfSerial(n);
-    return out.r.res[b].filter(x => ci == null || (x.w && x.w.ci === ci)).map(x => sheetRow(x).map((v, i) => i === 0 || i === 1 || i === 6 ? iso(v) : String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ")));
+    return outRows(out, b, ci, year).map(x => sheetRow(x).map((v, i) => i === 0 || i === 1 || i === 6 ? iso(v) : String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ")));
   }
   // 이 날짜(체크인)만 행 복사 — tsv와 같은 모양
   function tsvDate(out, b, ci) { return rowsDate(out, b, ci).map(r => r.join("\t")).join("\n"); }
   // [2026-12-22 대표 지시] 날짜별 DB 복사: 변환 결과의 체크인 날짜마다 본관 · 신관 줄 수(날짜 순)
   function copyDays(out) {
     const m = new Map(); if (!out) return [];
-    ["main", "annex"].forEach(b => out.r.res[b].forEach(x => { const ci = x.w && x.w.ci; if (!ci) return; const e = m.get(ci) || { ci, main: 0, annex: 0 }; e[b]++; m.set(ci, e); }));
+    ["main", "annex"].forEach(b => out.r.res[b].forEach(x => { const ci = x.w && x.w.ci; if (!ci) return; const e = m.get(ci) || { ci, main: 0, annex: 0 }; if (stOf(x.w) !== "cancel") e[b]++; m.set(ci, e); }));
     return [...m.values()].sort((a, b) => (a.ci < b.ci ? -1 : 1));
   }
   // 여러 날짜 한 번에: 체크인 날짜 순으로 이어 붙임
   function rowsDates(out, b, cis) { return cis.slice().sort().reduce((a, ci) => a.concat(rowsDate(out, b, ci)), []); }
-  // [2026-12-22 재검수 C7] 윙스에서 취소 · 노쇼인 줄(엔진은 상태를 보지 않고 16칸에 「체크인」 + 금액으로 넣음 — sdb.js는 원본 복사라 그대로).
-  //   시트에 어떻게 적을지는 대표 질문 470 답을 기다리는 중 → 지금은 어느 줄인지 찾아 화면에 보이기만 하고, 복사 내용은 바꾸지 않는다. 답이 오면 sheetRow · rowsDate 한 곳에서 처리
-  const goneOf = w => { const R = G.SettleDbRecon, s = R ? R.wState(w && w.status) : "live"; return s === "cancel" ? "취소" : s === "noshow" ? "노쇼" : ""; };
-  function goneRows(out, b, ci) {
-    if (!out) return [];
-    return (b ? [b] : ["main", "annex"]).flatMap(k => out.r.res[k].filter(x => goneOf(x.w) && (ci == null || x.w.ci === ci)).map(x => ({ b: k, no: String(x.w.room), ci: x.w.ci, what: goneOf(x.w) })));
-  }
   // 윙스 상태 글자마다 건수 — 취소를 뜻하는 모르는 글자가 있으면 사람이 알아볼 수 있게(질문 133)
   function statusWords(rows) { const m = {}; (rows || []).forEach(w => { const k = w.status || "(빈칸)"; m[k] = (m[k] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); }
   const HEAD16 = () => D().HEAD.slice();
-  G.SettleDb = { kindOf, mergeWings, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, rowsDates, copyDays, goneOf, goneRows, statusWords, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
+  G.SettleDb = { kindOf, mergeWings, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, rowsDates, copyDays, stOf, stateRows, years, statusWords, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

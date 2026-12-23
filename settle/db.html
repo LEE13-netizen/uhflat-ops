@@ -118,7 +118,7 @@ details.opt{margin-top:var(--sp-3)}
 .qc-r{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:6px 0;border-bottom:1px solid var(--hair)}
 .qc-d{display:inline-flex;align-items:center;gap:8px;min-width:118px;min-height:44px;font-variant-numeric:tabular-nums}
 .qc-d input{width:20px;height:20px}
-.qc-ok{flex-basis:100%;margin:0}.qc-ok:empty{display:none}.qc-gone{flex-basis:100%;margin:0;color:var(--c-danger);font-weight:600}
+.qc-ok{flex-basis:100%;margin:0}.qc-ok:empty{display:none}.qc-mb{display:contents}.qc-gone{flex-basis:100%;margin:0}
 .qc-multi{margin-top:var(--sp-2)}
 .dpick{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0 0}
 .dpick label{font-weight:700}
@@ -185,9 +185,9 @@ details.opt{margin-top:var(--sp-3)}
   <section class="card" id="qcCard" hidden>
     <h2>날짜별 DB 복사</h2>
     <p class="sub" style="margin:0 0 var(--sp-2)">체크인 날짜마다 단추 1번 → DB 시트 「YYYY년 서초(본관/신관) DB」 탭 맨 아래에 붙여 넣기. 여러 날짜는 체크하고 아래 [고른 날짜 …]. 틀린 줄은 아래 ②에서 확인합니다(복사는 지금 해도 됩니다).</p>
-    <div id="goneBox" hidden></div><!-- 2026-12-22 재검수 C7: 취소 · 노쇼가 「체크인」으로 들어가는 것을 크게 알림(시트에 적는 방식은 질문 470 답 뒤) -->
+    <div id="goneBox" hidden></div><!-- 2026-12-22 재검수 C7: 결정 470 = 가: 뺀 취소 · 노쇼 · 모르는 상태 -->
     <div class="qc" id="qcList" role="list"></div>
-    <div class="act qc-multi"><button type="button" class="btn" id="qcAll">모두 고르기</button><button type="button" class="btn main" data-qmulti="main" disabled>고른 날짜 본관 복사</button><button type="button" class="btn main" data-qmulti="annex" disabled>고른 날짜 신관 복사</button></div>
+    <div class="act qc-multi"><button type="button" class="btn" id="qcAll">모두 고르기</button><span id="qcMulti" class="qc-mb"></span></div>
     <p class="sub" id="qcMsg" role="status" aria-live="polite" style="margin:0"></p>
   </section>
 
@@ -225,8 +225,7 @@ details.opt{margin-top:var(--sp-3)}
     <div class="grid" id="grid"></div>
     <div class="act">
       <button type="button" class="btn main" id="dl">엑셀 내려받기 (본관 · 신관 · 확인 필요)</button>
-      <button type="button" class="btn" data-copy="main">본관 행 복사</button>
-      <button type="button" class="btn" data-copy="annex">신관 행 복사</button>
+      <span id="cpAll" class="qc-mb"><button type="button" class="btn" data-copy="main">본관 행 복사</button><button type="button" class="btn" data-copy="annex">신관 행 복사</button></span>
     </div>
     <p class="sub">내려받은 파일 · 복사한 글에는 손님 개인정보가 있습니다 — DB 시트에 붙인 뒤 지워 주세요.</p>
     <button type="button" class="btn fold" id="issMore" hidden aria-expanded="false" aria-controls="issFold"></button>
@@ -382,14 +381,19 @@ details.opt{margin-top:var(--sp-3)}
     st.rc = { res: R().compare(W, list, { full, sheet, sheetFrom, sheetTo, memoHas }), list, full, lastSync, from, to, sheetAt, name: st.parts.map(p => p.name).join(" + ") };
     drawRc();
   }
+  // 「정상 완료」를 막는 까닭(다 읽고 다 맞춰 봤을 때만): 못 읽은 파일 · 모르는 상태 · 상태 칸 없음 — 판정 · 저장 · 다음 할 일이 같이 씀
+  function holds() {
+    const W = st.wings ? st.wings.rows : [], uk = W.filter(w => SettleDb.stOf(w) === "unknown").length;
+    return [st.unread ? `읽지 못한 파일 ${st.unread}개` : "", uk ? `모르는 상태 ${uk}건 확인` : "", W.some(w => w.noSts) ? "상태 칸 없음 — 취소 확인 못 함" : ""].filter(Boolean);
+  }
   function drawRc() { drawRc0(); foldRc(); drawDate(); stepsNow(); }
   // 다음 할 일 한 줄: 틀린 줄(윙스 ↔ 예약표) + 확인 필요(16칸 빈 값)를 함께(윙스만 올려도 16열이 바로 나오므로)
   function stepsNow() {
     if (!st.out) return;
     // 2026-12-22 대표 지시: 복사가 먼저(틀린 줄을 고쳐야 복사할 수 있는 것처럼 읽히지 않게) → 틀린 줄은 "확인"
     if (!st.okAll) { steps(1, "윙스 파일 올림", "맨 위 「날짜별 DB 복사」에서 날짜마다 [복사]", "윙스 건수와 행 수가 다른 이유 확인"); return; }
-    const left = st.rc ? st.rc.left || 0 : 0, n = st.issN || 0, two = [], gone = SettleDb.goneRows(st.out).length;
-    if (gone) two.push(`취소 · 노쇼 ${gone}건 시트에서 확인`);
+    const left = st.rc ? st.rc.left || 0 : 0, n = st.issN || 0, two = [];
+    holds().forEach(h => two.push(h));
     if (left) two.push(`틀린 줄 ${left}건 확인`);
     if (n) two.push(`확인 필요 ${n}건 보기`);
     steps(1, "윙스 파일 올림", "맨 위 「날짜별 DB 복사」에서 날짜마다 [복사]", two.length ? two.join(" · ") : "✓ 틀린 줄 · 확인 필요 없음");
@@ -433,8 +437,8 @@ details.opt{margin-top:var(--sp-3)}
     }
     if (!probs.length) {
       const done = (r.probs.length ? ` · 확인함 ${r.probs.length}건` : "") + (st.blank ? ` · 객실 · 날짜가 비어 대조에서 빠진 줄 ${st.blank}건` : "");
-      if (st.unread) {   // 다 읽고 다 맞춰 봤을 때만 「정상 완료」
-        $("rcVerdict").innerHTML = `<div class="verdict wait">! 읽지 못한 파일 ${st.unread}개 — 위 빨간 파일 줄 확인<small>읽은 윙스 ${r.nWLive}건 · 예약표 ${r.nL}건은 모두 맞음${done}</small></div>` + basisLine(r);
+      if (holds().length) {   // 다 읽고 다 맞춰 봤을 때만 「정상 완료」
+        $("rcVerdict").innerHTML = `<div class="verdict wait">! ${esc(holds().join(" · "))}${st.unread ? " — 위 빨간 파일 줄 확인" : ""}<small>읽은 윙스 ${r.nWLive}건 · 예약표 ${r.nL}건은 모두 맞음${done}</small></div>` + basisLine(r);
         $("rcList").innerHTML = ""; $("rcHelp").textContent = ""; return;
       }
       $("rcVerdict").innerHTML = `<div class="verdict ok">✓ 정상 완료<small>윙스 ${r.nWLive}건 · 예약표 ${r.nL}건 모두 맞음${done}</small></div>` + basisLine(r);
@@ -571,18 +575,25 @@ details.opt{margin-top:var(--sp-3)}
   st.qsel = st.qsel || new Set();
   function drawQuick() {
     const days = SettleDb.copyDays(st.out); $("qcCard").hidden = !days.length; if (!days.length) return;
-    const cp = copiedGet(), gone = SettleDb.goneRows(st.out), gb = $("goneBox"); gb.hidden = !gone.length;
-    if (gone.length) { const c = w => gone.filter(x => x.what === w).length, kinds = ["취소", "노쇼"].filter(c).map(w => `${w} ${c(w)}`).join(" · "), open = !!(gb.querySelector("details") || {}).open;
-      gb.innerHTML = `<div class="verdict bad">⚠ 취소 · 노쇼 ${gone.length}건이 복사에 「체크인」 + 금액으로 들어 있습니다<small>${kinds} — 붙여 넣은 뒤 시트에서 아래 방을 직접 확인하세요</small></div><details class="opt"${open ? " open" : ""}><summary>어느 방인지 보기</summary><p class="sub" id="goneList">${gone.map(x => `${esc(R().roomTxt(x.b, x.no))} · 입실 ${esc(R().md(x.ci))} · ${x.what}`).join("<br>")}</p></details>`; }
-    const goneN = (ci, b) => gone.filter(x => x.ci === ci && (!b || x.b === b)).length;
+    const cp = copiedGet(), box = $("goneBox"), cx = SettleDb.stateRows(st.out, "cancel"), ns = SettleDb.stateRows(st.out, "noshow"), uk = SettleDb.stateRows(st.out, "unknown"), no = st.wings.rows.filter(w => w.noSts).length;
+    // 결정 470: 뺀 취소 · 노쇼로 넣은 줄은 늘 보이고(회색), 모르는 상태 · 상태 칸 없음은 확인 필요(노랑)
+    const opened = !!(box.querySelector("details") || {}).open, li = (t, L) => L.map(x => `${esc(R().roomTxt(x.b, x.no))} · 입실 ${esc(R().md(x.ci))} · ${esc(t(x))}`);
+    const list = li(() => "취소 — 뺌", cx).concat(li(() => "노쇼로 넣음", ns), li(x => `상태 "${x.status}" — 투숙/취소 칸 비움`, uk));
+    box.hidden = !list.length && !no;
+    box.innerHTML = (uk.length || no ? `<div class="verdict wait">! ${[uk.length ? `모르는 상태 ${uk.length}건 — 투숙/취소 칸을 비워 뒀습니다. 시트에서 직접 적으세요` : "", no ? `윙스 파일에 상태 칸 없음(${no}줄) — 취소 확인 못 함` : ""].filter(Boolean).join(" · ")}</div>` : "")
+      + (cx.length || ns.length ? `<p class="note" id="goneSum">${[cx.length ? `취소 ${cx.length}건 뺐음` : "", ns.length ? `노쇼 ${ns.length}건은 「노쇼」로 넣음` : ""].filter(Boolean).join(" · ")}</p>` : "")
+      + (list.length ? `<details class="opt"${opened ? " open" : ""}><summary>어느 방인지 보기</summary><p class="sub" id="goneList">${list.join("<br>")}</p></details>` : "");
+    const goneTxt = ci => [["cancel", "취소", "뺌"], ["noshow", "노쇼", "포함"], ["unknown", "모르는 상태", "확인"]].map(([k, n, t]) => { const c = SettleDb.stateRows(st.out, k, ci).length; return c ? `${n} ${c} ${t}` : ""; }).filter(Boolean).join(" · ");
     const btn = (ci, b, n) => { const at = cp[ci + "|" + b], nm = b === "main" ? "본관" : "신관";
       return `<button type="button" class="btn${at ? "" : " main"}" data-qcopy="${b}" data-ci="${esc(ci)}" ${n ? "" : "disabled"}>${at ? `✓ 복사함 ${hhmm(at).split(" ")[1]} · ` : ""}${nm} ${n}줄 복사</button>`; };
-    $("qcList").innerHTML = days.map(d => `<div class="qc-r" role="listitem"><label class="qc-d"><input type="checkbox" data-qpick="${esc(d.ci)}"${st.qsel.has(d.ci) ? " checked" : ""}> <b>${esc(dlab(d.ci))}</b></label>${btn(d.ci, "main", d.main)}${btn(d.ci, "annex", d.annex)}<span class="qc-ok sub" id="qcOk-${esc(d.ci)}"></span>${goneN(d.ci) ? `<span class="sub qc-gone">⚠ 취소 · 노쇼 ${goneN(d.ci)}줄 포함</span>` : ""}</div>`).join("");
-    document.querySelectorAll("[data-qmulti]").forEach(b => { b.disabled = !st.qsel.size; });
+    $("qcList").innerHTML = days.map(d => `<div class="qc-r" role="listitem"><label class="qc-d"><input type="checkbox" data-qpick="${esc(d.ci)}"${st.qsel.has(d.ci) ? " checked" : ""}> <b>${esc(dlab(d.ci))}</b></label>${btn(d.ci, "main", d.main)}${btn(d.ci, "annex", d.annex)}<span class="qc-ok sub" id="qcOk-${esc(d.ci)}"></span>${goneTxt(d.ci) ? `<span class="sub qc-gone">${esc(goneTxt(d.ci))}</span>` : ""}</div>`).join("");
+    // A26(2026-12-23): 시트 탭이 해마다 다르므로 고른 날짜에 두 해가 섞이면 해마다 단추를 나눈다
+    const ys = [...new Set([...st.qsel].map(ci => ci.slice(0, 4)))].sort();
+    $("qcMulti").innerHTML = (ys.length > 1 ? ys : [""]).flatMap(y => ["main", "annex"].map(b => `<button type="button" class="btn main" data-qmulti="${b}" data-year="${y}" ${st.qsel.size ? "" : "disabled"}>고른 날짜 ${y ? y + "년 " : ""}${b === "main" ? "본관" : "신관"} 복사</button>`)).join("");
     $("qcAll").textContent = st.qsel.size === days.length ? "모두 풀기" : "모두 고르기";
   }
   // 복사 한 번(날짜 하나 또는 여러 개) — 기존 날짜 복사와 같은 줄(rowsDate) · 같은 기록(이 기기 · 감사 기록 sdb-day)
-  function goneMsg(b, cis) { const n = cis.reduce((a, ci) => a + SettleDb.goneRows(st.out, b, ci).length, 0); return n ? ` ⚠ 취소 · 노쇼 ${n}줄이 「체크인」으로 들어 있습니다 — 시트에서 확인.` : ""; }
+  function goneMsg(b, cis) { const c = k => cis.reduce((a, ci) => a + SettleDb.stateRows(st.out, k, ci, b).length, 0), t = [c("cancel") ? `취소 ${c("cancel")}건 뺌` : "", c("noshow") ? `노쇼 ${c("noshow")}건 포함` : "", c("unknown") ? `모르는 상태 ${c("unknown")}건은 투숙/취소 칸 비움` : ""].filter(Boolean); return t.length ? ` (${t.join(" · ")})` : ""; }
   function copyRows(b, cis, done) {
     const rows = SettleDb.rowsDates(st.out, b, cis), text = rows.map(r => r.join("\t")).join("\n"), bn = b === "main" ? "본관" : "신관";
     if (!rows.length) { done(`서초(${bn}) 고른 날짜에 체크인 줄이 없습니다.`); return; }
@@ -597,7 +608,7 @@ details.opt{margin-top:var(--sp-3)}
   }
   $("qcCard").addEventListener("click", e => {
     const c = e.target.closest("[data-qcopy]"); if (c && st.out && !c.disabled) { const ci = c.dataset.ci; copyRows(c.dataset.qcopy, [ci], m => { const o = document.getElementById("qcOk-" + ci); if (o) o.textContent = m; $("qcMsg").textContent = m; }); return; }
-    const mu = e.target.closest("[data-qmulti]"); if (mu && st.out && st.qsel.size) { copyRows(mu.dataset.qmulti, [...st.qsel], m => { $("qcMsg").textContent = m; }); return; }
+    const mu = e.target.closest("[data-qmulti]"); if (mu && st.out && st.qsel.size) { copyRows(mu.dataset.qmulti, [...st.qsel].filter(ci => !mu.dataset.year || ci.startsWith(mu.dataset.year)), m => { $("qcMsg").textContent = m; }); return; }
     if (e.target.closest("#qcAll")) { const days = SettleDb.copyDays(st.out); if (st.qsel.size === days.length) st.qsel.clear(); else days.forEach(d => st.qsel.add(d.ci)); drawQuick(); }
   });
   $("qcCard").addEventListener("change", e => { const k = e.target.closest("[data-qpick]"); if (!k) return; k.checked ? st.qsel.add(k.dataset.qpick) : st.qsel.delete(k.dataset.qpick); drawQuick(); });
@@ -608,12 +619,13 @@ details.opt{margin-top:var(--sp-3)}
     if (v.noSheet) { const c = v.contacts || {}, got = c.filled || 0;
       const ct = got ? `연락처: OPS 손님 목록 ${got}건, 나머지는 객실 호수` : `연락처: 못 찾음 — 객실 호수로 복사${c.err ? " · " + c.err : ""}`;
       fn.textContent = `${ct} · 국적(윙스 국적, 없으면 빈칸)${v.masterRooms ? "" : " · 객실타입 · 인원(OPS 객실 정보 없음)"}`; }
+    { const ys = SettleDb.years(st.out); $("cpAll").innerHTML = (ys.length > 1 ? ys : [""]).flatMap(y => ["main", "annex"].map(b => `<button type="button" class="btn" data-copy="${b}" data-year="${y}">${b === "main" ? "본관" : "신관"} ${y ? y + "년 " : ""}행 복사</button>`)).join(""); }   // A26: 해마다 다른 탭
     const okAll = v.tiles.every(t => t.rows === t.wings);
     $("src16").innerHTML = `<span class="av-dot ${okAll ? (v.issues.length ? "w" : "") : "h"}"></span>${v.tiles.reduce((n, t) => n + t.rows, 0)}줄 · 확인 필요 ${v.issues.length}`;
     st.okAll = okAll; st.issN = v.issues.length; stepsNow();
-    const goneN = SettleDb.goneRows(st.out).length, words = SettleDb.statusWords(st.wings.rows);
-    $("verdict").innerHTML = !v.issues.length && okAll && !goneN ? '<div class="verdict ok">✓ 변환 완료 — 확인 필요 없음</div>' : `<div class="verdict ${okAll ? "wait" : "bad"}">! ${okAll ? "변환 완료 — " + [v.issues.length ? "확인 필요 " + v.issues.length + "건" : "", goneN ? "취소 · 노쇼 " + goneN + "건이 「체크인」으로 들어 있음" : ""].filter(Boolean).join(" · ") : "윙스 건수와 행 수가 다릅니다"}</div>`;
-    $("verdict").innerHTML += `<p class="sub" id="stWords">윙스 상태 글자: ${words.slice(0, 10).map(([k, n]) => esc(k) + " " + n + (SettleDb.goneOf({ status: k }) ? "(" + SettleDb.goneOf({ status: k }) + ")" : "")).join(" · ")}</p>`;
+    const hold = holds(), words = SettleDb.statusWords(st.wings.rows);
+    $("verdict").innerHTML = !v.issues.length && okAll && !hold.length ? '<div class="verdict ok">✓ 변환 완료 — 확인 필요 없음</div>' : `<div class="verdict ${okAll ? "wait" : "bad"}">! ${okAll ? "변환 완료 — " + [v.issues.length ? "확인 필요 " + v.issues.length + "건" : "", ...hold].filter(Boolean).join(" · ") : "윙스 건수와 행 수가 다릅니다"}</div>`;
+    $("verdict").innerHTML += `<p class="sub" id="stWords">윙스 상태 글자: ${words.slice(0, 10).map(([k, n]) => esc(k) + " " + n + (({ cancel: "(취소)", noshow: "(노쇼)", unknown: "(모름)" })[SettleDb.stOf({ status: k })] || "")).join(" · ")}</p>`;
     const tile = (n, l, tone) => `<div class="${tone || ""}"><b>${n}</b><small>${l}</small></div>`;
     $("grid").innerHTML = v.tiles.map(t => tile(t.rows + "행", `${t.name} — 윙스 ${t.wings}건과 ${t.rows === t.wings ? "같음" : "다름"}`, t.rows === t.wings ? "" : "bad")
       + tile(`${t.phone} / ${t.msg} / ${t.room}`, `${t.name} 연락처 휴대폰 / 메신저 / 못 찾음(호수)`)
@@ -633,7 +645,7 @@ details.opt{margin-top:var(--sp-3)}
       if (await S.api.findRun("sdb", period, key)) { box.innerHTML = '<span class="saved">✓ 이미 기록된 변환입니다(같은 파일 · 같은 표기)</span>'; return; }
       for (const f of st.files) await S.api.putFile({ kind: f.kind, sha256: f.sha256, name: f.name, rows: f.rows, total: null });
       const v = SettleDb.view(out);
-      await S.api.putRun({ kind: "sdb", period, files_key: key, engine_ver: SettleDb.ENGINE_VER, status: st.unread || v.issues.length || SettleDb.goneRows(out).length || v.tiles.some(t => t.rows !== t.wings) ? "확인 대기" : "정상 완료" },
+      await S.api.putRun({ kind: "sdb", period, files_key: key, engine_ver: SettleDb.ENGINE_VER, status: v.issues.length || holds().length || v.tiles.some(t => t.rows !== t.wings) ? "확인 대기" : "정상 완료" },
         v.tiles.map(t => ({ channel: t.name, sheet_total: 0, platform_total: 0, diff: 0, n_all: t.rows, n_ok: t.rows === t.wings ? t.rows : 0, n_mismatch: v.issues.filter(i => i.b === t.name).length, n_missing: Math.abs(t.wings - t.rows), n_dup: 0 })));
       box.innerHTML = '<span class="saved">✓ 기록 저장됨(파일 지문 · 건수만)</span>';
     } catch (e) { box.innerHTML = `<span class="failed">! ${esc(e.message)}</span><button type="button" class="btn" id="retry">다시 보내기</button>`; $("retry").onclick = async () => save(await SettleStore.ready()); }
@@ -647,7 +659,7 @@ details.opt{margin-top:var(--sp-3)}
   });
   document.addEventListener("click", e => {
     const btn = e.target.closest("[data-copy]"); if (!btn || !st.out) return;
-    const text = SettleDb.tsv(st.out, btn.dataset.copy), o = btn.textContent;
+    const text = SettleDb.tsv(st.out, btn.dataset.copy, btn.dataset.year), o = btn.textContent;
     const done = () => { btn.textContent = "복사됨"; setTimeout(() => { btn.textContent = o; }, 1800); };
     const fb = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (x) {} ta.remove(); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fb); else fb();

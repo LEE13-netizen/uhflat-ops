@@ -12,7 +12,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? '[PASS] ' : '[FAIL] ') + m
 const NOW0 = Date.parse('2026-12-09T10:00:00+09:00');
 function world(opt) {
   opt = opt || {};
-  const props = {}, cache = {}, log = [], triggers = [];
+  const props = { CS_QUEUE: '' }, cache = {}, log = [], triggers = [];   // CS_QUEUE 비움 = 청소 정산 처음 채우기 끝난 상태(그 시험은 clean-settle-test.js)
   const W = {
     props, cache, log, triggers, ops: [], google: [], now: NOW0,
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
@@ -212,8 +212,8 @@ ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.prop
 { const ws = world({ st: true }); ws.props.SYNC_SECRET = 's3cret';
   ws.settleOn(); ok(ws.triggers.some(t => t.fn === 'syncSettle' && t.n === 60) && ws.props.SETTLE_TARGETS === 'staging' && /하루 2번\(08시 · 23시\)/.test(ws.log.join('\n')), 'settleOn: 1시간마다 깨어나는 syncSettle(일은 08 · 23시만) · 처음엔 시험 DB만');
   // 하루 2번 08 · 23시(2026-12-18 대표 결정, 274 = 가 "07~23시 1시간마다"를 바꿈)
-  ws.now = Date.parse('2026-12-09T06:30:00+09:00'); ws.syncSettle(); ws.now = Date.parse('2026-12-09T10:00:00+09:00'); ws.syncSettle(); ws.now = Date.parse('2026-12-09T22:50:00+09:00'); ws.syncSettle();
-  ok(ws.ops.length === 0 && ws.google.length === 0, 'syncSettle: 08시 · 23시가 아니면(06:30 · 10:00 · 22:50) 아무것도 하지 않음 — 구글도 안 읽음');
+  ws.now = Date.parse('2026-12-09T06:30:00+09:00'); ws.syncSettle(); ws.now = Date.parse('2026-12-09T10:00:00+09:00'); ws.syncSettle(); ws.now = Date.parse('2026-12-09T21:50:00+09:00'); ws.syncSettle();   // 22시는 청소 정산(0102) 정기 시각이라 21:50
+  ok(ws.ops.length === 0 && ws.google.length === 0, 'syncSettle: 08시 · 23시가 아니면(06:30 · 10:00 · 21:50) 아무것도 하지 않음 — 구글도 안 읽음');
   ws.now = Date.parse('2026-12-09T08:10:00+09:00'); ws.syncSettle();
   const puts = ws.ops.filter(o => o.b.step === 'put'), raw = ws.ops.map(o => o.raw || '').join('\n');
   ok(ws.ops[0] && ws.ops[0].b.step === 'salt' && ws.ops.every(o => o.secret === 's3cret' && /vgdavojjtfchdlfzngtk/.test(o.url)) && puts.length >= 1 && puts.every(o => ['2026-11', '2026-12', '2027-01'].includes(o.b.part.ym) && o.b.src_modified === 'm1'), 'syncSettle: 열쇠 받기 → 지난달 · 이번 달 · 다음 달 묶음을 시험 DB에 보냄(비밀 머리글): ' + puts.map(o => o.b.part.ym + ' ' + o.b.part.bld + ' 칸 ' + o.b.part.cells).join(', '));
@@ -295,7 +295,7 @@ ok(w.fetchAll === 1 && spl.length === 2 && /fields=sheets\(v\)/.test(spl[0]) && 
   '예약표: 값 · 메모(vmask)와 월 경계 열(11/1 · 11/30~12/1 · 12/31)의 테두리(bmask)를 같이 받음 · 정상 반영');
 ok(spl.length === 2 && !/fields=sheets\(x\)/.test(spl.join(' ')), '예약표: 새 서버면 테두리 포함 전체 필드(mask)는 쓰지 않음');
 // 하루 실행 시간: 청소표 · 예약표 따로 쌓고, 어림 합계가 75분 넘으면 예약표 간격 15분 · 85분 넘으면 20분
-w.status(); ok(w.log.some(l => /오늘\(서울\) 실행 시간: 청소표 \d+분 · 예약표 \d+분 · 정산 \d+분 · 합계 \d+분/.test(l)) && typeof JSON.parse(w.props.USE_DAY).resv === 'number', 'status: 오늘 실행 시간(청소표 · 예약표 따로) · 지금 간격');
+w.status(); ok(w.log.some(l => /오늘\(서울\) 실행 시간: 청소표 \d+분 · 예약표 \d+분 · 정산 \d+분 · 청소 정산 \d+분 · 합계 \d+분/.test(l)) && typeof JSON.parse(w.props.USE_DAY).resv === 'number', 'status: 오늘 실행 시간(청소표 · 예약표 따로) · 지금 간격');
 const kd = new Date(w.now + 9 * 3600e3), mins = Math.max(60, kd.getUTCHours() * 60 + kd.getUTCMinutes()), day = kd.toISOString().slice(0, 10);
 const gapAt = totalMin => { w.props.USE_DAY = JSON.stringify({ d: day, clean: totalMin * 6e4 * mins / 1440, resv: 0 }); w.log.length = 0; w.status(); const m = w.log.join('\n').match(/간격 지금 (\d+)분/); return m && +m[1]; };
 ok(gapAt(50) === 5 && gapAt(74) === 10 && gapAt(80) === 15 && gapAt(88) === 20, '예약표 읽기 간격(결정 175): 하루 합계 어림 50분 → 5분 · 74분 → 10분 · 80분 → 15분 · 88분 → 20분');

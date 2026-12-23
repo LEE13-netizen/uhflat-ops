@@ -4,7 +4,7 @@
        하루 건수 = 판정 "정비 인정" 줄만 셈(직접 지정이 우선), 본관 배달은 D 재실에 더함, 배달 = 직접 입력 > 청소표 배달 칸,
        신관 배달 정산은 기본 꺼짐 · 본관은 기본 켜짐, 본관 · 신관 날짜가 다르면 파일 이름 날짜를 따름.
      AI 판정은 대표 결정 5로 뺐다(na/에도 기본 꺼짐).
-   - 자료 출처: "청소표 파일"(지금) 또는 "OPS 청소 기록"(자동, opsDay). 화면은 늘 어느 쪽으로 셌는지 표시한다.
+   - 자료 출처: 구글 청소표(자동, fromSheet — 0102) · "OPS 청소 기록"(자동, fromOps) · "청소표 파일"(올리기, readFile). 화면은 늘 어느 쪽으로 셌는지 표시한다.
    - 화면 · 저장과 떨어진 계산이라 시험(tools/qa/ui-settle-clean.js)에서 na/ 원본과 숫자를 대조한다. */
 (function (G) {
   "use strict";
@@ -140,7 +140,7 @@
   function delivWhy(book, day) {
     const w = [...new Set(BL.filter(b => ((book.days[day] || {})[b])).map(b => {
       if (!delivOn(book, b)) return "꺼짐"; const m = (book.delivery[day] || {})[b], d = book.days[day][b];
-      return m !== undefined && m !== null && m !== "" ? "직접 입력" : d.src === "ops" ? "더티룸 표시" : d.hasDelivCol ? "청소표 배달 칸" : "미입력"; }))];
+      return m !== undefined && m !== null && m !== "" ? "직접 입력" : d.src === "ops" || (d.src === "sheet" && d.delivSrc === "dirty" && d.hasDelivCol) ? "더티룸 표시" : d.hasDelivCol ? "청소표 배달 칸" : "미입력"; }))];
     const on = w.filter(x => x !== "꺼짐"); return on.length ? on.join(" + ") : w.length ? "배달 정산 꺼짐" : "기록 없음";
   }
   function finalStatus(book, day, b, x) { const o = book.ovr[rkey(day, b, x.room)]; if (o) return o; return x.status === "noshow" ? "skip" : x.status; }
@@ -304,6 +304,42 @@
     });
     return { any: !!(recs.main || recs.annex), unknownB };
   }
+  // ---------- 구글 청소표(자동, DB 규칙 0102) → 하루 기록 ----------
+  //   R = settle_clean_read(달): { list: { days, dup, checked_at } | null, rows: [{ date, bld, payload, src_modified, code }] }. 판정은 구글 안에서 같은 엔진(clean.js 사본)이 이미 했다 — 여기서는 코드를 말로 바꿀 뿐 다시 판정하지 않는다
+  //   메모 글은 오지 않는다. 준비완료(결정 455)는 0원 · 확인 필요 아님. 배달 칸이 없는 청소표는 OPS 더티룸 표시(결정 43 · 49 · 231)를 쓴다(opsDirty)
+  const SH_TYPE = { FS: "Family Suite", FT: "Family Twin", ST: "Standard Twin", SD: "Studio Double" };
+  const SH_WHY = { neg: "청소 안 함 표현", time: "시간 기입 없음", noshow: "노쇼", x: "정비X 표기", add: "추가건 표시(시간 없음)", part: "일부 공간만 청소 제외", nokind: "청소유형 없음" };
+  const SH_ISS = { dup: "같은 호수가 두 번 나옵니다", nokind: "청소유형 비어 있음 — 집계 제외", other: "정산 탭에 없는 청소유형 — 집계 제외", notype: "객실구분을 정산 줄에 연결하지 못함 — 집계 제외", skip: "정비 미실시 — 단가 제외", delivery: "메모에 이불 · 침구 전달 표기 — 배달 후보",
+    skipdone: "완료 표시가 있는데 시간 기입이 없어 제외됨 — 실제로 정비했다면 판정 상세에서 인정하거나 청소표에 시간을 적어 주세요", xdone: "청소 칸은 정비X인데 완료 칸에 완료 — 어느 쪽이 맞는지 확인", timeval: "메모의 시간이 글자가 아니라 시각 값이라 읽지 못해 제외됨 — 판정 상세에서 인정하거나 청소표에 글자로 적어 주세요" };
+  const SH_CODE = { tab: "청소표 탭을 찾지 못함", header: "청소표 머리글(12행)이 달라짐", gperm: "청소표를 읽을 권한 없음", shrink: "청소표 줄이 갑자기 절반 아래로 줄어 옛 자료를 그대로 둠" };
+  function fromSheet(book, R, ym, days, opsDirty, today) {
+    const list = R && R.list, has = new Set((list && list.days) || []), dup = new Set((list && list.dup) || []), by = {}; ((R && R.rows) || []).forEach(r => { by[r.date + "|" + r.bld] = r; });
+    book.gaps = {}; book.src = {}; let tab = null;
+    days.forEach(day => BL.forEach(b => {
+      const r = by[day + "|" + b], P = r && r.payload, gap = t => { (book.gaps[day] = book.gaps[day] || {})[b] = { text: t }; };
+      if (dup.has(day) && !P) return gap("같은 이름의 청소표 파일이 2개라 읽지 않음 — 하나만 남기면 다음에 저절로 읽습니다");
+      if (!P) return gap(r && r.code ? SH_CODE[r.code] + " — 청소표를 확인해 주세요" : !list ? "청소표를 아직 확인하지 않음" : has.has(day) ? "청소표를 아직 읽지 않음 — 다음 확인 때 저절로 들어옵니다" : "청소표 파일 없음");
+      const tv = new Set(P.iss.filter(x => x[0] === "timeval").map(x => x[1] + "|" + x[2])), sd = new Set(P.iss.filter(x => x[0] === "skipdone").map(x => x[1] + "|" + x[2]));
+      const L = P.list.map(x => ({ room: x[0], type: SH_TYPE[x[1]] || x[1] || null, kind: x[2], status: x[3] === 1 ? "count" : x[3] === 0 ? "skip" : "none", reason: SH_WHY[x[4]] || "", review: !!x[5], opt: "", done: !!x[6], memo: false, deliv: x[7], row: x[8] }));
+      const issues = P.iss.filter(x => x[0] !== "ready" && !(x[0] === "timeval" && sd.has(x[1] + "|" + x[2]))).map(x => ({ code: x[0], room: x[1], row: x[2], text: x[0] === "skipdone" && tv.has(x[1] + "|" + x[2]) ? SH_ISS.timeval : SH_ISS[x[0]] || x[0] }));
+      P.iss.filter(x => x[0] === "ready").forEach(x => L.push({ room: x[1], row: x[2], type: "", kind: "", status: "skip", reason: "준비완료 · 청구 없음", review: false, opt: "", done: true, memo: false, deliv: 0, ready: true }));
+      const add = (code, text) => issues.push({ code, room: "", row: "", text });
+      if (day === today) add("today", "오늘 청소표는 아직 적는 중 — 끝난 뒤 다시 확인");
+      if (P.dm) add("dmark", "청소표 위 날짜 칸이 파일 이름 날짜와 다름 — 파일 이름 날짜로 넣음. 전날 표를 복사만 한 것이 아닌지 확인");
+      if (r.code) add("stale", SH_CODE[r.code] + " — 앞서 읽은 자료로 보이는 중");
+      else if (dup.has(day)) add("stale", "같은 이름의 청소표 파일이 2개 — 앞서 읽은 자료로 보이는 중");
+      else if (list && !has.has(day)) add("stale", "드라이브에서 이 날짜 청소표가 보이지 않음 — 앞서 읽은 자료로 보이는 중");
+      const dirty = P.dcol ? 0 : (opsDirty ? opsDirty(day, b) : 0), rec = { src: "sheet", counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: L, hasDelivCol: !!P.dcol || dirty > 0, delivSum: P.dcol ? P.dsum : dirty, delivSrc: P.dcol ? "col" : "dirty", rows: P.rows, other: {}, issues, modified: r.src_modified };
+      L.forEach(x => { if (x.type && KINDS.includes(x.kind) && x.status === "count") rec.counts[x.type][x.kind]++; else if (x.status === "count") issues.push({ code: "other", room: x.room, row: x.row, text: "모르는 종류 · 객실구분이라 세지 못함" }); });
+      (book.days[day] = book.days[day] || {})[b] = rec;
+      if (!book.src[day] || book.src[day] < r.src_modified) book.src[day] = r.src_modified;
+      const last = Object.keys(P.tab || {}).sort().pop(); if (last && (!tab || last > tab.last || (last === tab.last && day > tab.day))) tab = { last, day };
+    }));
+    // 정산 탭: 가장 최근까지 적힌 파일의 것(파일 올리기 readFile과 같은 기준). 금액 · 단가는 오지 않아 검산 카드는 없음
+    book.settle = null;
+    if (tab) { const T = { main: {}, annex: {} }; BL.forEach(b => { const P = (by[tab.day + "|" + b] || {}).payload; Object.entries((P && P.tab) || {}).forEach(([d, o]) => { T[b][d] = Object.fromEntries(Object.entries(o).map(([k, v]) => { const [t, kd] = k.split("|"); return [kd ? (SH_TYPE[t] || t) + "|" + kd : t, v]; })); }); }); book.settle = { days: T, prices: { main: {}, annex: {} }, sheetAmount: {}, sheetCounts: { main: [], annex: [] }, file: tab.day.slice(5, 7) + tab.day.slice(8) + " 청소표", auto: true }; }
+    return { any: Object.keys(book.days).length > 0 };
+  }
   // 두 기록(OPS 자동 · 청소표 파일)의 하루 건수 비교 — 다른 칸 목록
   function compareDay(a, f, day) {
     const out = [];
@@ -317,5 +353,5 @@
     return out;
   }
 
-  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

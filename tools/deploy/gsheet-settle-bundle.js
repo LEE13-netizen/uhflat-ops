@@ -3,7 +3,7 @@
 //   배포: entrypoint gsheet-settle/index.ts, verify_jwt 끔(스크립트 비밀 머리글로 확인)
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.resolve(process.argv[2] || '.'), OUT = path.resolve(process.argv[3] || 'gsheet-settle-bundle');
-const names = ['gsheet-settle/index.ts', '_shared/common.ts', '_shared/settle-sync-core.js'];
+const names = ['gsheet-settle/index.ts', '_shared/common.ts', '_shared/settle-sync-core.js', '_shared/clean-settle-core.js'];
 const all = crypto.createHash('sha256');
 names.forEach(n => {
   const s = fs.readFileSync(path.join(ROOT, 'supabase/functions', n), 'utf8'), p = path.join(OUT, 'supabase/functions', n);

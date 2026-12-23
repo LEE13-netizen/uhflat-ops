@@ -410,9 +410,20 @@
   // 휴대폰 왼쪽 아래(엄지 자리) 둥근 홈 단추 · 띄운 창 머리 홈 단추 — 화면을 그릴 때마다 맞춤
   function homePaint() {
     const f = $("homeFab"); if (!f) return;
-    const nm = homeName(); f.hidden = !!st.locked || !ccHome() || atHome();   // 채팅 서버(0074) 전 · 단순 화면(이미 [← 뒤로] · 아래 단추 줄)은 지금 그대로 — 같은 뜻 단추를 두지 않음(원칙 6)   // 단순 화면은 이미 [← 뒤로] · 맨 아래 단추 줄이 있어 같은 뜻 단추를 두지 않음(원칙 6) f.setAttribute("aria-label", homeTo()); f.title = nm;
+    const nm = homeName(); f.hidden = !!st.locked || !ccHome() || atHome(); requestAnimationFrame(homeTopSee);   // 채팅 서버(0074) 전 · 단순 화면(이미 [← 뒤로] · 아래 단추 줄)은 지금 그대로 — 같은 뜻 단추를 두지 않음(원칙 6)   // 단순 화면은 이미 [← 뒤로] · 맨 아래 단추 줄이 있어 같은 뜻 단추를 두지 않음(원칙 6) f.setAttribute("aria-label", homeTo()); f.title = nm;
     f.innerHTML = (ccHome() ? CC_ICO(24) : `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/></svg>`) + `<span>홈</span>`;
     document.body.classList.toggle("hasfab", !f.hidden);
+  }
+  // 2026-12-23 재검수 A17: 화면 위 [커맨드 센터] 단추(.ccback)가 보이는 동안은 떠 있는 [홈]을 숨긴다 — 같은 일을 하는 단추가 둘이고, 떠 있는 쪽이 아래 단추 · 글 첫 글자를 가렸다. 위 단추가 화면 밖으로 나가면 다시 뜬다
+  let homeIO = null, homeSeen = null;
+  function homeTopSee() {
+    const f = $("homeFab"), b = document.querySelector("#view .ccback .home"); if (!f) return;
+    if (b === homeSeen) return; homeSeen = b; if (homeIO) homeIO.disconnect();
+    const on = v => f.classList.toggle("topseen", v);
+    if (!b || typeof IntersectionObserver !== "function") { on(false); return; }
+    const hd = document.querySelector("body>header"), ob = $("openbar"), h = x => x && !x.hidden && /sticky|fixed/.test(getComputedStyle(x).position) ? x.getBoundingClientRect().height : 0;
+    const q = b.getBoundingClientRect(); on(q.width > 0 && q.bottom > 0 && q.top < innerHeight);
+    homeIO = new IntersectionObserver(L => on(L[L.length - 1].isIntersecting), { rootMargin: `-${Math.round(h(hd) + h(ob))}px 0px 0px 0px` }); homeIO.observe(b);
   }
   // #649 C6(2026-12-19): 휴대폰 홈 단추가 목록 글을 가리지 않게 — 아래로 내리는 동안은 비켜 있고(살짝 내려가 흐려짐), 위로 올리거나 멈춰 맨 끝이면 다시. 누르는 자리 · 기능은 그대로
   { let y0 = 0, tk = 0;
@@ -3107,7 +3118,7 @@
     const ok = r.last_ok_at ? Date.parse(r.last_ok_at) : 0;
     if (ok && Date.now() - ok <= RESV_STALE && (r.fail_streak || 0) < 3) return "";
     const why = r.fail_streak && r.last_msg ? esc(String(r.last_msg).slice(0, 140)) : "자동 반영 소식이 없습니다(예약표 스크립트 확인)";
-    return `<p class="stale" role="alert">⚠️ <b>예약표 자동 반영 멈춤</b> · 마지막 성공 ${ok ? esc(hm(ok)) : "없음"} · ${why} — 그동안은 예약표를 올려서 이어 가세요</p>`;
+    return `<p class="stale" role="alert">⚠️ <b>예약표 자동 반영 멈춤</b> · 마지막 성공 ${ok ? esc(hm(ok)) : "없음"} · ${why} — 그동안은 예약표를 올려서 이어 가세요${canDrop() ? ` <button type="button" class="btn sm" data-resvgo="1">예약표 올리기 ▶</button>` : ""}</p>`;
   }
   async function resvConfirm(btn) {
     if (!OPS.SB) return;
@@ -4981,7 +4992,7 @@
     const blds = M.buildings || [];
     const active = st.manual.filter(m => OPS.Stays.dayN(m.start) + (m.nights | 0) >= OPS.Stays.dayN(today)).sort((a, b) => a.start.localeCompare(b.start) || String(a.no).localeCompare(String(b.no)));
     const lastSrc = (() => { const k = Object.keys(st.days).filter(x => st.days[x] && st.days[x].src && st.days[x].src.reservation).sort().pop(); return k ? st.days[k].src.reservation : null; })();
-    return `<div class="cols"><section class="card"><h2>예약표 반영</h2>
+    return `<div class="cols"><section class="card" id="resvUpCard"><h2>예약표 반영</h2>
         <p class="sub hint">예약표(.xlsx)를 올리면 오늘 기준으로 투숙 중인 객실이 입실일과 관계없이 전부 반영됩니다(장기 투숙 포함). 내일은 예정 상태로 함께 계산됩니다. 이름·연락처·예약번호는 저장하지 않습니다.${lastSrc ? ` 마지막 반영: ${esc(hm(lastSrc.at))} ${esc(lastSrc.file)}` : ""}</p>
         <label class="btn main" style="display:inline-flex;align-items:center;cursor:pointer">예약표 · 청소표 올리기<input type="file" id="rFile" accept=".xlsx,.xlsm" multiple hidden></label> <span class="sub" style="margin:0 0 0 6px">또는 화면 아무 곳에 파일을 끌어다 놓기</span>
         <div class="msg" id="rMsg" aria-live="polite">${esc(st.rMsg)}</div></section>
@@ -5715,7 +5726,7 @@
     const U = L.filter(x => x.urg), N = L.filter(x => !x.urg), more = U.length > OB_MAX && !st.obMore ? U.length - OB_MAX : 0;
     const hot = U.reduce((a, x) => a + x.n, 0), tot = L.reduce((a, x) => a + x.n, 0);
     bar.hidden = !L.length && !P.length && !ex;
-    bar.className = "openbar" + (hot ? " hot" : "") + (L.length && P.length ? " pgfold" : "") + (st.obProg ? " pgopen" : "") + (ccL ? " ccline" : !fpPhone() ? " obline" : "");   // #649 C3(2026-12-19): 커맨드 센터 밖 PC 화면도 같은 한 줄(칩 | 진행 막대) — 2단 카드 대신
+    bar.className = "openbar" + (hot ? " hot" : "") + (L.length > 1 ? " obmany" : "") + (L.length && P.length ? " pgfold" : "") + (st.obProg ? " pgopen" : "") + (ccL ? " ccline" : !fpPhone() ? " obline" : "");   // #649 C3(2026-12-19): 커맨드 센터 밖 PC 화면도 같은 한 줄(칩 | 진행 막대) — 2단 카드 대신
     const btn = x => x.pin ? `<button type="button" class="ob hot obpin" data-pinopen="${esc(x.pin)}" title="${esc(x.title)}">${esc(x.label)}</button>` : `<button type="button" class="ob ${x.urg ? "hot" : "n"}" ${x.note ? `data-notego="1"` : `data-gotab="${x.tab}"`} ${x.ctab ? `data-ctabgo="${x.ctab}"` : ""} ${x.k ? `data-bfset="${x.k}"` : ""} ${x.fx ? `data-fxlist="1"` : ""} ${x.asg ? `data-asgnone="1"` : ""} ${x.title ? `title="${esc(x.title)}"` : ""}>${esc(x.label)} <b>${x.n}</b></button>`;
     const shownU = more ? U.slice(0, OB_MAX) : U;
     const prog = P.length ? `<div class="obp">${P.map(x => { const pc = Math.round(100 * x.done / x.all);
@@ -10404,7 +10415,7 @@
   const FS = OPS.Search;
   const findU = () => FS.UI[mem.get("lang", "ko") === "en" ? "en" : "ko"];
   const findExt = id => { const b = $("extLinks"); return b && !b.hidden ? b.querySelector("a#" + id) : null; };
-  const findOk = e => { const to = e.to; if (!tabOk(e)) return false; if (to.ext) return !!findExt(to.ext); if (to.guide) return true; const t = TABS.find(x => x.id === to.tab); return !!t && !t.hidden && !t.later && tabOk(t); };
+  const findOk = e => { const to = e.to; if (!tabOk(e)) return false; if (to.ext) return !!findExt(to.ext); if (to.guide) return true; const t = TABS.find(x => x.id === to.tab); return !!t && !t.hidden && !t.later && tabOk(t) && (!to.ctm || ctmOk()); };
   const findKey = () => "ops.find:" + (OPS.Auth && OPS.Auth.uid ? OPS.Auth.uid : "local:" + ($("myName").value.trim() || "-")) + ":" + st.role;
   const findIds = () => { try { const a = JSON.parse(sessionStorage.getItem(findKey()) || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string") : []; } catch (e) { return []; } };
   const findRemember = id => { try { sessionStorage.setItem(findKey(), JSON.stringify([id].concat(findIds().filter(x => x !== id)).slice(0, 5))); } catch (e) {} };
@@ -10473,7 +10484,11 @@
     if (to.ak) { st.ak = to.ak; st.as = "all"; st.ac = ""; }   // 보관함 종류([data-ak]와 같게)
     if (to.send && sendTypes().some(x => x.id === to.send)) { st.sendType = to.send; st.sendPicked = true; st.formTo = null; st.fMsg = ""; st.dMsg = ""; }   // 작업대 "보내기" 종류(이 부서가 보낼 수 있는 것만)
     if (to.nl) { st.nl.kind = to.nl; st.nl.msg = ""; }   // 야간 기록 종류
+    // 2026-12-23 재검수 A16: 템플릿 찾기 칸에 그 말을 넣어 연다(맞는 템플릿이 하나도 없으면 전체를 보임) · 내일 청소표 만들기 칸을 펴서 연다([내일 청소표 만들기 ▶]와 같은 값)
+    if (to.tq) { st.tp.room = null; st.tp.cat = ""; st.tp.q = !st.tp.ready || st.tp.list.some(t => !t.hidden && TP.match(t, to.tq)) ? to.tq : ""; }
+    if (to.ctm) { st.rdate = OPS.ymd(Date.now()); st.asgBoard = false; if (!st.ctm || !st.ctm.open) st.ctm = { open: true, T: ctmDef() }; }
     render(); toTop(); findAt(to.at);
+    if (to.ctab && OPS.Chat && typeof OPS.Chat.tab === "function") { if (ccMode() === "map") { mem.set("ccmode", fpPhone() ? "chat" : "both"); render(); } OPS.Chat.tab(to.ctab); setTimeout(() => OPS.Chat.tab(to.ctab), 150); }   // 커맨드 센터 탭까지(띠의 data-ctabgo와 같은 방식)
   }
   // [web] 2026-12-12 대표 검수 ⑥ "pc 프론트에서 화면이 전환되진않음 검색할시 상단 고정": 분실물은 「재고·분실물」 맨 아래 칸이라
   //   메뉴는 바뀌어도 화면 맨 위(수건 재고)만 보여 바뀌지 않은 것처럼 보였다 → 찾은 칸(to.at)으로 내려 주고 잠깐 테두리로 표시한다
@@ -10482,6 +10497,12 @@
     const go = () => { const el = $(id); if (!el) return; try { el.scrollIntoView({ block: "start", behavior: "instant" }); } catch (e) { el.scrollIntoView(); }
       el.classList.add("findhit"); setTimeout(() => { if (el.isConnected) el.classList.remove("findhit"); }, 2200); };
     requestAnimationFrame(go);
+  }
+  // 2026-12-23 재검수 A21: 예약표 멈춤 경고의 [예약표 올리기 ▶] → 「예약표 반영」 칸(파일 단추가 있는 곳)으로 바로. 지난 날짜를 보던 중이면 오늘로(그 칸은 오늘 화면에 있음)
+  function resvUpGo() {
+    if ($("dlg").open) $("dlg").close();
+    if (document.body.classList.contains("cc-full")) ccFullOff();
+    st.tab = "svc"; st.bf = ""; st.rdate = OPS.ymd(Date.now()); st.asgBoard = false; render(); toTop(); findAt("resvUpCard");
   }
   // 머리 단추 자리 = 밝기 단추 바로 왼쪽. 휴대폰에서는 내 계정 묶음(.me)이 메뉴 서랍으로 들어가므로(placeMe), 밝기 단추가 머리 줄에 없으면 머리 줄 오른쪽 끝에 남긴다
   function placeFind() {
@@ -10492,6 +10513,7 @@
     else if (f.parentNode !== top) top.appendChild(f);
   }
   document.addEventListener("click", e => {
+    if (e.target.closest("[data-resvgo]")) { resvUpGo(); return; }   // 2026-12-23 재검수 A21
     if (e.target.closest("#findBtn")) { if (document.body.classList.contains("drawer")) drawer(false); findView(); return; }
     const f = e.target.closest("[data-find]"); if (f) { findGo(f.dataset.find); return; }
     const fh = e.target.closest("[data-findroom]"); if (fh) { findHistGo(fh.dataset.findroom); return; }

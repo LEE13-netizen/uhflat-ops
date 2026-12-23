@@ -422,6 +422,7 @@ header .mark[data-home]:focus-visible{outline:3px solid var(--accent);outline-of
   .homefab:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:40;width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:var(--shadow-2,0 4px 14px rgba(0,0,0,.14));font-weight:600;line-height:1}
   .homefab span{font-size:11px}
   .homefab{transition:transform .2s ease,opacity .2s ease}.homefab.away{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}   /* C6: 내리는 동안 비켜 있음 */
+  .homefab.topseen:not([hidden]){display:none}   /* 2026-12-23 재검수 A17: 위 [커맨드 센터]가 보이면 숨김(같은 일 단추 하나) */
   @media(prefers-reduced-motion:reduce){.homefab{transition:none}}
   body.hasfab footer{padding-bottom:84px}
 }

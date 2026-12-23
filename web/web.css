@@ -2658,3 +2658,7 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 .gsbox .gnote{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--soft);font-size:13px;font-weight:400;line-height:1.5;color:var(--ink);overflow-wrap:anywhere;max-width:100%}
 .gsbox .gnotel .gnote{margin:0 6px 2px 0}
 .gsbox #gNote{width:100%;box-sizing:border-box;font:inherit;min-height:44px}
+/* 2026-12-23 재검수 A17: 휴대폰 위 띠에서 남은 수가 잘리지 않게 — "지금 손댈 것" 글을 빼고(빨간 칩이 같은 뜻), 칩이 둘 이상이면 수를 앞에 */
+@media(max-width:600px){.openbar .obk{display:none}.openbar.obmany .ob:not(.obpgt):not(.obpin){display:inline-flex;align-items:center;gap:5px}.openbar.obmany .ob:not(.obpgt) b{order:-1}}
+/* 재검수 A21: 예약표 멈춤 경고 안 단추 */
+.stale [data-resvgo]{margin:4px 0 0;vertical-align:middle}

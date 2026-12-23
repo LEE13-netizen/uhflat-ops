@@ -4,6 +4,7 @@
    공개 저장소: 손님 정보·직원 이름·객실 번호·금액 같은 실제 운영 값은 넣지 않는다. 낱말은 직원이 화면을 찾을 때 쓰는 말만.
    to(가는 곳) — 모두 app.js에 이미 있는 상태만 쓴다:
      tab = 메뉴(TABS id) · bf = 현황판 거르기(st.bf) · ak = 보관함 종류(st.ak) · send = 처리 대기 "보내기" 종류(st.sendType) · nl = 야간 기록 종류(st.nl.kind)
+     ctab = 커맨드 센터 탭(chat · arr · ntc) · tq = 템플릿 찾기 칸에 넣을 말 · ctm = 「내일 청소표 만들기」 칸을 펴서 엶(2026-12-23 재검수 A16)
      guide = 처음 쓰는 분("start") · 용어집("terms") 창 · ext = 옆 메뉴 정산 칸(#extLinks)의 링크 id(그 사람에게 그려진 링크만 — 볼 사람 판정은 app.js settleCan 한 곳)
    roles · mg = 메뉴(TABS)와 같은 모양. 그 화면 안에서 프론트·관리 화면에만 그려지는 칸(예약표 반영 · 프론트 도구)을 다른 부서 결과에서 뺀다(더 넓히는 일은 없다). */
 (function (G) {
@@ -15,25 +16,31 @@
     en: { btn: "Find", title: "What are you looking for?", ph: "e.g. lost item, towels, handover", recent: "Recently opened", common: "Often used", none: "No matching screen. Please look in the menu.", menu: "Menu", close: "Close", note: "Add a room number or date to open a filtered list (e.g. 10/7 518 lost item). Room number + \"history\" opens that room's history. What you type is not saved.", filt: "open filtered", filtOk: "— filtered list opened", noDay: "has no cleaning record in OPS (before the reservation sheet was uploaded).", hist: "Room history", noRoom: "no such room", histSub: "tasks · repairs · cleaning · supplies · lost items · open now" }
   };
   // 메뉴 이름의 영어(한국어 이름은 app.js TABS에서 읽는다 — 한 곳에서만 관리)
-  const TAB_EN = { board: "Room board", svc: "Cleaning", work: "Pending", tpl: "Templates", desk: "Linen & Laundry", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Monthly settlement", settings: "Settings" };
+  const TAB_EN = { center: "Command center", board: "Room board", svc: "Cleaning", work: "Pending", tpl: "Templates", desk: "Linen & Laundry", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Monthly settlement", settings: "Settings" };
   const ENTRIES = [
+    // ---- 커맨드 센터(채팅 서버가 있을 때만 메뉴에 있음) ----
+    { id: "chat", ko: "업무 대화", en: "Team chat", to: { tab: "center", ctab: "chat" }, sub: ["업무 대화", "Chat"], w: ["커맨드 센터", "채팅", "대화", "단톡", "카톡", "chat", "team chat", "command center"] },
+    { id: "arr", ko: "금일 입실 · 노쇼", en: "Arrivals · no-show", roles: FO, to: { tab: "center", ctab: "arr" }, sub: ["금일 입실", "Arrivals"], w: ["입실", "체크인", "금일 입실", "오늘 입실", "입실 처리", "입실 명단", "노쇼", "노쇼 처리", "안 온 손님", "윙스 대조", "check-in", "checkin", "check in", "arrivals", "no-show", "no show", "noshow"] },
+    { id: "notice", ko: "공지", en: "Notices", to: { tab: "center", ctab: "ntc" }, sub: ["공지", "Notices"], w: ["공지사항", "부서 공지", "전체 공지", "공지 쓰기", "notice", "notices", "announcement"] },
     // ---- 현황판 ----
     { id: "board", ko: "운영판", en: "Operations board", to: { tab: "board" }, w: ["현황판", "객실 현황", "객실 상태", "객실판", "방 상태", "전체 객실", "배치도", "room status", "rooms", "floor plan"] },
     { id: "out", ko: "오늘 퇴실 객실", en: "Today's check-outs", to: { tab: "board", bf: "c-out" }, sub: ["오늘 퇴실", "Check-out"], w: ["퇴실", "체크아웃", "나가는 방", "퇴실 객실", "check-out", "checkout", "check out", "departures"] },
     { id: "in", ko: "입실 예정 객실", en: "Today's check-ins", to: { tab: "board", bf: "c-in" }, sub: ["입실 예정", "Check-in"], w: ["입실", "체크인", "도착", "들어오는 방", "입실 객실", "check-in", "checkin", "check in", "arrivals"] },
     { id: "roomhist", ko: "객실 이력", en: "Room history", to: { tab: "board" }, sub: ["객실 누르기 › 객실 이력", "Tap a room › Room history"], w: ["호수 히스토리", "히스토리", "객실 히스토리", "방 히스토리", "호수 이력", "방 이력", "객실 기록", "방 기록", "호수 기록", "room history", "room log", "room records"] },
+    { id: "invoice", ko: "인보이스 만들기", en: "Invoice", roles: FO, to: { tab: "board" }, sub: ["객실 누르기 › 인보이스", "Tap a room › Invoice"], w: ["인보이스", "영수증", "청구서", "숙박 확인서", "invoice", "receipt", "bill"] },
     { id: "stay", ko: "재실(연박) 객실", en: "In-house rooms", to: { tab: "board", bf: "c-stay" }, sub: ["재실", "In-house"], w: ["재실", "연박", "투숙 중", "묵는 방", "in-house", "inhouse", "stay-over", "stayover"] },
     { id: "vip", ko: "VIP 객실", en: "VIP rooms", to: { tab: "board", bf: "c-vip" }, sub: ["VIP", "VIP"], w: ["vip", "브이아이피", "귀빈", "vip 인스펙"] },
     { id: "ready", ko: "입실 가능 객실", en: "Ready rooms", to: { tab: "board", bf: "c-ready" }, sub: ["입실 가능", "Ready"], w: ["입실 가능", "준비된 방", "준비 끝난 방", "점검 끝난 방", "인스펙 끝난 방", "ready", "inspected rooms"] },
     { id: "vacant", ko: "공실", en: "Vacant rooms", to: { tab: "board", bf: "c-free" }, sub: ["공실", "Vacant"], w: ["빈 방", "빈방", "빈 객실", "오늘 밤 공실", "남는 방", "vacant", "empty rooms", "free rooms"] },
     // ---- 청소·재실 ----
     { id: "svc", ko: "청소표", en: "Cleaning list", to: { tab: "svc" }, w: ["청소·재실", "청소", "청소 목록", "오늘 청소", "내 방", "담당 객실", "재실 청소", "퇴실 청소", "청소 시작", "청소 완료", "청소 시간", "하우스키핑", "cleaning", "housekeeping", "my rooms", "clean"] },
-    { id: "resv", ko: "예약표 올리기 · 예약 추가", en: "Upload reservation sheet", roles: FO, to: { tab: "svc" }, sub: ["예약표 반영", "Reservation sheet"], w: ["예약표", "예약표 반영", "예약표 올리기", "예약 추가", "새 예약", "엑셀 올리기", "reservation sheet", "upload reservations", "add booking", "booking sheet"] },
+    { id: "ctmake", ko: "내일 청소표 만들기", en: "Make tomorrow's cleaning list", roles: FO, to: { tab: "svc", ctm: true, at: "ctmCard" }, sub: ["내일 청소표 만들기", "Tomorrow's list"], w: ["내일 청소표", "청소표 만들기", "청소표 제작", "내일 청소", "tomorrow's list", "tomorrow cleaning"] },
+    { id: "resv", ko: "예약표 올리기 · 예약 추가", en: "Upload reservation sheet", roles: FO, to: { tab: "svc", at: "resvUpCard" }, sub: ["예약표 반영", "Reservation sheet"], w: ["예약표", "예약표 반영", "예약표 올리기", "예약 추가", "새 예약", "엑셀 올리기", "reservation sheet", "upload reservations", "add booking", "booking sheet"] },
     { id: "staynote", ko: "재실 안내 보내기", en: "Stay-over notice", roles: FO, to: { tab: "svc" }, sub: ["재실 안내", "Stay-over notice"], w: ["재실 안내", "재실 문자", "청소 문자", "안내 보냄", "안 보낸 방", "재실 청소 안내", "stay-over notice", "cleaning notice", "notice sent"] },
     // ---- 처리 대기 ----
     { id: "work", ko: "처리 대기", en: "Pending", to: { tab: "work" }, w: ["작업대", "남은 일", "받은 업무", "할 일", "업무 목록", "새로 온 업무", "진행 중", "완료 확인", "보류", "넘어온 것", "인수 확인", "pending", "workbench", "tasks", "to-do", "todo", "inbox", "my tasks"] },
     { id: "deliv", ko: "불출", en: "Supplies delivery", to: { tab: "work", send: "deliv" }, sub: ["불출", "Supplies"], w: ["불출 요청", "수건", "타월", "어메니티", "생수", "휴지", "베개", "이불", "칫솔", "슬리퍼", "갖다 드리기", "객실로 보내기", "supplies", "towel", "towels", "amenity", "amenities", "delivery", "bring to room"] },
-    { id: "send-repair", ko: "수리 요청", en: "Repair request", to: { tab: "work", send: "repair" }, sub: ["보내기 › 수리", "Send › Repair"], w: ["수리", "고장", "누수", "막힘", "에어컨", "전등", "보일러", "온수", "리모컨", "시설 요청", "고쳐", "repair", "broken", "maintenance", "fix", "not working", "leak"] },
+    { id: "send-repair", ko: "수리 요청", en: "Repair request", to: { tab: "work", send: "repair" }, sub: ["보내기 › 수리", "Send › Repair"], w: ["수리", "하자", "하자 접수", "시설 하자", "고장", "누수", "막힘", "에어컨", "전등", "보일러", "온수", "리모컨", "시설 요청", "고쳐", "repair", "broken", "maintenance", "fix", "not working", "leak"] },
     { id: "send-request", ko: "고객 요청 보내기", en: "Guest request", to: { tab: "work", send: "request" }, sub: ["보내기 › 고객 요청", "Send › Guest request"], w: ["고객 요청", "손님 요청", "요청 보내기", "모닝콜", "택시", "짐 보관", "guest request", "request", "wake-up call", "luggage"] },
     { id: "send-issue", ko: "이슈 보내기", en: "Report an issue", to: { tab: "work", send: "issue" }, sub: ["보내기 › 이슈", "Send › Issue"], w: ["이슈", "이슈 등록", "문제 알리기", "불만 접수", "소음", "냄새", "벌레", "청결", "issue", "report issue", "problem", "noise", "smell"] },
     { id: "send-clean", ko: "청소 요청 보내기", en: "Cleaning request", to: { tab: "work", send: "clean" }, sub: ["보내기 › 청소", "Send › Cleaning"], w: ["청소 요청", "추가 청소", "재청소", "다시 청소", "cleaning request", "extra cleaning", "re-clean"] },
@@ -42,6 +49,10 @@
     { id: "roomchange", ko: "룸체인지", en: "Room change", roles: FO, to: { tab: "work" }, sub: ["프론트 도구", "Front tools"], w: ["객실 변경", "방 바꾸기", "방 변경", "객실 이동", "방 옮기기", "룸 체인지", "room change", "room move", "switch room", "move room"] },
     // ---- 템플릿 ----
     { id: "tpl", ko: "고객 응대 템플릿", en: "Guest message templates", to: { tab: "tpl" }, w: ["템플릿", "고객 응대", "안내 문구", "안내 문자", "문자", "메시지", "응대 문구", "답장", "template", "templates", "guest message", "canned reply", "reply text", "script"] },
+    { id: "tpl-wifi", ko: "와이파이 안내 문구", en: "Wi-Fi message", roles: FO, to: { tab: "tpl", tq: "와이파이" }, sub: ["찾기: 와이파이", "Search: Wi-Fi"], w: ["와이파이", "인터넷", "무선 인터넷", "wifi", "wi-fi", "internet"] },
+    { id: "tpl-park", ko: "주차 안내 문구", en: "Parking message", roles: FO, to: { tab: "tpl", tq: "주차" }, sub: ["찾기: 주차", "Search: parking"], w: ["주차", "주차장", "주차 요금", "주차 등록", "parking", "car park"] },
+    { id: "tpl-refund", ko: "환불 · 취소 안내 문구", en: "Refund message", roles: FO, to: { tab: "tpl", tq: "환불" }, sub: ["찾기: 환불", "Search: refund"], w: ["환불", "환불 규정", "예약 취소", "취소 수수료", "refund", "cancellation"] },
+    { id: "tpl-extend", ko: "연장 안내 문구", en: "Extend-stay message", roles: FO, to: { tab: "tpl", tq: "연장" }, sub: ["찾기: 연장(날짜는 예약표에서 고침)", "Search: extend (change dates in the reservation sheet)"], w: ["연장", "숙박 연장", "연박 연장", "하루 더", "extend", "extension", "extend stay"] },
     // ---- 분실물(보관함 한 곳, 2026-12-17) · 린넨 · 세탁 ----
     { id: "lost", ko: "분실물", en: "Lost & found", to: { tab: "rooms", ak: "lost", at: "lostCard" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득물", "잃어버린", "두고 간", "놓고 간", "발견된 것", "lost", "found", "lost item", "left behind", "forgotten"] },
     { id: "stock", ko: "린넨실 수 적기", en: "Linen room count", to: { tab: "desk", at: "stockCard" }, sub: ["① 린넨실 수 적기", "① Linen room count"], w: ["재고", "수건 재고", "린넨", "린넨실", "수건 수량", "재고 수량", "세탁", "세탁 대조", "폐기", "폐수건", "laundry", "towel stock", "linen", "stock", "inventory"] },
@@ -55,7 +66,7 @@
     // ---- 보관함 ----
     { id: "arch", ko: "보관함", en: "Archive", to: { tab: "rooms" }, w: ["끝난 업무", "지난 기록", "완료된 업무", "과거 기록", "기록 찾기", "예전 기록", "증빙", "archive", "history", "past records", "finished tasks", "done"] },
     { id: "arch-issue", ko: "끝난 이슈", en: "Past issues", to: { tab: "rooms", ak: "issue" }, sub: ["이슈", "Issues"], w: ["지난 이슈", "이슈 기록", "반복 객실", "past issues", "issue history", "repeat rooms"] },
-    { id: "arch-repair", ko: "끝난 수리", en: "Past repairs", to: { tab: "rooms", ak: "repair" }, sub: ["수리", "Repairs"], w: ["지난 수리", "수리 기록", "수리 이력", "repair history", "past repairs"] },
+    { id: "arch-repair", ko: "끝난 수리", en: "Past repairs", to: { tab: "rooms", ak: "repair" }, sub: ["수리", "Repairs"], w: ["지난 수리", "지난 하자", "하자 기록", "수리 기록", "수리 이력", "repair history", "past repairs"] },
     { id: "arch-deliv", ko: "끝난 불출", en: "Past deliveries", to: { tab: "rooms", ak: "deliv" }, sub: ["불출", "Supplies"], w: ["지난 불출", "불출 기록", "불출 이력", "past deliveries", "delivery history"] },
     { id: "arch-lost", ko: "분실물 기록", en: "Lost item records", to: { tab: "rooms", ak: "lost" }, sub: ["분실물", "Lost items"], w: ["지난 분실물", "분실물 이력", "반환한 분실물", "lost item history", "returned items"] },
     { id: "arch-hand", ko: "인수인계·마감 기록", en: "Past handovers", to: { tab: "rooms", ak: "hand" }, sub: ["인수인계·마감", "Handovers"], w: ["지난 인수인계", "마감 기록", "인수인계 이력", "past handovers", "handover history"] },
@@ -95,6 +106,9 @@
   const ASCII = /^[0-9a-z ]+$/;
   // 낱말 w가 묻는 말 q 안에 들어 있나: 영어·숫자는 낱말 단위로("fixture" 안의 "fix"는 아님), 한글은 붙여 쓴 조사까지("분실물은")
   const inQuery = (q, w) => ASCII.test(w) ? (" " + q + " ").includes(" " + w + " ") : q.includes(w);
+  // 띄어쓰기만 다른 말도 같은 말("DB명단" = "db 명단"). 띄어 쓴 사전 낱말만, 3글자부터(짧은 말이 다른 말 사이에 걸리지 않게)
+  const tight = s => s.replace(/ /g, "");
+  const sameTight = (q, w) => w.includes(" ") && /[가-힣]/.test(w) && tight(w).length >= 3 && tight(q).includes(tight(w));
   // 묻는 말의 낱말 t가 사전 낱말 w의 앞머리(더 높게) · 일부인가: 영어는 낱말 앞머리만("ost"는 lost가 아님)
   const part = (t, w) => {
     if (w.startsWith(t)) return 20 + t.length;
@@ -103,9 +117,10 @@
   };
   const IDX = ENTRIES.map(e => ({ e, titles: [norm(e.ko), norm(e.en)], words: e.w.map(norm) }));
   function score(x, q, toks) {
-    let whole = 0;
-    x.titles.forEach(t => { if (t && (q === t || inQuery(q, t))) whole = Math.max(whole, 80 + t.length); });   // 제목이 가장 높다
-    x.words.forEach(w => { if (w.length >= 2 && inQuery(q, w)) whole = Math.max(whole, 40 + w.length); });       // 긴 낱말일수록 높다
+    let whole = 0; const bare = toks.join(" ");
+    x.titles.forEach(t => { if (t && (q === t || inQuery(q, t) || sameTight(q, t))) whole = Math.max(whole, 80 + t.length); });   // 제목이 가장 높다
+    x.words.forEach(w => { if (w.length >= 2 && (inQuery(q, w) || sameTight(q, w))) whole = Math.max(whole, 40 + w.length); });       // 긴 낱말일수록 높다
+    if (bare && x.words.some(w => w === bare || w === q || (w.includes(" ") && tight(w).length >= 5 && inQuery(q, w)))) whole = Math.max(whole, 82 + bare.length);   // 사전 낱말을 그대로 적었으면 제목이 일부만 든 것보다 먼저("내일 청소표" → 청소표가 아니라 내일 청소표 만들기)
     let parts = 0;
     toks.forEach(t => { let b = 0; x.titles.forEach(w => { const p = part(t, w); if (p) b = Math.max(b, p + 5); }); x.words.forEach(w => { b = Math.max(b, part(t, w)); }); parts += b; });
     return Math.max(whole, parts);
@@ -129,7 +144,7 @@
   //   한계: OPS를 쓰기 전 날짜의 기록은 없다. 호수가 없는 건물 · 다섯 자리 호수는 알아듣지 못한다.
   const REC = [
     { id: "rec-lost", ko: "분실물", en: "Lost items", to: { tab: "rooms", ak: "lost", at: "lostCard" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득", "두고 간", "놓고 간", "잃어버린", "lost", "found", "left behind", "forgot", "forgotten"] },
-    { id: "rec-repair", ko: "시설 수리 기록", en: "Repair records", to: { tab: "rooms", ak: "repair" }, sub: ["수리", "Repairs"], w: ["시설", "수리", "고장", "고친", "repair", "repairs", "repaired", "facility", "facilities", "maintenance", "broken", "fault"] },
+    { id: "rec-repair", ko: "시설 수리 기록", en: "Repair records", to: { tab: "rooms", ak: "repair" }, sub: ["수리", "Repairs"], w: ["시설", "수리", "하자", "고장", "고친", "repair", "repairs", "repaired", "facility", "facilities", "maintenance", "broken", "fault"] },
     { id: "rec-clean", ko: "청소 기록", en: "Cleaning record", to: { tab: "svc" }, w: ["청소", "정비", "키핑", "룸메이드", "cleaning", "cleaned", "clean", "housekeeping"] }
   ];
   // 2026-12-09 호수 + "기록 · 이력 · 히스토리" → 그 방의 「객실 이력」을 바로 연다(결정 38 · 83). 호수만 적어도 낸다. 날짜를 같이 적으면 내지 않는다(객실 이력에는 날짜 거르기가 없다 — 그때는 위 3가지)

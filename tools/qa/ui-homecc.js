@@ -113,6 +113,8 @@ async function boot(b, auth, opt) {
       await shut(page);
       const f0 = await page.evaluate(() => document.getElementById('homeFab').hidden);
       await page.evaluate(() => { document.querySelector('#tabs [data-tab="rooms"]').click(); }); await page.waitForTimeout(300); await shut(page);
+      const f00 = await page.evaluate(() => document.getElementById('homeFab').getBoundingClientRect().width === 0);   // 2026-12-23 재검수 A17: 위 [커맨드 센터]가 보이는 동안은 숨음
+      await page.evaluate(() => { const p = document.createElement('div'); p.id = 'qaPad0'; p.style.height = '3000px'; document.getElementById('view').appendChild(p); window.scrollTo(0, 900); }); await page.waitForTimeout(300); await page.evaluate(() => window.scrollTo(0, 700)); await page.waitForTimeout(500);
       const f = await page.evaluate(() => { const x = document.getElementById('homeFab'), r = x.getBoundingClientRect(); return { hid: x.hidden, w: Math.round(r.width), h: Math.round(r.height), l: Math.round(r.left), bot: Math.round(innerHeight - r.bottom), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; });
       if (SH) await page.screenshot({ path: SH + '/m-rooms.png' });
       { // #649 C6: 내리는 동안 비켜 있고(글 가림 없음) · 위로 올리면 다시
@@ -123,9 +125,10 @@ async function boot(b, auth, opt) {
         const up = await page.evaluate(() => document.getElementById('homeFab').classList.contains('away'));
         await page.evaluate(() => { document.getElementById('qaPad').remove(); window.scrollTo(0, 0); }); await page.waitForTimeout(300);
         rec('③ 휴대폰 홈 단추: 아래로 내리는 동안 비켜 있음(누르기 막힘) · 위로 올리면 다시(C6)', dn.away && dn.pe === 'none' && !up, JSON.stringify({ dn, up })); }
+      await page.evaluate(() => { const p = document.getElementById('qaPad0'); if (!p) { const q = document.createElement('div'); q.id = 'qaPad0'; q.style.height = '3000px'; document.getElementById('view').appendChild(q); } window.scrollTo(0, 900); }); await page.waitForTimeout(300); await page.evaluate(() => window.scrollTo(0, 700)); await page.waitForTimeout(500);
       await page.click('#homeFab'); await page.waitForTimeout(300);
       const on = await onC(page), f1 = await page.evaluate(() => document.getElementById('homeFab').hidden);
-      rec('③ 휴대폰: 커맨드 센터에선 숨김 · 다른 화면에선 왼쪽 아래 둥근 단추(44px 이상 · 넘침 0) → 커맨드 센터', f0 && !f.hid && f.w >= 44 && f.h >= 44 && f.l < 40 && f.bot < 60 && f.sw <= f.cw && on && f1, JSON.stringify({ f0, f, on, f1 }));
+      rec('③ 휴대폰: 커맨드 센터에선 숨김 · 다른 화면에선 왼쪽 아래 둥근 단추(44px 이상 · 넘침 0) → 커맨드 센터', f0 && f00 && !f.hid && f.w >= 44 && f.h >= 44 && f.l < 40 && f.bot < 60 && f.sw <= f.cw && on && f1, JSON.stringify({ f0, f00, f, on, f1 }));
       await ctx.close(); }
     { const { ctx, page } = await boot(b, { dept: 'FO' }, { missing: true });
       await shut(page); await page.evaluate(() => document.querySelector('#tabs [data-tab="rooms"]').click()); await page.waitForTimeout(300);

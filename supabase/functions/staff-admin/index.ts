@@ -11,6 +11,13 @@ const DELETE_DAYS = 30;   // [2026-12-08 대표 결정 67 = 가] 직원 삭제 =
 const ID_MSG = "아이디는 이름(한글)·영문·숫자로 2~20자입니다. 같은 이름이 있으면 '홍길동2'처럼 붙여 주십시오.";
 const ID_DUP = "같은 아이디가 이미 있습니다. 같은 이름이면 아이디를 '홍길동2'처럼 따로 적어 주십시오.";
 const SAVE_FAIL = "저장하지 못했습니다. 잠시 뒤 다시 눌러 주십시오.";
+// 그 계정의 로그인된 기기 끊기(DB 규칙 0101 staff_sessions_end, service_role만). 못 끊으면 숨기지 않고 화면 · 기록에 남긴다
+const CUT_FAIL = "로그인 끊기 실패 — 이미 로그인된 기기가 남아 있을 수 있습니다. SYSTEM OWNER에게 알려 주십시오.";
+async function cutSessions(admin: ReturnType<typeof adminClient>, uid: string): Promise<{ sessions: number | "fail"; warn?: { warn: string } }> {
+  const { data, error } = await admin.rpc("staff_sessions_end", { p_uid: uid });
+  if (error || typeof data !== "number") { console.error("staff_sessions_end", error?.code); return { sessions: "fail", warn: { warn: CUT_FAIL } }; }
+  return { sessions: data };
+}
 const clean = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
 // 0061 담당 동(대표 결정 200): 건물 id(객실 마스터 property/main의 buildings) 하나 또는 빈 값(= 지움, 201). 그 밖 = 오류
 async function homeB(admin: ReturnType<typeof adminClient>, v: unknown): Promise<string | null | Error> {
@@ -127,9 +134,10 @@ Deno.serve(async (req) => {
     // 비밀번호(PIN)는 위에서 이미 바뀌었다 → 아래 저장이 실패해도 기록은 남기고, 한 번 더 누르게 안내한다
     const up = await admin.from("profiles").update({ must_change_pin: true, pepper_version: PEPPER_VERSION, updated_at: new Date().toISOString() }).eq("user_id", t.user_id);
     const gu = await admin.from("auth_guard").upsert({ user_id: t.user_id, failed_count: 0, locked_until: null, admin_lock: false });
-    await audit(admin, { actor_id: me.user_id, action: "pin_reset", target_type: "profile", target_id: t.user_id });
+    const cut = await cutSessions(admin, t.user_id);
+    await audit(admin, { actor_id: me.user_id, action: "pin_reset", target_type: "profile", target_id: t.user_id, after: { sessions: cut.sessions } });
     if (up.error || gu.error) return json(500, { error: "PIN 초기화를 끝까지 저장하지 못했습니다. [PIN 초기화]를 한 번 더 눌러 주십시오." });
-    return json(200, { ok: true, temp_pin: pin });
+    return json(200, { ok: true, temp_pin: pin, ...cut.warn });
   }
 
   if (action === "unlock") {
@@ -177,9 +185,9 @@ Deno.serve(async (req) => {
     if (up.error) return json(500, { error: active ? "다시 쓰게 바꾸지 못했습니다. 잠시 뒤 다시 눌러 주십시오." : "비활성화하지 못했습니다. 이 직원은 아직 로그인할 수 있습니다. 다시 눌러 주십시오." });
     if (active && t.delete_at) await audit(admin, { actor_id: me.user_id, action: "staff_delete_cancelled", target_type: "profile", target_id: t.user_id, before: { delete_at: t.delete_at }, after: null });
     // 비활성화 시 이미 로그인된 기기도 끊는다
-    if (!active) await admin.auth.admin.signOut(t.user_id, "global").catch(() => {});
-    await audit(admin, { actor_id: me.user_id, action: active ? "staff_activate" : "staff_deactivate", target_type: "profile", target_id: t.user_id, before: { active: t.active }, after: { active } });
-    return json(200, { ok: true });
+    const cut = active ? null : await cutSessions(admin, t.user_id);
+    await audit(admin, { actor_id: me.user_id, action: active ? "staff_activate" : "staff_deactivate", target_type: "profile", target_id: t.user_id, before: { active: t.active }, after: { active, ...(cut ? { sessions: cut.sessions } : {}) } });
+    return json(200, { ok: true, ...cut?.warn });
   }
 
   // 직원 삭제(0039, 결정 67 = 가): 바로 지우지 않고 비활성 + 30일 뒤 삭제 예정. 로그인된 기기는 끊는다.
@@ -194,10 +202,10 @@ Deno.serve(async (req) => {
     const now = new Date(), at = new Date(now.getTime() + DELETE_DAYS * 86400000).toISOString();
     const up = await admin.from("profiles").update({ active: false, deactivated_at: now.toISOString(), deactivated_by: me.user_id, delete_at: at, delete_by: me.user_id, updated_at: now.toISOString() }).eq("user_id", t.user_id);
     if (up.error) return json(500, { error: "삭제 예정으로 바꾸지 못했습니다." });
-    await admin.auth.admin.signOut(t.user_id, "global").catch(() => {});
+    const cut = await cutSessions(admin, t.user_id);
     const d = (await admin.from("departments").select("code").eq("id", t.dept_id).maybeSingle()).data;
-    await audit(admin, { actor_id: me.user_id, action: "staff_delete_scheduled", target_type: "profile", target_id: t.user_id, before: { login_id: t.login_id, name: t.name, title: t.title, dept: d?.code, role: t.role, active: t.active }, after: { delete_at: at } });
-    return json(200, { ok: true, delete_at: at });
+    await audit(admin, { actor_id: me.user_id, action: "staff_delete_scheduled", target_type: "profile", target_id: t.user_id, before: { login_id: t.login_id, name: t.name, title: t.title, dept: d?.code, role: t.role, active: t.active }, after: { delete_at: at, sessions: cut.sessions } });
+    return json(200, { ok: true, delete_at: at, ...cut.warn });
   }
   // 삭제 되돌리기: 삭제 예정(30일 안)인 직원을 다시 쓰게 한다. 권한은 삭제와 같다(OWNER · 그 부서 부서장)
   if (action === "undelete") {

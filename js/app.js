@@ -7280,7 +7280,7 @@
     if (rc && rc.from && !ci) { const to = boardM().rooms[rc.from.toRoomId]; return `<div class="cibox" role="status"><span>룸체인지로 비운 방입니다 — 손님은 ${esc(to ? rLabel(to) : rc.from.toRoom || "새 방")}호. 예약표에서 객실을 바꾸면 10분 안에 반영됩니다. 정비가 끝날 때까지 판에 "정비 전"으로 보입니다.</span></div>`; }
     if (rc && rc.reg && !ci) { const to = boardM().rooms[rc.reg.to]; return `<div class="cibox" role="status"><span>룸체인지로 비운 방입니다 — 손님은 ${esc(to ? rLabel(to) : String(rc.reg.to || "").split("-")[1] || "새 방")}호. 예약표에서 객실을 바꾸면 10분 안에 반영되고 이 표시는 사라집니다.</span></div>`; }   // 결정 400
     const cb = ci ? boardSt(id, s, svcRows().find(y => y.id === id)) : null;
-    if (ci) return `<div class="cibox ok" role="status"><b>✓ 입실</b> <span data-noi18n>${esc(tAt(ci))}</span> · 판에 "${cb && cb.p === "in" ? cb.w : "입실 완료"}"(초록)로 보입니다 <button type="button" class="btn sm" data-cido="0" data-id="${esc(id)}">입실 취소</button></div>`;
+    if (ci) return `<div class="cibox ok" role="status"><b>✓ 입실</b> <span data-noi18n>${esc(tAt(ci))}</span> · 판에 "${cb && cb.p === "in" ? cb.w : "입실 완료"}"로 보입니다 <button type="button" class="btn sm" data-cido="0" data-id="${esc(id)}">입실 취소</button></div>`;
     if (s.nsc) return `<div class="cibox" role="status"><b>노쇼</b> <span data-noi18n>${esc(mdTxt(s.nsc.date))}</span> 입실 예정이던 손님 · 판에 "노쇼 · 예약표 확인"으로 보이고 재실 청소 · 안내에서 빠집니다. <b>예약표에서도 정리해 주세요</b> <button type="button" class="btn sm" data-nsdo="0" data-id="${esc(id)}" data-date="${esc(s.nsc.date)}">노쇼 취소</button></div>`;   // A27
     const nsO = p === "due" && nsCarryOf(id) ? `<span><b>노쇼 처리한 손님</b> · 예약표에서 정리하면 사라집니다.</span>` : "";   // 2026-12-23 Ops: 노쇼 손님의 퇴실 예정일(판은 "퇴실" 그대로)
     if (!arrive) return nsO ? `<div class="cibox" role="status">${nsO}</div>` : "";
@@ -7288,7 +7288,7 @@
     const nsd = nsDayOf(id);
     if (p === "noshow") return `<div class="cibox" role="status"><b>노쇼</b> <span data-noi18n>${esc(nsd ? tAt(nsd) : "")}</span> · 판에 "공실 · 노쇼"로 보입니다 · 예약표에서도 정리해 주세요 <button type="button" class="btn sm" data-nsdo="0" data-id="${esc(id)}">노쇼 취소</button></div>`;
     if (p === "due") return `<div class="cibox">${nsO}<span>오늘 들어올 손님이 있습니다. 나가는 손님의 퇴실 처리가 끝나면 [입실]을 누를 수 있습니다.</span></div>`;
-    return `<div class="cibox"><button type="button" class="btn main" data-cido="1" data-id="${esc(id)}">입실</button><button type="button" class="btn sm" data-nsdo="1" data-id="${esc(id)}">노쇼</button><span>입실 대기 — 손님이 오면 [입실]을 누르세요 → 판에 "입실 완료"(초록) · 성함이 보입니다.</span></div>`;
+    return `<div class="cibox"><button type="button" class="btn main" data-cido="1" data-id="${esc(id)}">입실</button><button type="button" class="btn sm" data-nsdo="1" data-id="${esc(id)}">노쇼</button><span>입실 대기 — 손님이 오면 [입실]을 누르세요 → 판에 "입실 완료" · 성함이 보입니다.</span></div>`;
   }
   // [web] 2026-12-18 결정 286 = 가: 06:00 전까지는 어제 날짜의 입실 줄도 [입실] · [노쇼](자정 넘어 도착 · 다음 날 아침 노쇼 처리). 그 뒤 남은 줄은 "확인 필요"로만
   const ARR_NIGHT_END = 6;
@@ -7305,7 +7305,7 @@
       const doc = on ? await S.checkin(T, id, cur, a) : await S.uncheckin(T, id, cur, a);
       if (doc) M[id] = doc;
       const cb = on && T === st.rdate ? boardSt(id, roomState(id, T), svcRows().find(y => y.id === id)) : null;
-      flash(on ? `✓ ${no}입실 — 판에 "${cb && cb.p === "in" ? cb.w : "입실 완료"}"(초록)로 바뀌었습니다. 내일부터 "투숙 중"입니다.` : `${no}입실을 취소했습니다 — 판에 다시 "공실 · 입실 대기"로 보입니다.`);
+      flash(on ? `✓ ${no}입실 — 판에 "${cb && cb.p === "in" ? cb.w : "입실 완료"}"로 바뀌었습니다. 내일부터 "투숙 중"입니다.` : `${no}입실을 취소했습니다 — 판에 다시 "공실 · 입실 대기"로 보입니다.`);
       if (OPS.Guest && OPS.Guest.clear) OPS.Guest.clear();
       if ($("dlg").open && st.openRoomId === id) openRoom(id, true);
       render();
@@ -7646,7 +7646,7 @@
     const dupLine = guestDup(id, gs.both ? gs.side : "") ? `<p class="rhwarn" role="alert">이 방에 이 날짜 예약자 줄이 여러 건 있어 어느 손님인지 알 수 없습니다 — 예약표에서 확인해 주세요.</p>` : "";   // [web] 2026-12-14 Ops 6기 대표 지적(예약자 이름이 다른 방)
     const mvLine = r.movedFrom ? `<p class="rhwarn" role="status">예약표와 다름 — OPS에서 ${esc(r.movedFrom.split("-").pop())}호에서 옮긴 손님입니다. 예약표도 이 방으로 고쳐 주세요(고치면 이 줄이 사라집니다).</p>` : "";   // [web] 2026-12-11 결정 158 = 가
     return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${tag}${dupLine}${mvLine}
-      ${dupLine ? `<div class="gl gdup"><span class="gk">예약자</span><b>${GUEST_DUP}</b></div>` : `<div class="gl"><span class="gk">예약자</span><b data-noi18n>${esc(r.name || "—")}</b>${noteOk(r) && r.note ? ` <span class="gnote" data-noi18n title="객실 특이사항(키핑 · 시설도 봄)">${esc(r.note)}</span>` : ""}</div>
+      ${dupLine ? `<div class="gl gdup"><span class="gk">예약자</span><b>${GUEST_DUP}</b></div>` : `<div class="gl"><span class="gk">예약자</span><span class="gv"><b data-noi18n>${esc(r.name || "—")}</b>${noteOk(r) && r.note ? ` <span class="gnote" data-noi18n title="객실 특이사항(키핑 · 시설도 봄)">${esc(r.note)}</span>` : ""}</span></div>
       <div class="gl"><span class="gk">예약번호</span><span data-noi18n>${esc(r.resNo || "—")}</span></div>
       <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1])).join("") : `<span class="w" style="display:inline">${r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : ""}없음</span>`}</span></div>${r.msgId ? `
       <div class="gl gmsg"><span class="gk">메신저</span><span class="gv" data-noi18n>${esc(r.msgKind || "")} · ${esc(r.msgId)}</span></div>` : ""}`}
@@ -7966,7 +7966,7 @@
     return `<div class="stepw"><div class="steph"><b>${esc(st.rdate.slice(5).replace("-", "/"))} ${x.type === "out" ? "퇴실" : "재실"}</b>${kChip(x)}<span class="sub" style="margin:0">담당 <b>${esc(asgOf(id) || "없음")}</b></span>${ackLine(x) ? `<span class="svcl">${ackLine(x)}</span>` : ""}</div>
       <ol class="steps">${steps.map(([k, t], i) => `<li class="cs-${({ req: "pre", todo: "wait", ok: "sok" })[k] || k} ${i < ci ? "past" : i === ci ? "now" : ""}"><i>${i < ci ? "✓" : i + 1}</i><span>${esc(t)}</span></li>`).join("")}</ol>
       ${acts || ""}${next ? `<div class="stepn">${next}</div>` : ""}${note ? `<p class="sub stepnote">${esc(note)}</p>` : ""}${x.type === "stay" ? reqLine(x) : ""}${rqEd ? stayReqEd(x, true) : ""}${side.length ? `<div class="steps2">${side.join("")}</div>` : ""}
-      ${next || side.length ? `<p class="sub" style="margin:6px 0 0">잘못 누르면 화면 아래 "되돌리기"를 6초 안에 누르십시오. 목록으로 한꺼번에 처리하려면 <button type="button" class="lnk" id="goSvc">청소표</button>.</p>` : `<p class="sub" style="margin:6px 0 0">청소 단계는 프론트·키핑이 바꿉니다.</p>`}</div>`;
+      ${next || side.length ? `<p class="sub" style="margin:6px 0 0">${canStage() ? `잘못 누르면 화면 아래 "되돌리기"를 6초 안에 누르십시오. ` : x.type === "out" && (cur === "pre" || cur === "wait") && !s.start ? `퇴실을 잘못 눌렀으면 이 자리에 생기는 [퇴실 완료 취소]를 누르십시오. ` : ""}목록으로 한꺼번에 처리하려면 <button type="button" class="lnk" id="goSvc">청소표</button>.</p>` : `<p class="sub" style="margin:6px 0 0">청소 단계는 프론트·키핑이 바꿉니다.</p>`}</div>`;
   }
   async function saveNote(dept, text) {
     if (st.role !== dept) throw new Error(OPS.deptName(st.role) + " 역할은 " + OPS.deptName(dept) + " 비고를 고칠 수 없습니다.");

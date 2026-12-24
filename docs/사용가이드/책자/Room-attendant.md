@@ -65,8 +65,9 @@ Note: Do not take photos of guests' faces, ID cards or bank cards.
 Tap [Help] at the bottom, then a picture. Your supervisor gets an alert. If you need to explain more, write in "Command center".
 
 ## Danger |sos|urgent
-Call 119 and phone first. If someone is hurt or trapped, or you see fire or smoke or smell gas, open "Command center", tap [Emergency] and choose one of the two. Everyone is alerted at once. Then write the room number.
-Note: Never do this for practice. Even writing "smoke on 4F" can alert everyone.
+Call 119 and phone first. If someone is hurt or trapped, or you see fire or smoke or smell gas, open "Command center", tap [Emergency] and choose one of the two. Everyone is alerted. Then write the room number.
+When the emergency bar appears, tap [I see it]. When it is over, tap [Situation over]. For a mistake, tap [False alarm].
+Note: Never do this for practice. Even writing "smoke on 4F" alerts everyone.
 
 === If you get stuck
 
@@ -83,8 +84,8 @@ Check that "Left" shows 0, then tap [End shift]. If you still have rooms, tell y
 
 === Other things
 
-- What happened in this room before | Tap the room number.
-- A room you did not finish yesterday | At the top, tap [Finish it] next to "Started yesterday".
+- Room history | Tap the room number.
+- Not finished yesterday | At the top, tap [Finish it] next to "Started yesterday".
 - Rooms you finished | Open "Done" at the end of the list.
 - Sound on or off | Tap the bell at the top.
 - You cannot see your room | Tell your supervisor or a houseman.

@@ -1,4 +1,4 @@
-/* 일일 합계 ↔ 월 합계 다른 이유 한 줄(2026-12-22 대표 결정 462 = 가, Ops 11기 전달)
+/* (2026-12-24 결정 496 = 가: 월 정산 일자별 표 · 월 합계도 일일 정산처럼 금액이 적힌 날짜 기준. 이 줄은 하루씩 나눈 합계와의 차이) 일일 합계 ↔ 월 합계 다른 이유 한 줄(2026-12-22 대표 결정 462 = 가, Ops 11기 전달)
    일일 정산 = 체크인 날에 예약 전체 금액(그 달 체크인 예약의 모든 밤), 월 정산 = 그 달 밤(투숙일)만.
    차이(일일 합 − 월 합) = 이 달 체크인 · 다음 달로 넘어간 밤(+) − 앞 달 체크인 · 이 달 밤(−). 그래도 남는 것은 「설명 안 됨 n원」(숨기지 않음).
    계산은 더하기만: 일일 합 = SettleLedger.sheetByCheckin(일일 화면과 같은 함수), 월 합 = SettleSheet.amounts(월 화면 표와 같은 값). */
@@ -34,7 +34,7 @@
     if (X.outN) segs.push(`이 달 체크인 · 다음 달로 넘어간 밤 ${X.outN}건 ${sign(X.outA)}`);
     if (X.inN) segs.push(`앞 달 체크인 · 이 달 밤 ${X.inN}건 ${sign(-X.inA)}`);
     if (X.rest) segs.push(`<b class="xp-rest">설명 안 됨 ${sign(X.rest)}</b>`);
-    return `일일 합계(이 달 체크인 · 예약 전체) ${won(X.day)} − 월 합계(이 달 밤) ${won(X.month)} = ${sign(X.diff)}` + (X.diff || X.rest ? " = " + (segs.join(" + ") || "—") : " — 같음");
+    return `월 합계(금액이 적힌 날짜, 일일 정산과 같음) ${won(X.day)} − 하루씩 나눈 합계(이 달 밤) ${won(X.month)} = ${sign(X.diff)}` + (X.diff || X.rest ? " = " + (segs.join(" + ") || "—") : " — 같음");
   }
   G.SettleDayMon = { explain, line };
 })(typeof window !== "undefined" ? window : globalThis);

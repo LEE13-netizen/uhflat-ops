@@ -217,12 +217,13 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const ym = yms.includes(pick) ? pick : yms[yms.length - 1];
     $("amtMon").innerHTML = yms.map(m => `<option value="${m}"${m === ym ? " selected" : ""}>${m}</option>`).join("");
     syncLine();
-    const SA = SettleSheet.amounts(st.sync.parts, ym, BLD());
+    const vis = st.sync.parts, SA = SettleSheet.amounts(vis, ym, BLD()), hidW = vis.filter(p => p.ym === ym && (BLD() === "all" || p.bld === BLD())).reduce((a, p) => a + (p.hidW || 0), 0);   // 결정 497: 숨긴 줄은 읽을 때 이미 뺌(sheet-mode visible)
     st.SA = SA;
     $("amtCard").hidden = false;
-    $("amtSub").textContent = SettleSheet.ago(SettleSheet.fresh(st.sync, [ym], BLD()).at || st.sync.synced) + " · 시트 날짜 열과 같은 기준(연박은 금액이 적힌 칸 날짜에 전액) · 날짜를 누르면 그날 불일치가 아래로 펼쳐집니다";
-    $("amtTot").innerHTML = `월 합계 ${won(SA.total)} · ${SA.nights.toLocaleString("ko-KR")}박` + (st.asOf ? ` <span class="asof-s${st.asOf.old ? " w" : ""}">예약표 ${st.asOf.at} 기준</span>` : "");
-    { const X = SettleDayMon.explain(st.sync.parts, ym, BLD(), SA.total, chKey); st.dm = X; $("dmLine").hidden = !X; $("dmLine").innerHTML = SettleDayMon.line(X); }   // 결정 462
+    $("amtSub").textContent = SettleSheet.ago(SettleSheet.fresh(st.sync, [ym], BLD()).at || st.sync.synced) + " · 시트 날짜 열과 같은 기준(연박은 금액이 적힌 칸 날짜에 전액) · 날짜를 누르면 그날 불일치가 아래로 펼쳐집니다" + (hidW ? ` · 예약표에서 숨긴 줄 ${won(hidW)}은 뺐습니다` : "");
+    const dayL = SettleLedger.sheetByCheckin(vis, ym + "-01", ym + "-31", chKey, BLD()), dayT = d => Object.values(dayL[d] || {}).reduce((a, e) => a + (e.sheet || 0), 0), dayS = SA.days.reduce((a, d) => a + dayT(d), 0);
+    $("amtTot").innerHTML = `월 합계 ${won(dayS)} · ${SA.nights.toLocaleString("ko-KR")}박` + (st.asOf ? ` <span class="asof-s${st.asOf.old ? " w" : ""}">예약표 ${st.asOf.at} 기준</span>` : "");
+    { const X = SettleDayMon.explain(vis, ym, BLD(), SA.total, chKey); st.dm = X; $("dmLine").hidden = !X; $("dmLine").innerHTML = SettleDayMon.line(X); }   // 결정 462
     drawSelf(ym, SA);
     // 날짜마다: 완료 상태(D — 그날 체크인 예약) + 자체 점검 줄(그 밤)
     const flag = {};
@@ -230,9 +231,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     (st.self ? st.self.items : []).forEach(x => { if (B === "all" || (x.rooms || [x.room]).some(rm => SettleBld.of(rm) === B)) flag[x.d] = (flag[x.d] || 0) + 1; });
     const issN = {}; st.iss.rows.forEach(x => { if (String(x.occurred_on).slice(0, 7) === ym) issN[x.occurred_on] = (issN[x.occurred_on] || 0) + 1; });
     if (st.open && st.open.slice(0, 7) !== ym && !(st.res && st.res.M === ym && extraOf().some(p => p.date === st.open))) st.open = null;   // 다른 달 체크인(월 경계)은 판정 아래에 펼침
-    st.led = SettleLedger.sheetByCheckin(st.sync.parts, ym + "-01", ym + "-31", chKey, B);   // 예약표 장부(칸 날짜 기준)
+    st.led = dayL;   // 예약표 장부(칸 날짜 기준)
     // 결정 496 = 가: 날짜별 금액 = 시트의 그 날짜 열(칸이 적힌 날에 전액, 기타 결제는 적힌 날) — 숨긴 줄은 뺌(497). 하루씩 나눈 값은 SA.dayTotal에 그대로
-    const dayL = SettleLedger.sheetByCheckin(SettleSheet.visible(st.sync.parts), ym + "-01", ym + "-31", chKey, B), dayT = d => Object.values(dayL[d] || {}).reduce((a, e) => a + (e.sheet || 0), 0), dayS = SA.days.reduce((a, d) => a + dayT(d), 0);
     soloOf(ym);
     const keepD = I.snap($("amtD"), st.day);   // 펼친 날에 열어 둔 양식 · 적던 글
     // 한 날짜 한 줄(PR 2): 파일을 올린 달은 「대조한 예약표 | 파일 | 차이 | 대조 못 함」도 — 그날 체크인한 예약 기준(일일 정산과 같은 값 · 같은 함수)

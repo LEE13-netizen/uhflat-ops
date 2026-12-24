@@ -25,7 +25,7 @@
       if (!out.parts.length) { out.err = "예약표 연동 자료가 아직 없습니다"; return out; }
       out.salt = await S.api.sheetSalt();
       if (!out.salt) { out.err = "대조 열쇠를 읽지 못했습니다"; out.parts = []; return out; }
-      out.ok = true;
+      out.parts = visible(out.parts); out.ok = true;   // 일일 · 월 · 대조가 모두 같은 자료를 본다
     } catch (e) { out.err = (e && e.message) || "연동 자료를 읽지 못했습니다"; out.parts = []; }
     return out;
   }
@@ -61,9 +61,11 @@
     return o;
   }
 
-  // 결정 497 = 나: 예약표에서 숨긴 객실 줄은 매출에서 뺀다 — 묶음의 hid.rooms(방 번호)를 밤 줄에서 뺀 사본. 칸이 없거나(옛 묶음) skip이면 그대로
-  const visible = parts => (parts || []).map(p => { const h = p.payload && p.payload.hid, R = h && !h.skip && h.rooms && h.rooms.length ? new Set(h.rooms.map(x => String(Number(x) || x))) : null;
-    return R ? Object.assign({}, p, { payload: Object.assign({}, p.payload, { nights: (p.payload.nights || []).filter(n => !R.has(String(Number(n[1]) || n[1]))) }) }) : p; });
+  // 결정 497 = 나: 예약표에서 숨긴 객실 줄은 매출에서 뺀다 — 묶음의 hid.rooms(방 번호)를 칸 · 밤 · 합친 칸에서 뺀 사본(hidW = 뺀 금액, hidN = 뺀 방 수). 두 번 불러도 같음. hid 칸이 없거나(옛 묶음) skip이면 그대로
+  const visible = parts => (parts || []).map(p => { const P = p.payload, h = P && P.hid, nn = x => String(Number(x) || x), R = h && !h.skip && h.rooms && h.rooms.length ? new Set(h.rooms.map(nn)) : null;
+    if (!R || p.hidN !== undefined) return p; const on = x => !R.has(nn(x)), rows = P.nights || [];
+    return Object.assign({}, p, { hidN: R.size, hidW: rows.reduce((a, n) => a + (n[2] === "sold" && !on(n[1]) ? Number(n[3]) || 0 : 0), 0),
+      payload: Object.assign({}, P, { nights: rows.filter(n => on(n[1])), cells: (P.cells || []).filter(c => on(c[1])), spans: (P.spans || []).filter(x => (x[4] || [x[0]]).some(on)) }) }); });
 
   // 「예약표 금액」 — ym 달, bld = "main" | "annex" | "all"
   //   → { days:["YYYY-MM-DD"…], rows:[{ch, by:{날짜: 원}, total, nights}], misc:{by, total}, dayTotal:{날짜: 원}, total, nights }

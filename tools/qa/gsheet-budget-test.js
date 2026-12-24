@@ -8,7 +8,7 @@ let bad = 0; const ok = (c, m, x) => { console.log((c ? '[PASS] ' : '[FAIL] ') +
 const MIN = 6e4, HR = 36e5, K = s => Date.parse(s + '+09:00');
 const DAY_WAS = 18;   // 2026-12-24 운영: 낮(07~23시) 예약표를 실제로 읽은 간격의 평균(분)
 function sim(o) {
-  const C = Object.assign({ drive: 2500, ask: 2500, read: 37000, settle: 50000, month2: 62000, csDay: 5500, csOne: 12000, clean: 9700 }, o.cost), props = Object.assign({ SYNC_SECRET: 's', RESV_TARGETS: 'prod', SETTLE_TARGETS: 'prod', RESV_ONE: '0' }, o.props), W = { now: K(o.from) }, runs = [], reads = [], settles = [], skips = [];
+  const C = Object.assign({ drive: 2500, ask: 2500, read: 37000, neu: 20000, settle: 50000, month2: 62000, csDay: 5500, csOne: 12000, clean: 9700 }, o.cost), props = Object.assign({ SYNC_SECRET: 's', RESV_TARGETS: 'prod', SETTLE_TARGETS: 'prod', RESV_ONE: '0' }, o.props), W = { now: K(o.from) }, runs = [], reads = [], settles = [], skips = [];
   if (props.RESV_ONE === '0') delete props.RESV_ONE;
   class FD extends Date { constructor(...a) { super(...(a.length ? a : [W.now])); } static now() { return W.now; } }
   const G = { console: { log() {}, error() {} }, Date: FD, Utilities: { sleep() {} }, ScriptApp: { getProjectTriggers: () => [] },
@@ -19,7 +19,8 @@ function sim(o) {
   G.planOf_ = () => ({ q: '', fields: '', today: '', gDays: 7 }); G.twoOf_ = () => (o.two ? { old: { id: 'a', name: '2026' }, neu: { id: 'b', name: '2027' }, from: '2027-01-01' } : null);
   G.gfetch_ = () => { t(C.drive); const h = new Date(W.now + 9 * HR).getUTCHours(); return { files: [{ id: 'f', modifiedTime: String(Math.floor(W.now / ([1, 5, 6].includes(h) ? 30 * MIN : 5 * MIN))) }] }; };
   let last = ''; G.post_ = (u, s, b) => { if (b.step === 'file') { t(C.ask); return b.files[0].modifiedTime === last ? { status: 'nochange' } : { status: 'need', file: { id: 'f' }, _: (last = b.files[0].modifiedTime) }; } if (b.step === 'salt') return { salt: 'x' }; if (b.step === 'fail') { skips.push([W.now, b.code]); return {}; } return { status: 'ok' }; };
-  G.resvRead_ = () => { t(C.read * 0.75 / (o.two ? 1 : 1)); return { api: {}, ms: 1, kb: 1 }; }; G.resvParse_ = () => ({ stays: {}, hid: [] }); G.resvOver_ = () => ''; G.postRaw_ = () => { t(C.read * 0.25); reads.push(W.now); return { status: 'ok' }; };
+  G.resvRead_ = (f, pl, from) => { t(from ? C.neu : C.read * 0.75);   // from = 새해 파일(두 번째)
+    return { api: {}, ms: 1, kb: 1 }; }; G.resvParse_ = () => ({ stays: {}, hid: [] }); G.resvOver_ = () => ''; G.postRaw_ = () => { t(C.read * 0.25); reads.push(W.now); return { status: 'ok' }; };
   // 정산 · 지난 달 채우기
   let sn = 0; G.settleRead_ = (a, span) => { t(span ? C.month2 : C.settle); if (!span) settles.push(W.now); return { file: { id: 'f', modifiedTime: String(sn++) }, months: span || [], ms: 1, kb: 1 }; };
   G.settleMerge_ = r => ({ cells: 1, months: r.months, note: '', E: {}, mod: () => '' }); G.stPayload_ = () => ({ parts: [] }); G.stMac_ = () => 0; G.stTextN_ = () => 0;
@@ -52,6 +53,11 @@ ok(r.table.every(x => x.낮간격 <= DAY_WAS), `낮 예약표 간격: 전 평균
 // 읽기가 1.3배 느려져도(새해 파일 등) 한도는 지키고, 예약표가 느려질 뿐 멈춤(30분)으로 보이지 않는다
 const s = sim(Object.assign({}, base, { cost: { read: 50000 }, props: Object.assign({}, props) })); show('읽기 1.3배', s);
 ok(s.worst <= 87 && s.max <= 30.5 && s.table.slice(1, -1).every(x => x.정산 >= 5), '읽기가 갑자기 1.3배 느려져도 87분 이하 · 가장 긴 간격 30분 이하 · 정산 5번 이상', [s.worst, s.max]);
+// 두 해 예약표를 함께 읽는 기간(새해 파일이 생긴 뒤 ~ 2/14, 정산은 ~ 3/31). 둘째 파일을 여는 시간은 아직 잰 적이 없어 +20초 · +25초 두 가지로 본다
+//   지켜야 할 것: 정산 6번(이틀째부터) · 어느 24시간도 86분 이하. 대신 낮 예약표 간격이 늘어난다
+for (const [neu, settle] of [[20000, 72000], [25000, 78000]]) { const h = Math.floor(K('2027-01-01T00:00:00') / HR), even = m => JSON.stringify(Object.fromEntries(Array.from({ length: 24 }, (_, i) => [h - 1 - i, m / 24 * MIN])));
+  const z = sim({ from: '2027-01-01T00:00:00', to: '2027-01-09T00:00:00', two: true, cost: { neu, settle }, past: past('2027-01-01T00:00:00').map(x => [x[0], 78 / 24 * MIN, x[2]]), props: { USE24_ON: '1', RESV_ONE: '42000', CS_QUEUE: '', USE24_resv: even(64), USE24_clean: even(7), USE24_settle: even(7) } }); show(`두 해 파일(둘째 +${neu / 1000}초)`, z);
+  ok(z.worst <= 86 && z.max <= 30.5 && z.table.slice(1).every(x => x.정산 === 6), `두 해 파일을 함께 읽어도(+${neu / 1000}초) 24시간 86분 이하 · 정산 6번(이틀째부터) · 가장 긴 간격 30분 이하`, [z.worst, z.max, z.table.map(x => x.정산)]); }
 // 한도에 걸리면: 정산은 건너뛰고 까닭을 서버에 알림
 { const h = Math.floor(K('2026-12-28T08:00:00') / HR), b = {}; for (let i = 1; i < 24; i++) b[h - i] = 4 * MIN; const z = sim({ from: '2026-12-28T08:15:00', to: '2026-12-28T08:25:00', props: { USE24_ON: '1', USE24_resv: JSON.stringify(b), CS_QUEUE: '' } });
   ok(!z.settles.length && z.skips.length === 1 && z.skips[0][1] === 'budget' && /건너뜀 — 지난 24시간 실행 9\d분/.test(z.props.SETTLE_LAST), '84분을 넘으면 정산 건너뜀 · 서버에 까닭(budget)', [z.skips, z.props.SETTLE_LAST]); }

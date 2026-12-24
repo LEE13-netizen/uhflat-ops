@@ -172,7 +172,7 @@
     load(false, ctx.render);
     const C = calc(ctx), p = period(S.view, S.off), mgr = (OPS.Stock.canMgr || canMgr)(S.b), bn = (BLDS.find(x => x[0] === S.b) || [])[1];
     const lastAny = C.rows.map(r => r.last).filter(Boolean).sort((a, c) => (a.at < c.at ? 1 : -1))[0];
-    const top = `<p class="sub stkwhere">${esc(bn)} · 마지막 실사 ${lastAny ? `<b data-noi18n>${esc(dayOf(lastAny.at).slice(5).replace("-", "/"))}</b> ${esc(lastAny.by || "")}` : "<b>아직 없음</b> — [실사 적기]로 처음 센 값을 넣어 주세요"} · 투입 · 회수 · 불출 · 폐기는 이미 있는 기록에서 저절로 셉니다</p>`;
+    const top = `<p class="sub stkwhere">${esc(bn)} · 마지막 실사 ${lastAny ? `<b data-noi18n>${esc(dayOf(lastAny.at).slice(5).replace("-", "/"))}</b> ${esc(lastAny.by || "")}` : mgr ? "<b>아직 없음</b> — [실사 적기]로 처음 센 값을 넣어 주세요" : "<b>아직 없음</b>"} · 투입 · 회수 · 불출 · 폐기는 이미 있는 기록에서 저절로 셉니다</p>`;
     const bar = `<div class="stkbar">${seg("b", BLDS, S.b)}${seg("view", VIEWS, S.view)}<span class="seg" role="group" aria-label="기간 옮기기"><button type="button" data-stk="off|-1" aria-label="이전">◀</button><button type="button" data-stk="off|0" aria-pressed="${S.off === 0}" data-noi18n>${esc(p.label)}</button><button type="button" data-stk="off|1" aria-label="다음"${S.off >= 0 ? " disabled" : ""}>▶</button></span>${seg("cat", CATS, S.cat)}</div>
       <div class="acts stkacts">${mgr ? `<button type="button" class="btn main" data-stk="form|count">실사 적기</button><button type="button" class="btn" data-stk="form|in">입고 적기</button>${S.loss && OPS.LinenLedger && OPS.LinenLedger.flowOn() ? `<button type="button" class="btn" data-lgnew="out">타지점 불출 적기</button>` : ""}<button type="button" class="btn" data-stk="form|item">기타 품목 더하기</button>` : ""}${OPS.Csv && OPS.Csv.allowed() ? `<button type="button" class="btn" data-stk="csv|1">CSV</button>` : ""}</div>`;
     // 품목 한 줄(대표: 청소표 「린넨」 탭처럼 한눈에) — 왼쪽 = 지금 재고(실사 · 장부 · 차이), 오른쪽 = 고른 기간에 움직인 수
@@ -196,7 +196,7 @@
     const tbl = C.rows.length ? `<p class="sub stkslide">표를 옆으로 밀면 차이 · 투입 · 회수 · ${L0 ? "로스율이" : "폐기율이"} 나옵니다 →</p><div class="tscroll"><table class="stktbl">${th}${LN.map(tr).join("")}${sumRow}${ET.map(tr).join("")}</table></div>` : `<div class="empty">품목이 없습니다.</div>`;
     // 먼저 알릴 것(원칙 3 · 8): 실사가 오래됨 · 자료 없는 날 · 자동값 비율 · 폐기를 못 보는 계정
     const ST = stale(S.b), miss = C.days - C.bbDays;
-    const warn = (ST.length ? `<p class="lnwarn stkold" role="status"><b>${esc(ST.map(staleTxt).join(" · "))}</b> — 총재고가 맞는지 [실사 적기]로 세어 주세요(${CHECK_DAYS}일마다).</p>` : "")
+    const warn = (ST.length && mgr ? `<p class="lnwarn stkold" role="status"><b>${esc(ST.map(staleTxt).join(" · "))}</b> — 총재고가 맞는지 [실사 적기]로 세어 주세요(${CHECK_DAYS}일마다).</p>` : "")
       + (Z && miss ? `<p class="lnwarn stkmiss" role="status">투입 · 회수 자료 없는 날 <b>${miss}</b>일(${C.days}일 중) — 그날 하루 마감 기록이 없어 합계에서 빠졌습니다(0이 아님).</p>` : "")
       + (Z && C.none ? `<p class="lnwarn" role="status">린넨을 안 적고 끝낸 방 <b>${C.none}</b>실 — 투입 · 회수 합계에 없습니다.</p>` : "")
       + (Z && !L0 && ctx.lgFull === false ? `<p class="sub hint stknolg">폐기 기록을 모두 읽지 못했습니다 — 총재고에서 폐기가 덜 빠졌을 수 있습니다(폐기 장부는 키핑 부서장 · 책임 매니저 · OWNER 등만 봅니다).</p>` : "");

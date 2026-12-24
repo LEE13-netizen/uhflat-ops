@@ -1,4 +1,4 @@
-// 커맨드 센터 「현황판 크게」 — 두 동이 다 들어가지 않는 창에서는 한 동씩(2026-12-24 대표 결정 498 = 가)
+// 커맨드 센터 「현황판 크게」 — 두 동이 다 들어가지 않는 창에서는 한 동씩(2026-12-24 대표 결정 498 = 가) · 들어가도 상태 글자가 7.5px보다 작으면 한 동씩(결정 500 = 가)
 //   ONE_SHOT = 그림을 둘 폴더(없으면 안 찍음) · ONE_DUMP = 두 동 화면의 글을 둘 폴더(main과 글자 비교용)
 const { chromium } = require('./ui-common.js'), { boot, goTab } = require('./ui-slim.js');
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).slice(0, 500)}`); };
@@ -16,13 +16,14 @@ const look = page => page.evaluate(() => {
   const b = await chromium.launch();
   try {
     const { ctx, page, log } = await boot(b, { w: 1920, h: 900 }); await map(page);
-    for (const w of [1920, 1440, 1366, 1280, 1180, 1100, 1024, 820]) {
+    for (const w of [1920, 1840, 1680, 1600, 1536, 1440, 1366, 1280, 1180, 1100, 1024, 820]) {
       await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(500);
       for (const nm of ['처음', '다른 동']) {
         if (nm !== '처음') { if (!(await page.locator('.ccbsw').count())) break; await page.locator('.ccbsw button[aria-pressed="false"]').click(); await page.waitForTimeout(400); }
         const r = await look(page); if (SHOT) await page.screenshot({ path: `${SHOT}/${w}-${r.one ? r.b : 'two'}.png` });
         if (process.env.ONE_DUMP && !r.one) require('fs').writeFileSync(`${process.env.ONE_DUMP}/${w}.html`, await page.evaluate(() => document.getElementById('view').innerHTML));
         rec(`① 창 ${w} ${nm}: 잘리거나 옆으로 밀어야 하는 방 0 · ${r.one ? '한 동' : '두 동'}`, r.out === 0 && r.scroll <= 0 && r.over <= 0 && r.n > 0 && r.one === !!r.seg && (r.one ? !/,/.test(r.b) : /,/.test(r.b)), JSON.stringify(r));
+        if (nm === '처음') rec(`①-2 창 ${w}: ${w >= 1840 ? '두 동 그대로' : '한 동(결정 500)'}`, r.one === (w < 1840) && (r.one || r.stt >= 7.5), JSON.stringify({ w: r.w, stt: r.stt }));
         if (r.one) rec(`② 창 ${w} ${r.b}: 한 동씩 볼 때 호수 · 상태 글자 12px 이상 · 빠진 글자 0 · 칸 밖 0`, r.no >= 12 && r.stt >= 12 && !r.hid && !r.cut.length, JSON.stringify({ fold: r.fold, fh: r.fh, no: r.no, stt: r.stt, hid: r.hid, cw: r.cw, cut: r.cut.slice(0, 6), k: r.cut.length }));
       }
     }
@@ -48,6 +49,10 @@ const look = page => page.evaluate(() => {
       rec('③-5 창을 넓히면 두 동 · 다시 좁히면 보던 동', !D.one && !D.seg && E.one && E.b === 'main', JSON.stringify([D.b, E.b]));
       const F = []; for (const w of [1280, 1440]) { await page.setViewportSize({ width: w, height: 900 }); await page.evaluate(() => { document.documentElement.requestFullscreen = undefined; document.querySelector('[data-ccfull]').click(); }); await page.waitForTimeout(500); const q = await look(page); F.push([w, q.one ? '한 동' : '두 동', q.w, q.out, q.over]); await page.evaluate(() => document.querySelector('[data-ccfull]').click()); await page.waitForTimeout(400); }
       rec('③-5b [전체 화면]에서도 잘림 0', F.every(x => !x[3] && x[4] <= 0), JSON.stringify(F)); await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(400);
+      // ③-5c 가장 긴 상태 글(판매 중지 · 오늘 입실)을 가장 좁은 방에 — 칸 밖으로 안 넘침
+      await page.evaluate(async () => { const g = window.__guardRole, R = Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms); window.__guardRole = 'MG'; for (const r of R.filter(r => (r.b === 'main' ? ['02', '03'] : ['02', '03', '04', '05', '06', '09', '10']).includes(r.no.slice(-2)))) await OPS.Store.set('ooo', r.b + '-' + r.no, { on: true, roomId: r.b + '-' + r.no, why: '시험', at: Date.now(), by: '시험', role: 'MG' }); window.__guardRole = g; }); await page.waitForTimeout(700);
+      const X = []; for (const w of [1366, 1100, 1024, 820]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(400); for (const k of [0, 1]) { await page.locator('.ccbsw button').nth(k).click(); await page.waitForTimeout(350); X.push(await page.evaluate(w => { const C = [...document.querySelectorAll('.fpw.cc .fpc.ops.s-ooo')], o = C.filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 || !/판매/.test(e.innerText)); return [w, C.length, o.map(e => e.dataset.room + ' ' + e.innerText.replace(/\s+/g, ' ') + ' ' + [e.scrollWidth, e.clientWidth, e.scrollHeight, e.clientHeight]).slice(0, 3)]; }, w)); if (SHOT && w === 820) await page.screenshot({ path: `${SHOT}/ooo-${k}.png` }); } }
+      rec('③-5c 좁은 방의 「판매 중지」도 칸 밖으로 안 넘침(1366 · 1100 · 1024 · 820, 두 동)', X.every(x => x[1] > 0 && !x[2].length), JSON.stringify(X)); await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(400);
       const n = await page.evaluate(async () => { let c = 0; const o = new MutationObserver(() => c++); o.observe(document.getElementById('view'), { childList: true }); await new Promise(r => setTimeout(r, 1200)); return c; });
       rec('③-6 가만히 두면 다시 그리지 않음(두 동 ↔ 한 동 왔다 갔다 0)', n === 0, n); rec('③-7 화면 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ')); await ctx.close();
     }

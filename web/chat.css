@@ -438,7 +438,7 @@ body.cc-full main{padding-top:10px}
 }
 /* 2026-12-20 Ops 결정(가): 휴대폰 [대화]는 채팅 칸을 KPI 줄 위로 — 순서만(보기 단추 줄 → 채팅 → KPI · 근무 시작 줄). 같은 단추 · 숫자 */
 @media(max-width:600px){
-  body.cc-on.cc-chat .ccwrap{display:flex;flex-direction:column;gap:10px}
+  body.cc-on.cc-chat .ccwrap{display:flex;flex-direction:column;align-items:stretch;gap:10px}   /* 2026-12-24 글이 짧은 탭(알림 · 오늘 업무)에서 칸이 반쪽 폭으로 줄던 것 */
   body.cc-on.cc-chat .ccbar{display:contents}
   body.cc-on.cc-chat .ccbar>.ccseg{order:1;margin:0}
   body.cc-on.cc-chat .ccwrap>.ccchat{order:2}

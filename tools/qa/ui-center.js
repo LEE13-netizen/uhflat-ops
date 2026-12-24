@@ -588,6 +588,10 @@ async function boot(b, auth, opt) {
       { const o = await OOO(page, true); rec('㉕ 휴대폰 [배치도] 펼친 층: 판매 중지 방 = 「판매 중지」 칸 · 넘침 없음', !!o.ok, JSON.stringify(o)); }
       rec('오류 없음(휴대폰)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
+    { const { ctx, page } = await boot(b, { dept: 'HK', uid: 'u-hm', name: '시험하우스맨', homeB: 'main' }, { mobile: true });
+      await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page); const W = {};
+      for (const t of ['todo', 'alert', 'chat']) { await page.click(`#chatTabs [data-chtab="${t}"]`); await page.waitForTimeout(250); W[t] = await page.evaluate(() => Math.round(document.getElementById('chatPane').getBoundingClientRect().width)); }
+      rec('⑥ 휴대폰 키핑: 「오늘 업무」 · 「알림」에서도 채팅 칸이 화면 폭 그대로(반쪽으로 줄지 않음)', W.todo >= 340 && W.alert >= 340 && W.chat >= 340, JSON.stringify(W)); await ctx.close(); }
     // ㉔ 2026-12-21 시험 운영 리허설 R2: 「같이」 배치도가 처음 여는 동 = 담당 동 → 근무 동 → 이 기기에서 지난번 고른 동(할 일 많은 신관이 아니라)
     { const pick = async (auth, pre) => { const { ctx, page } = await boot(b, auth);
         await page.evaluate(async pre => { if (pre) localStorage.setItem('opsFrameUi:ccB', pre); const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.values((P.annex || {}).rooms || {}).slice(0, 3);

@@ -50,7 +50,7 @@ const src = fs.readFileSync(ROOT + '/supabase/functions/gsheet-sync/index.ts', '
 const a = src.indexOf('const P = JSON.parse(JSON.stringify(inp.prop'), z = src.indexOf('const rows = MK.rowsOf(');
 ok(a > 0 && z > a, '② makeStep 조립 부분을 찾음');
 let body = src.slice(a, src.indexOf('\n', z)).replace(/:\s*Record<string,\s*(?:string|number)>/g, '').replace(/\((\w+):\s*any\)/g, '($1)').replace(/\(\[(\w+),\s*(\w+)\]:\s*any\)/g, '([$1, $2])').replace(/\((\w+):\s*string,\s*(\w+):\s*string\)/g, '($1, $2)');
-const srv = new Function('inp', 'refs', 'MK', 'mk', 'const rooms = inp.rooms || {};\n' + body + '\nreturn { rows, cf, af, rr };');
+const srv = new Function('inp', 'refs', 'MK', 'mk', 'const rooms = inp.rooms || {}, real = false, b = {}, from = "", yFromIs = () => false;\n' + body + '\nreturn { rows, cf, af, rr };');
 const S = srv(inp, refs, MK, { date: T }), C = CM.build(inp, refs);
 ok(JSON.stringify(S.rows) === JSON.stringify(C.rows), '② 화면 build() 줄 = 서버 makeStep 줄(본관 ' + C.rows.main.map(x => x.room + x.kind[0]).join(' ') + ' / 신관 ' + C.rows.annex.map(x => x.room + x.kind[0]).join(' ') + ')');
 ok(S.cf.carried.join() === C.carried.join() && S.af.anchored.join() === C.anchored.join() && S.af.changed.join() === C.cycled.join() && S.rr.ready.join() === C.ready.join(),

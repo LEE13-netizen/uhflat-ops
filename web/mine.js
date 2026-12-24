@@ -68,7 +68,8 @@
       const L = ["이 기록을 되돌립니다.", "", hm(row.at) + " · " + (row.label || ""), "방법: " + (METHOD[pv.method] || pv.method)];
       if (pv.siblings) L.push("같은 때 함께 저장한 기록이 " + pv.siblings + "개 더 있습니다. 필요하면 차례로 되돌려 주십시오.");
       L.push("", pv.note || "OPS 안의 기록만 되돌립니다. 이미 나간 알림 · 문자는 되돌리지 못합니다.");
-      if (!G.confirm(L.join("\n"))) { btn.disabled = false; return; }
+      const en = G.document.documentElement.lang === "en" && OPS.I18n;   // 확인 창은 화면 번역이 닿지 않아 여기서 바꾼다(룸메이드 영어 화면)
+      if (!G.confirm(L.map(x => en ? OPS.I18n.tr(x) : x).join("\n"))) { btn.disabled = false; return; }
       await rpc("audit_undo", { p_id: id, p_confirm: true });
       msgs.set(k, { t: "되돌렸습니다(" + (row.label || "") + "). 이 일도 감사 기록에 남았습니다." });
       cache.clear();                     // 다른 자리(객실 창 · 목록)도 새로

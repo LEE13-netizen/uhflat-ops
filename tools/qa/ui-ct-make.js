@@ -47,10 +47,13 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
     rec('① 프론트: [내일 청소표 만들기 ▶]가 「청소 · 재실」 표 위', await page.evaluate(() => { const x = document.querySelector('[data-ctm="open"]'), c = document.getElementById('ctCard'); return !!(x && c && x.getBoundingClientRect().top < c.getBoundingClientRect().top); }), '');
     await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
     const v = await page.evaluate(() => { const c = document.getElementById('ctmCard'); if (!c) return null; const t = c.textContent;
-      return { t, vd: (c.querySelector('.ctm-vd:not(.ctm-stop) b') || {}).textContent || '', tiles: c.querySelectorAll('.ctm-tile').length, src: c.querySelectorAll('.ctm-src > div').length, chk: [...c.querySelectorAll('.ctm-chk li')].map(x => x.textContent) }; });
+      return { t, vd: (c.querySelector('.ctm-vd:not(.ctm-stop) b') || {}).textContent || '', tiles: c.querySelectorAll('.ctm-tile').length, src: (c.querySelector('.ctm-src') || {}).textContent || '', chk: [...c.querySelectorAll('.ctm-chk li')].map(x => x.textContent) }; });
     rec('② 열림: 판정 한 줄 = 12/3 본관 n실 · 신관 m실', v && /12\/3\(목\) 본관 4실 · 신관 3실/.test(v.vd), v && v.vd);
-    rec('② 출처 4칸 · 숫자 칸 5', v && v.src === 4 && v.tiles === 5, v && `${v.src} · ${v.tiles}`);
-    rec('② "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 B~O / B~N 한 번에 지우기(완료 · 담당 · 확인 · 연락처 M~O / L~N 포함) · 파일 이름 · C2 날짜 안내(Ops 긴급 2)', v && /예약표 코멘트 확인/.test(v.t) && /13행부터 오늘 끝 줄까지 B~O 값을 한 번에/.test(v.t) && /13행부터 오늘 끝 줄까지 B~N 값을 한 번에/.test(v.t) && /완료 J · 담당 K · 확인 L · 연락처 M~O/.test(v.t) && /완료 I · 담당 J · 확인 K · 연락처 L~N/.test(v.t) && /안 지워지는 칸이 있으면 멈추고 알려 주세요/.test(v.t) && /1203 청소표/.test(v.t) && /C2 날짜 = 2026-12-03/.test(v.t) && /B12\(머리글\)~O/.test(v.t) && /B12\(머리글\)~N/.test(v.t) && !/P~R|O~Q|P13|O13|합계 줄/.test(v.t) && /E 비번도/.test(v.t) && /오늘 파일은 지우지 마세요/.test(v.t) && /오늘\(.+\) 시트를 그대로 복사해 붙여 넣기/.test(v.t), '');
+    rec('② 출처 한 줄(예약표 · 오늘 청소표 · 완료 기록) · 숫자 칸 5(접힌 「숫자 · 줄 보기」 안)', v && /예약표 .*기준 · 오늘\(12\/2\(수\)\) 청소표 7실 · 완료 기록 14일/.test(v.src) && v.tiles === 5, v && `${v.src} · ${v.tiles}`);
+    // 2026-12-24 대표 "진짜 최악인데": 시트를 붙이기 전에는 못 읽은 호수(비번 · 연락처)를 늘어놓지 않음 · 빨간 상자 없음
+    rec('⑩ 붙이기 전: "비번을 모르는" · "연락처가 없어" 줄 없음 · 빨간 상자 0', v && !/비번을 모르는|연락처가 없어/.test(v.t) && !(await page.$('#ctmCard .ctm-vd.bad')), '');
+    rec('⑩ 열면 카드 머리가 붙는 띠에 가리지 않음', await page.evaluate(() => { const y = document.getElementById('ctmCard').getBoundingClientRect().top, ob = document.getElementById('openbar'), h = document.querySelector('header'); const sticky = e => e && !e.hidden && e.getClientRects().length && getComputedStyle(e).position === 'sticky' ? e.getBoundingClientRect() : null; return [sticky(h), sticky(ob)].every(x => !x || y >= x.bottom || y + 40 < x.top); }), '');
+    rec('② "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 B~O / B~N 한 번에 지우기(완료 · 담당 · 확인 · 연락처 M~O / L~N 포함) · 파일 이름 · C2 날짜 안내(Ops 긴급 2)', v && /예약표 코멘트 확인/.test(v.t) && /13행부터 오늘 끝 줄까지 B~O 값을 한 번에/.test(v.t) && /13행부터 오늘 끝 줄까지 B~N 값을 한 번에/.test(v.t) && /완료 J · 담당 K · 확인 L · 연락처 M~O/.test(v.t) && /완료 I · 담당 J · 확인 K · 연락처 L~N/.test(v.t) && /안 지워지는 칸이 있으면 멈추고 알려 주세요/.test(v.t) && /1203 청소표/.test(v.t) && /날짜\(본관 C2 · 신관 B2\) = 2026-12-03/.test(v.t) && /B12\(머리글\)~O/.test(v.t) && /B12\(머리글\)~N/.test(v.t) && !/P~R|O~Q|P13|O13|합계 줄/.test(v.t) && /E 비번도/.test(v.t) && /오늘 파일은 지우지 마세요/.test(v.t) && /오늘\(.+\) 시트를 그대로 복사해 붙여 넣기/.test(v.t), '');
     for (const [k, want] of [['fname', '1203 청소표'], ['fdate', '2026-12-03']]) { await page.click(`[data-ctm-txt="${k}"]`); await page.waitForTimeout(300);
       const got = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
       rec(`② [${k === 'fname' ? '이름' : '날짜'} 복사] = "${want}"(계산한 값 그대로)`, got === want, got); }
@@ -61,9 +64,9 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
     const st0 = await page.evaluate(async () => { try { await navigator.clipboard.writeText('BEFORE'); } catch (e) {}
       const bs = [...document.querySelectorAll('#ctmCard [data-ctm-copy]')]; bs.forEach(x => x.click()); await new Promise(r => setTimeout(r, 400));
       let clip = ''; try { clip = await navigator.clipboard.readText(); } catch (e) {}
-      return { n: bs.length, dis: bs.filter(x => x.disabled).length, clip, stop: (document.querySelector('#ctmCard .ctm-stop') || {}).textContent || '' }; });
+      return { n: bs.length, dis: bs.filter(x => x.disabled).length, clip, stop: (document.querySelector('#ctmCard .ctm-first') || {}).textContent || '' }; });
     rec('⑧ 고정 메모 0실 · 비번 없음: 복사 단추 모두 막힘 · 눌러도 복사 안 됨', st0.n >= 6 && st0.dis === st0.n && st0.clip === 'BEFORE', `${st0.dis}/${st0.n} · ${st0.clip}`);
-    rec('⑧ 큰 안내: 고정메모 · 비번이 OPS에 없음 → 「야간 검수」 → 청소 정산 탭 · 어제 파일 지우지 마세요', /고정메모 · 비번을 아직 몰라/.test(st0.stop) && /야간 검수/.test(st0.stop) && /청소 정산 탭/.test(st0.stop) && /오늘 파일은 지우지 마세요/.test(st0.stop), st0.stop);
+    rec('⑧ 먼저 할 일 한 칸: 오늘 표를 아래 2번에 → 「야간 검수」 → 청소 정산 탭 · 오늘 파일 지우지 마세요', /먼저 오늘 표 본관 · 신관을 아래 2번에 붙여 넣으세요/.test(st0.stop) && /야간 검수/.test(st0.stop) && /청소 정산 탭/.test(st0.stop) && /오늘 파일은 지우지 마세요/.test(st0.stop), st0.stop);
     // ⑨ (② 고침) 어제 청소표 붙여 넣기 — 호수 기준 ★고정 메모 · 신관 비번, 칸에 글이 남지 않음, 막힘이 풀림
     const FAKE_PW = ['1111', '0222', '3333'];
     const paste = (b, txt) => page.evaluate(([b, txt]) => { const el = document.querySelector(`[data-ctm-paste="${b}"]`); const dt = new DataTransfer(); dt.setData('text/plain', txt); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, [b, txt]);
@@ -120,7 +123,7 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
       window.OPS.DoorPw = { can: () => true, map: () => map, bulk: async () => {}, set: async () => {} }; }, [S.ids[1], S.nIds, FAKE_PW]);
     await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
     const st1 = await view();
-    rec('⑨-3 OPS 고정 메모 1실 있어도 붙이지 않으면 본관 · 신관 모두 막힘', st1.m && st1.a && /오늘 청소표\(본관\)를 아직 붙여 넣지 않아/.test(st1.stop) && /오늘 청소표\(신관\)를 아직 붙여 넣지 않아/.test(st1.stop), st1.stop);
+    rec('⑨-3 OPS 고정 메모 1실 있어도 붙이지 않으면 본관 · 신관 모두 막힘', st1.m && st1.a && /먼저 오늘 표 본관 · 신관을 아래 2번에/.test(st1.txt), st1.stop);
     // 본관만 붙이고(고정 메모 없는 표 — OPS 값만 남음) · 신관은 OPS 비번 1실 빠진 채 붙임(비번 칸 비움) = 신관만 막힘
     await paste('main', mTxt(S.a, '재실청소', false)); await page.waitForTimeout(400);
     await paste('annex', S.n.map(no => ['', '', no, '', '', '재실청소', ''].join('\t')).join('\n')); await page.waitForTimeout(400);
@@ -164,6 +167,20 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
     await page.click('[data-ctm="prev"]'); await page.waitForTimeout(1000);
     const pv = await page.evaluate(() => (document.querySelector('#ctmCard .ctm-vd:not(.ctm-stop) b') || {}).textContent || '');
     rec('⑤ ‹ 되돌아오면 다시 12/3 판정', /12\/3\(목\) 본관 4실/.test(pv), pv);
+    // ⑩ 호수가 8실을 넘으면 건수 + [호수 보기](눌러야 보임) · 맥이면 ⌘V · ⌘⇧V
+    const many = await page.evaluate(async ([T, D]) => { const P = JSON.parse(localStorage.getItem('opsFrame:v1:property')), m = P.main || Object.values(P).find(x => x && x.rooms), days = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays')), an = Object.keys(m.rooms).filter(id => m.rooms[id].b === m.buildings[1].id).slice(0, 12);
+      an.forEach(id => { days[T].rooms[id] = { stay: '연박', clean: '재실청소', day: 2 }; days[D].cleanSheet[id] = '재실청소'; }); localStorage.setItem('opsFrame:v1:roomDays', JSON.stringify(days)); return an.map(id => m.rooms[id].no); }, [T, D]);
+    await page.reload(); await page.waitForTimeout(800);
+    await page.evaluate(() => { window.OPS.Auth = { kind: 'personal', uid: 'u-x', name: '가짜', role: 'staff', dept: 'FO', allowed: ['FO'], owner: false, head: false, lead: false, admin: false };
+      Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }); Object.defineProperty(navigator, 'userAgentData', { get: () => undefined }); });
+    await go(page, 'svc'); await page.waitForTimeout(700); await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); await page.click('[data-ctm="open"]'); await page.waitForTimeout(1000);
+    const mac = await page.evaluate(() => { const c = document.getElementById('ctmCard'); return c.textContent + [...c.querySelectorAll('textarea')].map(x => x.placeholder).join(' '); });
+    rec('⑩ 맥: ⌘V · ⌘⇧V로 보임(Ctrl 글자 없음)', /값만 ⌘⇧V/.test(mac) && /일반 ⌘V/.test(mac) && /붙여 넣기\(⌘V\)/.test(mac) && !/Ctrl/.test(mac), '');
+    await paste('annex', many.map(no => ['', '', no, '', '', '재실청소', ''].join('\t')).join('\n')); await page.waitForTimeout(500);
+    const mv = await view(), rvAt = () => page.evaluate(() => { const d = document.querySelector('#ctmCard .ctm-stop .ctm-rv'), r = d && d.querySelector('.ctm-rooms'); return d ? { open: d.open, vis: !!r.getClientRects().length && r.checkVisibility(), n: r.textContent.split(' · ').length } : null; });
+    let rv0 = await rvAt(); rec('⑩ 신관 비번 12실 모름 = "12실"만 보이고 호수는 [호수 보기] 안', /비번을 모르는 신관 방 12실 —/.test(mv.stop) && rv0 && !rv0.open && !rv0.vis && rv0.n === 12, JSON.stringify(rv0));
+    await page.click('#ctmCard .ctm-stop .ctm-rv > summary'); await page.waitForTimeout(200); await paste('main', mTxt(S.a, '재실청소', false)); await page.waitForTimeout(500);
+    rv0 = await rvAt(); rec('⑩ [호수 보기]를 펼치면 다시 그려도 펼친 그대로', rv0 && rv0.open && rv0.vis, JSON.stringify(rv0));
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     rec('⑥ PC 1440 넘침 0 · 오류 0', over <= 0 && !log.some(l => /pageerror/.test(l)), `넘침 ${over} · ${log.filter(l => /pageerror/.test(l)).join(' ')}`);
     await page.click('[data-ctm="close"]'); await page.waitForTimeout(400);

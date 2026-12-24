@@ -19,6 +19,9 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   await page.setInputFiles('#slFile', [FX]);
   await page.waitForFunction(() => document.querySelector('.sl-t'), null, { timeout: 30000 }).catch(() => {});
   await page.waitForTimeout(400);
+  { const o = await page.evaluate(() => { const d = document.getElementById('slFileD'); return d ? { open: d.open, t: d.querySelector('summary').textContent } : null; });
+    rec('연동 자료가 없는 달: 올린 파일 숫자는 접혀 있고 언제 올린 것인지 보임(결정 319)', !!o && !o.open && /11월 매출 12\/2 09:00에 올린 파일 기준/.test(o.t), JSON.stringify(o)); }
+  await page.click('#slFileD > summary'); await page.waitForTimeout(200);
   const v = await page.evaluate(() => ({
     verdict: ((document.querySelector('.sl-hv') || {}).textContent || '') + ' / ' + ((document.querySelector('.sl-hx') || {}).textContent || ''),
     kpi: [...document.querySelectorAll('.sl-hs dd:first-of-type')].map(x => x.textContent), seg: [...document.querySelectorAll('.sl-bar2.tall .sl-seg')].map(x => x.dataset.ch + ':' + x.textContent), segBg: [...document.querySelectorAll('.sl-bar2.tall .sl-seg')].map(x => x.dataset.ch + '=' + getComputedStyle(x).backgroundColor.replace(/\s/g, '')).join(' '),
@@ -44,14 +47,14 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   // 2026-12-03: 본관 · 신관 따로(예약표 각 시트의 월 집계표 순서)
   rec('본관 · 신관 표: 달성매출은 동별 금액, 월 집계표 값이 없는 시트는 "—"', /12\/2 09:00에 올린 파일 기준/.test(v.bldH) && !/같은 값/.test(v.bldH) && v.bld[0] === '항목|본관|신관|합계' && v.bld[1] === '달성매출|400,000|1,947,390|2,347,390' && v.bld[2] === '판매가능 객실|—|—|—' && v.bld[5] === 'ADR|—|—|—' && v.bld.length === 7, v.bld.join(' / '));
   rec('기타 결제 항목마다 본관 · 신관 금액', /본관 — · 신관 [\d,]+/.test(v.miscB), v.miscB);
-  rec('카드 순서: 총 매출 → 본관 · 신관 → 특이사항 → 정산 마감 → 플랫폼 비중 → 기타 결제', /^본관,특이사항,정산,플랫폼,기타/.test(v.cardOrder), v.cardOrder);
+  rec('카드 순서: 정산 마감 → (접힌 올린 파일 숫자) 본관 · 신관 → 특이사항 → 플랫폼 비중 → 기타 결제', /^정산,본관,특이사항,플랫폼,기타/.test(v.cardOrder), v.cardOrder);
   rec('플랫폼 표: 본관·신관·합계, 큰 것부터(취소 수수료 = 아고다)', v.rows[0] === '아고다|—|937,390|937,390' && v.rows[2] === '부킹닷컴|250,000|200,000|450,000' && v.rows.some(r => /^미확인\|/.test(r)), v.rows.join(' / '));
   rec('합계 줄: 객실 · 기타 결제 · 총 매출(동별)', v.foot.join(' / ') === '객실 매출|400,000|1,887,390|2,287,390| / 기타 결제|0|60,000|60,000| / 총 매출|400,000|1,947,390|2,347,390|', v.foot.join(' / '));
   rec('기타 결제 항목 막대(코멘트로 항목 분류)', /^기타 결제 2건 · 60,000원/.test(v.misc) && /카드키 분실/.test(v.misc) && /레이트 체크아웃/.test(v.misc), v.misc.replace(/\s+/g, ' ').slice(0, 80));
   // 2026-12-02: 합계 수식 알림을 월 집계표(고칠 것)와 일별 줄(확인·참고)로 나눔. 시험 예약표에는 일별 줄 수식만 있다
   const want = [/고칠 것.*플랫폼을 알 수 없는 칸 1칸 50,000원.*307호 11\/14/, /확인.*일별 색 합계 줄\(8~13행\).*객실 행\(6~13행\).*1칸 70,000원.*월 집계표 수식은 찾지 못했습니다/, /확인.*색과 코멘트 채널이 다른 칸.*305호 11\/10/, /확인.*다음 달까지 이어진.*308호 11\/30~12\/1/, /확인.*코멘트로 플랫폼을 정한 칸.*306호/, /참고.*아고다 · 취소 수수료 487,390원/];
   rec('특이사항: 고칠 것 → 확인 → 참고 순서, 호수·날짜·금액', want.every((re, i) => re.test(v.notes[i] || '')) && v.notes.length === 6, v.notes.map(n => n.slice(0, 40)).join(' / '));
-  rec('① 월 매출이 ② 나이트 오딧 특이사항보다 위', v.order.length === 2 && /^① 11월 매출/.test(v.order[0]) && /^② 나이트/.test(v.order[1]), v.order.join(' | '));
+  rec('① 정산 마감이 ② 나이트 오딧 특이사항보다 위', v.order.length === 2 && /^① 11월 정산 마감/.test(v.order[0]) && /^② 나이트/.test(v.order[1]), v.order.join(' | '));
   rec('기준 줄: 파일 · 올린 시각 · 기준 설명', /예약표_시험\.xlsx/.test(v.basis) && /칸 색/.test(v.basis), v.basis.slice(0, 90));
   const daysAfter = JSON.stringify(await ls(page, 'roomDays')), propAfter = JSON.stringify(await ls(page, 'property'));
   rec('월정산에서 올린 예약표는 객실 현황을 바꾸지 않음', daysBefore === daysAfter && propBefore === propAfter && /객실 현황은 바꾸지 않았습니다/.test(v.msg), v.msg.slice(0, 80));

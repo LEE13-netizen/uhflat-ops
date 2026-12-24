@@ -251,3 +251,10 @@ details.nt{margin:0;padding:0 14px 8px}details.nt summary{color:var(--warn)}
   .pl-r .ps,.pl-r .pl,.pl-r .pm,.pl-r .pp,.pl-r .pd{min-width:0;flex-wrap:wrap}.av-list .probs.pl>li{min-width:0}}
 /* 상태 글이 길면 옆 칸(차이)을 덮지 않고 줄을 바꿈 */
 .av-list .probs.pl>li.pl-r .pst{white-space:normal;text-align:right;min-width:0;overflow-wrap:anywhere}
+/* 「월 정산」 맨 위 월 매출(결정 319) */
+.ms-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:8px 0 6px}
+.ms-t{display:flex;flex-direction:column;gap:4px;padding:4px 14px;border-left:1px solid var(--line)}.ms-t:first-child{padding-left:0;border-left:0}
+.ms-k,.ms-t small{font-size:13px;color:var(--muted)}.ms-t small.w{color:var(--warn)}.ms-t small.x{color:var(--c-danger,var(--hot));font-weight:700}
+.ms-t b{font-size:22px;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.ms-t b.na{font-size:15px;color:var(--muted)}
+.ms-n{margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}.ms-n.w{color:var(--warn);font-weight:600}.ms-n.x{color:var(--c-danger,var(--hot));font-weight:700}
+@media (max-width:900px){.ms-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}.ms-t{padding:0;border-left:0}.ms-t:first-child{grid-column:1/-1}.ms-t:first-child b{font-size:28px}.ms-t b{font-size:20px}}

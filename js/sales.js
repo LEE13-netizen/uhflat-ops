@@ -249,7 +249,7 @@
       const b = p.bld, A = Q.amounts(P, ym, b), bk = ((p.payload.book || {}).months || {})[ym] || {}, rooms = {};
       A.rows.forEach(r => { rooms[r.ch] = [r.total, r.nights, r.nights]; });
       D[b] = { rooms, misc: { total: A.misc.total, n: 0, cats: {} }, flags: {}, src: "sync", file: "예약표 연동", at: p.synced, by: "",
-        book: bk.sold > 0 && bk.avail > 0 ? { sold: bk.sold, avail: bk.avail } : null, hid: { amt: A.hid.amt, w: A.hid.nights, rooms: A.hid.rooms, state: Q.hidOf(p).state, why: Q.hidOf(p).why || "", n: Q.hidOf(p).n }, chk: sheetGap(p.payload, ym, bk.rev, A.total, A.hid.amt, Q.hidOf(p).rooms) };
+        book: bk.sold > 0 && bk.avail > 0 ? { sold: bk.sold, avail: bk.avail } : null, target: bk.target > 0 ? bk.target : null, hid: { amt: A.hid.amt, w: A.hid.nights, rooms: A.hid.rooms, state: Q.hidOf(p).state, why: Q.hidOf(p).why || "", n: Q.hidOf(p).n }, chk: sheetGap(p.payload, ym, bk.rev, A.total, A.hid.amt, Q.hidOf(p).rooms) };
       sum += A.total;
     });
     const none = r6(Q.amounts(P, ym, "all").total - sum); if (none) D.miscNone = none;   // 동을 나누지 못한 기타 결제(settle/bld.js) — 합계에는 들어감. 소수 끝자리만 남은 것은 총액만 맞추고 알리지 않는다(month)
@@ -302,7 +302,7 @@
     if (sync) {
       if (doc.warn) notes.push({ lv: doc.miss.length ? "hot" : "warn", t: doc.warn });
       if (Math.abs(doc.miscNone || 0) >= 0.5) notes.push({ lv: "warn", t: `본관 · 신관을 나누지 못한 기타 결제 ${won(doc.miscNone)}원 — 합계에는 들어 있습니다.` });
-      blds.forEach(b => {
+      const syncNotes = b => {
         const c = doc[b].chk || {}, sg = n => (n < 0 ? "−" : "+") + won(n) + "원";
         if (c.txt) notes.push({ lv: "hot", t: `${BN[b]} 글자로 적힌 금액 ${c.txt}칸 — 숫자가 아니라 합계에 들어가지 않습니다. 예약표 칸을 숫자로 고쳐 주세요.` });
         const h = doc[b].hid || {}, hl = () => (h.rooms || []).map(r => (+r >= 3000 ? +r - 3000 : r) + "호").join(" · ");
@@ -314,7 +314,8 @@
         const why = [Math.abs(c.hb) >= 0.5 ? `플랫폼을 알 수 없는 칸 ${c.hbN}개 ${sg(c.hb)}(칸 색이나 메모를 넣으면 들어옴)` : "", Math.abs(c.cross) >= 0.5 ? `달을 넘는 칸 ${c.crossN}개 ${sg(c.cross)}(시트는 시작한 달에 전부, 여기는 묵은 밤대로)` : "",
           Math.abs(c.range) >= 0.5 ? `시트 수식 범위 ${sg(c.range)}(달성매출 수식이 더하는 칸이 다름)` : "", Math.abs(c.rest) >= 0.5 ? `설명 안 됨 ${sg(c.rest)}` : ""].filter(Boolean);
         if (Math.abs(c.gap) >= 0.5 || why.length) notes.push({ lv: Math.abs(c.gap) >= 0.5 ? "hot" : "warn", t: `${BN[b]} 시트 달성매출 ${won(c.rev)}원${Math.abs(h.amt || 0) >= 0.5 ? `에서 숨긴 줄 ${won(h.amt)}원을 뺀 값` : ""}과 ${Math.abs(c.gap) >= 0.5 ? `${sg(c.gap)} 다릅니다` : "합계는 같습니다"} — ${why.join(" · ") || "1원 미만 반올림"}` });
-      });
+      };
+      blds.forEach(b => { const n0 = notes.length; syncNotes(b); notes.slice(n0).forEach(n => { n.b = b; }); });   // n.b = 어느 동 것인지(월 정산이 고른 동만 보임)
     }
     blds.forEach(b => {
       if (sync) return;
@@ -352,7 +353,7 @@
     const RANK = { hot: 0, warn: 1, info: 2 };
     notes.sort((a, b) => RANK[a.lv] - RANK[b.lv]);
     return { ym, src: doc.src || "file", at: sync ? doc.at : Math.min(...blds.map(b => doc[b].at || 0)) || 0, blds, rows, rooms, nights, zeroW, misc, miscN, total, book, cats: Object.values(cats).sort((a, b) => b.amt - a.amt), notes,
-      byB: Object.fromEntries(blds.map(b => [b, { rooms: Object.values(doc[b].rooms || {}).reduce((a, o) => a + o[0], 0), misc: (doc[b].misc && doc[b].misc.total) || 0, book: doc[b].book || null, chk: doc[b].chk || null, hid: doc[b].hid || null, rev: doc[b].chk ? doc[b].chk.rev : ((doc[b].book || {}).rev ?? null), file: doc[b].file, at: doc[b].at, by: doc[b].by }])) };
+      byB: Object.fromEntries(blds.map(b => [b, { rooms: Object.values(doc[b].rooms || {}).reduce((a, o) => a + o[0], 0), misc: (doc[b].misc && doc[b].misc.total) || 0, book: doc[b].book || null, chk: doc[b].chk || null, hid: doc[b].hid || null, target: doc[b].target || null, rev: doc[b].chk ? doc[b].chk.rev : ((doc[b].book || {}).rev ?? null), file: doc[b].file, at: doc[b].at, by: doc[b].by }])) };
   }
   function headline(S) {
     const m = +S.ym.slice(5, 7);
@@ -362,6 +363,27 @@
   function bldKpi(S, b) {
     const B = (S && S.byB && S.byB[b]) || {}, total = r6((B.rooms || 0) + (B.misc || 0)), k = B.book && B.book.sold > 0 && B.book.avail > 0 ? B.book : null;
     return k ? { total, sold: k.sold, avail: k.avail, occ: k.sold / k.avail, adr: total / k.sold, revpar: total / k.avail } : { total, sold: 0, avail: 0, occ: 0, adr: 0, revpar: 0 };
+  }
+  // 「월 정산」 맨 위 월 매출 칸(결정 319 = 월 매출은 월 정산 하나) — b = "all" | "main" | "annex"
+  //   target · book은 고른 동 모두에 시트 칸 값이 있을 때만(한 동만 있으면 섞지 않음). gap = 시트 달성매출 − 숨긴 줄 − 우리 합계(하나라도 못 읽으면 null)
+  function kpi(S, b) {
+    if (!S) return null;
+    const bs = b === "all" ? S.blds : S.blds.filter(x => x === b); if (!bs.length) return null;
+    const B = bs.map(x => S.byB[x]), sum = f => B.reduce((a, x) => a + f(x), 0), all = f => B.every(f);
+    const total = b === "all" ? S.total : bldKpi(S, b).total, bk = all(x => x.book) ? { sold: sum(x => x.book.sold), avail: sum(x => x.book.avail) } : null, target = all(x => x.target) ? sum(x => x.target) : null;
+    return { b, blds: bs, total, target, rate: target ? total / target : null, book: bk, occ: bk ? bk.sold / bk.avail : null, adr: bk ? total / bk.sold : null, revpar: bk ? total / bk.avail : null,
+      gaps: B.map(x => (x.chk && x.chk.rev != null ? x.chk.gap : null)), hid: r2(sum(x => (x.hid && x.hid.amt) || 0)), hidNights: sum(x => (x.hid && x.hid.w) || 0) };
+  }
+  // 숨긴 객실 줄(결정 497): 동마다 한 줄 — 「월 정산」과 보관함이 같이 씀. → [{ b, w(확인할 것), t, sub }]
+  function hidLines(S, b) {
+    const sync = S.src === "sync", rn = r => (+r >= 3000 ? +r - 3000 : r) + "호", sg = n => (n > 0 ? "+" : n < 0 ? "−" : "") + won(n);
+    return S.blds.filter(x => !b || b === "all" || x === b).map(k => {
+      const B = S.byB[k], h = B.hid || {}, n = (h.rooms || []).length, ops = B.rooms + B.misc, amt = h.amt || 0;
+      if (sync && h.state !== "ok") return { b: k, w: 1, t: h.state === "skip" ? `숨긴 객실 줄 ${h.n}개를 빼지 않음 — 아래 까닭` : "숨긴 객실 줄 확인 전 — 숨긴 줄에 금액이 있으면 합계에 들어 있음" };
+      if (Math.abs(amt) < 0.5) return sync ? { b: k, t: "숨긴 객실 줄에 금액 없음" } : null;
+      const rest = B.rev == null ? null : B.rev - amt - ops;
+      return { b: k, has: 1, t: `숨긴 객실 줄 제외 ${n}실(${h.rooms.map(rn).join(" · ")}) ${won(amt)}원`, sub: rest == null ? "" : `시트 ${won(B.rev)} − 숨긴 줄 ${won(amt)} = ${won(B.rev - amt)}원 · ${Math.abs(rest) < 0.5 ? "OPS와 나머지 0원" : `OPS와 나머지 ${sg(rest)}원`}` };
+    }).filter(Boolean);
   }
   // basis(선택) = 정산 마감 기준 한 줄(화면이 만들어 넘긴다 — 동별 차수). 요약 문장 바로 아래에 둔다
   function reportText(S, basis) {
@@ -430,5 +452,5 @@
     return { ym: snap.ym, bld: b, blds: [b], total: r2(rooms + misc), rooms, misc, rows, miscB: { [b]: misc }, book: null, files: { [b]: (snap.files || {})[b] || {} }, joint: true };
   }
   const closeId = (ym, n, b) => b ? ym + "_" + b + "_c" + n : ym + "_c" + n;
-  OPS.Sales = { COL: "salesMonth", CLOSE: "salesClose", fromWorkbook, fromSync, month, headline, reportText, catOf, chOfComment, won, short, slotOf, colorOf, lightBg, bldKpi, MISC_HEX: "#" + MISC_COLOR, BN, snapOf, snapB, diff, closeId, tot1 };
+  OPS.Sales = { COL: "salesMonth", CLOSE: "salesClose", fromWorkbook, fromSync, month, headline, reportText, catOf, chOfComment, won, short, slotOf, colorOf, lightBg, bldKpi, kpi, hidLines, MISC_HEX: "#" + MISC_COLOR, BN, snapOf, snapB, diff, closeId, tot1 };
 })(typeof window !== "undefined" ? window : globalThis);

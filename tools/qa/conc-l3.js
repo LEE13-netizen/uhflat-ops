@@ -79,7 +79,7 @@ const cerr = console.error; console.error = (...a) => cerr(...a.map(v => String(
     }
     // 긴급 알림(web/sos.js, 0103): 구독 1개 + 30초마다 다시 읽기 — 2026-12-25 지금 앱 모양
     if (SOS) { chan(x, 'sos', { name: 'chat:sos', pg: 1, on: c => c.on('postgres_changes', { ...P, event: '*', table: 'chat_sos' }, () => {}) });
-      if (!x.sosIv) { x.sosIv = setInterval(() => { x.c.from('chat_sos').select('*').order('id', { ascending: false }).limit(20).then(() => {}, () => {}); }, 30e3); x.sosIv.unref(); } }
+      if (!x.sosIv) { x.sosIv = setInterval(() => { x.c.rpc('chat_sos_list').then(() => {}, () => {}); }, 30e3); x.sosIv.unref(); } }
     if (!CHECK) chan(x, 'online', { name: 'ops-presence-SEOCHO', opt: { config: { presence: { key: x.id } } }, on: c => c.on('presence', { event: 'sync' }, () => {}) }, c => c.track({ at: Date.now(), key: x.id, name: x.id, dept: 'FO' }).catch(() => {}));
     if (!x.be) {
       x.be = OPS.Store.makeSupabaseBackend(x.c); x.first = {}; const t = Date.now();
@@ -130,11 +130,11 @@ const cerr = console.error; console.error = (...a) => cerr(...a.map(v => String(
     if (!OLD) { const h = []; let hm = 0; for (const x of conns) if (x !== sender) for (const v of notes) { const at = x.hub[v.v]; if (at) h.push(at - v.t); else hm++; } Object.assign(r, { hub: h.length + '/' + (h.length + hm), hubP95: pct(h, .95), hubMax: pct(h, 1) }); }
     return r;
   }
-  async function step(N) {
+  async function step(N, quietOpen) {
     const add = []; for (let n = conns.length; n < N; n++) add.push(open(n));
     const news = await Promise.all(add); conns.push(...news); await Promise.all(news.map(x => x.wait));
     const s = { N, joined: conns.filter(joined).length, ready: conns.filter(ready).length, joinP95: pct(news.map(x => x.tJoin), .95), readyP50: pct(news.map(x => x.tReady), .5), readyP95: pct(news.map(x => x.tReady), .95), prepP95: pct(news.map(x => x.tPrep), .95), firstOneP95: pct(news.map(x => x.tFirst1), .95), firstP50: pct(news.map(x => x.tFirst), .5), firstP95: pct(news.map(x => x.tFirst), .95) };   // first = 허브를 연 때부터 18개 모음이 모두 올 때까지
-    if (!CHECK) Object.assign(s, await burst('n' + L(out.steps.length), 20, 3));
+    if (!CHECK && !quietOpen) Object.assign(s, await burst('n' + L(out.steps.length), 20, 3));
     s.errors = takeErr(); s.at = Math.round((Date.now() - T0) / 1000); out.steps.push(s); console.log(JSON.stringify(s));
   }
   async function reconnect(M) {   // M = 앞에서부터 몇 개만 끊을지(없으면 모두)
@@ -152,13 +152,14 @@ const cerr = console.error; console.error = (...a) => cerr(...a.map(v => String(
   const save = () => { if (!CHECK) fs.writeFileSync(os.tmpdir() + '/conc-l3-result-' + out.shape + '-' + T0 + '.json', JSON.stringify(out, null, 1)); };
   setTimeout(() => { out.stop = '10분 — 강제로 멈춤'; save(); console.log(out.stop, JSON.stringify(out.errors), JSON.stringify(out.sysAt)); process.exit(1); }, 590e3).unref();
   try {
-    // 순서: 기본 10 → 25 → 50 → 다시 붙기(r). r30 = 앞 30개만 끊음 · q = 느린 속도. L3_STEPS=25,r,50,r30,r40처럼 바꿀 수 있음(첫날 규모에서 다시 붙기를 따로 볼 때)
+    // 순서: 기본 10 → 25 → 50 → 다시 붙기(r). r30 = 앞 30개만 끊음 · q = 느린 속도 · o25 = 접속만. L3_STEPS=25,r,50,r30,r40처럼 바꿀 수 있음(첫날 규모에서 다시 붙기를 따로 볼 때)
     const plan = CHECK ? ['1', 'r'] : (process.env.L3_STEPS || [10, 25, 50].filter(n => n <= MAX).concat('r').join()).split(',');
     for (const k of plan) { if (over()) { stop = '7분 30초 넘음 — ' + k + ' 앞에서 멈춤'; break; } 
       const p = out.steps[out.steps.length - 1];   // 앞 단계가 나쁘면 더 큰 단계로 가지 않는다(2026-12-24 시험 DB가 멈춘 일). 안전 멈춤일 뿐 판정 기준(5장)이 아니다
       if (p && !CHECK && (p.saveErr > 0 || p.saveP95 > 5000 || p.joined < 0.8 * (p.reconnect || p.N || p.quiet))) { stop = '앞 단계가 기준에 크게 못 미침 — ' + k + ' 앞에서 멈춤'; break; }
       if (/^r\d*$/.test(k)) await reconnect(+k.slice(1) || 0);
       else if (k === 'q') { const s = { quiet: conns.length, everyMs: 5000, joined: conns.filter(joined).length, ready: conns.filter(ready).length }; Object.assign(s, await burst('q' + L(out.steps.length), 12, 2, 5000)); s.errors = takeErr(); s.at = Math.round((Date.now() - T0) / 1000); out.steps.push(s); console.log(JSON.stringify(s)); }   // 느린 속도(5초에 글 1개) — 실제 근무에 더 가까움
+      else if (/^o\d+$/.test(k)) await step(+k.slice(1), true);   // 접속만(글 보내기 없음)
       else await step(+k); }
   } catch (e) { stop = e.message; }
   if (!CHECK && !OLD && Date.now() - T0 < 510e3) {   // 안전망(1분)까지 기다린 뒤에도 없는 글 = 앱 화면에서 끝까지 안 보이는 글

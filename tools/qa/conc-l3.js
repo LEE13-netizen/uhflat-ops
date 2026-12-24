@@ -21,7 +21,9 @@ if (!/vgdavojjtfchdlfzngtk/.test(URL)) throw new Error('시험 DB가 아님 — 
 const PLEDGE = +fs.readFileSync(__dirname + '/../../web/pledge.js', 'utf8').match(/^\s*ver:\s*(\d+)/m)[1];
 // 앱 저장 창구(허브)를 node에서 그대로 쓴다(tools/qa/hub-rt-test.js와 같은 흉내)
 global.window = global; global.document = { addEventListener() {}, hidden: false }; global.addEventListener = () => {}; global.dispatchEvent = () => {};
-require('../../js/store.js'); require('../../web/store-supabase.js');
+const APP = process.env.L3_APP || __dirname + '/../..';   // 고친 코드가 든 다른 폴더로 전후를 견줄 때
+require(APP + '/js/store.js'); require(APP + '/web/store-supabase.js');
+const FIXED = !!OPS.rtChannel;   // 채팅 · 공지가 허브와 같은 방식(실제 준비됨 뒤 다시 읽기)인 판인가
 const HUB = ['tasks', 'taskEvents', 'settings', 'manualStays', 'stayIndex', 'deliveries', 'linenCfg', 'stock', 'handoffs', 'handovers', 'lostFound', 'roomNotes', 'staff', 'property', 'roomDays', 'ooo', 'daySnap'];   // js/app.js 시작 때 지켜보는 모음
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, ms) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) return false; await wait(50); } return true; };
@@ -29,10 +31,10 @@ const pct = (a, p) => { const s = a.filter(x => x != null).sort((x, y) => x - y)
 const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const TAG = Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 5) || 'x';   // 숫자 없는 실행 표식
 const L = i => String.fromCharCode(97 + i);
-const out = { shape: OLD ? 'old' : 'app', steps: [], errors: {} };
+const out = { shape: OLD ? 'old' : FIXED ? 'app-fixed' : 'app', steps: [], errors: {} };
 const err = k => { k = String(k).slice(0, 140); out.errors[k] = (out.errors[k] || 0) + 1; };
-const T0 = Date.now(), LIMIT = 9 * 60e3, over = () => Date.now() - T0 > LIMIT;
-const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.test(a[0])) err('허브 system ' + a.slice(1).join(' ')); else if (!/watchWhere/.test(a[0])) warn(...a); };
+const T0 = Date.now(), LIMIT = 8 * 60e3, over = () => Date.now() - T0 > LIMIT;
+const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.test(a[0])) err('system ' + a.slice(1).join(' ')); else if (!/watchWhere/.test(a[0])) warn(...a); };
 (async () => {
   const ids = CHECK ? ['anon'] : Object.keys(PINS).sort(), T = {};
   for (const id of ids) {
@@ -58,10 +60,19 @@ const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.tes
   }
   function subApp(x) {
     const P = { schema: 'public' };
+    if (FIXED) {   // 2026-12-24 고친 판: 채팅 · 공지가 OPS.rtChannel을 씀 — 빠짐없이 읽은 번호(syncId) 30개 앞부터 겹쳐 읽음(web/chat.js catchUp)
+      if (x.syncId == null) x.syncId = x.maxId;
+      const fill = async () => { const { data } = await x.c.from('chat_msgs').select('id,body').gt('id', Math.max(0, x.syncId - 30)).order('id').limit(500); (data || []).forEach(m => { if (m.id > x.syncId) x.syncId = m.id; if (/^QA50 L3/.test(m.body || '') && !x.fill[m.body]) x.fill[m.body] = Date.now(); }); };
+      const rt = (k, name, bind, sync, opt) => { const t = Date.now(), o = x.ch[k] = { sub: null, sys: null }; const h = OPS.rtChannel(x.c, name, bind, why => { if (why === 'sub' && o.sub == null) o.sub = Date.now() - t; if (why === 'ok' && o.sys == null) o.sys = Date.now() - t; return sync(why); }, opt);
+        Object.defineProperties(o, { j: { get: () => h.joined, set: v => { h.joined = v; } }, up: { get: () => h.up, set: v => { h.up = v; } }, h: { value: h } }); };
+      rt('chat', 'chat:msgs', (c, live) => c.on('postgres_changes', { ...P, event: 'INSERT', table: 'chat_msgs' }, p => { if (live()) seen(x, p.new); }).on('postgres_changes', { ...P, event: 'UPDATE', table: 'chat_msgs' }, () => {}).on('postgres_changes', { ...P, event: '*', table: 'chat_pins' }, () => {}), fill);
+      rt('notice', 'notices', c => c.on('postgres_changes', { ...P, event: '*', table: 'notices' }, () => {}), () => null, { ok: 300e3 });
+    } else {
     // 업무 채팅(web/chat.js subscribe와 같음): 구독 응답 때 "마지막 글 다음"을 한 번 읽음
     const catchUp = async () => { if (!x.maxId) return; const { data } = await x.c.from('chat_msgs').select('id,body').gt('id', x.maxId).order('id').limit(500); (data || []).forEach(m => { if (m.id > x.maxId) x.maxId = m.id; if (/^QA50 L3/.test(m.body || '') && !x.fill[m.body]) x.fill[m.body] = Date.now(); }); };
     chan(x, 'chat', { name: 'chat:msgs', pg: 1, on: c => c.on('postgres_changes', { ...P, event: 'INSERT', table: 'chat_msgs' }, p => seen(x, p.new)).on('postgres_changes', { ...P, event: 'UPDATE', table: 'chat_msgs' }, () => {}).on('postgres_changes', { ...P, event: '*', table: 'chat_pins' }, () => {}) }, () => { catchUp().catch(() => {}); });
     chan(x, 'notice', { name: 'notices', pg: 1, on: c => c.on('postgres_changes', { ...P, event: '*', table: 'notices' }, () => {}) });
+    }
     if (!CHECK) chan(x, 'online', { name: 'ops-presence-SEOCHO', opt: { config: { presence: { key: x.id } } }, on: c => c.on('presence', { event: 'sync' }, () => {}) }, c => c.track({ at: Date.now(), key: x.id, name: x.id, dept: 'FO' }).catch(() => {}));
     if (!x.be) {
       x.be = OPS.Store.makeSupabaseBackend(x.c); x.first = {}; const t = Date.now();
@@ -69,7 +80,7 @@ const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.tes
       x.be.watchWhere('roomSvc', 'date', today, () => { if (x.first.roomSvc == null) x.first.roomSvc = Date.now() - t; }, e => err('허브 ' + e.message));
     }
   }
-  const pgs = x => Object.values(x.ch).filter(s => s.sys != null || s.c && s.c.bindings && s.c.bindings.postgres_changes);
+  const pgs = x => Object.values(x.ch).filter(s => s.h || s.sys != null || s.c && s.c.bindings && s.c.bindings.postgres_changes);
   const joined = x => Object.values(x.ch).every(s => s.j) && (!x.be || x.be._rt.state().joined);
   const ready = x => joined(x) && pgs(x).every(s => s.up) && (!x.be || x.be._rt.state().pgOk);
   async function open(n) {
@@ -92,7 +103,7 @@ const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.tes
     for (let i = 0; i < n; i++) {
       const body = `QA50 L3 부하 ${name} ${TAG} ${L(i)}`, t = Date.now();
       const { data, error } = await sender.c.rpc('chat_send', { p_parse: { kind: 'chat' }, p_body: body, p_client_id: 'qal3' + TAG + name + L(i) + t.toString(36) });
-      saveMs.push(Date.now() - t); if (error) errs.push('chat ' + error.message); else sent.push({ body, t });
+      saveMs.push(Date.now() - t); if (error) errs.push('chat ' + error.message); else { sent.push({ body, t }); (out.all = out.all || []).push({ body, n: conns.length }); }
       if (!out.aiGuard) {   // 첫 글에서 확인: 서버에 해석 chat으로 남았나(아니면 AI로 갈 수 있음) → 바로 멈춤
         if (error) throw new Error('첫 글 보내기 실패 — 멈춤: ' + error.message);
         const { data: m } = await sender.c.from('chat_msgs').select('parse,parse_src').eq('id', data.id).maybeSingle();
@@ -121,16 +132,21 @@ const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.tes
     const t = Date.now();
     if (OLD) { await Promise.all(conns.map(x => x.c.removeAllChannels())); await wait(2000); conns.forEach(x => { x.ch = {}; subOld(x); }); }
     else { conns.forEach(x => { Object.values(x.ch).forEach(s => { s.j = s.up = false; }); try { x.c.realtime.conn.close(); } catch (e) { err('끊기 ' + e.message); } }); await wait(300); }
+    // 다시 붙는 동안(구독됨 ~ 실제 준비됨)에도 1초마다 글 10개 — 그 사이 온 글이 빠지는지(끝까지 못 본 글로 집계)
+    const gap = CHECK ? null : (async () => { const f = conns.find(x => /qa50-0[1-3]/.test(x.id)); for (let i = 0; i < 10; i++) { const body = `QA50 L3 부하 gap ${TAG} ${L(i)}`; const { error } = await f.c.rpc('chat_send', { p_parse: { kind: 'chat' }, p_body: body, p_client_id: 'qal3' + TAG + 'gap' + L(i) + Date.now().toString(36) }); if (error) err('gap 보내기 ' + error.message); else out.all.push({ body, n: conns.length, gap: 1 }); await wait(1000); } })();
     const rs = await Promise.all(conns.map(async x => { const j = await until(() => joined(x), 60e3), tj = Date.now() - t; const r = await until(() => ready(x), Math.max(1, 60e3 - tj)); return { j: j ? tj : null, r: r ? Date.now() - t : null }; }));
     const s = { reconnect: conns.length, joined: rs.filter(r => r.j != null).length, ready: rs.filter(r => r.r != null).length, joinMax: pct(rs.map(r => r.j), 1), readyP95: pct(rs.map(r => r.r), .95), readyMax: pct(rs.map(r => r.r), 1) };
-    if (!CHECK) Object.assign(s, await burst('re', 3, 1));
+    if (gap) { await gap; const g = out.all.filter(b => b.gap); s.gapRaw = conns.reduce((a, x) => a + g.filter(b => x.raw[b.body]).length, 0) + '/' + g.length * conns.length; s.gapSeen = conns.reduce((a, x) => a + g.filter(b => x.raw[b.body] || x.fill[b.body]).length, 0) + '/' + g.length * conns.length; Object.assign(s, await burst('re', 3, 1)); }
     out.steps.push(s); console.log(JSON.stringify(s));
   }
   let stop = null;
   try {
-    for (const N of CHECK ? [1] : [10, 25, 50].filter(n => n <= MAX)) { if (over()) { stop = '9분 넘음'; break; } await step(N); }
+    for (const N of CHECK ? [1] : [10, 25, 50].filter(n => n <= MAX)) { if (over()) { stop = '8분 넘음'; break; } await step(N); }
     if (!stop && conns.length >= MAX && !over()) await reconnect();
   } catch (e) { stop = e.message; }
+  if (!CHECK && !OLD && !stop) {   // 안전망(1분)까지 기다린 뒤에도 없는 글 = 앱 화면에서 끝까지 안 보이는 글
+    await wait(65e3); let tot = 0, lost = 0; for (const x of conns) for (const b of out.all) if (b.n > x.n) { tot++; if (!x.raw[b.body] && !x.fill[b.body]) lost++; } out.lostForever = lost + '/' + tot; console.log('끝까지 못 본 글(화면 × 글)', out.lostForever);
+  }
   out.totalMs = Date.now() - T0; out.stop = stop;
   console.log('오류', JSON.stringify(out.errors), '· 걸린 시간', Math.round(out.totalMs / 1000) + '초', stop ? '· 멈춤: ' + stop : '');
   if (!CHECK) fs.writeFileSync(os.tmpdir() + '/conc-l3-result-' + out.shape + '-' + Date.now() + '.json', JSON.stringify(out, null, 1));

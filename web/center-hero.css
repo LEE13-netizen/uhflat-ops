@@ -93,4 +93,4 @@ body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355
 .hp:focus-visible{outline:3px solid var(--ink);outline-offset:1px}.hp:active{filter:brightness(1.12)}
 .hp.chg{animation:hrchg 1s ease-in-out 3}@media(prefers-reduced-motion:reduce){.hp.chg{animation:none}}
 .ph .hrfoot{justify-content:flex-start;margin-top:22px}
-@media(max-width:600px){.ccseg .herob{min-height:44px}}
+@media(max-width:600px){.ccseg .herob{min-height:44px}.ccseg:has(.herob):has(.ntcbtn){flex-wrap:wrap}.ccseg:has(.ntcbtn) .herob{order:9}}   /* [공지]가 함께 나오면 [새 배치]는 다음 줄로(「배치도」 글자가 두 줄로 쪼개지지 않게) — OWNER 화면에만 */

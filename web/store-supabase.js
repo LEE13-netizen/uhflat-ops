@@ -138,13 +138,13 @@
     const feed = (t, id, v) => { put(t.map, id, v); if (t.buf) t.buf.push([id, v]); };
     // 한 모음 받기 → 새 목록이 들어갔으면 true. 실패 처리(오류 알림 · 거르기 대신 전체 구독)는 모음마다 fail이 한다
     const loadOne = (t, from) => t.load(from).then(ok => { if (ok) t.lastErr = ""; return ok; }, e => { t.fail(e); return false; });
-    // 모음(hubs)은 요청 하나로 받아 나눠 준다. 그 요청이 실패하면 아직 못 받은 모음만 예전처럼 하나씩(망 끊김이면 하나씩도 안 되므로 그대로 실패)
+    // 모음(hubs)은 요청 하나로 받아 나눠 준다. 그 요청이 실패하면 아직 못 받은 모음만 예전처럼 하나씩(망 끊김 · 로그인 끝남 · 권한 없음이면 하나씩도 안 되므로 그대로 실패)
     //   → 한 모음 때문에 나머지가 안 보이는 일이 없게
     function loadHubs(H) {
       const cols = Object.keys(H); if (cols.length < 2) return cols.map(c => loadOne(H[c]));
       const res = {}, left = new Set(cols), out = cols.map(c => loadOne(H[c], new Promise((ok, no) => { res[c] = { ok, no }; })));
       fetchCols(cols, (c, list) => { if (left.delete(c)) res[c].ok(list); }).catch(e => {
-        left.forEach(c => { if (e && e.kind === "net") res[c].no(e); else fetchAll(c).then(res[c].ok, res[c].no); }); });
+        left.forEach(c => { if (e && e.kind && e.kind !== "etc") res[c].no(e); else fetchAll(c).then(res[c].ok, res[c].no); }); });
       return out;
     }
     function loadAll(fast) {

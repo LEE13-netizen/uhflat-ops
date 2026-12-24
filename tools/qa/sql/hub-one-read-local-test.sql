@@ -21,7 +21,7 @@ begin
     u := gen_random_uuid(); select id into d from public.departments where code = g.dep and branch_id = 'SEOCHO';
     if d is null then raise exception '부서 없음 %', g.dep; end if;
     insert into auth.users (id) values (u);
-    insert into public.profiles (user_id, login_id, auth_email, name, dept_id, role, lead, must_change_pin, active) values (u, 't.' || left(u::text, 8), left(u::text, 8) || '@x', '시험' || g.n, d, g.r, g.ld, false, true);
+    insert into public.profiles (user_id, login_id, auth_email, name, dept_id, role, lead, must_change_pin, active) values (u, 't.' || left(u::text, 8), left(u::text, 8) || '@x', '시험' || g.n, d, g.r::public.staff_role, g.ld, false, true);
     ids := ids || u; nms := nms || g.n;
   end loop;
   insert into public.branches (id, name) values ('QAOTHER', '다른 지점') on conflict do nothing;

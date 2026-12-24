@@ -119,6 +119,8 @@ const live = sb => sb.chans.filter(c => !c.dead);
     rec('⑯ 2,300줄 모음 + 작은 모음 3개 → 요청 3번 · 빠짐 · 겹침 없음', sb.fetches === 3 && L.events.length === 2300 && new Set(L.events.map(x => x.id)).size === 2300 && L.deliveries.length === 1 && L.tasks.length === 1 && L.stock.length === 0 && !L.other, `요청 ${sb.fetches} · ${Object.entries(L).map(([k, v]) => k + ' ' + v.length)}`);
     rec('⑯ 앞 모음은 큰 모음을 기다리지 않고 먼저 보임', at.deliveries < at.events, JSON.stringify(at));
     const s2 = fakeSb(); s2.failMulti = { message: 'Failed to fetch' }; const b2 = OPS.Store.makeSupabaseBackend(s2); let errs = 0; ['a', 'b', 'c'].forEach(c => b2.watch(c, () => {}, () => { errs++; })); await wait(20);
+    const s3 = fakeSb(); s3.failMulti = { code: 'PGRST301', message: 'JWT expired' }; const b3 = OPS.Store.makeSupabaseBackend(s3); ['a', 'b', 'c'].forEach(c => b3.watch(c, () => {}, () => {})); await wait(20);
+    rec('⑯ 로그인이 끝남 → 모음마다 다시 부르지 않음', s3.fetches === 1, `요청 ${s3.fetches}`);
     rec('⑯ 망 끊김 → 모음마다 다시 부르지 않음(요청 1번) · 오류는 알림', s2.fetches === 1 && errs === 3, `요청 ${s2.fetches} · 오류 ${errs}`); }
   // ⑬ 간격: 첫 시도 0~3초, 그 뒤 5~60초 · 서버 거절은 60초 이상 기다림
   { Object.assign(RE, RE0); const r = n => Array.from({ length: 400 }, () => OPS.RT.wait(n)), mm = a => [Math.min(...a), Math.max(...a)]; const a = mm(r(1)), rest = [2, 3, 4, 5, 6, 9].map(n => mm(r(n)));

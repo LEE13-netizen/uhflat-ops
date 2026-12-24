@@ -11311,7 +11311,7 @@
   // 이 기기 시계 기준(프로그램의 "오늘" 판단과 같은 기준). 매초 갱신, 초가 바뀌는 순간에 맞춘다.
   // 자정이 지나면 화면의 "오늘"·오늘 불출 목록은 연 날짜에 머물러 있으므로 다시 열기를 안내한다.
   const openDay = OPS.ymd(Date.now());
-  let lastTouch = Date.now(), rollDone = false;
+  let lastTouch = Date.now(), rollDone = false, rollAt = 0;
   ["pointerdown", "keydown", "input"].forEach(ev => window.addEventListener(ev, () => { lastTouch = Date.now(); }, true));
   const WD_KO = ["일", "월", "화", "수", "목", "금", "토"], WD_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const p2 = n => String(n).padStart(2, "0");
@@ -11340,7 +11340,9 @@
     document.querySelectorAll("[data-now]").forEach(x => { x.textContent = hm(d.getTime()); });
     // v0.19: 켜 둔 현황판이 날짜가 바뀐 뒤에도 어제에 머물지 않게, 아무도 만지지 않은 지 3분이 지나면 스스로 다시 연다.
     // 입력 중·창이 열린 상태·저장 중이면 기다린다(쓰던 내용을 날리지 않는다).
-    if (rolled && !rollDone && Date.now() - lastTouch > 3 * 60000 && !st.saving && !st.svcEdit && !($("dlg") && $("dlg").open)) {
+    // 2026-12-24 모든 화면이 자정 같은 순간에 다시 열려 서버에 몰리지 않게 0~5분 흩뜨린다(설정 web/store-supabase.js RE.roll). 한밤이 지나 켠 기기는 바로
+    if (rolled && !rollAt) rollAt = Date.now() + (OPS.RT ? OPS.RT.rollWait(Date.now()) : 0);
+    if (rolled && !rollDone && Date.now() >= rollAt && Date.now() - lastTouch > 3 * 60000 && !st.saving && !st.svcEdit && !($("dlg") && $("dlg").open)) {
       const ae = document.activeElement;
       if (!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) && !dirtyInput()) { rollDone = true; mem.set("tab", st.tab); location.reload(); }   // ERR-068 적던 글이 있으면 기다린다
     }

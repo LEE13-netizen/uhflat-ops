@@ -9525,9 +9525,9 @@
   async function slSyncRead(ym) {
     let rows = [];
     if (OPS.SB) {
-      const { data, error } = await OPS.SB.rpc("settle_sheet_read", { p_ym: ym }).select("bld,synced_at,cells:payload->cells,nights:payload->nights,spans:payload->spans,misc:payload->misc,book:payload->book");
+      const { data, error } = await OPS.SB.rpc("settle_sheet_read", { p_ym: ym }).select("bld,synced_at,cells:payload->cells,nights:payload->nights,hid:payload->hid,spans:payload->spans,misc:payload->misc,book:payload->book");
       if (error) throw error;
-      rows = (data || []).map(r => ({ bld: r.bld, synced_at: r.synced_at, payload: { cells: r.cells, nights: r.nights, spans: r.spans, misc: r.misc, book: r.book } }));
+      rows = (data || []).map(r => ({ bld: r.bld, synced_at: r.synced_at, payload: { cells: r.cells, nights: r.nights, hid: r.hid, spans: r.spans, misc: r.misc, book: r.book } }));
     } else { try { rows = ((JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null") || {}).months || {})[ym] || []; } catch (e) { rows = []; } }   // 시험판(settle/settle-store.js와 같은 자리)
     return rows.map(r => ({ ym, bld: r.bld, payload: r.payload || {}, synced: Date.parse(r.synced_at || "") || 0 }));
   }
@@ -9613,14 +9613,26 @@
       const k = { main: SL.bldKpi(S, "main"), annex: SL.bldKpi(S, "annex") }, T = BK ? { total: S.total, sold: BK.sold, avail: BK.avail, occ: BK.occ, adr: BK.adr, revpar: BK.revpar } : { total: S.total, sold: 0 };
       const cols = [k.main, k.annex, T], n = v => v.toLocaleString("ko-KR"), row = (name, f, sub) => `<tr><td>${name}${sub ? `<small>${sub}</small>` : ""}</td>${cols.map((c, i) => `<td class="num${i === 2 ? " sl-bt" : ""}">${f(c)}</td>`).join("")}</tr>`;
       const need = f => c => c.sold ? f(c) : sync ? "시트에서 확인" : "—", same = sync && S.blds.every(b => { const g = S.byB[b].chk; return g && g.rev != null && Math.abs(g.gap) < 0.5; });
-      return `<section class="card sl-card"><h2>본관 · 신관 <small>${sync ? (same ? "✓ 시트 달성매출 칸과 같음(차이 0원)" : "시트 달성매출 칸과 다른 동이 있음 — 아래 특이사항") : `${esc(slAsOf(S).t)}`}</small></h2><div class="sl-scroll"><table class="na-t sl-bldt"><thead><tr><th>항목</th><th class="num">본관</th><th class="num">신관</th><th class="num">합계</th></tr></thead><tbody>
+      return `<section class="card sl-card"><h2>본관 · 신관 <small>${sync ? (same ? (S.blds.some(b => Math.abs((S.byB[b].hid || {}).amt || 0) >= 0.5) ? "✓ 시트 달성매출 − 숨긴 객실 줄과 같음(나머지 0원)" : "✓ 시트 달성매출 칸과 같음(차이 0원)") : "시트 달성매출 칸과 다른 동이 있음 — 아래 특이사항") : `${esc(slAsOf(S).t)}`}</small></h2><div class="sl-scroll"><table class="na-t sl-bldt"><thead><tr><th>항목</th><th class="num">본관</th><th class="num">신관</th><th class="num">합계</th></tr></thead><tbody>
         ${row("달성매출", c => W(c.total), "원 · 객실 + 기타 결제")}${row("판매가능 객실", need(c => n(c.avail)), "박")}${row("판매완료 객실", need(c => n(c.sold)), "박")}${row("OCC", need(c => (c.occ * 100).toFixed(1) + "%"), "판매완료 ÷ 판매가능")}${row("ADR", need(c => W(c.adr)), "원 · 달성매출 ÷ 판매완료")}${row("RevPAR", need(c => W(c.revpar)), "원 · 달성매출 ÷ 판매가능")}
         </tbody></table></div>${!sync && cols.slice(0, 2).some(c => !c.sold) ? `<p class="sub">"—"는 올린 예약표에서 그 동의 월 집계표 값(판매가능·판매완료 객실)을 찾지 못한 칸입니다.</p>` : ""}</section>`;
     })() : "";
     const mix = `<section class="card sl-card"><h2>플랫폼 비중 <small>객실 매출 ${W(S.rooms)}원 · 가장 큰 곳 ${esc(S.rows[0] ? S.rows[0].k : "-")} ${S.rows[0] ? pct(S.rows[0].share) : ""}</small></h2>
       ${bar(rowsAll, S.rooms, "tall", "전체 플랫폼 비중")}${legend}${bldBars ? `<div class="sl-bld">${bldBars}</div>` : ""}
       ${table}<p class="na-basis sl-basis">${esc(slBasis(D))} · ${sync ? "묵은 밤의 달 기준 · 플랫폼은 메모의 채널, 없으면 칸 색" : "칸이 시작하는 날의 달 기준 · 플랫폼은 칸 색(시트 하단 합계와 같은 색표), 색이 없으면 코멘트"} · 화면의 플랫폼 색 = 예약표 칸 색 · 막대에 마우스를 올리면 금액</p></section>`;
-    return title + slStatus(ym, S) + hero + bld + noteHtml + slCloseCard(ym, S, D) + mix + misc + (sync ? slFileOld(ym, today) : "");
+    return title + slStatus(ym, S) + hero + slHidLine(S) + bld + noteHtml + slCloseCard(ym, S, D) + mix + misc + (sync ? slFileOld(ym, today) : "");
+  }
+  // 숨긴 객실 줄(결정 497): 동마다 「시트 − 숨긴 줄 = OPS」 한 줄. 자료가 없으면 숨기지 않고 「확인 전」
+  function slHidLine(S) {
+    const SL = OPS.Sales, W = SL.won, sync = S.src === "sync", rn = r => (+r >= 3000 ? +r - 3000 : r) + "호";
+    const L = S.blds.map(b => {
+      const B = S.byB[b], h = B.hid || {}, n = (h.rooms || []).length, ops = B.rooms + B.misc, amt = h.amt || 0, has = Math.abs(amt) >= 0.5;
+      if (sync && h.state !== "ok") return `<li class="w"><b>${SL.BN[b]}</b> ${h.state === "skip" ? `숨긴 객실 줄 ${h.n}개를 빼지 않음 — 아래 특이사항` : "숨긴 객실 줄 확인 전 — 숨긴 줄에 금액이 있으면 합계에 들어 있음"}</li>`;
+      if (!has) return sync ? `<li><b>${SL.BN[b]}</b> 숨긴 객실 줄에 금액 없음</li>` : "";
+      const rest = B.rev == null ? null : B.rev - amt - ops;
+      return `<li><b>${SL.BN[b]}</b> 숨긴 객실 줄 제외 ${n}실(${esc(h.rooms.map(rn).join(" · "))}) ${W(amt)}원${rest == null ? "" : ` <span>시트 ${W(B.rev)} − 숨긴 줄 ${W(amt)} = ${W(B.rev - amt)}원 · ${Math.abs(rest) < 0.5 ? "OPS와 나머지 0원" : `OPS와 나머지 ${sgn(rest)}원`}</span>`}</li>`;
+    }).join("");
+    return L ? `<ul class="card sl-card sl-hid" aria-label="숨긴 객실 줄">${L}</ul>` : "";
   }
   // 연동 자료로 보이는 달: 올린 파일에서만 나오는 것(칸 색 ↔ 메모 채널 다름 · 기타 결제 항목)은 접어서, 언제 올린 파일인지와 함께 남긴다
   function slFileOld(ym, today) {

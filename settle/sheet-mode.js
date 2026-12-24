@@ -56,17 +56,30 @@
   // 원 단위 반올림은 화면에 보일 때 한 번만(시트 합계와 같은 방식, 2026-12-24). 연박 금액을 밤으로 나누면 소수 끝자리(1e-9)가 어긋나
   //   ".5원" 경계에서 1원이 달라질 수 있어, 더한 값의 끝자리만 다듬는다(원 단위로 자르지 않음)
   const trim = n => Math.round(n * 1e6) / 1e6;
+  // 숨긴 객실 줄(2026-12-24 대표 결정 497 = 나: "메인 화면에 노출 안되어있는건 금액이 매출로 안잡히니까 그건 뺴줘야함") — 예약표에서 숨긴 줄의 금액은 매출 합계에서 뺀다.
+  //   묶음 칸 hid = { rooms:["1018"…], n, skip:"" | "filter" | "unread" | "many" }. 칸이 없으면(옛 스크립트) 빼지 않고 「확인 전」. skip = 믿을 수 없는 숨김이라 빼지 않음(js/sales.js와 같은 규칙)
+  //   밤 줄(nights)은 그대로라 플랫폼 대조 · 일일 정산은 바뀌지 않는다. 기타 결제 줄은 객실 줄이 아니라 빼지 않는다
+  function hidOf(p) {
+    const h = p && p.payload && p.payload.hid;
+    if (!h || !Array.isArray(h.rooms)) return { state: "wait", rooms: new Set(), n: 0 };
+    if (h.skip) return { state: "skip", why: String(h.skip), rooms: new Set(), n: Number(h.n) || 0 };
+    return { state: "ok", rooms: new Set(h.rooms.map(r => String(+r || r))), n: Number(h.n) || h.rooms.length };
+  }
   // 「예약표 금액」 — ym 달, bld = "main" | "annex" | "all"
-  //   → { days:["YYYY-MM-DD"…], rows:[{ch, by:{날짜: 원}, total, nights}], misc:{by, total}, dayTotal:{날짜: 원}, total, nights }
+  //   → { days:["YYYY-MM-DD"…], rows:[{ch, by:{날짜: 원}, total, nights}], misc:{by, total}, dayTotal:{날짜: 원}, total, nights,
+  //      hid:{ amt 뺀 금액(그 달 밤, 플랫폼을 모르는 칸 포함), sold 그중 합계에 있던 것, nights, rooms, wait:[동], skip:[{b,why,n}] } }
   function amounts(parts, ym, bld) {
     const end = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
     const days = []; for (let i = 1; i <= end; i++) days.push(ym + "-" + String(i).padStart(2, "0"));
-    const rows = {}, dayTotal = {}, misc = { by: {}, total: 0 };
+    const rows = {}, dayTotal = {}, misc = { by: {}, total: 0 }, hid = { amt: 0, sold: 0, nights: 0, rooms: [], wait: [], skip: [] };
     let total = 0, nights = 0;
     parts.forEach(p => {
       if (p.ym !== ym || (bld !== "all" && p.bld !== bld)) return;
+      const H = hidOf(p); if (H.state === "wait") hid.wait.push(p.bld); if (H.state === "skip") hid.skip.push({ b: p.bld, why: H.why, n: H.n });
       (p.payload.nights || []).forEach(n => {
-        const d = String(n[0]); if (d.slice(0, 7) !== ym || n[2] !== "sold") return;
+        const d = String(n[0]); if (d.slice(0, 7) !== ym) return;
+        if (H.rooms.size && H.rooms.has(String(+n[1] || n[1]))) { const v = Number(n[3]) || 0; hid.amt += v; if (n[2] === "sold") { hid.sold += v; hid.nights++; } if (v && !hid.rooms.includes(String(n[1]))) hid.rooms.push(String(n[1])); return; }
+        if (n[2] !== "sold") return;
         const a = Number(n[3]) || 0, ch = n[4] || "(채널 없음)", r = rows[ch] || (rows[ch] = { ch, by: {}, total: 0, nights: 0 });
         r.by[d] = (r.by[d] || 0) + a; r.total += a; r.nights++; dayTotal[d] = (dayTotal[d] || 0) + a; total += a; nights++;
       });
@@ -78,12 +91,12 @@
     // 기타 결제(결정 443): 전체 = 지금 값(본관 묶음 misc) 그대로, 본관 · 신관 = 동별 장부 칸(settle/bld.js — 화면에 있을 때)
     if (G.SettleBld) { const M = G.SettleBld.misc(parts.filter(p => p.ym === ym), d => d.slice(0, 7) === ym)[bld === "main" || bld === "annex" ? bld : "all"];
       Object.keys(M).forEach(d => { const a = M[d]; if (!a) return; misc.by[d] = (misc.by[d] || 0) + a; misc.total += a; dayTotal[d] = (dayTotal[d] || 0) + a; total += a; }); }
-    total = trim(total); misc.total = trim(misc.total);
+    total = trim(total); misc.total = trim(misc.total); hid.amt = trim(hid.amt); hid.sold = trim(hid.sold); hid.rooms.sort((a, b) => +a - +b);
     [dayTotal, misc.by].concat(Object.values(rows).map(r => r.by)).forEach(o => Object.keys(o).forEach(d => { o[d] = trim(o[d]); }));
     Object.values(rows).forEach(r => { r.total = trim(r.total); });
     const list = Object.values(rows).sort((a, b) => b.total - a.total || (a.ch < b.ch ? -1 : 1));
-    return { ym, bld, days, rows: list, misc, dayTotal, total, nights };
+    return { ym, bld, days, rows: list, misc, dayTotal, total, nights, hid };
   }
 
-  G.SettleSheet = { fetch, ago, fresh, amounts, ymAdd, kstYm, trim };
+  G.SettleSheet = { fetch, ago, fresh, amounts, hidOf, ymAdd, kstYm, trim };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -3249,6 +3249,10 @@
   //   멈춤(마지막 성공 30분 넘음 · 3번 연속 실패): 빨간 줄 + 원인(서버가 만든 글) + "예약표를 올려서 이어 가기". 정상이면 줄 없음.
   const RESV_STALE = 30 * 60000;
   const resvYear = () => (st.stayIdx && st.stayIdx.yr) || {};   // 서버(gsheet-resv)가 숙박 기간 문서에 함께 적은 해 넘김 표시 { src: 읽은 예약표의 해, warn: [글] }
+  // 손님 이름 · 연락처만 저장에 실패함(서버 code "guest") — 객실 상태는 반영됐으므로 멈춤 경고가 아니라 작은 줄. 다시 들어가면 서버가 code를 비워 저절로 사라진다
+  const resvGuestMiss = () => !!(st.resvSync && st.resvSync.last_code === "guest");
+  // 멈춘 채로 오늘 · 어제 객실 상태가 모두 없음 = 서버가 견줄 것이 없어 예약표를 고쳐도 저절로 풀리지 않음(gsheet-resv compute held와 같은 조건)
+  const resvNoBase = () => { const has = d => Object.keys(((st.days || {})[d] || {}).rooms || {}).length > 0; return !!st.daysGot && !has(OPS.ymd(Date.now())) && !has(OPS.ymd(Date.now() - 864e5)); };
   function resvLine() {
     if (OPS.SB && (!st.sync || Date.now() - st.sync.at > 60000)) loadSync();
     const r = st.resvSync;
@@ -3257,7 +3261,7 @@
       const d = r.hold_diff || {}, b = d.before || {}, a = d.after || {}, ar = (k, t) => b[k] !== a[k] ? `${t} ${+b[k] || 0}→${+a[k] || 0}` : "";
       const nums = [ar("stay", "재실"), ar("out", "퇴실"), ar("inn", "입실"), d.lost ? `진행 중인 방 ${+d.lost}실이 빠짐` : ""].filter(Boolean).join(" · ");
       return canDrop()
-        ? `<div class="stale resvhold" role="alert">⚠️ <b>예약표가 크게 바뀌어 자동 반영을 멈췄습니다</b>${nums ? ` · ${esc(nums)}` : ""}<br>예약표가 맞으면 → <button type="button" class="btn sm" data-resvok>확인하고 반영</button> · 틀렸으면 예약표를 고치면 10분 안에 다시 읽습니다</div>`
+        ? `<div class="stale resvhold" role="alert">⚠️ <b>예약표가 크게 바뀌어 자동 반영을 멈췄습니다</b>${nums ? ` · ${resvNoBase() ? "멈춘 때 숫자: " : ""}${esc(nums)}` : ""}<br>예약표가 맞으면 → <button type="button" class="btn sm" data-resvok>확인하고 반영</button> · ${resvNoBase() ? "틀렸으면 예약표를 고치고 20분쯤 뒤에 누르세요(저절로 풀리지 않습니다 · 바로 누르면 고치기 전 내용이 들어갑니다)" : "틀렸으면 예약표를 고치면 10분 안에 다시 읽습니다"}</div>`
         : `<p class="stale" role="status">예약표가 크게 바뀌어 프론트가 확인하는 중입니다 — 확인 전까지는 지금 객실 상태 그대로</p>`;
     }
     const ok = r.last_ok_at ? Date.parse(r.last_ok_at) : 0;
@@ -3283,7 +3287,8 @@
   function resvTop() {
     if (!canDrop() || !OPS.SB) return "";
     const rl = resvLine();
-    return rl ? `<div class="resvtop">${rl}</div>` : "";
+    const miss = resvGuestMiss() && (!rl || st.resvSync.hold_at || rl.includes("resvyr")) ? `<p class="sub resvguest" role="status">손님 이름 · 연락처를 넣지 못함 — 다음 자동 읽기에서 다시 넣습니다</p>` : "";   // "자동 반영 멈춤" 줄이 이미 까닭을 말할 때만 숨김(큰 변화 대기 · 해 넘김 알림과는 함께)
+    return (rl ? `<div class="resvtop">${rl}</div>` : "") + miss;
   }
   // [web] 2026-12-14 대표 결정 239(조건 2): 판 위에 "예약표 마지막 반영 n분 전" 늘 표시(정상일 때). 멈춤 · 대기는 위 경고가 대신.
   //   [지금 반영]은 두지 않음 — 예약표 연동은 회사 계정 스크립트가 보내는 방식(push)이라 OPS 서버가 지금 읽게 할 길이 없다(Ops에 제안만).
@@ -3291,7 +3296,7 @@
     const r = st.resvSync, ys = +resvYear().src || 0, yn = ys && ys < +OPS.ymd(Date.now()).slice(0, 4) ? ` · ${ys}년 예약표 기준(${ys + 1}년 예약표가 채워지면 자동으로 바뀜)` : "";
     if (!r || !r.last_ok_at || r.hold_at || resvLine() !== "") return "";
     const ok = Date.parse(r.last_ok_at), m = Math.max(0, Math.floor((Date.now() - ok) / 60000));
-    return `<p class="sub resvage" role="status">예약표 마지막 반영 <b>${m < 1 ? "방금" : m + "분 전"}</b>(${esc(hm(ok))})${yn} · 화면의 예약자 정보 = 최신 예약표 · 바꿀 것은 예약표에서 → 10분 안에 반영</p>`;
+    return `<p class="sub resvage" role="status">예약표 마지막 반영 <b>${m < 1 ? "방금" : m + "분 전"}</b>(${esc(hm(ok))})${yn}${resvGuestMiss() ? "" : " · 화면의 예약자 정보 = 최신 예약표"} · 바꿀 것은 예약표에서 → 10분 안에 반영</p>`;
   }
   function staleLine() {
     const rl = resvLine(); if (rl !== null) return rl && canDrop() && OPS.SB ? "" : rl;

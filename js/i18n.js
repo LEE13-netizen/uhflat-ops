@@ -278,7 +278,7 @@
     ["공용 계정은 읽기만 합니다. 글은 개인 계정으로 보내 주세요.", "Shared accounts can only read. Please send from your personal account."],
     ["아직 글이 없습니다. 아래 칸에 쓰고 [보내기]를 누르면 지점 전체가 봅니다.", "No messages yet. Type below and tap [Send] — everyone at this property will see it."],
     ["이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요.", "No messages match this filter. Tap [All]."],
-    ["지점 전체 방 · 글은 1년 보관", "Whole-property room · kept for 1 year"], ["자동 기록", "Auto records"], ["글 쓰기 · @이름으로 부르기", "Write a message · @name to call someone"],
+    ["지점 전체 방 · 글은 1년 보관", "Whole-property room · kept for 1 year"], ["자동 기록", "Auto records"], ["글 쓰기 · @이름", "Message · @name"], 
     ["업무 대화", "Work chat"], ["이전 글 더 보기", "Show earlier messages"], ["여기부터 새 글", "New messages"], ["이 글 지우기", "Delete this message"],
     // 2026-12-19 린넨 · 세탁 맨 위 판정 한 줄(디자인 교정 C, Ops 요청 — 영어 화면 쓰는 부서장 · 업체 책임자)
     ["세탁 기록을 불러오지 못함 — 아래 ② 세탁 대조 확인", "Could not load laundry records — see ② Laundry check below"],
@@ -290,6 +290,7 @@
   const RULES = [
     [/남은 항목 (\d+)개/g, "$1 left"], [/문제 (\d+)건/g, "$1 problem(s)"],   // 2026-12-09 인스펙
     [/^To (\d+)실 · /g, "$1 done · "], [/Rooms not inspected (\d+)실 보기/g, "Rooms not inspected: $1 · view"], [/최근 (\d+) days: /g, "Last $1 days: "],   // 2026-12-09 인스펙 PR ③(낱말 바꾸기가 먼저 돈 뒤의 모양)
+    [/급 (\d+) · \+(\d+)/g, "urg $1 · +$2"],   // 미마감 띠 [+n]
     [/외 (\d+)건 — see \[View\]/g, "+$1 more — see [View]"],   // 「새 분실물」 줄(낱말 바꾸기가 먼저 돈 뒤의 모양)
     [/메모 (\d+)건/g, "memo $1"],
     [/남은 일 (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/남은 글자 (\d+)자\(네 칸 합계 (\d+)자\)/g, "$1 characters left ($2 total, four boxes)"], [/(\d+)자 넘음 — 줄여 주세요\(합계 (\d+)자\)/g, "$1 characters over — please shorten ($2 total)"], [/Left (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/\((\d{1,2}:\d{2})부터\)/g, "(from $1)"], [/(\d{1,2}:\d{2})부터/g, "from $1"],

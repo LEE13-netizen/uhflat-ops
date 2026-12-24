@@ -87,13 +87,13 @@ async function boot(b, auth, opt) {
       rec('① 근무 시작 뒤에도 커맨드 센터 그대로', await onC(page), '');
       // ② 메뉴에 보이는 모든 화면 + 운영판 보기
       const tabs = await page.evaluate(() => [...document.querySelectorAll('#tabs [data-tab]')].map(x => x.dataset.tab).filter(t => t !== 'center').concat(['ctl']));
-      const miss = [];
+      const miss = [], HOMEB = '#view .backbar.ccback .home[data-home], #rail .rm[data-tab="center"]';
       for (const t of tabs) {
         await page.evaluate(t => { const x = document.querySelector(`#tabs [data-tab="${t}"]`) || document.querySelector(`#view [data-tab="${t}"]`); if (x) x.click(); else { OPS.homeGo(); document.querySelector('#view [data-tab="board"], #tabs [data-tab="board"]').click(); document.querySelector(`#view [data-tab="${t}"]`).click(); } }, t); await page.waitForTimeout(250); await shut(page);
-        const h = await page.evaluate(() => { const x = [...document.querySelectorAll('#view .backbar.ccback .home[data-home], #rail .rm[data-tab="center"]')].filter(e => e.offsetParent); document.querySelectorAll('[data-qahome]').forEach(e => e.removeAttribute('data-qahome')); if (x.length !== 1) return 'n' + x.length; x[0].dataset.qahome = '1'; return true ? Math.round(x[0].getBoundingClientRect().height) : 0; });   // 결정 473: 왼쪽 메뉴 줄이 보이면 그 단추, 없으면 제목 앞 단추 — 늘 하나
+        const h = await page.evaluate(sel => { const x = [...document.querySelectorAll(sel)].filter(e => e.offsetParent); return x.length !== 1 ? 'n' + x.length : Math.round(x[0].getBoundingClientRect().height); }, HOMEB);   // 결정 473: 왼쪽 메뉴 줄이 보이면 그 단추, 없으면 제목 앞 단추 — 늘 하나
         if (!(h >= 44)) { miss.push(t + ':' + h); continue; }
         if (SH && t === 'rooms') await page.screenshot({ path: SH + '/pc-rooms.png' });
-        await page.click('[data-qahome]'); await page.waitForTimeout(250);
+        await page.locator(HOMEB).filter({ visible: true }).click(); await page.waitForTimeout(250);   // 누르는 순간 보이는 단추를 다시 찾는다 — 붙여 둔 표시는 그 사이 화면이 다시 그려지면 사라져 30초 멈췄다(2026-12-23 GitHub 점검)
         if (!(await onC(page))) miss.push(t + ':notcenter');
       }
       rec('② 모든 화면 위 [커맨드 센터](44px 이상) 1번 → 커맨드 센터 · 빠진 화면 0', miss.length === 0 && tabs.length >= 8, JSON.stringify({ tabs, miss }));
@@ -102,6 +102,7 @@ async function boot(b, auth, opt) {
       // 띄운 창: 배치도에서 객실을 눌러 창 → × 옆 홈 → 창 닫고 커맨드 센터
       await page.evaluate(() => document.querySelector('#tabs [data-tab="board"]').click()); await page.waitForTimeout(400); await shut(page);
       await page.evaluate(() => { const x = document.querySelector('#view [data-room]'); x && x.click(); }); await page.waitForTimeout(400);
+      await page.evaluate(() => Promise.all(document.getElementById('dlg').getAnimations().map(a => a.finished.catch(() => {}))));   // 창이 커지는 움직임(.985배에서 시작)이 끝난 뒤 잰다 — 바쁜 컴퓨터에서 44가 43으로 재어졌다
       const d = await page.evaluate(() => { const g = document.getElementById('dlg'), h = g.querySelector('.dlg > .dlghome'), x = g.querySelector('.dlg > .x'); if (!h || !x) return { open: g.open, h: !!h };
         const a = h.getBoundingClientRect(), c = x.getBoundingClientRect(); return { open: g.open, h: true, sz: Math.round(a.height), overlap: !(a.right <= c.left || c.right <= a.left || a.bottom <= c.top || c.bottom <= a.top) }; });
       if (SH) await page.screenshot({ path: SH + '/pc-dlg.png' });

@@ -148,8 +148,8 @@ PY
   # 시험이 대신 주는 가짜 Supabase 라이브러리는 무결성 해시(SRI)와 맞지 않아 브라우저가 거절한다 → 시험 사본에서만 integrity를 뺀다
   # (해시가 맞는지는 3-4 sri-test가 npm 원본으로 따로 확인 — 실제 화면 index.html은 그대로)
   sed -i -E 's# integrity="sha384-[A-Za-z0-9+/=]+" crossorigin="anonymous"##g' "$W/site/gate.html"
-  # 로그인 인트로(web/space-intro.js, 기기 처음 한 번 6초)는 시험 사본에서 "이미 봄"으로 둔다 — 새 창으로 여는 시험마다 6초를 기다리지 않게. 인트로 자체는 ui-space-intro가 ?intro=1로 본다
-  python3 -c "import sys;p=sys.argv[1];s=open(p,encoding='utf-8').read();open(p,'w',encoding='utf-8').write(s.replace('<head>','<head><script>try{if(!/intro=1/.test(location.search))localStorage.setItem(\"opsFrameUi:intro\",\"1\")}catch(e){}</script>',1))" "$W/site/gate.html"
+  # 로그인 인트로(web/space-intro.js, 로그인 화면이 뜰 때마다 6초 — 결정 491)는 시험 사본에서 끈다(opsFrameUi:introOff, 화면에는 없는 값) — 새 창으로 여는 시험마다 6초를 기다리지 않게. 인트로 자체는 ui-space-intro가 ?intro=1로 본다
+  python3 -c "import sys;p=sys.argv[1];s=open(p,encoding='utf-8').read();open(p,'w',encoding='utf-8').write(s.replace('<head>','<head><script>try{if(!/intro=1/.test(location.search))localStorage.setItem(\"opsFrameUi:introOff\",\"1\")}catch(e){}</script>',1))" "$W/site/gate.html"
   # 엑셀 도구(jsDelivr — 2026-12-18 보안 점검 C1 전에는 cdnjs)를 못 받는 환경(사내망·클라우드 작업 환경)이면 4단계에서 받은 같은 판(xlsx 0.18.5)을 미리 넣는다. 안내를 남긴다
   # (조각으로 돌면 4단계가 다른 조각에 있을 수 있어 xlsx도 여기서 받는다)
   if ! curl -s -o /dev/null -m 5 -I https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js 2>/dev/null && { [ -f "$W/node_modules/xlsx/dist/xlsx.full.min.js" ] || (cd "$W" && npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz --silent >/dev/null 2>&1); }; then

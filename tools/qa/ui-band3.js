@@ -37,7 +37,7 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
   rec('② PC: 긴급이 3개를 넘어도 모두 보임 · 숨은 것이 있으면 [+그 수]', r1.all > 3 && r1.off === 0 && r1.more === (r1.chips ? '+' + r1.chips : ''), JSON.stringify(r1));
   await page.setViewportSize({ width: 620, height: 900 }); await page.waitForTimeout(300);
   if ((await red()).more) { await page.click('#openbar [data-obmore]'); await page.waitForTimeout(200); const r2 = await red(); rec('② [+n] 누르면 모두 · [접기]', r2.chips === 0 && r2.off === 0 && r2.more === '접기', JSON.stringify(r2));
-    await page.click('#openbar [data-obmore]'); await page.waitForTimeout(200); const r3 = await red(); rec('② [접기] → 다시 [+n]', /^\+\d+$/.test(r3.more), JSON.stringify(r3)); } else rec('② 좁히면(620) [+n]이 생김', false, JSON.stringify(await red()));
+    await page.click('#openbar [data-obmore]'); await page.waitForTimeout(200); const r3 = await red(); rec('② [접기] → 다시 [+n]', /^\+\d+$|^급/.test(r3.more), JSON.stringify(r3)); } else rec('② 좁히면(620) [+n]이 생김', false, JSON.stringify(await red()));
   await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(300);
   const arr = B && B.prog.find(x => x.k === 'o-arrleft');
   rec('③ 입실 준비 = 진행 막대 "입실 준비 n/전체"(15:30 · 남으면 15시 지남)', !!arr && /입실 준비 \d+\/\d+/.test(arr.t), arr && arr.t);

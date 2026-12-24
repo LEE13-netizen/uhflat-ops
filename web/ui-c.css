@@ -408,7 +408,7 @@
 .gsp.gspace .lkd button::after{content:"";grid-area:1/3/3/4;width:8px;height:8px;border-radius:50%;background:var(--dp)}
 .gspace .gwide .gfoot{margin:2px 0 0}.gate.gsp.gspace .gwide .gowner{justify-self:start;margin-inline:0}
 .gspace .gwide .ghead,.gspace .gwide .lkq,.gspace .gwide .gfoot{text-shadow:0 0 12px #030406,0 0 4px #030406}
-/* 인트로 6초(이 기기 처음 한 번): 로고 · 단추가 나오는 시각은 web/space-intro.js가 정한다 */
+/* 인트로 6초(로그인 화면이 새로 뜰 때마다, 결정 491): 로고 · 단추가 나오는 시각은 web/space-intro.js가 정한다 */
 .gate.gsp.gintro{overflow:hidden}.gintro .gb-lk::before{opacity:0}
 .gintro .gbox.gin,.gintro .gbox.gwide.gin .lkd button{animation:none!important}
 .gskip{position:fixed;right:18px;bottom:18px;z-index:3;min-height:44px;padding:0 18px;border:1px solid rgb(255 255 255/.4);border-radius:10px;background:#050608;color:#F3F2EE;font:500 15px var(--font-ui);cursor:pointer}

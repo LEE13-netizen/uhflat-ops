@@ -1116,7 +1116,7 @@
       <div class="chpick" id="chatPick" hidden></div>
       <div class="chprev" id="chatPrev" aria-live="polite"></div>
       ${sosB}<button type="button" class="chcam" id="chatCam" aria-label="사진 찍기 · 앨범에서 고르기">${CAM}</button><input type="file" id="chatFile" accept="image/*" multiple hidden>
-      <textarea id="chatIn" rows="1" maxlength="2000" placeholder="글 쓰기 · @이름으로 부르기" aria-label="업무 대화 글"></textarea>
+      <textarea id="chatIn" rows="1" maxlength="2000" placeholder="글 쓰기 · @이름" aria-label="업무 대화 글"></textarea>
       <button type="button" class="chsend" id="chatSend" aria-label="보내기">${SEND}<span>보내기</span></button>
     </div><p class="chhint">손님 연락처 · 카드 정보는 올리지 마세요. 보내면 지점 전체가 봅니다.</p>`;
   }

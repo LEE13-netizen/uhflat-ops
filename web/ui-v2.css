@@ -93,7 +93,7 @@ footer{border-top:1px solid var(--hair);color:var(--muted)}
 /* 붙은 단추(둘 중 하나 · 보기 바꾸기) = 연한 틀 + 고른 칸이 떠 있음 */
 .seg2{border:0;border-radius:var(--r-ctl);background:var(--fill);padding:2px;gap:2px;overflow:visible}
 .seg2 button{border-radius:var(--r-ctl);background:transparent;color:var(--muted);transition:background var(--dur-seg) var(--ease-out),box-shadow var(--dur-seg)}
-.seg2 button[aria-pressed=true]{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12),0 0 0 .5px rgb(0 0 0/.04)}
+.seg2 button[aria-pressed=true]{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12),inset 0 0 0 1px var(--seg-ln)}   /* 재검수 ⑤ B5: 면 차이(1.25:1)만으로는 고른 칸이 안 보여 고른 칩과 같은 테두리 */
 /* 칸 나눠 고르기(업무 긴급도 등) — 고른 칸만 브랜드 색. 긴급 칸의 빨강(두 단계 선택자)은 그대로 */
 .seg button{border-color:transparent;background:var(--fill);border-radius:var(--r-ctl);font-weight:500;transition:background var(--dur-seg) var(--ease-out)}
 .seg button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-weight:600}
@@ -253,5 +253,14 @@ html .fpscroll{background-image:none}
 .openbar .obr{flex-wrap:nowrap;overflow-x:hidden}
 .openbar .obr>*{flex:none;white-space:nowrap}
 .openbar .ob.more{order:2;margin-left:auto}.openbar .ob.more.hot{color:var(--hot);border-style:solid}
-@media(max-width:600px){.openbar:not(.obopen) .ob:not(.more){max-width:calc(100% - 64px);overflow:hidden}}
+@media(max-width:600px){.openbar:not(.obopen) .ob:not(.more){max-width:calc(100% - 96px);overflow:hidden}.openbar:not(.obopen) .obsub{display:none}}
+@media(max-width:380px){.openbar .obr{gap:4px}.openbar .obr .ob.ob{padding-inline:7px;gap:3px}}   /* 360px: 급한 것 1개 + 다른 부서 + [급 n · +m]이 한 줄에 */
+@media(max-width:600px){.openbar.obtight .obr{gap:3px}.openbar.obtight .obr .ob.ob{padding-inline:4px;gap:2px;letter-spacing:-.2px}}   /* 글꼴이 넓은 휴대폰: 여백을 줄여 급한 칩을 하나라도 더 */
+.openbar.ob1 .ob:not(.more){flex-shrink:1;min-width:0;overflow:hidden}
 .openbar.ob2 .obr.obr,.openbar.obopen .obr.obr{flex-wrap:wrap;row-gap:4px;overflow:visible}
+
+/* 2026-12-23 재검수 N3 · N6 · N7: 좁은 폭 */
+@media(max-width:600px){.fpw .fptop,.fpw .fptop.small{position:static;border-bottom:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}}   /* 휴대폰: 내리면 미마감 띠만 붙고 상태 숫자는 같이 올라감 — 전에는 띠를 덮거나 위 225px을 차지했다 */
+@media(min-width:601px) and (max-width:1099px){.fpw.ops:not(.cc) .fpsum{flex-wrap:nowrap;gap:6px}.fpw.ops:not(.cc) .fpsum button{flex:1 1 0;min-width:0;flex-direction:column;align-items:flex-start;gap:0;padding:6px 10px}.fpw.ops:not(.cc) .fpsum b{font-size:22px}}
+.fpw.cc .cctopb{position:sticky;top:0;z-index:4;background:var(--card);padding-bottom:4px}   /* 「같이」: 동 · 층 고르기는 배치도를 내려도 위에 */
+.fpw.ops .opsfn small{font-size:11px;font-weight:500}

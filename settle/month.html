@@ -215,6 +215,14 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   const WD = "일월화수목금토";
   const dLink = d => "index.html?d=" + d + (/grade=/.test(location.search) ? "&" + location.search.slice(1).split("&").filter(x => /^grade=/.test(x)).join("&") : "");   // 시험판 등급 유지
   const chKey = c => { try { return OPS.Settle.recon.findChannelDef(c) || c; } catch (e) { return c; } };
+  // 지난달 대비용 지난달 묶음 — 받은 달에 없으면 한 번 더 읽는다(대조 · 달 고르기에는 넣지 않음). null = 읽는 중
+  st.prev = {};
+  function prevOf(ym) {
+    const pm = SettleSheet.ymAdd(ym, -1), have = st.sync.parts.filter(p => p.ym === pm); if (have.length) return have;
+    if (st.prev[pm] === undefined) { st.prev[pm] = null; SettleStore.ready().then(S => SettleSheet.fetch(S, [pm])).then(r => { st.prev[pm] = r.ok ? r.parts : []; if ($("amtMon").value === ym) drawAmounts(ym); }); }
+    return st.prev[pm];
+  }
+  $("msBody").addEventListener("toggle", e => { if (e.target.id === "msMore") st.msOpen = e.target.open; }, true);
   function drawAmounts(pick) {
     if (!st.sync || !st.sync.ok) { $("amtCard").hidden = $("msCard").hidden = true; drawLedger(); return; }
     const yms = [...new Set(st.sync.parts.map(p => p.ym))].sort();
@@ -224,7 +232,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     syncLine();
     const vis = SettleSheet.visible(st.sync.parts), SA = SettleSheet.amounts(st.sync.parts, ym, BLD()), hidW = SA.hid.sold;   // 결정 497: 숨긴 줄은 일자별 · 월 합계에서 뺌(sheet-mode hidOf). 플랫폼 대조는 그대로
     st.SA = SA;
-    $("msCard").hidden = false; $("msH").textContent = `${+ym.slice(5, 7)}월 매출${BLD() === "all" ? "" : " · " + SettleBld.label(BLD())}`; $("msBody").innerHTML = (st.noYm || "") + SettleMonthSales.html(st.sync.parts, ym, BLD()); $("amtYm").textContent = ym;
+    $("msCard").hidden = false; $("msH").textContent = `${+ym.slice(5, 7)}월 매출${BLD() === "all" ? "" : " · " + SettleBld.label(BLD())}`; $("msBody").innerHTML = (st.noYm || "") + SettleMonthSales.html(st.sync.parts, ym, BLD(), { prev: prevOf(ym), open: st.msOpen }); $("amtYm").textContent = ym;
     $("amtCard").hidden = false;
     $("amtSub").textContent = SettleSheet.ago(SettleSheet.fresh(st.sync, [ym], BLD()).at || st.sync.synced) + " · 시트 날짜 열과 같은 기준(연박은 금액이 적힌 칸 날짜에 전액) · 날짜를 누르면 그날 불일치가 아래로 펼쳐집니다" + (hidW ? ` · 예약표에서 숨긴 줄 ${won(hidW)}은 뺐습니다` : "");
     const dayL = SettleLedger.sheetByCheckin(vis, ym + "-01", ym + "-31", chKey, BLD()), dayT = d => Object.values(dayL[d] || {}).reduce((a, e) => a + (e.sheet || 0), 0), dayS = SA.days.reduce((a, d) => a + dayT(d), 0);

@@ -11,6 +11,7 @@
   const toks = r => String(r || "").split(/\s*[·,]\s*/).map(x => x.replace(/[^0-9]/g, "")).filter(Boolean);
   // 적은 특이사항 ↔ 예약: 같은 날짜 · 예약번호 뒤 4자리 · 방이 겹침(월은 여러 방을 한 줄로 적음). 번호가 없으면 날짜 · 방 글자가 똑같을 때만
   function hit(p, x) {
+    if (G.SettleDirect && G.SettleDirect.isDirect(x) && p.ch && !G.SettleDirect.noMethod(p.ch)) return false;   // 파일 없이 「직접 확인함」 한 기록이 파일로 찾은 차이를 정리한 것으로 만들지 않는다
     if (String(x.occurred_on || "") !== p.date || String(x.res_last4 || "") !== p.l4) return false;
     if (!p.l4) return G.SettleIssues.roomKey(x.room) === G.SettleIssues.roomKey(p.room);
     const a = toks(p.room), b = toks(x.room);
@@ -44,7 +45,7 @@
       const files = new Set(r.fileChs || []);
       (B && r.byDateB ? [[r.byDateB[B][d], p => p.bld === B], [r.byDateB.none[d], p => !p.bld]] : [[r.byDate[d], () => true]]).forEach(([row, mine]) => Object.keys(row || {}).forEach(ch => {
         const e = row[ch]; sheet += e.sheet || 0; if (L.isNonPlat(ch)) { np += e.n_all || 0; return; }   // 현장결제 · VIP · 기타 결제 = 대조할 파일이 원래 없음
-        if (o.direct && G.SettleDirect && G.SettleDirect.noMethod(ch) && !e.n_bad) return;   // 대조 방법이 없는 플랫폼 = 직접 확인(결정 477, 아래에서 셈)
+        if (o.direct && G.SettleDirect && G.SettleDirect.noMethod(ch, r.fileChs || []) && !e.n_bad) return;   // 대조 방법이 없는 플랫폼 = 직접 확인(결정 477, 아래에서 셈)
         if ((L.isNoCh(ch) || ch === "채널 미확인") && e.n_zero && e.n_zero >= Math.max(e.n_skip || 0, (e.n_all || 0) - (e.n_ok || 0) - (e.n_bad || 0))) return;   // 0원이고 메모뿐인 칸(점검 등)은 대조할 것이 없음(F9)
         n += e.n_ok || 0;
         const file = files.has(ch) || !!e.platform;

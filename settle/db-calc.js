@@ -9,7 +9,9 @@
   const D = () => G.OPS.Settle.sdb;
   const BN = { main: "본관", annex: "신관" };
   const last4 = v => { const s = String(v || "").replace(/[^A-Za-z0-9]/g, ""); return s ? "…" + s.slice(-4) : ""; };
-  const maskLong = s => String(s || "").replace(/\d[\d\- ]{7,}\d/g, m => { const d = m.replace(/\D/g, ""); return d.length >= 9 ? "…" + d.slice(-4) : m; });
+  // 날짜(2026-11-04)는 가리지 않는다 — 「2026-11-04 2박」이 긴 숫자로 보여 「…1042박」이 되던 것(2026-12-24)
+  const maskLong = s => { const keep = []; return String(s || "").replace(/(^|[^\d-])(20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))(?![\d-])/g, (m, a, d) => a + "\u0001" + String.fromCharCode(0xE000 + keep.push(d) - 1) + "\u0001")
+    .replace(/\d[\d\- ]{7,}\d/g, m => { const d = m.replace(/\D/g, ""); return d.length >= 9 ? "…" + d.slice(-4) : m; }).replace(/\u0001(.)\u0001/g, (m, c) => keep[c.charCodeAt(0) - 0xE000]); };
 
   // 어떤 파일인지: 윙스 전체 고객 목록 / 예약표(본관 · 신관 연도 시트) / 모름
   function kindOf(bytes) {

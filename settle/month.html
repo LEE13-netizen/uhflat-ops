@@ -101,7 +101,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="theme.js?v=dev"></script><!-- OPS 밝기 단추를 따름 -->
 <script src="../web/config.js?v=dev"></script>
 <script src="../web/vendor/xlsx-0.20.3.full.min.js?v=dev" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
-<script src="../js/settle/recon.js?v=dev"></script>
+<script src="../js/settle/recon.js?v=dev"></script><script src="plat-defs.js?v=dev"></script><!-- 2026-12-24 플랫폼 파일 읽는 법 더하기 -->
 <script>window.SETTLE_MENU = "month";</script><script src="settle-store.js?v=dev"></script>
 <script src="sheet-sync.js?v=dev"></script><script src="sheet-mode.js?v=dev"></script>
 <script src="judge.js?v=dev"></script><script src="infile.js?v=dev"></script><script src="filepick.js?v=dev"></script><script src="cover.js?v=dev"></script><!-- 재검수 ③ 공통 판정 --><script src="month-calc.js?v=dev"></script>
@@ -391,7 +391,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   async function take(list) {
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    $("errs").innerHTML = ""; st.res = null; st.day = null; st.open = null; $("verdict").innerHTML = ""; $("notes").innerHTML = ""; $("cmpLine").hidden = true; $("save").innerHTML = ""; $("csvBtn").hidden = true; drawLedger(); $("files").innerHTML = '<li><span class="k">파일 읽는 중…</span></li>';
+    $("errs").innerHTML = ""; SettleDirect.setFiles([]); st.res = null; st.day = null; st.open = null; $("verdict").innerHTML = ""; $("notes").innerHTML = ""; $("cmpLine").hidden = true; $("save").innerHTML = ""; $("csvBtn").hidden = true; drawLedger(); $("files").innerHTML = '<li><span class="k">파일 읽는 중…</span></li>';
     st.files = [];
     try { for (const f of list) { const buf = await f.arrayBuffer(); st.files.push({ name: f.name, bytes: new Uint8Array(buf), sha256: await SettleStore.sha256(buf), at: f.lastModified || 0 }); } }
     catch (e) { showErr(["파일을 읽지 못했습니다 — " + (e.message || e)]); return; }
@@ -408,6 +408,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     { const pl = L.files.filter(f => f.kind === "platform"), bn = L.files.filter(f => f.kind === "locked" || f.kind === "bad").length;
       $("srcPlat").innerHTML = `<span class="av-dot ${bn ? "h" : pl.length && !pl.some(f => f.inf && (f.inf.k || f.inf.unk.length || f.inf.noCol || f.inf.fx.length || f.inf.neg.length)) ? "" : "w"}"></span>${pl.length ? pl.length + "개 · " + A.esc(pl.map(f => f.channel || "?").join(" · ")) : "없음"}${bn ? " · 못 읽음 " + bn : ""}`; }
     if (L.errors.length) { st.day = null; showErr(L.errors); return; }
+    if (SettleInfile.badOf(L.files).length) $("errs").innerHTML = SettleInfile.badLines(L.files).map(m => `<div class="err">! ${esc(m)}</div>`).join("");   // A7: 못 읽은 파일만 빼고 계속
     if (L.ask) { $("errs").innerHTML = SettleFilePick.html(L.ask); steps(0, "어느 파일이 최신인지 고르기"); $("errs").onclick = e => { const b = e.target.closest("button[data-pick]"); if (!b) return; $("errs").onclick = null; $("errs").innerHTML = ""; st.picks[L.ask.set] = b.dataset.pick; calc(); }; return; }
     if (!L.months.length) { showErr(["플랫폼 파일에서 체크인 달을 찾지 못했습니다."]); return; }
     st.loaded = L;

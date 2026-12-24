@@ -29,7 +29,7 @@ const BASE = 'http://127.0.0.1:8765/', W = process.env.S || '.';
     rec(id + ': 합계 줄 = 줄 합, 맨 위 큰 숫자 = 차이 합(대조한 것끼리)', ['s', 'l', 'm', 'p', 'd'].every(k => Math.abs(S(k) - T[k]) <= 2) && a.big === T.d, `${a.big} / ${T.d}`);
     rec(id + ': 파일은 한 줄로 접힘 · 판정 상자 낮음', /2개 읽음/.test(a.sum) && a.ok === 0 && a.h < 130, `${a.sum} · ${a.h}px`);
     await pg.click('#probs button[data-tg="아고다"]'); const o1 = await pg.evaluate(() => { const v = [...document.querySelectorAll('#probs > li[data-of="아고다"]')], g = v.filter(x => x.classList.contains('pl-g')).map(x => x.textContent); return { v: v.length > 0 && v.every(x => !x.hidden), oth: [...document.querySelectorAll('#probs > li[data-of]:not([data-of="아고다"])')].every(x => x.hidden), g }; });
-    const at = o1.g.findIndex(x => /금액이 다름/.test(x)); rec(id + ': 줄을 누르면 그 플랫폼 예약만 펼침 · 「금액이 다름」 먼저 · 표기만 고칠 것은 따로', o1.v && o1.oth && at === 0 && o1.g.length > 1, o1.g.join(' / '));
+    const at = o1.g.findIndex(x => /금액이 다르거나/.test(x)); rec(id + ': 줄을 누르면 그 플랫폼 예약만 펼침 · 「금액이 다름」 먼저 · 표기만 고칠 것은 따로', o1.v && o1.oth && at === 0 && o1.g.length > 1, o1.g.join(' / '));
     await pg.click('#bldBar button[data-b="main"]'); await pg.waitForTimeout(150); await pg.click('#bldBar button[data-b="all"]'); await pg.waitForTimeout(150);
     rec(id + ': 다시 그려도 펼친 줄은 그대로', await pg.evaluate(() => [...document.querySelectorAll('#probs > li[data-of="아고다"]')].every(x => !x.hidden)), '');
     await pg.click('#csvTab'); const cs = await pg.evaluate(() => ({ k: window.__csv.kind, r: window.__csv.rows.map(x => [x.ch, x.s, x.l, x.d]), h: window.__csv.text.split('\r\n')[0] }));

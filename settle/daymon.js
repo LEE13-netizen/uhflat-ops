@@ -25,14 +25,16 @@
     }));
     let outN = 0, outA = 0, inN = 0, inA = 0;
     g.forEach(e => { if (e.out) { outN++; outA += e.out; } if (e.inn) { inN++; inA += e.inn; } });
-    const diff = Math.round(day - (monthTotal || 0)), rest = Math.round(diff - (outA - inA));
-    return { day: Math.round(day), month: Math.round(monthTotal || 0), diff, outN, outA: Math.round(outA), inN, inA: Math.round(inA), rest };
+    const hid = G.SettleSheet && G.SettleSheet.amounts ? G.SettleSheet.amounts(parts, ym, bld || "all").hid.sold : 0;   // 숨긴 객실 줄(결정 497): 월 합계에서만 뺀다
+    const diff = Math.round(day - (monthTotal || 0)), rest = Math.round(diff - (outA - inA) - hid);
+    return { day: Math.round(day), month: Math.round(monthTotal || 0), diff, outN, outA: Math.round(outA), inN, inA: Math.round(inA), hid: Math.round(hid), rest };
   }
   function line(X) {
     if (!X) return "";
     const segs = [];
     if (X.outN) segs.push(`이 달 체크인 · 다음 달로 넘어간 밤 ${X.outN}건 ${sign(X.outA)}`);
     if (X.inN) segs.push(`앞 달 체크인 · 이 달 밤 ${X.inN}건 ${sign(-X.inA)}`);
+    if (X.hid) segs.push(`월 합계에서 뺀 숨긴 객실 줄 ${sign(X.hid)}`);
     if (X.rest) segs.push(`<b class="xp-rest">설명 안 됨 ${sign(X.rest)}</b>`);
     return `월 합계(금액이 적힌 날짜, 일일 정산과 같음) ${won(X.day)} − 하루씩 나눈 합계(이 달 밤) ${won(X.month)} = ${sign(X.diff)}` + (X.diff || X.rest ? " = " + (segs.join(" + ") || "—") : " — 같음");
   }

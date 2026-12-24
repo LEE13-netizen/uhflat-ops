@@ -15,7 +15,7 @@
 
   // 파일 읽기(엔진) — files: [{name, bytes, sha256}]
   // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 계산(파일을 함께 올리면 파일이 우선 — 예비)
-  let B = null, HAVE = null, PARTS = null, PREV = null, FCH = [], INF = {}, DAY = null;   // DAY = 같은 파일의 일일 대조(날짜 상태 · 한 판정, N7) · INF = 올린 파일 전체의 받은 · 읽은 · 못 읽은 줄
+  let B = null, HAVE = null, PARTS = null, FCH = [], INF = {}, DAY = null;   // DAY = 같은 파일의 일일 대조(날짜 상태 · 한 판정, N7) · INF = 올린 파일 전체의 받은 · 읽은 · 못 읽은 줄
   //   // HAVE = 연동 자료에 칸이 있는 달(재검수 ③), 예약표 파일이면 null
   function load(files, sync, picks, tol) {
     // 일일 대조를 먼저(엔진 입력을 월 대조가 다시 채움) — 월 화면의 날짜 상태와 이 달 판정이 함께 쓴다
@@ -28,7 +28,7 @@
     return [].concat(...L.months.filter(m => m >= rg[0].slice(0, 7) && m <= rg[1].slice(0, 7)).map(m => month(m, tol).problems));
   }
   function read(files, sync, picks) {
-    B = null; HAVE = null; PARTS = null; PREV = null; FCH = []; INF = {};
+    B = null; HAVE = null; PARTS = null; FCH = []; INF = {};
     const E = R(), out = { files: [], errors: [], months: [] };
     const sheets = [], plats = [];
     files.forEach(f => {
@@ -72,7 +72,7 @@
     // 재검수 ③ C3: 같은 예약이 파일마다 다르면 사람이 고를 때까지 계산하지 않는다
     { const p = G.SettleFilePick && plats.length > 1 ? G.SettleFilePick.apply(E, plats.map(x => Object.assign(x[1], { at: x[0].at })), picks) : null; if (p && p.ask) { out.ask = p.ask; return out; } if (p) out.pick = p; }
     // 연동 자료: 플랫폼 파일을 읽은 뒤(대신 메모가 플랫폼 값으로 만들어짐) 엔진 입력을 넣는다 — settle/sheet-sync.js
-    if (useSync) { B = G.SettleSync.apply(E, sync.parts, sync.salt, G); out.syncStats = B.stats; HAVE = G.SettleSync.monthsOf(sync.parts); PARTS = sync.parts; PREV = sync.prev || null; }
+    if (useSync) { B = G.SettleSync.apply(E, sync.parts, sync.salt, G); out.syncStats = B.stats; HAVE = G.SettleSync.monthsOf(sync.parts); PARTS = sync.parts; }
     else if (G.SettleCover) { const p = G.SettleCover.partsOf(E); PARTS = p.length ? p : null; }
     INF = G.SettleInfile ? G.SettleInfile.sum(out.files) : {}; if (G.SettleInfile) INF.badF = G.SettleInfile.badOf(out.files).map(f => f.name);
     FCH = out.files.filter(f => f.kind === "platform" && f.channel).map(f => E.findChannelDef(f.channel) || f.channel);
@@ -93,7 +93,7 @@
     rows.forEach((r, i) => {
       const is = r.issues || [];
       if (r.kind === "sheet" && (r.status === "PLAT_MISS" || r.status === "MANUAL")) {
-        const pm = G.SettleJudge.prevFile({ ci: r.checkin, room: (r.rooms || []).join("·"), ch: CK(r.ch), M, parts: PARTS && PREV ? PARTS.concat(PREV) : PARTS, chKey: CK });
+        const pm = G.SettleJudge.prevFile({ ci: r.checkin, room: (r.rooms || []).join("·"), ch: CK(r.ch), M, parts: PARTS, chKey: CK });
         if (pm) { rows[i] = Object.assign({}, r, { status: "LACK", issues: [{ code: "LACK", lack: "prev", msg: `지난달부터 묵은 예약으로 보입니다 → ${pm}에 체크인한 예약이 든 ${r.ch} 파일을 함께 올리거나 ${pm} 월 정산에서 확인합니다` }] }); prevs.push(rows[i]); }
       } else if (/^SPLIT/.test(r.status) && Math.abs(r.diff || 0) <= 2 && is.length && is.every(x => /균등 안분|기준 월 귀속과 다름/.test(x.msg || ""))) { rows[i] = Object.assign({}, r, { status: "OK", round: true }); rounds.push(rows[i]); }
     });

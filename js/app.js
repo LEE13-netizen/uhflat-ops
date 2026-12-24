@@ -2444,14 +2444,45 @@
       return { n: L.reduce((a, x) => a + (x.n || 1), 0), html: L.length ? `<div class="ccals">${L.filter(x => x.urg || x.pin).concat(L.filter(x => !x.urg && !x.pin)).map(one).join("")}</div>` : "" };
     }
   };
+  // 2026-12-24 대표 지시("메인에 살리는거 빠르게 진행하자"): 새 배치(정면 도면 + 입체, web/center-hero.js). 켜는 사람은 OPS.Hero.MODE 한 곳 — "off"면 아래 어느 줄도 돌지 않는다
+  const heroMay = () => { const h = OPS.Hero; return !!h && innerWidth >= h.MIN_W && h.MODE === "owner" && !!(OPS.Auth && OPS.Auth.owner); };   // [새 배치] 단추를 보는 사람
+  let heroBad = false;   // 그리다 오류가 나면 이 창에서는 다시 켜지 않는다(MODE "all"일 때도 되풀이하지 않게)
+  const heroOn = () => { const h = OPS.Hero; return !!h && !heroBad && innerWidth >= h.MIN_W && st.tab === "center" && ccMode() !== "chat" && (h.MODE === "all" || (heroMay() && mem.get("hero", "") === "1")); };
+  function heroTry(V) {   // 못 그리면(오류 · 도면 없음) 새 배치 모양을 걷어 내고 false → 부른 곳이 지금 화면(centerMap)을 그린다. 오류면 이 기기의 켠 값도 끈다
+    let ok = false; try { ok = heroPaint(V); } catch (e) { heroBad = true; try { mem.set("hero", ""); } catch (x) {} console.error("새 배치를 그리지 못해 지금 화면으로 돌아감:", e); }
+    if (!ok) { document.body.classList.remove("heroon"); const b = document.querySelector("[data-herob]"); if (b && heroBad) b.setAttribute("aria-pressed", "false"); }
+    return ok;
+  }
+  function heroPaint(V) {   // 그렸으면 true. 자료가 없거나 도면이 없는 동이면 false → 지금 화면
+    if (boardM() === DEMO && st.store !== "db") return false;
+    const M = boardM(), by = roomTasks(M), blds = M.buildings.filter(b => st.rb === "all" || b.id === st.rb || !multiB()); if (!blds.length) return false;
+    const nh = needHot(by, false), C = fpCtx(M, by, nh.needIds, nh.hotIds, ""); C.ops = true; C.alive = true;
+    const all = blds.flatMap(bd => OPS.Layout.floors(M, bd.id).map(f => { const ids = fpRoomsOn(M, bd.id, f).map(r => OPS.Rooms.roomId(bd.id, r.no)); return { b: bd.id, f, n: ids.filter(id => (by.get(id) || []).length).length, hot: ids.some(id => nh.hotIds.has(id)) }; })); if (!all.length) return false;
+    const pick = L => L.slice().sort((x, y) => y.hot - x.hot || y.n - x.n || +y.f - +x.f)[0], find = k => k && all.find(x => x.b + "|" + x.f === k);
+    const pb = [workB(), mem.get("ccB", "")].find(b => b && all.some(x => x.b === b)) || "";   // 처음 여는 동 = 지금 화면과 같은 규칙(R2)
+    const cur = find(st.ccFloor) || find(st.heroF) || pick(all.filter(x => !pb || x.b === pb)); st.heroF = cur.b + "|" + cur.f;   // 한 번 연 층은 건수가 바뀌어도 그대로(저절로 넘어가지 않음)
+    const bn = (M.buildings.find(x => x.id === cur.b) || {}).name || "", G = OPS.PlanGeo && OPS.PlanGeo[bn], wings = fpWings(M, cur.b, cur.f); if (!G) return false;
+    const keys = Object.keys(G.rooms).filter(k => !wings.length || wings.some(w => w.rooms[k] || (+k >= w.from && +k <= w.to)));
+    const num = (n, hot) => n ? `<em class="num${hot ? " hot" : ""}">${n}</em>` : "";
+    const chB = blds.length > 1 ? `<div class="chips" role="group" aria-label="동">${blds.map(bd => { const L = all.filter(x => x.b === bd.id); return L.length ? `<button type="button" data-ccfloor="${esc(bd.id + "|" + pick(L).f)}" aria-pressed="${bd.id === cur.b}"${L.some(x => x.hot) ? ` title="긴급 있음"` : ""}>${esc(bd.name)} ${num(L.reduce((a, x) => a + x.n, 0), L.some(x => x.hot))}</button>` : ""; }).join("")}</div>` : "";
+    const chF = `<div class="chips hrfl" role="group" aria-label="층 — 숫자는 열린 업무가 있는 방">${all.filter(x => x.b === cur.b).map(x => `<button type="button" data-ccfloor="${esc(x.b + "|" + x.f)}" aria-pressed="${x === cur}" aria-label="${esc(x.f)}층${x.n ? ", 열린 업무 있는 방 " + x.n : ""}${x.hot ? ", 긴급 있음" : ""}"><span class="num">${esc(x.f)}F</span>${num(x.n, x.hot)}</button>`).join("")}</div>`;
+    const cell = k => { const id = OPS.Rooms.roomId(cur.b, cur.f + k), h = fpCell(cur.b, cur.f, k, "", C); if (!M.rooms[id]) return h; const S = C.stOf(id); return h.replace(/<span class="fpw2">[\s\S]*?<\/span>/, `<span class="fpw2">${esc(S.ooo ? "판매 중지" : S.w)}</span>`); };   // 상태는 한 줄로(전체 글은 읽어 주는 글 · 객실 창)
+    const card = k => { const no = cur.f + k, id = OPS.Rooms.roomId(cur.b, no), r = M.rooms[id]; if (!r) return "";   // 성함 = bsName(볼 사람 · 예약표 확인 규칙 그대로)
+      const S = C.stOf(id), ts = by.get(id) || [], nm = bsName(id, S.bs), tg = S.bs && S.bs.tag && S.bs.tag !== S.w ? S.bs.tag : "", sg = C.hkStg ? C.hkStg(id) : "";
+      return `<b class="num">${esc(no)}</b> ${esc([S.w, tg, sg, S.ooo ? "판매 중지" : ""].filter(Boolean).join(" · "))}${nm ? `<p class="nm" data-noi18n>${esc(nm)}</p>` : ""}${r.type ? `<p class="m">${esc(r.type)}</p>` : ""}${ts.length ? `<p>${nh.hotIds.has(id) ? "긴급 · " : ""}열린 업무 ${ts.length} — ${esc(ts[0].title)}${ts.length > 1 ? " 외" : ""}</p>` : ""}`; };
+    const lg = [["hot", "긴급"], ["out", "퇴실 · 정비 전"], ["ing", "정비 중"], ["rdy", "입실 대기"], ["job", "열린 업무"], ["need", "미확인"], ["oth", "타 운영사"]].map(([k, t]) => `<li><i class="i-${k}"></i>${t}</li>`).join("");
+    return OPS.Hero.paint(V, { bn, f: cur.f, wings: wings.map(w => w.name), keys, ours: keys.filter(k => M.rooms[OPS.Rooms.roomId(cur.b, cur.f + k)]), lang: document.documentElement.lang + mem.get("lang", ""), head: `<h2><b>${esc(bn)}</b> <span class="num">${esc(cur.f)}</span>층</h2>${chB}${chF}`, foot: `<ul class="hrlg" aria-label="색 뜻 — 숫자는 열린 업무 건수, 방을 누르면 객실 창">${lg}</ul>${fpStray(M, cur.b, cur.f, wings, C)}`, cell, card });
+  }
+  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-herob]"); if (!b) return; heroBad = false; mem.set("hero", mem.get("hero", "") === "1" ? "" : "1"); render(); });
+  { let t = 0; addEventListener("resize", () => { if (!OPS.Hero || OPS.Hero.MODE === "off") return; clearTimeout(t); t = setTimeout(() => { if (st.tab === "center" && (heroOn() || document.body.classList.contains("heroon"))) render(); }, 150); }); }
   function ccPaint(on, gate) {
     const w = $("ccWrap"), bar = $("ccBar"), ch = $("ccChat"); if (!w || !bar || !ch) return;
-    document.body.classList.toggle("cc-on", on);
+    document.body.classList.toggle("cc-on", on); document.body.classList.toggle("heroon", on && !gate && heroOn());
     ["chat", "both", "map"].forEach(m => document.body.classList.toggle("cc-" + m, on && ccMode() === m));
     bar.hidden = !on; ch.hidden = !on || ccMode() === "map";
     if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); bar.innerHTML = ""; if (document.body.classList.contains("cc-full")) ccFullOff(); return; }
     const m = ccMode();
-    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${m === "map" && OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""/* 결정 473: 공지는 채팅 탭 + 띠. 채팅이 없는 「현황판 크게」에서만 단추 */}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lgOwnerBar()]));
+    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${m === "map" && OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""/* 결정 473: 공지는 채팅 탭 + 띠. 채팅이 없는 「현황판 크게」에서만 단추 */}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${heroMay() ? `<button type="button" class="herob" data-herob="1" aria-pressed="${mem.get("hero", "") === "1"}" title="정면 도면 + 입체 배치(OWNER만 보임 · 이 기기에만)">새 배치</button>` : ""}${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lgOwnerBar()]));
     if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
     try { document.dispatchEvent(new Event("ops:cctabs")); } catch (e) {}
     requestAnimationFrame(ccFit);   // 결정 367: 채팅 탭(오늘 업무 · 알림) 숫자 · 내용 다시
@@ -9082,7 +9113,7 @@
   const btnLabel = b => (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26);
   // ERR-050 다시 보내기: 화면이 다시 그려져 단추가 바뀌어도 같은 단추를 찾을 수 있게, 누를 때 그 단추의 id · data-* 값을 적어 둔다
   const btnSel = b => { try { const a = Array.from(b.attributes).filter(x => x.name === "id" || x.name.indexOf("data-") === 0); if (a.length) return b.tagName.toLowerCase() + a.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""); const f = b.closest("form[id]"); return f ? "#" + CSS.escape(f.id) + " " + b.tagName.toLowerCase() : ""; /* id · data-*가 없는 보내기 단추는 그 입력 묶음(form) 안에서 같은 글자의 단추 */ } catch (e) { return ""; } };
-  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-acd],[data-acf],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-agp],[data-gpg],[data-gq],[data-bmode],[data-pb],[data-pf],[data-fpf],[data-fpo],[data-ccmode],[data-ccfloor],[data-ccfl],[data-fps],[data-fpk],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
+  const NAV_BTN = "[data-herob],[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-acd],[data-acf],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-agp],[data-gpg],[data-gq],[data-bmode],[data-pb],[data-pf],[data-fpf],[data-fpo],[data-ccmode],[data-ccfloor],[data-ccfl],[data-fps],[data-fpk],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, input[type=submit]");
     if (!b || b.disabled || b.closest("header, .side, #lock, .wpop, .opstoast") || b.matches(NAV_BTN)) return;
@@ -10646,7 +10677,7 @@
     const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
     const cc = !fsOn && st.tab === "center" && chatOn();
     ccPaint(cc, bGate);
-    $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + (st.tab === "svc" && !bGate ? asgEntry() : "") + back + (bGate ? bGateView() : (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([dutyBar(), hvBar(), noteBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    if (!(cc && !bGate && heroOn() && heroTry($("view")))) $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + (st.tab === "svc" && !bGate ? asgEntry() : "") + back + (bGate ? bGateView() : (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([dutyBar(), hvBar(), noteBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     fitBar(fsOn ? $("view").querySelector(".fsbar") : null);
     ctFit();
     // [web] 2026-12-17 흐름 명확화 1: "이 화면 · 지금 할 일" 줄은 작업대 맨 위(제목 줄 바로 아래, 띠들보다 위)로 — 띠는 hubView보다 먼저 그려지므로 그린 뒤 옮긴다

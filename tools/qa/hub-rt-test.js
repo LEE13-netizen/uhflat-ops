@@ -20,9 +20,9 @@ function fakeSb() {
       sys(p) { ch.hs.filter(x => x.t === 'system').forEach(x => x.h(p)); }, pg(p) { ch.hs.filter(x => x.t === 'postgres_changes').forEach(x => x.h(p)); } }; return ch; },
     removeChannel(ch) { ch.dead = true; sb.removed++; },
     from() { const q = { f: {} }; const o = {
-      select() { return o; }, eq(k, v) { q.f[k] = v; return o; }, gte(k, v) { q.gte = v; return o; }, order() { return o; },
+      select() { return o; }, in(k, v) { q.in = v; return o; }, eq(k, v) { q.f[k] = v; return o; }, gte(k, v) { q.gte = v; return o; }, order() { return o; },
       async limit(n) { sb.deltas++; sb.gte = q.gte; const snap = [...server.values()].filter(r => r.updated_at >= q.gte).sort((a, z) => a.updated_at < z.updated_at ? -1 : 1).slice(0, n).map(r => Object.assign({}, r)); if (sb.deltaDelay) await wait(sb.deltaDelay); return { data: snap, error: null }; },
-      async range() { sb.fetches++; if (sb.failCol === q.f.col) return { data: null, error: { message: 'Failed to fetch' } }; const snap = [...server.values()].filter(r => r.col === q.f.col && (!q.f['data->>date'] || r.data.date === q.f['data->>date'])).map(r => Object.assign({}, r)); if (sb.fetchDelay) await wait(sb.fetchDelay); return { data: snap, error: null }; } }; return o; },
+      async range(a, z) { sb.fetches++; if (q.in) { sb.multi = (sb.multi || 0) + 1; if (sb.failMulti) return { data: null, error: sb.failMulti }; const all = [...server.values()].filter(r => q.in.includes(r.col)).sort((x, y) => x.col < y.col ? -1 : x.col > y.col ? 1 : x.id < y.id ? -1 : 1).slice(a, z + 1).map(r => Object.assign({}, r)); if (sb.fetchDelay) await wait(sb.fetchDelay); return { data: all, error: null }; } if (sb.failCol === q.f.col) return { data: null, error: { message: 'Failed to fetch' } }; const snap = [...server.values()].filter(r => r.col === q.f.col && (!q.f['data->>date'] || r.data.date === q.f['data->>date'])).map(r => Object.assign({}, r)); if (sb.fetchDelay) await wait(sb.fetchDelay); return { data: snap, error: null }; } }; return o; },
     rpc: async () => ({ data: null, error: null }) };
   return sb;
 }
@@ -77,7 +77,7 @@ const live = sb => sb.chans.filter(c => !c.dead);
   const has = (l, id) => (l || []).some(x => x.id === id);
   // ⑥ 다시 붙기 = 바뀐 줄만
   { const cols = ['tasks', 'deliveries', 'stock', 'lostFound', 'handoffs', 'settings'], { sb, be, L, ch } = await up(cols, cols.map(c => [c, 'a', { v: 1 }]));
-    rec('⑥ 첫 접속: 모음마다 1번만 받음(예전 2번)', sb.fetches === cols.length, `전체 받기 요청 ${sb.fetches} · 바뀐 줄 ${sb.deltas}`);
+    rec('⑥ 첫 접속: 모음 6개를 요청 1번으로 받음(예전 12번)', sb.fetches === 1, `전체 받기 요청 ${sb.fetches} · 바뀐 줄 ${sb.deltas}`);
     ch.cb('CHANNEL_ERROR'); sb.put('deliveries', 'gap', {}); sb.put('tasks', 'a', { v: 2 }); sb.del('stock', 'a'); sb.fetches = sb.deltas = 0;
     ch.cb('SUBSCRIBED'); ch.sys(OKMSG); await wait(20);
     rec('⑥ 다시 붙기: 전체 받기 0번 · 바뀐 줄 1~2번으로 끊긴 동안 생긴 것 · 고친 것 모두 보임', sb.fetches === 0 && sb.deltas >= 1 && sb.deltas <= 2 && has(L.deliveries, 'gap') && L.tasks[0].v === 2, `전체 ${sb.fetches} · 바뀐 줄 ${sb.deltas}`);
@@ -85,7 +85,7 @@ const live = sb => sb.chans.filter(c => !c.dead);
     const w = be._rt.state().soonAt - Date.now();
     rec('⑥ 지운 줄: 다시 붙은 뒤 1~3분 사이 전체 받기 예약', has(L.stock, 'a') && w > 55e3 && w <= 180e3, `${Math.round(w / 1000)}초 뒤`);
     const now = Date.now; Date.now = () => now() + 181e3; await be._rt.tick(); Date.now = now; await wait(20);
-    rec('⑥ 그 전체 받기로 지운 줄이 빠짐', !has(L.stock, 'a') && sb.fetches === cols.length, `받기 ${sb.fetches}`); }
+    rec('⑥ 그 전체 받기로 지운 줄이 빠짐', !has(L.stock, 'a') && sb.fetches === 1, `받기 ${sb.fetches}`); }
   // ⑦ 날짜별 모음(자정 넘김): 어제 방 → 오늘로 바뀐 줄은 어제 목록에서 빠지고, 새 날짜 목록은 따로 받음
   { const D1 = '2026-12-24', D2 = '2026-12-25', sb = fakeSb(); sb.put('roomSvc', 'x', { date: D1 }); const be = OPS.Store.makeSupabaseBackend(sb); let A, B; be.watchWhere('roomSvc', 'date', D1, l => { A = l; }); await wait(10); const ch = live(sb)[0]; ch.sys(OKMSG); await wait(10);
     ch.cb('CHANNEL_ERROR'); sb.put('roomSvc', 'y', { date: D2 }); sb.put('roomSvc', 'z', { date: D1 }); sb.put('roomSvc', 'x', { date: D2 });
@@ -110,9 +110,18 @@ const live = sb => sb.chans.filter(c => !c.dead);
     await be.merge('tasks', 'a', { st: '완료' }); sb.put('tasks', 'b', { st: '완료' }); ch.pg({ eventType: 'UPDATE', new: sb.server.get('tasks|b') }); ch.pg({ eventType: 'DELETE', old: { col: 'tasks', id: 'c' } }); await wait(50);
     rec('⑪ 받는 사이의 내 저장 · 새 알림 · 지움이 옛 줄로 되돌아가지 않음', val('a') === '완료' && val('b') === '완료' && !val('c'), JSON.stringify([val('a'), val('b'), val('c')])); }
   // ⑫ 첫 받기에서 한 모음이 실패해도 나머지는 보이고, 실패한 모음은 다음 안전망 때 그것만 다시
-  { const sb = fakeSb(); sb.put('tasks', 'a', {}); sb.put('stock', 's', {}); sb.failCol = 'stock'; const be = OPS.Store.makeSupabaseBackend(sb), L = {}; ['tasks', 'stock'].forEach(c => be.watch(c, l => { L[c] = l; })); await wait(10); const ch = live(sb)[0]; ch.sys(OKMSG); await wait(10);
-    const one = has(L.tasks, 'a') && !L.stock; sb.failCol = null; sb.fetches = 0; RE.delta = 0; await be._rt.tick(); await wait(10);
+  { const sb = fakeSb(); sb.put('tasks', 'a', {}); sb.put('stock', 's', {}); sb.failCol = 'stock'; sb.failMulti = { code: '57014', message: 'canceling statement due to statement timeout' }; const be = OPS.Store.makeSupabaseBackend(sb), L = {}; ['tasks', 'stock'].forEach(c => be.watch(c, l => { L[c] = l; })); await wait(10); const ch = live(sb)[0]; ch.sys(OKMSG); await wait(10);
+    const one = has(L.tasks, 'a') && !L.stock; sb.failCol = sb.failMulti = null; sb.fetches = 0; RE.delta = 0; await be._rt.tick(); await wait(10);
     rec('⑫ 한 모음 실패 → 나머지는 보임 · 실패한 것만 다시 받음', one && has(L.stock, 's') && sb.fetches === 1, `다시 받기 ${sb.fetches}번`); }
+  // ⑯ 모음 한 번에 읽기: 1,000줄이 넘어도 빠짐 · 겹침 없음 · 빈 모음도 "빈 목록"으로 끝남 · 앞 모음은 먼저 보임 · 망 끊김이면 하나씩 다시 부르지 않음
+  { const sb = fakeSb(); for (let i = 0; i < 2300; i++) sb.put('events', 'e' + String(i).padStart(4, '0'), {}); sb.put('deliveries', 'd', {}); sb.put('tasks', 't', {}); sb.put('other', 'x', {}); sb.fetchDelay = 20;
+    const be = OPS.Store.makeSupabaseBackend(sb), L = {}, at = {}, t0 = Date.now(); ['deliveries', 'events', 'stock', 'tasks'].forEach(c => be.watch(c, l => { L[c] = l; at[c] = at[c] || Date.now() - t0; })); await wait(130);
+    rec('⑯ 2,300줄 모음 + 작은 모음 3개 → 요청 3번 · 빠짐 · 겹침 없음', sb.fetches === 3 && L.events.length === 2300 && new Set(L.events.map(x => x.id)).size === 2300 && L.deliveries.length === 1 && L.tasks.length === 1 && L.stock.length === 0 && !L.other, `요청 ${sb.fetches} · ${Object.entries(L).map(([k, v]) => k + ' ' + v.length)}`);
+    rec('⑯ 앞 모음은 큰 모음을 기다리지 않고 먼저 보임', at.deliveries < at.events, JSON.stringify(at));
+    const s2 = fakeSb(); s2.failMulti = { message: 'Failed to fetch' }; const b2 = OPS.Store.makeSupabaseBackend(s2); let errs = 0; ['a', 'b', 'c'].forEach(c => b2.watch(c, () => {}, () => { errs++; })); await wait(20);
+    const s3 = fakeSb(); s3.failMulti = { code: 'PGRST301', message: 'JWT expired' }; const b3 = OPS.Store.makeSupabaseBackend(s3); ['a', 'b', 'c'].forEach(c => b3.watch(c, () => {}, () => {})); await wait(20);
+    rec('⑯ 로그인이 끝남 → 모음마다 다시 부르지 않음', s3.fetches === 1, `요청 ${s3.fetches}`);
+    rec('⑯ 망 끊김 → 모음마다 다시 부르지 않음(요청 1번) · 오류는 알림', s2.fetches === 1 && errs === 3, `요청 ${s2.fetches} · 오류 ${errs}`); }
   // ⑬ 간격: 첫 시도 0~3초, 그 뒤 5~60초 · 서버 거절은 60초 이상 기다림
   { Object.assign(RE, RE0); const r = n => Array.from({ length: 400 }, () => OPS.RT.wait(n)), mm = a => [Math.min(...a), Math.max(...a)]; const a = mm(r(1)), rest = [2, 3, 4, 5, 6, 9].map(n => mm(r(n)));
     rec('⑬ 첫 시도 0~3초(흩어짐) · 2번째부터 5~30초(상한에서도 흩어짐)', a[0] >= 0 && a[1] <= 3000 && a[1] - a[0] > 2000 && rest.every(x => x[0] >= 5000 && x[1] <= 30000) && rest[5][0] >= 18000 && rest[5][1] - rest[5][0] > 8000, JSON.stringify([a, ...rest].map(x => x.map(Math.round))));

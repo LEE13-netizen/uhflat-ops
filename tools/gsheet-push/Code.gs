@@ -969,11 +969,13 @@ function makeTrash_(id) {   // 방금 이 스크립트가 만든 복사본만(�
 function makeName_(id, name) {   // 방금 만든 복사본의 이름 바꾸기(부르는 곳 = makeReal_)
   return UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true', { method: 'patch', contentType: 'application/json', payload: JSON.stringify({ name: name }), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true }).getResponseCode();
 }
-// 달이 바뀌는 날(예: 12/31 → 1/1)은 새 달 폴더(「1월」 · 최근 40일 안에 만든 것 · 같은 맨 위 폴더 아래)가 하나 있으면 거기에. 없으면 전날 폴더 + 화면 안내
+// 달이 바뀌는 날은 새 달 폴더에. 해가 같으면 전날과 같은 연도 폴더 안의 「n월」, 해가 바뀌면(12/31 → 1/1) 전날 연도 폴더가 아닌 곳의 「1월」 가운데 지난 340일 안에 만든 것
+//   → 지난해 · 지지난해 「1월」은 고르지 않는다. 하나로 정해지지 않으면 전날 폴더 + 화면 안내
 function makeDir_(date, y, dir, chain) {
   if (date.slice(0, 7) === y.slice(0, 7)) return { id: dir, old: false };
   var got = driveList_("name = '" + (+date.slice(5, 7)) + "월' and mimeType = 'application/vnd.google-apps.folder' and trashed = false", 'files(id,name,createdTime,parents)');
-  var up = (chain || []).slice(1), c = got.files.filter(function (f) { return Date.parse(f.createdTime || 0) >= Date.now() - 40 * 864e5 && (got.chains[f.id] || []).some(function (p) { return up.indexOf(p) >= 0; }); });
+  var up = (chain || []).slice(2), year = (chain || [])[1], same = date.slice(0, 4) === y.slice(0, 4);   // chain = 전날 파일의 [달 폴더, 연도 폴더, 청소표 폴더, …]
+  var c = got.files.filter(function (f) { var p = (f.parents || [])[0]; return same ? p === year : p !== year && Date.parse(f.createdTime || 0) >= Date.now() - 340 * 864e5 && (got.chains[f.id] || []).some(function (q) { return up.indexOf(q) >= 0; }); });
   return c.length === 1 ? { id: c[0].id, old: false } : { id: dir, old: true };
 }
 function makeReal_(secret, date, y, trial) {
@@ -1014,7 +1016,8 @@ function makeReal_(secret, date, y, trial) {
       var T = MAKE_TAB[b], O = Y[b], has = {};
       var vals = W[b].map(function (x) {
         var no = String(x.no), old = O.room[no] || {}, fx = fixedOf_(old.memo), row = []; has[no] = 1;
-        if (fx) { x.m = fx; if (!stay(x.k)) chk.o.push(no); if (fixedSusp_(fx)) chk.s.push(no); }
+        if (fx && stay(x.k)) { x.m = fx; if (fixedSusp_(fx)) chk.s.push(no); }
+        else if (fx) chk.o.push(no);   // 퇴실 방의 고정 메모는 옮기지 않고 호수만 알림(12/17~24 실제 표: 사람도 퇴실 방 9건 모두 지움)
         if (b === 'annex') { x.pw = old.pw === undefined ? '' : old.pw; if (x.pw === '') chk.p.push(no); }
         var ct = stay(x.k) ? contact(b, no) : ['', ''], via = ct[1] && b === 'annex' ? ct[1] + '2' : ct[1];
         x.via = via;

@@ -73,9 +73,11 @@
   //   → 3일이 지났는데 못 한 방은 저절로 전체재실로 남음(177 넘김과 같은 결과). 마지막 날짜를 모르는 방(입실 뒤 전체재실 기록 없음)은
   //   지금 계산(입실일 기준 3일 + carryFull 넘김) 그대로.
   //   매일 전체재실 방(UHC 등): 오늘 계산이 전체재실이고 어제 · 그제 청소표가 모두 전체재실이면 그대로 둔다(매일 하는 방을 재실로 내리지 않게).
+  //   2026-12-24(12/17~24 실제 청소표 대조): 밀려서 이틀 이어 전체재실이다가 어제 마친 방도 이 예외에 걸려 오늘 또 전체재실이 됐다 — 그런 41번 가운데 사람은 36번을 재실로 적었고,
+  //   전체로 둔 5번 중 4번은 직원 거주 방(예약표 숨긴 행)이었다. 그래서 어제 마친 방은 숨긴 행(daily)만 예외로 둔다.
   //   → { rooms(사본), anchored: [id], changed: [id] }
   const CYCLE = 3;
-  function anchorFull(rooms, date, lastFull, yKinds, y2Kinds) {
+  function anchorFull(rooms, date, lastFull, yKinds, y2Kinds, daily) {
     const out = {}, anchored = [], changed = [];
     Object.keys(rooms || {}).forEach(id => {
       const x = rooms[id] || {}; out[id] = x;
@@ -84,7 +86,7 @@
       if (!lf || typeof x.day !== "number") return;
       const ci = addDays(date, -x.day);
       if (lf < ci || lf >= date) return;
-      if (x.clean === "전체재실" && (yKinds || {})[id] === "전체재실" && (y2Kinds || {})[id] === "전체재실") return;
+      if (x.clean === "전체재실" && (yKinds || {})[id] === "전체재실" && (y2Kinds || {})[id] === "전체재실" && (lf !== addDays(date, -1) || (daily || {})[id])) return;
       const gap = Math.round((Date.parse(date + "T00:00:00Z") - Date.parse(lf + "T00:00:00Z")) / 864e5);
       const k = gap >= CYCLE ? "전체재실" : "재실청소";
       anchored.push(id);
@@ -184,7 +186,7 @@
       const id = by[bm[k] + "|" + String(no)]; if (id) (out[bm[k]] = out[bm[k]] || {})[id] = 1; }));
     return out;
   }
-  // 만들기 결과를 clean_make.msg(300자) 한 칸에: { f: 파일 id, p: 비번을 못 찾은 신관 호수, o: 손님이 바뀐 방의 고정 메모, l: 고정 메모가 있었는데 줄이 없는 방, s: 한 번짜리로 보이는 고정 메모, g: 전날 표에는 있었는데 새 표에 줄이 없는 방, c: 연락처 못 넣음, m: 지난달 폴더에 만듦 }
+  // 만들기 결과를 clean_make.msg(300자) 한 칸에: { f: 파일 id, p: 비번을 못 찾은 신관 호수, o: 퇴실이라 옮기지 않은 고정 메모, l: 고정 메모가 있었는데 줄이 없는 방, s: 한 번짜리로 보이는 고정 메모, g: 전날 표에는 있었는데 새 표에 줄이 없는 방, c: 연락처 못 넣음, m: 지난달 폴더에 만듦 }
   //   호수만(비번 · 메모 글 · 이름 없음). 길면 줄이고 개수(n)는 그대로 — 화면이 "외 n실"로 보인다
   const MADE_KEYS = ["p", "o", "l", "s", "g"];
   function madeMsg(fid, chk) {
@@ -215,7 +217,9 @@
     return { status: stop ? "held" : "retry", code: c, msg: MAKE_FAIL[c] + (stop ? "" : " — 다음 실행(5분 안)에 한 번 더 해 봅니다") };
   }
 
-  const API = { doneOf, madeMsg, readMade, failOf, MAKE_FAIL, fullOk, anchorFull, readyRooms, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
+  const dailyOf = rooms => { const o = {}; Object.keys(rooms || {}).forEach(id => { if (rooms[id] && rooms[id].hid) o[id] = 1; }); return o; };   // 매일 전체재실로 볼 방 = 예약표 숨긴 행(직원 거주 · 본사 사용)
+
+  const API = { dailyOf, doneOf, madeMsg, readMade, failOf, MAKE_FAIL, fullOk, anchorFull, readyRooms, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanMakeCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

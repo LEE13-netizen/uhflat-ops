@@ -3753,10 +3753,10 @@
     if (one.err) return vd("bad", one.err, "잠시 뒤 다시 읽습니다") + no;
     if (r && r.status === "made") {
       const m = OPS.CleanMakeCore.readMade(r.msg), L = (k, t, d) => m && m[k].n ? `<li><b>${esc(t)}</b> <span class="ctm-rooms" data-noi18n>${esc(m[k].rooms.join(" · "))}${m[k].n > m[k].rooms.length ? ` 외 ${m[k].n - m[k].rooms.length}실` : ""}</span> <span class="sub">${esc(d)}</span></li>` : "";
-      const see = m ? L("p", "신관 비번을 모르는 방", "— 시트 E 칸에 직접 적으세요") + L("o", "손님이 바뀐 방의 고정 메모", "— 계속 필요한 메모인지 보세요") + L("s", "한 번짜리로 보이는 고정 메모", "— 지난 요청이면 지우세요") + L("l", "고정 메모가 있었는데 새 표에 없는 방", "") + L("g", `${yw} 표에는 있었는데 새 표에 없는 방`, "— 필요하면 줄을 더하세요") + (m.c ? "<li><b>연락처를 넣지 못했습니다</b> <span class=\"sub\">— 예약표를 읽지 못함, 시트에서 직접 적으세요</span></li>" : "") + (m.m ? "<li><b>새 달 폴더가 없어 지난달 폴더에 만들었습니다</b> <span class=\"sub\">— 구글에서 폴더를 옮기세요</span></li>" : "") : "";
+      const see = m ? L("p", "신관 비번을 모르는 방", "— 시트 E 칸에 직접 적으세요") + L("o", "퇴실이라 옮기지 않은 고정 메모", `— 계속 묵는 방이면 ${yw} 표에서 옮겨 적으세요`) + L("s", "한 번짜리로 보이는 고정 메모", "— 지난 요청이면 지우세요") + L("l", "고정 메모가 있었는데 새 표에 없는 방", "") + L("g", `${yw} 표에는 있었는데 새 표에 없는 방`, "— 필요하면 줄을 더하세요") + (m.c ? "<li><b>연락처를 넣지 못했습니다</b> <span class=\"sub\">— 예약표를 읽지 못함, 시트에서 직접 적으세요</span></li>" : "") + (m.m ? "<li><b>새 달 폴더가 없어 지난달 폴더에 만들었습니다</b> <span class=\"sub\">— 구글에서 폴더를 옮기세요</span></li>" : "") : "";
       return vd("ok", `✓ ${name}를 만들었습니다`, `본관 ${r.rows_main}실 · 신관 ${r.rows_annex}실 · ${hm(r.done_at)}`)
         + (m ? `<a class="ctm-big" href="https://docs.google.com/spreadsheets/d/${esc(m.f)}/edit" target="_blank" rel="noopener">구글에서 열기</a>` : `<p class="sub">구글 드라이브의 「${esc(name)}」를 여세요.</p>`)
-        + (see ? `<div class="ctm-chk"><h3>열어서 볼 것</h3><ul>${see}</ul></div>` : "") + `<p class="sub">다음 → 키핑 부서장이 담당을 적습니다.</p>`;
+        + (see ? `<div class="ctm-chk"><h3>열어서 볼 것</h3><ul>${see}</ul></div>` : "") + `<p class="sub">다음 → 키핑 부서장이 담당을 적습니다.</p><p class="sub">이 날짜는 이미 만들었습니다. 다시 만들려면 구글 휴지통에서 되살리거나 아래 「안 될 때 손으로 만들기」를 쓰세요.</p>`;
     }
     if (r && (r.status === "wait" || r.status === "retry")) {
       const late = Date.now() - Date.parse(r.req_at) > 12 * 60e3 && r.status === "wait";

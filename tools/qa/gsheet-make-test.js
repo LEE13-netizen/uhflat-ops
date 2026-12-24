@@ -101,7 +101,7 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   const pw = Object.fromEntries([307, 308, 309, 310, 402].map(n => [n, a.v['E' + rowOf(a, n, 'annex')]]));
   ok(pw[307] === '0123' && pw[308] === 4567 && pw[309] === '7788*' && pw[310] === 9911 && pw[402] === undefined, '신관 비번이 줄 순서가 바뀌어도 같은 호수에(앞자리 0 그대로), 모르는 방만 빈칸');
   const memo = n => m.v['I' + rowOf(m, n, 'main')];
-  ok(memo(1203) === '★고정메모★\n수건만' && memo(1507) === '★고정 메모★\n12/20 오후' && memo(1204) === '서버메모' && a.v['H' + rowOf(a, 308, 'annex')] === '★고정★ 문 앞', '고정 메모는 표시 줄부터 같은 호수로, 그날 메모(11:00)는 옮기지 않음');
+  ok(memo(1203) === undefined && memo(1507) === '★고정 메모★\n12/20 오후' && memo(1204) === '서버메모' && a.v['H' + rowOf(a, 308, 'annex')] === '★고정★ 문 앞', '고정 메모는 연박 방만 표시 줄부터 같은 호수로 · 퇴실 방(1203)은 옮기지 않음 · 그날 메모(11:00)는 옮기지 않음');
   const left = ['J', 'K', 'L'].flatMap(L => Object.keys(m.v).filter(k => k[0] === L && !/[A-Z]{2}/.test(k) && +k.slice(1) >= 13)).concat(['I', 'J', 'K'].flatMap(L => Object.keys(a.v).filter(k => k[0] === L && +k.slice(1) >= 13)));
   ok(!left.length && m.v.F60 === undefined, '완료 · 담당 · 확인은 비움, 아래쪽에 남은 옛 줄도 지움', left.join(','));
   const ct = (T, n, b) => { const r = rowOf(T, n, b), L = b === 'main' ? ['M', 'N', 'O'] : ['L', 'M', 'N']; return L.map(x => T.v[x + r] || '').join('|'); };
@@ -114,7 +114,7 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   ok(back.hdr && !back.colErr && back.n === 5 && back.pw['annex-307'] === '0123', '만든 표를 화면의 칸 확인 규칙(web/ct-make.js)으로 읽어도 맞음', JSON.stringify(back).slice(0, 200));
   const mk = W.ops.find(b => b.step === 'make'), md = MK.readMade(W.marks[0].msg);
   ok(JSON.stringify(mk.ydone) === '{"main":["208","1203","1507","1810"],"annex":["307","308","401"]}' && mk.yid === 'Y1', '서버로는 완료가 찍힌 호수만: ' + JSON.stringify(mk.ydone));
-  ok(md && md.f === got[0][0] && md.p.rooms.join() === '402' && md.o.rooms.join() === '1203' && md.l.rooms.join() === '1810' && md.s.rooms.join() === '1507' && md.g.rooms.join() === '999,1810,401' && !md.c && !md.m, '알림: 비번 모르는 방 402 · 손님 바뀐 고정 메모 1203 · 줄 없는 고정 메모 1810 · 한 번짜리로 보이는 메모 1507 · 전날 표에만 있는 방 999 · 1810 · 401', W.marks[0].msg);
+  ok(md && md.f === got[0][0] && md.p.rooms.join() === '402' && md.o.rooms.join() === '1203' && md.l.rooms.join() === '1810' && md.s.rooms.join() === '1507' && md.g.rooms.join() === '999,1810,401' && !md.c && !md.m, '알림: 비번 모르는 방 402 · 퇴실이라 옮기지 않은 고정 메모 1203 · 줄 없는 고정 메모 1810 · 한 번짜리로 보이는 메모 1507 · 전날 표에만 있는 방 999 · 1810 · 401', W.marks[0].msg);
   ok(!SECRET.test(JSON.stringify(W.ops)) && !SECRET.test(W.log.join('\n') + line), '서버로 보낸 것 · 실행 기록에 비번 · 메모 글 · 연락처 · 담당 이름 없음');
   const n = W.writes.length; W.now += 3e5; ok(W.tick() === '' && W.writes.length === n, '만든 뒤 다음 5분 실행은 구글에 아무것도 쓰지 않음'); }
 
@@ -142,6 +142,9 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   bad = 0; W.now += 3e5; const n = W.writes.length; W.tick(); ok(W.marks.length === 1 && W.marks[0].status === 'made' && W.writes.length === n, '다음 실행이 결과만 다시 알림(다시 만들지 않음)');
   const Y31 = F => { F.Y1.name = '1231 청소표'; F.Y1.createdTime = '2026-12-30T18:00:00Z'; }, Y27 = F => { Y31(F); F.Y27 = { name: '2027', parents: ['TOP'], dir: 1 }; F.D1 = { name: '1월', parents: ['Y27'], dir: 1, createdTime: '2026-12-31T09:00:00Z' }; F.D1OLD = { name: '1월', parents: ['Y26'], dir: 1, createdTime: '2025-12-31T09:00:00Z' }; };
   const a = world({ now: '2026-12-31T23:05:00', files: Y27 }); a.tick(); ok(live(a, '0101 청소표')[0][1].parents[0] === 'D1' && !MK.readMade(a.marks[0].msg).m, '12/31 밤: 새로 만든 2027년 「1월」 폴더에(지난 1월 폴더 아님)');
+  const early = world({ now: '2026-12-31T23:05:00', files: F => { Y27(F); F.D1.createdTime = '2026-11-02T00:00:00Z'; F.OLD1 = { name: '1월', parents: ['Y25'], dir: 1, createdTime: '2025-01-01T00:00:00Z' }; } }); early.tick(); ok(live(early, '0101 청소표')[0][1].parents[0] === 'D1', '새 해 폴더를 두 달 전에 미리 만들어 둬도 2027년 「1월」(2026 · 2025년 「1월」 아님)');
+  const only = world({ now: '2026-12-31T23:05:00', files: F => { Y27(F); delete F.D1; } }); only.tick(); ok(live(only, '0101 청소표')[0][1].parents[0] === 'D12' && MK.readMade(only.marks[0].msg).m, '2027년 「1월」이 없고 2026년 「1월」만 있으면 고르지 않고 12월 폴더 + 알림');
+  const feb = world({ now: '2027-01-31T23:05:00', files: F => { Y27(F); F.Y1.name = '0131 청소표'; F.Y1.createdTime = '2027-01-30T18:00:00Z'; F.Y1.parents = ['D1']; F.D2 = { name: '2월', parents: ['Y27'], dir: 1, createdTime: '2026-12-20T00:00:00Z' }; F.D2OLD = { name: '2월', parents: ['Y26'], dir: 1, createdTime: '2026-01-31T00:00:00Z' }; } }); feb.tick(); ok(live(feb, '0201 청소표')[0][1].parents[0] === 'D2', '1/31 밤: 같은 연도 폴더 안 「2월」(지난해 「2월」 아님)');
   const b = world({ now: '2026-12-31T23:05:00', files: Y31 }); b.tick(); ok(live(b, '0101 청소표')[0][1].parents[0] === 'D12' && MK.readMade(b.marks[0].msg).m, '새 달 폴더가 아직 없으면 전날 폴더에 만들고 알림');
   const t = world({ server: (w, x) => x.step === 'make' && !x.try ? { status: 'none' } : null }); t.makeTry(); const f = t.F[t.last];
   ok(f.name === '자동 생성 시험 2026-12-25 버튼 연습' && f.parents[0] === 'TESTD' && live(t, '1225 청소표').length === 1 && !t.marks.length && !t.ops.some(x => /made|makefail/.test(x.step)) && !SECRET.test(t.log.join()), '연습(makeTry): 시험 폴더에만 · 실제 폴더와 OPS 기록에는 아무것도 없음: ' + t.log.slice(-1)[0]); }

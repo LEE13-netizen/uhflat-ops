@@ -201,7 +201,7 @@ async function makeStep(admin: any, b: any, t0: number) {
   Object.entries(svc).forEach(([id, k]) => { const i = id.indexOf("__"); if (k === "전체재실" && i > 0) keep(id.slice(i + 2), id.slice(0, i)); });
   // 객실구분 = 가장 최근 청소표 글자(결정 115). 전날 문서에 없으면(연동 멈춤 등) 이틀 전까지 본다
   const y2 = { data: inp.y2 || {} };
-  const af = MK.anchorFull(rooms, mk.date, lastFull, (yd && yd.data && yd.data.cleanSheet) || {}, (y2 && y2.data && y2.data.cleanSheet) || {});
+  const af = MK.anchorFull(rooms, mk.date, lastFull, (yd && yd.data && yd.data.cleanSheet) || {}, (y2 && y2.data && y2.data.cleanSheet) || {}, MK.dailyOf(P.rooms));
   const cf = MK.carryFull(af.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, yOk);
   // 결정 198 = 가: 오늘 입실만 · 어제 객실청소 마친 방 = 준비완료
   //   버튼: 스크립트가 전날 청소표의 완료 칸이 찍힌 호수만 보내 준다(ydone — 화면에 붙여 넣던 것과 같은 뜻, 재검수 A12)

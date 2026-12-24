@@ -249,3 +249,5 @@ details.nt{margin:0;padding:0 14px 8px}details.nt summary{color:var(--warn)}
 /* 휴대폰 일자별 표: 금액이 길어도(억 단위) 폭을 넘지 않게 칸 폭을 고정 */
 @media (max-width:720px){.amt.amtD:not(.pf-on){table-layout:fixed}.amtD:not(.pf-on) th,.amtD:not(.pf-on) td{white-space:normal;overflow-wrap:anywhere}.amtD:not(.pf-on) tr:not(.ds-open)>*:first-child{width:21%}.amtD td.st .ds{white-space:normal;max-width:100%}
   .pl-r .ps,.pl-r .pl,.pl-r .pm,.pl-r .pp,.pl-r .pd{min-width:0;flex-wrap:wrap}.av-list .probs.pl>li{min-width:0}}
+/* 상태 글이 길면 옆 칸(차이)을 덮지 않고 줄을 바꿈 */
+.av-list .probs.pl>li.pl-r .pst{white-space:normal;text-align:right;min-width:0;overflow-wrap:anywhere}

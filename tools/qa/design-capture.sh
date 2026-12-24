@@ -10,11 +10,11 @@ trap 'kill "$(cat "$W/srv.pid" 2>/dev/null)" 2>/dev/null' EXIT
 node -e "require('playwright')" 2>/dev/null || { echo "playwright 없음"; exit 1; }
 [ -f "$W/data/stayIndex.json" ] || python3 "$QA/gen-stays.py" "$W/data/stayIndex.json"
 python3 "$QA/seed.py" "$W" >/dev/null
-for d in js web na; do [ -e "$W/site/$d" ] || ln -s "$ROOT/$d" "$W/site/$d"; done
+for d in js web na settle; do [ -e "$W/site/$d" ] || ln -s "$ROOT/$d" "$W/site/$d"; done
 python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys
 src=open(sys.argv[1],encoding='utf-8').read(); i=src.index('<script>window.OPS_APP_SCRIPTS'); j=src.index('</body>')
-files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/tpl.js","js/search.js","js/guest.js","js/clean-make-core.js","web/ct-make.js","js/app.js","web/presence.js"]
+files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","settle/bld.js","settle/sheet-mode.js","js/sales.js","web/roommix.js","web/plan-seocho.js","web/center-hero.js","js/tpl.js","js/search.js","js/guest.js","js/clean-make-core.js","web/ct-make.js","js/app.js","web/presence.js"]
 out=src[:i]+'<style>#gate{display:none!important}</style>\n'+"\n".join(f'<script src="{f}"></script>' for f in files)+"\n"+src[j:]
 open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">','<body>'))
 PY

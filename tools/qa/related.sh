@@ -34,13 +34,14 @@ for f in $FILES; do
     js/guest.js) addglob 'ui-guest.*' 'ui-stay.*' ui-resvsync ui-board-ci;;
     js/tpl.js) addglob 'ui-tpl.*';;
     js/search.js) addglob 'ui-search.*'; add base;;
-    js/sales.js) add ui-sales ui-settle-month ui-settle-monthly; add base;;
+    js/sales.js) add ui-sales ui-sales-sync ui-settle-month ui-settle-monthly; add base;;
     js/rooms.js|js/seocho-ct.js|js/stays.js) addglob 'ui-ct.*' 'ui-stay.*' ui-sheetdiff ui-dropstay ui-hidrow ui-cleantype ui-resvsync; add base;;
     web/auth.js|web/space-intro.js|web/pledge.js|web/config.js|index.html) add ui-space-intro ui-login-v3 ui-login-con ui-gate-back ui-boot-cover ui-brand ui-signup ui-auth-tab ui-pledge ui-loginen ui-ver;;
     web/audit.js|web/auditlog.js) addglob 'ui-audit.*';;
     web/mine.js) add ui-mine ui-hvmine;;
     web/staff.js) add ui-grade ui-mgr ui-auditlog;;
     web/icons.js|web/web.css|web/tokens.css|web/ui-v2.css|web/ui-a.css|web/ui-b.css|web/ui-c.css|web/header.js) add ui-color ui-d-contrast ui-floorplan ui-roomdlg-v3 ui-title ui-ver ui-board-fit ui-brand;;
+    web/center-hero.js|web/center-hero.css) add ui-hero ui-center ui-slim;;
     web/roommix.js|web/plan-seocho.js) addglob 'ui-board.*' ui-floorplan;;
     js/app.js|js/core.js|js/svc.js|js/desk.js|js/store.js|js/model.js|js/dash.js|js/layout.js|js/i18n.js|web/store-supabase.js|web/presence.js)
       NOTE="$NOTE\n  · $f = 여러 화면이 함께 쓰는 파일 → 고친 화면의 시험 이름을 직접 더한다(예: bash tools/qa/run-all.sh ui-asg ui-dirty). 고르기 어려우면 맛보기만 돌리고 GitHub 전체 점검에 맡김";;

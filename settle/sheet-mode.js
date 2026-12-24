@@ -31,19 +31,20 @@
   }
 
   // 올린 플랫폼 파일의 달에 맞춰 예약표 자료를 더 받는다(2026-12-24): 11월 파일을 12월 말에 올리면 처음 받은 달(지난달 ~ 다음 달)에 10월이 없어
-  //   1일에 이어 묵은 예약이 거짓 불일치로 나왔다. 견줄 달 = 파일의 주된 달(가장 많은 달의 20% 이상) 첫 달 ~ 마지막 달 + 1, 그 앞 달은 확인용(prev — 대조에는 넣지 않음)
+  //   1일에 이어 묵은 예약이 거짓 불일치로 나왔다. 받을 달 = 파일의 주된 달(가장 많은 달의 20% 이상) 첫 달의 앞 달 ~ 마지막 달의 다음 달. 앞 달도 함께 대조한다
+  //   (달을 넘긴 예약은 파일에 총액 한 줄, 예약표에는 두 달 칸으로 나뉘어 있어 앞 달 칸이 있어야 합이 맞음)
   function need(counts, have) {
-    const ks = Object.keys(counts || {}).sort(), mx = Math.max(0, ...Object.values(counts || {})), main = ks.filter(k => counts[k] >= mx * 0.2); if (!main.length) return { add: [], prev: "" };
-    const all = []; for (let m = main[0]; m <= ymAdd(main[main.length - 1], 1) && all.length < 13; m = ymAdd(m, 1)) all.push(m);
-    const p = ymAdd(main[0], -1); return { add: all.filter(m => !have.includes(m)), prev: have.includes(p) ? "" : p };
+    const ks = Object.keys(counts || {}).sort(), mx = Math.max(0, ...Object.values(counts || {})), main = ks.filter(k => counts[k] >= mx * 0.2), all = []; if (!main.length) return all;
+    for (let m = ymAdd(main[0], -1); m <= ymAdd(main[main.length - 1], 1) && all.length < 14; m = ymAdd(m, 1)) all.push(m);
+    return all.filter(m => !have.includes(m));
   }
   // → 새로 받은 것이 있으면 true(다시 계산). 서버에 없는 달은 한 번만 묻는다
   async function widen(S, sync, counts) {
     if (!sync || !sync.ok || !sync.salt) return false; sync.asked = sync.asked || [];
-    const n = need(counts, sync.parts.map(p => p.ym)), P0 = (sync.prev || []).map(p => p.ym), add = n.add.filter(m => !sync.asked.includes(m)), pv = n.prev && !P0.includes(n.prev) && !sync.asked.includes(n.prev) ? n.prev : ""; let got = false;
-    const move = (sync.prev || []).filter(p => n.add.includes(p.ym)); if (move.length) { sync.parts.push(...move); sync.prev = sync.prev.filter(p => !move.includes(p)); got = true; }
-    for (const [ms, k] of [[add.filter(m => !move.some(p => p.ym === m)), "parts"], [pv ? [pv] : [], "prev"]]) { if (!ms.length) continue; const r = await fetch(S, ms); if (!r.ok && !/아직 없습니다/.test(r.err)) continue; sync.asked.push(...ms); if (r.ok) { sync[k] = (sync[k] || []).concat(r.parts); sync.fps = sync.fps.concat(r.fps); got = true; } }
-    if (got) sync.parts.sort((a, b) => (a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : 0)); return got;
+    const ms = need(counts, sync.parts.map(p => p.ym).concat(sync.asked)); if (!ms.length) return false;
+    const r = await fetch(S, ms); if (!r.ok && !/아직 없습니다/.test(r.err)) return false;
+    sync.asked.push(...ms); if (!r.ok) return false;
+    sync.parts = sync.parts.concat(r.parts).sort((a, b) => (a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : 0)); sync.fps = sync.fps.concat(r.fps); return true;
   }
 
   // 반영 시각 글: "예약표 반영 14:02 (12분 전)"
@@ -77,23 +78,35 @@
     return o;
   }
 
-  // 결정 497 = 나: 예약표에서 숨긴 객실 줄은 매출에서 뺀다 — 묶음의 hid.rooms(방 번호)를 칸 · 밤 · 합친 칸에서 뺀 사본(hidW = 뺀 금액, hidN = 뺀 방 수). 두 번 불러도 같음. hid 칸이 없거나(옛 묶음) skip이면 그대로
-  const visible = parts => (parts || []).map(p => { const P = p.payload, h = P && P.hid, nn = x => String(Number(x) || x), R = h && !h.skip && h.rooms && h.rooms.length ? new Set(h.rooms.map(nn)) : null;
-    if (!R || p.hidN !== undefined) return p; const on = x => !R.has(nn(x)), rows = P.nights || [];
-    return Object.assign({}, p, { hidN: R.size, hidW: rows.reduce((a, n) => a + (n[2] === "sold" && !on(n[1]) ? Number(n[3]) || 0 : 0), 0),
-      payload: Object.assign({}, P, { nights: rows.filter(n => on(n[1])), cells: (P.cells || []).filter(c => on(c[1])), spans: (P.spans || []).filter(x => (x[4] || [x[0]]).some(on)) }) }); });
-
+  // 원 단위 반올림은 화면에 보일 때 한 번만(시트 합계와 같은 방식, 2026-12-24). 연박 금액을 밤으로 나누면 소수 끝자리(1e-9)가 어긋나
+  //   ".5원" 경계에서 1원이 달라질 수 있어, 더한 값의 끝자리만 다듬는다(원 단위로 자르지 않음)
+  const trim = n => Math.round(n * 1e6) / 1e6;
+  // 숨긴 객실 줄(2026-12-24 대표 결정 497 = 나: "메인 화면에 노출 안되어있는건 금액이 매출로 안잡히니까 그건 뺴줘야함") — 예약표에서 숨긴 줄의 금액은 매출 합계에서 뺀다.
+  //   묶음 칸 hid = { rooms:["1018"…], n, skip:"" | "filter" | "unread" | "many" }. 칸이 없으면(옛 스크립트) 빼지 않고 「확인 전」. skip = 믿을 수 없는 숨김이라 빼지 않음(js/sales.js와 같은 규칙)
+  //   밤 줄(nights)은 그대로라 플랫폼 대조 · 일일 정산은 바뀌지 않는다. 기타 결제 줄은 객실 줄이 아니라 빼지 않는다
+  function hidOf(p) {
+    const h = p && p.payload && p.payload.hid;
+    if (!h || !Array.isArray(h.rooms)) return { state: "wait", rooms: new Set(), n: 0 };
+    if (h.skip) return { state: "skip", why: String(h.skip), rooms: new Set(), n: Number(h.n) || 0 };
+    return { state: "ok", rooms: new Set(h.rooms.map(r => String(+r || r))), n: Number(h.n) || h.rooms.length };
+  }
+  // 숨긴 줄(hidOf)의 밤을 뺀 묶음 — 일자별 금액(날짜 열 합계)도 amounts와 같은 규칙으로
+  const visible = parts => (parts || []).map(p => { const H = hidOf(p).rooms; return H.size ? Object.assign({}, p, { payload: Object.assign({}, p.payload, { nights: (p.payload.nights || []).filter(n => !H.has(String(+n[1] || n[1]))) }) }) : p; });
   // 「예약표 금액」 — ym 달, bld = "main" | "annex" | "all"
-  //   → { days:["YYYY-MM-DD"…], rows:[{ch, by:{날짜: 원}, total, nights}], misc:{by, total}, dayTotal:{날짜: 원}, total, nights }
+  //   → { days:["YYYY-MM-DD"…], rows:[{ch, by:{날짜: 원}, total, nights}], misc:{by, total}, dayTotal:{날짜: 원}, total, nights,
+  //      hid:{ amt 뺀 금액(그 달 밤, 플랫폼을 모르는 칸 포함), sold 그중 합계에 있던 것, nights, rooms, wait:[동], skip:[{b,why,n}] } }
   function amounts(parts, ym, bld) {
     const end = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
     const days = []; for (let i = 1; i <= end; i++) days.push(ym + "-" + String(i).padStart(2, "0"));
-    const rows = {}, dayTotal = {}, misc = { by: {}, total: 0 };
+    const rows = {}, dayTotal = {}, misc = { by: {}, total: 0 }, hid = { amt: 0, sold: 0, nights: 0, rooms: [], wait: [], skip: [] };
     let total = 0, nights = 0;
     parts.forEach(p => {
       if (p.ym !== ym || (bld !== "all" && p.bld !== bld)) return;
+      const H = hidOf(p); if (H.state === "wait") hid.wait.push(p.bld); if (H.state === "skip") hid.skip.push({ b: p.bld, why: H.why, n: H.n });
       (p.payload.nights || []).forEach(n => {
-        const d = String(n[0]); if (d.slice(0, 7) !== ym || n[2] !== "sold") return;
+        const d = String(n[0]); if (d.slice(0, 7) !== ym) return;
+        if (H.rooms.size && H.rooms.has(String(+n[1] || n[1]))) { const v = Number(n[3]) || 0; hid.amt += v; if (n[2] === "sold") { hid.sold += v; hid.nights++; } if (v && !hid.rooms.includes(String(n[1]))) hid.rooms.push(String(n[1])); return; }
+        if (n[2] !== "sold") return;
         const a = Number(n[3]) || 0, ch = n[4] || "(채널 없음)", r = rows[ch] || (rows[ch] = { ch, by: {}, total: 0, nights: 0 });
         r.by[d] = (r.by[d] || 0) + a; r.total += a; r.nights++; dayTotal[d] = (dayTotal[d] || 0) + a; total += a; nights++;
       });
@@ -105,9 +118,12 @@
     // 기타 결제(결정 443): 전체 = 지금 값(본관 묶음 misc) 그대로, 본관 · 신관 = 동별 장부 칸(settle/bld.js — 화면에 있을 때)
     if (G.SettleBld) { const M = G.SettleBld.misc(parts.filter(p => p.ym === ym), d => d.slice(0, 7) === ym)[bld === "main" || bld === "annex" ? bld : "all"];
       Object.keys(M).forEach(d => { const a = M[d]; if (!a) return; misc.by[d] = (misc.by[d] || 0) + a; misc.total += a; dayTotal[d] = (dayTotal[d] || 0) + a; total += a; }); }
+    total = trim(total); misc.total = trim(misc.total); hid.amt = trim(hid.amt); hid.sold = trim(hid.sold); hid.rooms.sort((a, b) => +a - +b);
+    [dayTotal, misc.by].concat(Object.values(rows).map(r => r.by)).forEach(o => Object.keys(o).forEach(d => { o[d] = trim(o[d]); }));
+    Object.values(rows).forEach(r => { r.total = trim(r.total); });
     const list = Object.values(rows).sort((a, b) => b.total - a.total || (a.ch < b.ch ? -1 : 1));
-    return { ym, bld, days, rows: list, misc, dayTotal, total, nights };
+    return { ym, bld, days, rows: list, misc, dayTotal, total, nights, hid };
   }
 
-  G.SettleSheet = { fetch, need, widen, ago, stamp, stampHtml, HOURS, visible, fresh, amounts, ymAdd, kstYm };
+  G.SettleSheet = { fetch, need, widen, ago, stamp, stampHtml, HOURS, visible, fresh, amounts, hidOf, ymAdd, kstYm, trim };
 })(typeof window !== "undefined" ? window : globalThis);

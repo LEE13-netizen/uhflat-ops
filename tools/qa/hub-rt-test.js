@@ -115,17 +115,17 @@ const live = sb => sb.chans.filter(c => !c.dead);
     rec('⑫ 한 모음 실패 → 나머지는 보임 · 실패한 것만 다시 받음', one && has(L.stock, 's') && sb.fetches === 1, `다시 받기 ${sb.fetches}번`); }
   // ⑬ 간격: 첫 시도 0~3초, 그 뒤 5~60초 · 서버 거절은 60초 이상 기다림
   { Object.assign(RE, RE0); const r = n => Array.from({ length: 400 }, () => OPS.RT.wait(n)), mm = a => [Math.min(...a), Math.max(...a)]; const a = mm(r(1)), rest = [2, 3, 4, 5, 6, 9].map(n => mm(r(n)));
-    rec('⑬ 첫 시도 0~3초(흩어짐) · 2번째부터 5~60초', a[0] >= 0 && a[1] <= 3000 && a[1] - a[0] > 2000 && rest.every(x => x[0] >= 5000 && x[1] <= 60000) && rest[5][0] >= 45000, JSON.stringify([a, ...rest].map(x => x.map(Math.round))));
+    rec('⑬ 첫 시도 0~3초(흩어짐) · 2번째부터 5~30초(상한에서도 흩어짐)', a[0] >= 0 && a[1] <= 3000 && a[1] - a[0] > 2000 && rest.every(x => x[0] >= 5000 && x[1] <= 30000) && rest[5][0] >= 18000 && rest[5][1] - rest[5][0] > 8000, JSON.stringify([a, ...rest].map(x => x.map(Math.round))));
     const { sb, be, ch } = await up(['tasks'], [['tasks', 'a', {}]]), T = setTimeout; let d = null; global.setTimeout = (f, ms, ...x) => { d = ms; return T(f, ms, ...x); };
     ch.sys({ extension: 'postgres_changes', status: 'error', message: 'too many' }); global.setTimeout = T;
     rec('⑬ 서버 거절 → 60~75초 뒤에야 새 구독', d >= 60e3 && d <= 75e3 && be._rt.state().retrying, Math.round(d) + 'ms');
     ch.sys(OKMSG); rec('⑬ 그 전에 서버가 ok를 보내면 새 구독 취소', !be._rt.state().retrying && live(sb).length === 1, ''); }
   // ⑭ 소켓: 실패할수록 길어지고, 3초 넘게 붙어 있었거나 망이 돌아오면 첫 시도부터 · 열리면 끊긴 채널을 바로 다시 붙임
   { const so = { reconnectTimer: { timerCalc: null, n: 0, scheduleTimeout() { this.last = this.timerCalc(1); this.n++; } }, stateChangeCallbacks: { open: [] }, channels: [], up: false, isConnected() { return this.up; } }, k = OPS.RT.tuneSocket({ realtime: so });
-    const c = () => so.reconnectTimer.timerCalc(1), v = [c(), c(), c(), c()]; k.kick(); const kk = so.reconnectTimer.last;
+    const c = () => so.reconnectTimer.timerCalc(1), v = [c(), c(), c(), c()]; k.kick(); const kk = so.reconnectTimer.last; c(); c(); k.kick(true); const kn = so.reconnectTimer.last, n0 = so.reconnectTimer.n; so.up = true; k.kick(true); k.kick(); so.up = false; const idle = so.reconnectTimer.n === n0;
     const mk = state => ({ state, rejoinTimer: { tries: 0 }, j: 0, _rejoinUntilConnected() { this.j++; } }), e = mk('errored'), j = mk('joined'); so.channels = [e, j]; so.stateChangeCallbacks.open.forEach(f => f());
     const flap = c(); RE.stable = 0; so.stateChangeCallbacks.open.forEach(f => f()); const again = c();
-    rec('⑭ 소켓 간격 · 망 돌아옴 · 채널 바로 다시 붙이기', v[0] <= 3000 && v[1] >= 5000 && v[3] > v[1] && kk <= 3000 && e.j === 2 && j.j === 0 && e.rejoinTimer.tries === 1 && flap >= 5000 && again <= 3000, JSON.stringify({ v: v.map(Math.round), kk: Math.round(kk), flap: Math.round(flap), again: Math.round(again) })); }
+    rec('⑭ 소켓 간격 · 망 돌아옴 · 저장 누름 = 바로 시도 · 붙어 있으면 아무것도 안 함 · 채널 바로 다시 붙이기', v[0] <= 3000 && v[1] >= 5000 && v[3] > v[1] && kk <= 3000 && kn === 0 && idle && e.j === 2 && j.j === 0 && e.rejoinTimer.tries === 1 && flap >= 5000 && again <= 3000, JSON.stringify({ v: v.map(Math.round), kk: Math.round(kk), flap: Math.round(flap), again: Math.round(again) })); }
   // ⑮ 자정 새로고침 흩뜨리기
   { const m = new Date(2026, 11, 25, 0, 0, 1).getTime(), a = Array.from({ length: 300 }, () => OPS.RT.rollWait(m)), late = OPS.RT.rollWait(m + 7 * 3600e3);
     rec('⑮ 자정 직후 0~5분 흩어짐 · 아침에 켠 기기는 바로', Math.max(...a) <= 300e3 && Math.max(...a) - Math.min(...a) > 200e3 && late === 0 && /rollAt = Date\.now\(\) \+ \(OPS\.RT \? OPS\.RT\.rollWait/.test(require('fs').readFileSync(ROOT + '/js/app.js', 'utf8')), `${Math.round(Math.min(...a) / 1000)}~${Math.round(Math.max(...a) / 1000)}초`); }

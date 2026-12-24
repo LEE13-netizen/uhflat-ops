@@ -9,27 +9,29 @@
     delta: 60e3, deltaBad: 20e3,          // 바뀐 줄만 받기: 평소 1분 · 실시간이 안 될 때 20초
     full: 600e3, fullSoon: [60e3, 180e3], // 전체 받기: 10분마다 · 다시 붙은 뒤 1~3분 사이 한 번(끊긴 동안 지워진 줄을 맞춤, 화면마다 흩어짐)
     hiddenMin: 60e3, slack: 120e3, deltaMax: 500,
-    first: 3e3, retryMin: 5e3, retryMax: 60e3,   // 끊긴 뒤 첫 시도 0~3초, 실패할수록 5 → 60초
+    first: 3e3, retryMin: 5e3, retryMax: 30e3,   // 끊긴 뒤 첫 시도 0~3초, 실패할수록 5 → 30초(30초 안에서도 흩어짐)
     hold: 60e3,                           // 서버가 DB 변경 구독을 거절했을 때 · 소켓이 끊겼을 때: 이만큼은 새 구독을 만들지 않고 기다림(소켓은 스스로 다시 붙음)
     stable: 3e3,                          // 이보다 짧게 붙었다 끊기면 실패로 셈
     stale: 120e3,                         // 이보다 오래 답이 없는 받기는 버리고 새로 받음
     roll: 300e3, rollIn: 600e3            // 자정 새로고침: 자정 뒤 10분 안이면 0~5분 흩뜨림(js/app.js)
   };
   // n번째 시도까지 기다릴 시간(ms). 화면마다 달라 한꺼번에 몰리지 않는다
-  const wait = n => n <= 1 ? Math.random() * RE.first : Math.min(RE.retryMax, Math.max(RE.retryMin, RE.retryMin * Math.pow(2, n - 2) * (0.75 + Math.random() * 0.5)));
+  const wait = n => n <= 1 ? Math.random() * RE.first : Math.max(RE.retryMin, Math.min(RE.retryMax / 1.25, RE.retryMin * Math.pow(2, n - 2)) * (0.75 + Math.random() * 0.5));
   const mono = () => { try { return performance.now(); } catch (e) { return Date.now(); } };   // 걸린 시간 재기용(기기 시계를 바꿔도 안 흔들림)
   // 소켓(supabase-js 2.45.4 안의 realtime-js, 판 고정): 다시 붙는 간격을 위 설정으로 바꾸고, 소켓이 열리면 끊긴 채널을 바로 다시 붙인다.
   //   라이브러리는 소켓이 실패해도 횟수를 0으로 되돌려 늘 1초마다 다시 시도하고, 채널은 따로 돌아 소켓이 열린 뒤에도 다음 차례를 기다린다.
   //   라이브러리 모양이 다르면(시험용 가짜 포함) 아무것도 하지 않는다 = 라이브러리 기본 간격
   function tuneSocket(sb) {
     const so = sb && sb.realtime; if (!so || so.opsTuned || !so.reconnectTimer || !so.stateChangeCallbacks) return so && so.opsTuned || null;
-    let fails = 0, openAt = 0;
+    let fails = 0, openAt = 0, soon = false;
     so.reconnectAfterMs = wait;
-    so.reconnectTimer.timerCalc = () => { if (openAt && mono() - openAt >= RE.stable) fails = 0; openAt = 0; return wait(++fails); };
+    so.reconnectTimer.timerCalc = () => { if (soon) { soon = false; return 0; } if (openAt && mono() - openAt >= RE.stable) fails = 0; openAt = 0; return wait(++fails); };
     so.stateChangeCallbacks.open.push(() => { openAt = mono();
       (so.channels || []).slice().forEach(c => { try { if (c.state !== "errored") return; if (c.rejoinTimer.tries < 1) c.rejoinTimer.tries = 1; c._rejoinUntilConnected(); } catch (e) {} }); });
-    // 망이 돌아왔거나 화면을 다시 켰는데 아직 끊겨 있으면, 길어진 간격을 기다리지 않고 첫 시도(0~3초)부터
-    return so.opsTuned = { kick() { try { if (!so.isConnected() && fails > 1) { fails = 0; openAt = 0; so.reconnectTimer.scheduleTimeout(); } } catch (e) {} } };
+    // 망이 돌아왔거나 화면을 다시 켰는데 아직 끊겨 있으면 길어진 간격을 기다리지 않고 첫 시도(0~3초)부터. now = 직원이 저장을 누름 → 바로 한 번
+    return so.opsTuned = { kick(now) { try { if (so.isConnected() || !fails || (so.conn && so.conn.readyState === 0)) return;   // 붙어 있음 · 끊긴 적 없음 · 지금 붙는 중
+      if (now) soon = true; else if (fails > 1) { fails = 0; openAt = 0; } else return;
+      so.reconnectTimer.scheduleTimeout(); } catch (e) {} } };
   }
   // 자정 새로고침까지 기다릴 시간: 자정 직후면 0~5분 흩뜨리고, 한참 지나 켠 기기는 바로
   const rollWait = now => now - new Date(now).setHours(0, 0, 0, 0) < RE.rollIn ? Math.random() * RE.roll : 0;
@@ -307,6 +309,8 @@
         return () => { stop(); if (off) off(); };
       }
     };
+    // 끊긴 채로 저장을 누르면 바로 한 번 다시 붙기를 시도한다(저장 자체는 기다리지 않고 그대로 보냄)
+    if (sock) ["add", "set", "update", "merge", "mergeIf", "addOnce", "remove"].forEach(k => { const f = backend[k]; backend[k] = function () { sock.kick(true); return f.apply(this, arguments); }; });
     return backend;
   }
 

@@ -46,6 +46,8 @@ const look = page => page.evaluate(() => {
       rec('③-4 고른 동은 「같이」와 하나 · 이 기기에 기억', /본관/.test(bo.p) && !bo.one && mem === 'main' && (await look(page)).b === 'main', JSON.stringify([bo, mem]));
       await page.setViewportSize({ width: 1920, height: 900 }); await page.waitForTimeout(500); const D = await look(page); await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(500); const E = await look(page);
       rec('③-5 창을 넓히면 두 동 · 다시 좁히면 보던 동', !D.one && !D.seg && E.one && E.b === 'main', JSON.stringify([D.b, E.b]));
+      const F = []; for (const w of [1280, 1440]) { await page.setViewportSize({ width: w, height: 900 }); await page.evaluate(() => { document.documentElement.requestFullscreen = undefined; document.querySelector('[data-ccfull]').click(); }); await page.waitForTimeout(500); const q = await look(page); F.push([w, q.one ? '한 동' : '두 동', q.w, q.out, q.over]); await page.evaluate(() => document.querySelector('[data-ccfull]').click()); await page.waitForTimeout(400); }
+      rec('③-5b [전체 화면]에서도 잘림 0', F.every(x => !x[3] && x[4] <= 0), JSON.stringify(F)); await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(400);
       const n = await page.evaluate(async () => { let c = 0; const o = new MutationObserver(() => c++); o.observe(document.getElementById('view'), { childList: true }); await new Promise(r => setTimeout(r, 1200)); return c; });
       rec('③-6 가만히 두면 다시 그리지 않음(두 동 ↔ 한 동 왔다 갔다 0)', n === 0, n); rec('③-7 화면 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ')); await ctx.close();
     }

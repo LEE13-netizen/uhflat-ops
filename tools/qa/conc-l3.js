@@ -32,9 +32,10 @@ const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const TAG = Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 5) || 'x';   // 숫자 없는 실행 표식
 const L = i => String.fromCharCode(97 + i);
 const out = { shape: OLD ? 'old' : FIXED ? 'app-fixed' : 'app', steps: [], errors: {} };
-const err = k => { k = String(k).slice(0, 140); out.errors[k] = (out.errors[k] || 0) + 1; };
+let stepErr = {}; const err = k => { k = String(k).slice(0, 140); out.errors[k] = (out.errors[k] || 0) + 1; stepErr[k] = (stepErr[k] || 0) + 1; };
+const takeErr = () => { const e = stepErr; stepErr = {}; return e; };   // 단계마다 난 오류
 const T0 = Date.now(), LIMIT = 8 * 60e3, over = () => Date.now() - T0 > LIMIT;
-const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.test(a[0])) err('system ' + a.slice(1).join(' ')); else if (!/watchWhere/.test(a[0])) warn(...a); };
+const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.test(a[0])) err('system ' + a.slice(1).join(' ')); else if (!/watchWhere|GoTrueClient/.test(a[0])) warn(...a); };
 (async () => {
   const ids = CHECK ? ['anon'] : Object.keys(PINS).sort(), T = {};
   for (const id of ids) {
@@ -47,7 +48,7 @@ const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.tes
   const conns = [];
   // 채널 하나: 구독 응답(sub)과 실제 준비(sys = system ok)를 따로 잰다
   function chan(x, k, build, onSub) {
-    const s = x.ch[k] = { sub: null, sys: null }; s.t0 = Date.now();
+    const s = x.ch[k] = { sub: null, sys: null, pg: !!build.pg }; s.t0 = Date.now();
     const c = x.c.channel(build.name + (build.uniq ? '-' + x.n + '-' + Date.now() : ''), build.opt);
     if (build.pg) c.on('system', {}, p => { if (!p || (p.extension && p.extension !== 'postgres_changes')) return; if (p.status === 'ok') { if (s.sys == null) s.sys = Date.now() - s.t0; s.up = true; } else { s.up = false; err(k + ' system ' + p.message); } });
     build.on(c);
@@ -80,7 +81,7 @@ const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.tes
       x.be.watchWhere('roomSvc', 'date', today, () => { if (x.first.roomSvc == null) x.first.roomSvc = Date.now() - t; }, e => err('허브 ' + e.message));
     }
   }
-  const pgs = x => Object.values(x.ch).filter(s => s.h || s.sys != null || s.c && s.c.bindings && s.c.bindings.postgres_changes);
+  const pgs = x => Object.values(x.ch).filter(s => s.h || s.pg);
   const joined = x => Object.values(x.ch).every(s => s.j) && (!x.be || x.be._rt.state().joined);
   const ready = x => joined(x) && pgs(x).every(s => s.up) && (!x.be || x.be._rt.state().pgOk);
   async function open(n) {
@@ -126,23 +127,24 @@ const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.tes
     const news = await Promise.all(add); conns.push(...news); await Promise.all(news.map(x => x.wait));
     const s = { N, joined: conns.filter(joined).length, ready: conns.filter(ready).length, joinP95: pct(news.map(x => x.tJoin), .95), readyP50: pct(news.map(x => x.tReady), .5), readyP95: pct(news.map(x => x.tReady), .95), firstP95: pct(news.map(x => x.tFirst), .95) };
     if (!CHECK) Object.assign(s, await burst('n' + L(out.steps.length), 20, 3));
-    out.steps.push(s); console.log(JSON.stringify(s));
+    s.errors = takeErr(); s.at = Math.round((Date.now() - T0) / 1000); out.steps.push(s); console.log(JSON.stringify(s));
   }
   async function reconnect() {
     const t = Date.now();
     if (OLD) { await Promise.all(conns.map(x => x.c.removeAllChannels())); await wait(2000); conns.forEach(x => { x.ch = {}; subOld(x); }); }
     else { conns.forEach(x => { Object.values(x.ch).forEach(s => { s.j = s.up = false; }); try { x.c.realtime.conn.close(); } catch (e) { err('끊기 ' + e.message); } }); await wait(300); }
     // 다시 붙는 동안(구독됨 ~ 실제 준비됨)에도 1초마다 글 10개 — 그 사이 온 글이 빠지는지(끝까지 못 본 글로 집계)
-    const gap = CHECK ? null : (async () => { const f = conns.find(x => /qa50-0[1-3]/.test(x.id)); for (let i = 0; i < 10; i++) { const body = `QA50 L3 부하 gap ${TAG} ${L(i)}`; const { error } = await f.c.rpc('chat_send', { p_parse: { kind: 'chat' }, p_body: body, p_client_id: 'qal3' + TAG + 'gap' + L(i) + Date.now().toString(36) }); if (error) err('gap 보내기 ' + error.message); else out.all.push({ body, n: conns.length, gap: 1 }); await wait(1000); } })();
+    const gap = CHECK ? null : (async () => { const f = conns.find(x => /qa50-0[1-3]/.test(x.id)); for (let i = 0; i < 10; i++) { const body = `QA50 L3 부하 gap${L(out.steps.length)} ${TAG} ${L(i)}`; const { error } = await f.c.rpc('chat_send', { p_parse: { kind: 'chat' }, p_body: body, p_client_id: 'qal3' + TAG + 'gap' + L(out.steps.length) + L(i) + Date.now().toString(36) }); if (error) err('gap 보내기 ' + error.message); else out.all.push({ body, n: conns.length, gap: out.steps.length }); await wait(1000); } })();
     const rs = await Promise.all(conns.map(async x => { const j = await until(() => joined(x), 60e3), tj = Date.now() - t; const r = await until(() => ready(x), Math.max(1, 60e3 - tj)); return { j: j ? tj : null, r: r ? Date.now() - t : null }; }));
     const s = { reconnect: conns.length, joined: rs.filter(r => r.j != null).length, ready: rs.filter(r => r.r != null).length, joinMax: pct(rs.map(r => r.j), 1), readyP95: pct(rs.map(r => r.r), .95), readyMax: pct(rs.map(r => r.r), 1) };
-    if (gap) { await gap; const g = out.all.filter(b => b.gap); s.gapRaw = conns.reduce((a, x) => a + g.filter(b => x.raw[b.body]).length, 0) + '/' + g.length * conns.length; s.gapSeen = conns.reduce((a, x) => a + g.filter(b => x.raw[b.body] || x.fill[b.body]).length, 0) + '/' + g.length * conns.length; Object.assign(s, await burst('re', 3, 1)); }
-    out.steps.push(s); console.log(JSON.stringify(s));
+    if (gap) { await gap; const g = out.all.filter(b => b.gap === out.steps.length); s.gapRaw = conns.reduce((a, x) => a + g.filter(b => x.raw[b.body]).length, 0) + '/' + g.length * conns.length; s.gapSeen = conns.reduce((a, x) => a + g.filter(b => x.raw[b.body] || x.fill[b.body]).length, 0) + '/' + g.length * conns.length; Object.assign(s, await burst('re' + L(out.steps.length), 3, 1)); }
+    s.errors = takeErr(); s.at = Math.round((Date.now() - T0) / 1000); out.steps.push(s); console.log(JSON.stringify(s));
   }
   let stop = null;
   try {
-    for (const N of CHECK ? [1] : [10, 25, 50].filter(n => n <= MAX)) { if (over()) { stop = '8분 넘음'; break; } await step(N); }
-    if (!stop && conns.length >= MAX && !over()) await reconnect();
+    // 순서: 기본 10 → 25 → 50 → 다시 붙기(r). L3_STEPS=25,r,50,r처럼 바꿀 수 있음(첫날 규모에서 다시 붙기를 따로 볼 때)
+    const plan = CHECK ? ['1', 'r'] : (process.env.L3_STEPS || [10, 25, 50].filter(n => n <= MAX).concat('r').join()).split(',');
+    for (const k of plan) { if (over()) { stop = '8분 넘음 — ' + k + ' 앞에서 멈춤'; break; } if (k === 'r') await reconnect(); else await step(+k); }
   } catch (e) { stop = e.message; }
   if (!CHECK && !OLD && !stop) {   // 안전망(1분)까지 기다린 뒤에도 없는 글 = 앱 화면에서 끝까지 안 보이는 글
     await wait(65e3); let tot = 0, lost = 0; for (const x of conns) for (const b of out.all) if (b.n > x.n) { tot++; if (!x.raw[b.body] && !x.fill[b.body]) lost++; } out.lostForever = lost + '/' + tot; console.log('끝까지 못 본 글(화면 × 글)', out.lostForever);

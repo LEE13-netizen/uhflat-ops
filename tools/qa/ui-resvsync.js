@@ -34,12 +34,23 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   await p.click('[data-resvok]'); await p.waitForTimeout(400);
   const calls = await p.evaluate(() => window.__rpc), msg = await p.evaluate(() => ((document.getElementById('opsToast') || {}).textContent || '') + ' ' + ((document.getElementById('alert') || {}).textContent || ''));   // 누른 직후 = 아래 알림(opsToast)
   rec('②-2 누르면 gsheet_resv_confirm 1번 · "반영했습니다 · 바뀐 방 12실 — 다음은 …" 한 줄', calls.join() === 'gsheet_resv_confirm' && /반영했습니다/.test(msg) && /12실/.test(msg) && /다음은/.test(msg), calls.join() + ' / ' + msg);
+  // ②-3 견줄 객실 상태(오늘 · 어제)가 없으면 예약표를 고쳐도 저절로 안 풀림 → 안내가 다름. 있으면 예전 안내
+  const heldRow = async () => ({ last_ok_at: iso(await now()), fail_streak: 0, hold_at: iso(await now()), hold_diff: { before: { stay: 40 }, after: { stay: 9 }, lost: 0 } });
+  const rooms = async on => { await p.evaluate(async on => { const S = window.OPS.Store, t = Date.now(); for (const d of [window.OPS.ymd(t), window.OPS.ymd(t - 864e5)]) { const c = (await S.get('roomDays', d)) || {}; if (!on) (window.__rd = window.__rd || {})[d] = c.rooms; await S.set('roomDays', d, Object.assign({}, c, { rooms: on ? window.__rd[d] || { 'main-301': { stay: '연박' } } : {} })); } }, on); await p.waitForTimeout(400); };
+  await rooms(false); await fake(await heldRow()); const n1 = (await stale()).find(x => x.btn); await rooms(true); await fake(await heldRow()); const n2 = (await stale()).find(x => x.btn);
+  rec('②-3 견줄 판이 없는 멈춤: "20분쯤 뒤에 누르세요 · 저절로 풀리지 않습니다" · 판이 있으면 "10분 안에 다시 읽습니다"', !!n1 && !!n2 && /20분쯤 뒤에 누르세요/.test(n1.t) && !/10분 안에/.test(n1.t) && /10분 안에 다시 읽습니다/.test(n2.t) && !/저절로/.test(n2.t), JSON.stringify([n1, n2]));
+  // ②-4 손님 이름 · 연락처만 못 넣음: 작은 줄(멈춤 경고 아님) · 다시 들어가면 사라짐 · 멈춤과 겹치면 둘 다
+  const gm = () => p.evaluate(() => { const e = [...document.querySelectorAll('#view .resvguest')]; return { n: e.length, t: e[0] ? e[0].textContent.trim() : '', fs: e[0] ? parseFloat(getComputedStyle(e[0]).fontSize) : 0, big: document.querySelectorAll('#view .resvtop').length, sw: document.documentElement.scrollWidth <= innerWidth }; });
+  const gRow = async () => ({ last_ok_at: iso(await now()), fail_streak: 1, last_code: 'guest', last_msg: '객실 상태는 반영했지만 …' });
+  await fake(await gRow()); const g1 = await gm(); await fake(Object.assign(await heldRow(), { last_code: 'guest' })); const g2 = await gm(); await fake({ last_ok_at: iso(await now()), fail_streak: 0 }); const g3 = await gm();
+  rec('②-4 손님만 실패: 작은 한 줄 · 큰 경고 없음 · 멈춤이면 둘 다 · 다시 들어가면 사라짐', g1.n === 1 && /손님 이름 · 연락처를 넣지 못함 — 다음 자동 읽기에서 다시 넣습니다/.test(g1.t) && g1.big === 0 && g1.fs <= 14 && g1.sw && g2.n === 1 && g2.big === 1 && g3.n === 0, JSON.stringify([g1, g2, g3]));
   // ③ 키핑 부서장 화면: 단추 없음
   await p.evaluate(() => { location.hash = '#hk'; }); await p.waitForTimeout(500);
   const hk = p.locator('#lock button:visible', { hasText: '하우스키핑' }).first(); if (await hk.count()) await hk.click(); await p.waitForTimeout(500);
   await fake({ last_ok_at: iso(await now()), fail_streak: 0, hold_at: iso(await now()), hold_diff: { before: { stay: 40 }, after: { stay: 9 }, lost: 0 } }); L = await stale();
   const role = await p.evaluate(() => (window.OPS && window.OPS.__st && window.OPS.__st.role) || '');
   rec('③ 프론트 · 관리가 아니면 [확인하고 반영] 없음', !L.some(x => x.btn), JSON.stringify(L) + ' ' + role);
+  await fake(await gRow()); const g4 = await gm(); rec('③-2 키핑 화면에는 손님 정보 실패 줄 없음', g4.n === 0, JSON.stringify(g4));
   await p.evaluate(() => { location.hash = '#mg'; }); await p.waitForTimeout(500);
   const k2 = p.locator('#lock button:visible', { hasText: '관리자' }).first(); if (await k2.count()) await k2.click(); await p.waitForTimeout(500);
   await fake({ last_ok_at: iso(await now() - 40 * 60000), fail_streak: 0 }); L = await stale();

@@ -234,16 +234,19 @@ function settleRead_(D, span) {
     pick = { old: pick.neu, neu: null, y1: '' };
   }
   var lo = serOf_(ym(-1) + '-01') - 15, hi = serOf_(ym(2) + '-01') - 1;
-  var o = settleFile_(pick.old, lo, hi), n = null;
+  var nlo = pick.neu ? Math.max(lo, serOf_(pick.y1)) : 0, two = pick.neu ? pair_(function () { return settleAsk_(pick.old, lo, hi); }, function () { return settleAsk_(pick.neu, nlo, hi, pick.y1.slice(0, 4)); }) : null;
+  var o = two ? two[0] : settleFile_(pick.old, lo, hi), n = two ? two[1] : null;
   if (o.fail) return o;
-  if (pick.neu) { n = settleFile_(pick.neu, Math.max(lo, serOf_(pick.y1)), hi, pick.y1.slice(0, 4)); n.file = pick.neu; }
+  if (pick.neu) { n = n || settleFile_(pick.neu, nlo, hi, pick.y1.slice(0, 4)); n.file = pick.neu; }
   return { file: o.file, api: o.api, neu: n, y1: pick.y1, multi: !!pick.multi, months: [ym(-1), ym(0), ym(1)], ms: Date.now() - t0, kb: o.kb + (n && n.kb || 0) };
 }
 function ymAdd_(ym, k) { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + k, 1)).toISOString().slice(0, 7); }
 function yrName_(name) { var m = /^\d+\.\s*(\d{4})\s.*예약표$/.exec(name); return m && !/사본|복사본/.test(name) ? +m[1] : 0; }   // yrPick_과 같은 이름 규칙
 function serOf_(iso) { return Math.round((Date.parse(iso + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5); }
 // 예약표 파일 하나를 날짜 lo ~ hi(시트 날짜 숫자)만 읽음
-function settleFile_(f, lo, hi, year) {
+function settleFile_(f, lo, hi, year) { var s = settleAsk_(f, lo, hi, year); while (s.reqs) s = s.next(fetchList_(s.reqs)); return s; }
+// 단계로 나눔: { reqs, next(응답들) } → 다음 단계 또는 결과({ file, api, kb } | { fail, why }). 두 파일이면 pair_가 같은 단계를 함께 보낸다
+function settleAsk_(f, lo, hi, year) {
   var tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
   var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(f.id), nm = function (t) { return "'" + t.replace(/'/g, "''") + "'"; };
   var meta = google_(function () { return gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기'); });
@@ -252,7 +255,7 @@ function settleFile_(f, lo, hi, year) {
   var tabs = all.filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; }), legendTab = all.filter(function (p) { return /플랫폼\s*색상/.test(p.title); })[0];
   tabs = yrTabs_(tabs, year);
   if (!tabs.some(function (p) { return /본관/.test(p.title); })) return { fail: 'head', why: '연도 탭(본관) 없음' };   // 신관 탭만 보이면 엔진이 신관 방을 본관으로 읽음
-  var heads = UrlFetchApp.fetch(base + '/values:batchGet?' + tabs.map(function (p) { return 'ranges=' + encodeURIComponent(nm(p.title) + '!A1:' + colL_(p.gridProperties.columnCount) + '6'); }).join('&') + '&valueRenderOption=UNFORMATTED_VALUE', tok);
+  return { reqs: [Object.assign({ url: base + '/values:batchGet?' + tabs.map(function (p) { return 'ranges=' + encodeURIComponent(nm(p.title) + '!A1:' + colL_(p.gridProperties.columnCount) + '6'); }).join('&') + '&valueRenderOption=UNFORMATTED_VALUE' }, tok)], next: function (rs0) { var heads = rs0[0];
   if (heads.getResponseCode() !== 200) return { fail: heads.getResponseCode() === 403 ? 'gperm' : 'gapi', why: '머리 줄 ' + heads.getResponseCode() };
   var hv = (JSON.parse(heads.getContentText()).valueRanges || []).map(function (x) { return x.values || []; }), ranges = [];
   tabs.forEach(function (p, i) {
@@ -265,10 +268,12 @@ function settleFile_(f, lo, hi, year) {
   if (!ranges.length) return { fail: 'head', why: '날짜 칸 없음' };
   if (legendTab) ranges.push(nm(legendTab.title) + '!A1:T200');
   var fields = 'sheets(properties(title),merges,basicFilter(filterSpecs,criteria),data(startRow,startColumn,rowMetadata(hiddenByUser),rowData(values(effectiveValue,userEnteredValue.formulaValue,note,userEnteredFormat(backgroundColor,numberFormat)))))';
-  var res = UrlFetchApp.fetch(base + '?' + ranges.map(function (x) { return 'ranges=' + encodeURIComponent(x); }).join('&') + '&fields=' + encodeURIComponent(fields), tok);
+  return { reqs: [Object.assign({ url: base + '?' + ranges.map(function (x) { return 'ranges=' + encodeURIComponent(x); }).join('&') + '&fields=' + encodeURIComponent(fields) }, tok)], next: function (rs1) { var res = rs1[0];
   if (res.getResponseCode() !== 200) return { fail: res.getResponseCode() === 403 ? 'gperm' : 'gapi', why: '읽기 ' + res.getResponseCode() };
   var txt = res.getContentText();
   return { file: f, api: JSON.parse(txt), kb: Math.round(txt.length / 1024) };
+  } };
+  } };
 }
 // 새해 파일에 앞 해 탭이 함께 남아 있으면(복사해 만든 파일) 새해 탭만 — 두 해 탭을 겹쳐 읽지 않게. 새해 이름의 본관 탭이 없으면 그대로
 function yrTabs_(tabs, year) { var t = year ? tabs.filter(function (p) { return p.title.trim().slice(0, 4) === String(year); }) : []; return t.some(function (p) { return /본관/.test(p.title); }) ? t : tabs; }
@@ -565,6 +570,8 @@ function syncResv() {
       var g = google_(function () { return resvRead_(f.id, plan, from); });
       if (g.fail === 'google' || g.fail === 'gquota') { var h1 = httpOf_(); Utilities.sleep(g.fail === 'gquota' || h1 === 429 ? 5000 : 2000); last.push('다시 읽기(' + GERR + ')'); g = google_(function () { return resvRead_(f.id, plan, from); }); }
       g.err = GERR; g.http = g.fail ? httpOf_() : null; return (rd[id] = g); };
+    Object.keys(need).forEach(function (k) { var x = need[k], ka = x.old && x.old.id + '|', kb = x.neu && x.neu.id + '|' + x.from; if (!x.neu || rd[ka] || rd[kb]) return;
+      var pr = pair_(function () { return resvAsk_(x.old.id, plan); }, function () { return resvAsk_(x.neu.id, plan, x.from); }); if (pr) { [ka, kb].forEach(function (id, i) { pr[i].err = ''; pr[i].http = null; rd[id] = pr[i]; }); last.push('두 파일 동시에'); } });
     var got = null, neu = null;   // got = 기본 파일(앞 해 또는 하나뿐인 파일), neu = 새해 파일(1/1부터만)
     Object.keys(need).forEach(function (k) { var x = need[k]; if (!got || !got.fail) got = read(x.one || x.old); });
     if (!got.fail) Object.keys(need).forEach(function (k) { var x = need[k]; if (x.neu) neu = read(x.neu, x.from); });
@@ -1043,7 +1050,8 @@ function resvHead_(fileId, base, tabs, names) {
   return c;
 }
 // from('YYYY-MM-DD', 새해 파일만): 그날 앞의 날짜 칸은 읽지 않음
-function resvRead_(fileId, plan, from) {
+function resvRead_(fileId, plan, from) { var s = resvAsk_(fileId, plan, from); return s.next(fetchList_(s.reqs)); }
+function resvAsk_(fileId, plan, from) {
   var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(fileId);
   var meta = gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기');
   var tabs = (meta.sheets || []).map(function (s) { return s.properties; }).filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; });
@@ -1067,7 +1075,8 @@ function resvRead_(fileId, plan, from) {
   var auth = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true }, q = function (rs, mask) { return base + '?' + rs.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).join('&') + '&fields=' + encodeURIComponent(mask); };
   var reqs = [Object.assign({ url: q(ranges, split ? plan.vmask : plan.mask) }, auth)];
   if (split && bcols.length) reqs.push(Object.assign({ url: q(bcols.map(function (b) { return b[0] + '!' + colL_(b[1] + 1) + '1:' + colL_(b[2] + 1) + b[3]; }), plan.bmask) }, auth));
-  var t = Date.now(), rs = reqs.length > 1 ? UrlFetchApp.fetchAll(reqs) : [UrlFetchApp.fetch(reqs[0].url, auth)];   // 두 요청을 같이 보냄(기다리는 시간 = 둘 중 긴 것)
+  var t = Date.now();
+  return { reqs: reqs, next: function (rs) {   // 요청이 둘이면 같이 보냄(기다리는 시간 = 둘 중 긴 것)
   rs.forEach(function (res) { var code = res.getResponseCode(); if (code !== 200) { GERR = '예약표 읽기 ' + code; throw { gfail: code === 403 || code === 404 || code === 401 ? 'gperm' : 'google' }; } });
   var txt = rs[0].getContentText(), api = JSON.parse(txt), kb = txt.length;
   if (rs[1]) { var btxt = rs[1].getContentText(); kb += btxt.length;   // 테두리 응답을 같은 탭의 data에 붙인다(값 없는 칸 = 테두리만 읽힘, resvWb_ 그대로)
@@ -1079,6 +1088,26 @@ function resvRead_(fileId, plan, from) {
   var okHead = want.every(function (w) { var v = at(w[0], w[1], w[2]); return typeof w[3] === 'number' ? v === w[3] : String(v === null ? '' : v).trim() === w[3]; });
   if (!okHead) { var hm = (JSON.parse(P.getProperty('RESV_HEAD') || 'null') || {}).f || {}; delete hm[fileId]; P.setProperty('RESV_HEAD', Object.keys(hm).length ? JSON.stringify({ f: hm }) : 'null'); GERR = '예약표 머리 위치 바뀜'; throw { gfail: 'head' }; }
   return { api: api, ms: Date.now() - t, kb: Math.round(kb / 1024) };
+  } };
+}
+// ---- 두 파일 동시에 읽기(2026-12-24, 앞 해 · 새해 예약표를 함께 읽는 기간만) ----
+// 차례로 읽으면 기다리는 시간이 더해져 예약표 간격이 길어진다 → 같은 단계의 요청을 한꺼번에 보내 긴 쪽 하나만 기다린다. 파일이 하나면 여기를 지나지 않는다.
+//   하나라도 200이 아니거나 읽은 결과가 실패 · 오류면 null → 부른 곳이 예전처럼 차례로 처음부터 읽는다(실패 처리 · 옛 자료 유지는 그쪽 그대로).
+//   끄기: PAIR_ON = false.
+var PAIR_ON = true;
+function fetchList_(reqs) { return reqs.length > 1 ? UrlFetchApp.fetchAll(reqs) : [UrlFetchApp.fetch(reqs[0].url, { headers: reqs[0].headers, muteHttpExceptions: true })]; }
+function pair_(askA, askB) {
+  if (!PAIR_ON) return null;
+  var err0 = GERR;
+  try {
+    var a = askA(), b = askB();
+    while (!a.fail && !b.fail && (a.reqs || b.reqs)) {
+      var ra = a.reqs || [], rb = b.reqs || [], rs = UrlFetchApp.fetchAll(ra.concat(rb));
+      if (rs.some(function (r) { return r.getResponseCode() !== 200; })) return null;
+      if (ra.length) a = a.next(rs.slice(0, ra.length)); if (rb.length) b = b.next(rs.slice(ra.length));
+    }
+    return a.fail || b.fail ? null : [a, b];
+  } catch (e) { GERR = err0; console.log('두 파일 동시에 읽기 안 됨 — 차례로 읽음'); return null; }
 }
 
 // ---- 구글 읽기(스크립트 계정의 읽기 권한 토큰) ----

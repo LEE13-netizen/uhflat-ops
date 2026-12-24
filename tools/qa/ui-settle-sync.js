@@ -34,7 +34,8 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     await pg.goto(BASE + 'settle/' + page + (q || '')); await pg.waitForTimeout(1200);
     return { c, pg, log };
   };
-  const big = pg => pg.evaluate(() => ({ s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim().slice(0, 30), n: document.querySelectorAll('#probs > li:not(.av-grp):not(.pl-xp)').length, per: (document.getElementById('period') || {}).textContent || '' }));
+  const big = pg => pg.evaluate(() => { ['#dAll', '#probs [data-tga][aria-expanded=false]'].forEach(q => { const b = document.querySelector(q); if (b && !b.hidden) b.click(); }); }).then(() => pg.evaluate(() => ({   // PR 2: 처음엔 하루 · 접힘 → 기간 전체 · 모두 펼치기
+    s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim().slice(0, 30), n: document.querySelectorAll('#probs > li:not(.av-grp):not(.pl-xp)').length, per: (document.getElementById('period') || {}).textContent || '' })));
   const fakeShown = pg => pg.evaluate(F => { document.querySelectorAll('details').forEach(x => { x.open = true; }); const t = document.body.innerText; return F.filter(f => t.includes(f)).concat(/[!#$%&()*+:;<=>?@]{12,}/.test(t) ? ['기호 줄'] : []); }, D.fake);
 
   // ---- 일일 정산 ----
@@ -115,15 +116,15 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     const M = '2026-11', T = D.totals[M];
     await B.pg.selectOption('#amtMon', M); await B.pg.waitForTimeout(200);
     const wn = n => Math.round(n).toLocaleString('ko-KR') + '원';
-    const amt = {}; for (const k of ['all', 'main', 'annex']) { await B.pg.click(`.seg button[data-b="${k}"]`); await B.pg.waitForTimeout(100); amt[k] = await B.pg.evaluate(() => document.getElementById('amtTot').textContent); }
+    const amt = {}; for (const k of ['all', 'main', 'annex']) { await B.pg.click(`.seg button[data-b="${k}"]`); await B.pg.waitForTimeout(100); amt[k] = await B.pg.evaluate(() => { const n = s => +(String(s).replace('−', '-').match(/-?[\d,]+/) || ['0'])[0].replace(/,/g, ''), rows = [...document.querySelectorAll('#amtD tbody tr[data-row]')].reduce((a, r) => a + n(r.children[1].textContent), 0), dm = document.getElementById('dmLine').textContent; return { tot: n(document.getElementById('amtTot').textContent.replace('월 합계', '')), rows, foot: n(document.querySelector('#amtD tfoot td').textContent), night: n((/이 달 밤\) ([\d,]+)원/.exec(dm) || [])[1]) }; }); }
     await B.pg.click('.seg button[data-b="all"]'); await B.pg.waitForTimeout(100);   // 결정 442: 파일을 올려도 고른 동이 그대로라 큰 숫자 비교는 [전체]로
     const vis = await B.pg.evaluate(() => !document.getElementById('amtCard').hidden);
-    rec('월: 맨 위 「예약표 금액」 — 월 합계 · 본관 · 신관이 계산 묶음과 같음', vis && amt.all.includes(wn(T[0])) && amt.main.includes(wn(T[1])) && amt.annex.includes(wn(T[2])), `${amt.all} | ${amt.main} | ${amt.annex} (기대 ${T.map(wn).join(' / ')})`);
+    rec('월: 맨 위 「예약표 금액」 — 월 합계 = 날짜 줄 합 = 맨 아래 합계(결정 496), 하루씩 나눈 합계 = 계산 묶음(본관 · 신관도)', vis && ['all', 'main', 'annex'].every((k, i) => amt[k].tot === amt[k].rows && amt[k].tot === amt[k].foot && amt[k].night === Math.round(T[i])) && amt.all.tot === amt.main.tot + amt.annex.tot, `${JSON.stringify(amt)} (기대 ${T.map(wn).join(' / ')})`);
     // 2026-12-21 대표 지시("세로 표로 진행"): 일자별 = 날짜 줄(30일) + 월 합계 줄, 날짜를 누르면 그날 일일 정산 · 플랫폼별 월 합계 표
     const head = await B.pg.evaluate(() => ({ rows: document.querySelectorAll('#amtD tbody tr').length, foot: document.querySelector('#amtD tfoot').textContent.slice(0, 20), link: (document.querySelector('#amtD tbody a') || {}).getAttribute ? document.querySelector('#amtD tbody a').getAttribute('href') : '', pl: document.querySelectorAll('#probs > li.pl-r:not(.pl-t)').length }));
     rec('월: 「예약표 금액 · 일자별」 = 날짜 세로 줄(30일) · 월 합계 줄 · 날짜 → 일일 정산 · 아래 플랫폼별 월 합계 표', head.rows === 30 && /월 합계/.test(head.foot) && /index\.html\?d=2026-11-01/.test(head.link) && head.pl > 0, JSON.stringify(head));
     const dm = await B.pg.evaluate(() => { const e = document.getElementById('dmLine'); return e && !e.hidden ? e.textContent.replace(/\s+/g, ' ') : ''; });
-    rec('월 462: 「일일 합계(이 달 체크인 · 예약 전체) − 월 합계(이 달 밤)」 한 줄 · 달을 걸친 밤으로 풀이', /일일 합계\(이 달 체크인 · 예약 전체\) [\d,]+원 − 월 합계\(이 달 밤\) [\d,]+원 = /.test(dm) && /다음 달로 넘어간 밤 \d+건/.test(dm) && !/설명 안 됨/.test(dm), dm.slice(0, 200));
+    rec('월 462 · 496: 「월 합계(금액이 적힌 날짜) − 하루씩 나눈 합계」 한 줄 · 달을 걸친 밤으로 풀이', /월 합계\(금액이 적힌 날짜, 일일 정산과 같음\) [\d,]+원 − 하루씩 나눈 합계\(이 달 밤\) [\d,]+원 = /.test(dm) && /다음 달로 넘어간 밤 \d+건/.test(dm) && !/설명 안 됨/.test(dm), dm.slice(0, 200));
     const A = await mk('month.html', '?grade=detail', false);
     await A.pg.evaluate(async fs2 => { await window.__settleMonthTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files([D.sheet].concat(D.plats)));
     await A.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
@@ -143,6 +144,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     rec('월: 화면에 가짜 예약번호 · 대신 메모 기호 없음', !fk.length, fk.join(',') || '없음');
     // 2026-12-22 특이사항 되읽기(월): 월에서 적은 것 + 일일에서 적은 것(다시 입력 없음)이 「날짜별 특이사항」 · 일자별 표 · 그 줄 아래에
     if (got.n > 0) {
+      await B.pg.evaluate(() => { const b = document.querySelector('#probs [data-tga][aria-expanded=false]'); if (b) b.click(); });   // PR 2: 플랫폼 줄은 처음에 접혀 있음
       await B.pg.click('#probs button[data-issue]'); await B.pg.fill('#probs form textarea', '월 정산 시험 특이사항'); await B.pg.click('#probs form button[type=submit]'); await B.pg.waitForTimeout(400);
       await B.pg.evaluate(M => { const k = 'opsSettleLocal:v1', d = JSON.parse(localStorage.getItem(k)); d.issues.push({ id: 'iDaily', kind: 'daily', occurred_on: M + '-03', period: M, room: '101', res_last4: '0001', cause: '일일 시험 특이사항', created_at: new Date().toISOString(), created_by: 'local', status: '미처리', version: 1 }); localStorage.setItem(k, JSON.stringify(d)); }, M);
       await B.pg.reload(); await B.pg.waitForTimeout(1200); await B.pg.selectOption('#amtMon', M); await B.pg.waitForTimeout(600);

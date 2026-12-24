@@ -59,6 +59,11 @@ const FAKE = (o) => {
     g = await roomWin(p);
     const nm = await p.evaluate(() => { const e = document.querySelector('#gBox .gl .gnote'); return e ? { t: e.textContent, prev: (e.previousElementSibling || {}).textContent || '' } : null; });
     rec('② 예약자 이름 옆에 작게(서버가 가린 글)', !!nm && nm.prev === 'FAKENOTE GUEST' && nm.t === '유아 동반 · 늦은 도착 23시 [번호 가림]', JSON.stringify(nm));
+    // 2026-12-24 꼬리표가 왼쪽 이름표 칸(4.6em)으로 떨어져 세로로 찌그러지던 것 · 옛 문구
+    const bx = await p.evaluate(() => { const e = document.querySelector('#gBox .gl .gnote'), k = e && e.closest('.gl').querySelector('.gk'); if (!e) return null; const a = e.getBoundingClientRect(), b = k.getBoundingClientRect(); return { left: Math.round(a.left - b.right), lines: Math.round(a.height / 19.5) }; });
+    rec('② 특이사항 꼬리표가 값 칸 안(이름표 칸으로 떨어지지 않음 · 두 줄 이하)', !!bx && bx.left >= 0 && bx.lines <= 2, JSON.stringify(bx));
+    const dt = await p.evaluate(() => document.getElementById('dlg').innerText);
+    rec('프론트 객실 창: "(초록)" · "6초 안에" 문구 없음(결정 490 · 프론트에는 6초 단추가 안 나옴)', !/\(초록\)|6초 안에/.test(dt), dt.replace(/\s+/g, ' ').slice(0, 60));
     const leak = await p.evaluate(() => { let s = ''; for (let i = 0; i < localStorage.length; i++) s += localStorage.getItem(localStorage.key(i)); return s.includes('늦은 도착 23시'); });
     rec('② 이 기기 저장(업무 · 인수인계 · 객실 문서)에 특이사항 글 없음', !leak, leak ? '남음' : '없음');
     await edit(p); await p.fill('#gNote', ''); await save(p);

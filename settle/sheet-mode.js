@@ -30,12 +30,37 @@
     return out;
   }
 
+  // 올린 플랫폼 파일의 달에 맞춰 예약표 자료를 더 받는다(2026-12-24): 11월 파일을 12월 말에 올리면 처음 받은 달(지난달 ~ 다음 달)에 10월이 없어
+  //   1일에 이어 묵은 예약이 거짓 불일치로 나왔다. 받을 달 = 파일의 주된 달(가장 많은 달의 20% 이상) 첫 달의 앞 달 ~ 마지막 달의 다음 달. 앞 달도 함께 대조한다
+  //   (달을 넘긴 예약은 파일에 총액 한 줄, 예약표에는 두 달 칸으로 나뉘어 있어 앞 달 칸이 있어야 합이 맞음)
+  function need(counts, have) {
+    const ks = Object.keys(counts || {}).sort(), mx = Math.max(0, ...Object.values(counts || {})), main = ks.filter(k => counts[k] >= mx * 0.2), all = []; if (!main.length) return all;
+    for (let m = ymAdd(main[0], -1); m <= ymAdd(main[main.length - 1], 1) && all.length < 14; m = ymAdd(m, 1)) all.push(m);
+    return all.filter(m => !have.includes(m));
+  }
+  // → 새로 받은 것이 있으면 true(다시 계산). 서버에 없는 달은 한 번만 묻는다
+  async function widen(S, sync, counts) {
+    if (!sync || !sync.ok || !sync.salt) return false; sync.asked = sync.asked || [];
+    const ms = need(counts, sync.parts.map(p => p.ym).concat(sync.asked)); if (!ms.length) return false;
+    const r = await fetch(S, ms); if (!r.ok && !/아직 없습니다/.test(r.err)) return false;
+    sync.asked.push(...ms); if (!r.ok) return false;
+    sync.parts = sync.parts.concat(r.parts).sort((a, b) => (a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : 0)); sync.fps = sync.fps.concat(r.fps); return true;
+  }
+
   // 반영 시각 글: "예약표 반영 14:02 (12분 전)"
   function ago(ms, now) {
     if (!ms) return "";
     const t = new Date(ms + 9 * 3600e3).toISOString().slice(11, 16), m = Math.max(0, Math.round(((now || Date.now()) - ms) / 60000));
     return "예약표 반영 " + t + " (" + (m < 1 ? "방금" : m < 60 ? m + "분 전" : m < 1440 ? Math.floor(m / 60) + "시간 전" : Math.floor(m / 1440) + "일 전") + ")";
   }
+
+  // 기준 시각(2026-12-24 대표 지적 "시트랑 너무 달라" — 받은 뒤 시트에서 고친 만큼 다르다): 맨 위 크게 · 합계 옆. 3시간 넘으면 주황
+  const HOURS = [8, 23];   // 받는 시각(한국) — tools/gsheet-push/Code.gs SETTLE_HOURS와 같게
+  function stamp(ms, now) {
+    if (!ms) return null; const t = now || Date.now(), k = new Date(ms + 9 * 3600e3).toISOString(), h = new Date(t + 9 * 3600e3).getUTCHours(), nx = HOURS.find(x => x > h);
+    return { at: `${+k.slice(5, 7)}/${+k.slice(8, 10)} ${k.slice(11, 16)}`, next: `${nx ? "" : "내일 "}${String(nx || HOURS[0]).padStart(2, "0")}:00쯤`, old: t - ms > 3 * 3600e3 };
+  }
+  const stampHtml = (ms, today, now) => { const s = stamp(ms, now); return s ? `<b>예약표 ${s.at} 기준</b> · 그 뒤 시트에서 고친 것은 아직 안 들어옴 · 다음 받기 ${s.next}${today && s.old ? " · <b>오늘이 든 달이라 지금 시트와 금액이 다를 수 있습니다</b>" : ""}` : ""; };
 
   // 묶음 상태(재검수 ③ C16, Ops 11기): 달 × 동마다 자료가 있는지 · 얼마나 됐는지. 예전에는 가장 늦은 시각 하나만 보여 신관이 없거나 멈춰도 초록이었다.
   //   오래됨 = 26시간 넘음 — 연동은 하루 첫 실행(08:00)에 두 동을 모두 다시 보내므로(tools/gsheet-push/Code.gs) 정상이면 하루를 넘지 않는다
@@ -65,6 +90,8 @@
     if (h.skip) return { state: "skip", why: String(h.skip), rooms: new Set(), n: Number(h.n) || 0 };
     return { state: "ok", rooms: new Set(h.rooms.map(r => String(+r || r))), n: Number(h.n) || h.rooms.length };
   }
+  // 숨긴 줄(hidOf)의 밤을 뺀 묶음 — 일자별 금액(날짜 열 합계)도 amounts와 같은 규칙으로
+  const visible = parts => (parts || []).map(p => { const H = hidOf(p).rooms; return H.size ? Object.assign({}, p, { payload: Object.assign({}, p.payload, { nights: (p.payload.nights || []).filter(n => !H.has(String(+n[1] || n[1]))) }) }) : p; });
   // 「예약표 금액」 — ym 달, bld = "main" | "annex" | "all"
   //   → { days:["YYYY-MM-DD"…], rows:[{ch, by:{날짜: 원}, total, nights}], misc:{by, total}, dayTotal:{날짜: 원}, total, nights,
   //      hid:{ amt 뺀 금액(그 달 밤, 플랫폼을 모르는 칸 포함), sold 그중 합계에 있던 것, nights, rooms, wait:[동], skip:[{b,why,n}] } }
@@ -98,5 +125,5 @@
     return { ym, bld, days, rows: list, misc, dayTotal, total, nights, hid };
   }
 
-  G.SettleSheet = { fetch, ago, fresh, amounts, hidOf, ymAdd, kstYm, trim };
+  G.SettleSheet = { fetch, need, widen, ago, stamp, stampHtml, HOURS, visible, fresh, amounts, hidOf, ymAdd, kstYm, trim };
 })(typeof window !== "undefined" ? window : globalThis);

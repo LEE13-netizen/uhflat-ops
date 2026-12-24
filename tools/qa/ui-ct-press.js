@@ -23,13 +23,17 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   for (const w of [1440, 390]) { const { ctx, page, log } = await run(w, true); let v = await txt(page);
     rec(`② ${w}: 큰 단추 하나 [1203 청소표 만들기] · 손으로 만들기는 접힘`, v.big.length === 1 && v.big[0].t === '1203 청소표 만들기' && v.big[0].h >= 44 && v.man && !v.open, JSON.stringify(v.big));
     rec(`② ${w}: 누르기 전 할 일 한 줄(정산 · 린넨 먼저)`, /정산 · 린넨 탭을 다 적은 뒤/.test(v.t), '');
+    // 2026-12-24 대표 "진짜 최악인데" → 처음 보이는 글 = 제목 · 날짜 · 단추 · 한 줄 · 닫힌 손 방식 한 줄뿐
+    const first = await page.evaluate(() => { const c = document.getElementById('ctmCard'); return { t: c.innerText.replace(/\s+/g, ' ').trim(), h: c.getBoundingClientRect().height }; });
+    rec(`② ${w}: 처음 보이는 것 = 날짜 · 단추 하나 · 한 줄 · 「안 될 때 손으로 만들기」 닫힌 한 줄뿐`, first.t.replace(/[▾]/g, '').trim() === '내일 청소표 만들기 ‹ 12/3(목) › 닫기 1203 청소표 만들기 오늘 표의 정산 · 린넨 탭을 다 적은 뒤 누르세요 안 될 때 손으로 만들기' && first.h < 320, first.h + ' ' + first.t);
     await page.click('.ctm-big'); await page.waitForTimeout(500); v = await txt(page);
     const n = await page.evaluate(() => [window.__ctmFakeMake.n, window.__ctmFakeMake.date]);
     rec(`③ ${w}: 누름 1번 → 요청 1번(12/3) · "만드는 중 · 최대 5분" · 단추가 사라져 두 번 못 누름`, n[0] === 1 && n[1] === T && /1203 청소표 만드는 중 · 최대 5분/.test(v.t) && !v.big.length, v.t.slice(0, 160));
     await set(page, { status: 'made', rows_main: 91, rows_annex: 136, done_at: new Date(Date.parse(D + 'T23:34:00+09:00')).toISOString(), msg: JSON.stringify({ f: FID, p: '402', o: '1203', g: '305,306', gn: 9, c: 1 }) });
     await page.clock.runFor(10500); await page.waitForTimeout(500); v = await txt(page);
     rec(`③ ${w}: 다시 누르지 않아도 10초 안에 "만들었습니다 · 본관 91실 · 신관 136실" · [구글에서 열기]`, /✓ 1203 청소표를 만들었습니다본관 91실 · 신관 136실/.test(v.t) && v.big.length === 1 && v.big[0].t === '구글에서 열기' && v.big[0].href === `https://docs.google.com/spreadsheets/d/${FID}/edit`, v.t.slice(0, 200));
-    rec(`③ ${w}: 열어서 볼 것 = 비번 모르는 방 · 퇴실이라 옮기지 않은 고정 메모 · 새 표에 없는 방(외 7실) · 연락처`, /비번을 모르는 방 402/.test(v.t) && /퇴실이라 옮기지 않은 고정 메모 1203/.test(v.t) && /305 · 306 외 7실/.test(v.t) && /연락처를 넣지 못했습니다/.test(v.t) && /이 날짜는 이미 만들었습니다/.test(v.t), v.t.slice(150, 480));
+    rec(`③ ${w}: ※확인은 접힌 한 줄로`, !!(await page.$('#ctmCard > .ctm-rv:not([open])')) && /※확인 \d+건 보기/.test(v.t), '');
+    rec(`③ ${w}: 열어서 볼 것 = 비번 모르는 방 · 퇴실이라 옮기지 않은 고정 메모 · 새 표에 없는 방(외 7실) · 연락처`, /비번을 모르는 방 402/.test(v.t) && /퇴실이라 옮기지 않은 고정 메모 1203/.test(v.t) && /305 · 306 외 7실/.test(v.t) && /연락처를 넣지 못했습니다/.test(v.t), v.t.slice(150, 480));
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     rec(`⑤ ${w}: 넘침 0 · 화면 오류 0`, over <= 0 && !log.some(l => /pageerror/.test(l)), `넘침 ${over} ${log.filter(l => /pageerror/.test(l)).join(' ')}`);
     if (process.env.SHOT) await page.locator('#ctmCard').screenshot({ path: `${process.env.SHOT}/press-made-${w}.png` });

@@ -24,7 +24,7 @@
     { id: "shift", name: "인수인계 기록", grp: "보관함" },
     { id: "nlog", name: "야간 기록", grp: "보관함", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-02 예약 오류·시설·컴플레인을 직원이 직접 적는다(나이트 오딧 파일 전달 대신)
     { id: "dash", name: "통계", mg: true, grp: "보관함" },
-    { id: "naudit", name: "월정산·특이사항", mg: true, grp: "보관함" },   // [web] 2026-12-01 관리자만(DB도 관리자만)
+    { id: "naudit", name: "특이사항", mg: true, grp: "보관함" },   // [web] 2026-12-01 관리자만(DB도 관리자만)
     { id: "settings", name: "설정", grp: "설정", acct: true },
     { id: "check", name: "체크리스트", later: "4단계" },
     { id: "ctl", name: "운영 요약", hidden: true },   // HOTEL OPERATION CONTROL CENTER — 현황판의 보기 전환으로 연다
@@ -2078,7 +2078,7 @@
       }
       if (resv && resv.wb && salesOk()) {   // [web] 2026-12-02 월정산: 같은 예약표로 월 매출(플랫폼 + 기타 결제)
         const noHid = {}; ["main", "annex"].forEach(b => { const h = resv.hidden && resv.hidden[b]; noHid[b] = !resv.hidden ? "unread" : h && h.skip ? h.skip : ""; });   // [web] 2026-12-04 믿을 수 없는 숨김은 매출에서도 빼지 않는다(객실 목록과 같은 판단)
-        try { const sv = await slSave(OPS.Sales.fromWorkbook(resv.wb, window.XLSX, { noHid }), resv.fileName); if (sv.n) msgs.push(`월 매출 ${sv.n}개월 갱신(월정산·특이사항 화면)${slHidText(sv.hid)}${slChgText(sv.chg)}`); }
+        try { const sv = await slSave(OPS.Sales.fromWorkbook(resv.wb, window.XLSX, { noHid }), resv.fileName); if (sv.n) msgs.push(`월 매출 ${sv.n}개월 갱신(보관함 특이사항 화면)${slHidText(sv.hid)}${slChgText(sv.chg)}`); }
         catch (e) { msgs.push("월 매출 계산 실패: " + eWhy(e)); }
       }
       if (M && (resv || cl.length)) { M = await saveMaster(M0, M); st.master = M; computeNS(); }   // H3: 서버 값 위에 바꾼 칸만
@@ -2402,13 +2402,14 @@
   }
   //   매출: 월정산을 볼 수 있는 사람만(지금 메뉴 권한 = 관리 화면, 서버 0036 · 0043 그대로). 이번 달 예약표 매출(월정산이 쓰는 같은 자료)이 있을 때만 — 없으면 칸 없음
   function ccKpiSales() {
-    if (!OPS.isMgr(st.role) || !OPS.Sales || !TABS.some(t => t.id === "naudit" && tabOk(t))) return "";
+    if (!slCan() || !OPS.Sales) return "";
     naSub();
     const today = OPS.ymd(Date.now()), ym = today.slice(0, 7), D = slDoc(ym); if (!D) return "";   // 연동 자료를 읽는 동안에는 옛 파일 숫자를 먼저 보이지 않는다
     let S = null; try { S = OPS.Sales.month(D, ym, today); } catch (e) { return ""; }
     if (!S || !S.total) return "";
     const man = Math.round(S.total / 10000).toLocaleString("ko-KR");
-    return `<button type="button" class="kp" data-gotab="naudit" title="${esc(OPS.Sales.headline(S))} — ${esc(slAsOf(S).t)} · 누르면 월정산"><span class="kn">이번 달 매출${S.src === "sync" ? "" : ` <small class="sl-kold">${S.at ? hm(S.at).split(" ")[0] + " " : ""}파일</small>`}</span><b class="num">${man}<small>만원</small></b></button>`;
+    const T = `title="${esc(OPS.Sales.headline(S))} — ${esc(slAsOf(S).t)} · 누르면 ${S.src === "sync" ? "월 정산" : "올린 파일 숫자"}"`, sync = S.src === "sync";   // 결정 319: 월 매출은 「월 정산」 하나. 연동 자료가 없는 달만 보관함(올린 파일)
+    return `${sync ? `<a class="kp" href="settle/month.html?m=${ym}" ${T}>` : `<button type="button" class="kp" data-gotab="naudit" ${T}>`}<span class="kn">이번 달 매출${S.src === "sync" ? "" : ` <small class="sl-kold">${S.at ? hm(S.at).split(" ")[0] + " " : ""}파일</small>`}</span><b class="num">${man}<small>만원</small></b>${sync ? "</a>" : "</button>"}`;
   }
   function ccKpiHtml() {
     const kp = openProg().map(x => { const pc = Math.round(100 * x.done / Math.max(1, x.all));
@@ -9464,6 +9465,7 @@
     const name = `나이트오딧_특이사항_${S.ym}.xlsx`, blob = new Blob([X.write(wb, { type: "array", bookType: "xlsx" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
   }
+  document.addEventListener("toggle", e => { if (e.target && e.target.id === "slFileD") st.na.fileOpen = e.target.open; }, true);   // 다시 그려도 펼친 채로
   document.addEventListener("click", async e => {
     const sb = e.target.closest("[data-nast]");
     if (sb && st.tab === "naudit") {
@@ -9495,7 +9497,7 @@
   document.addEventListener("change", e => { if (e.target && e.target.id === "slFile" && e.target.files && e.target.files.length) { const fs = [...e.target.files]; e.target.value = ""; slRead(fs); } });
 
   // ---------- [web] 2026-12-02 야간 기록 — 예약 오류·시설·컴플레인을 직원이 OPS에서 직접 적는다 ----------
-  // 전에는 나이트 오딧에서 적고 → 파일로 내보내고 → 관리자가 OPS에 올렸다. 이제 적는 즉시 관리자 "월정산·특이사항"에 보인다.
+  // 전에는 나이트 오딧에서 적고 → 파일로 내보내고 → 관리자가 OPS에 올렸다. 이제 적는 즉시 관리자 "특이사항"에 보인다.
   // 계산·검증·가림은 js/naudit.js(OPS.NA.fromForm). 직원은 자기가 적은 기록만 읽고 고친다(DB 규칙 0017). 금액 합계·다른 사람 기록은 보이지 않는다.
   // 2026-12-03: 나이트 오딧에서 적은 밤은 "OPS로 자료 전달" 파일을 직원이 여기서 직접 올린다(관리자에게 따로 보내지 않음). 올린 기록도 "내 기록"(계정 uid — DB 규칙 0022)
   st.nl = { kind: "re", edit: "", seq: 0, msg: "", err: false, busy: false, sub: false, ready: false, list: [], imps: [], all: [], impAll: [], errs: [], more: false };
@@ -9611,7 +9613,7 @@
             ${x.src === "cp" && x.cat === "시설" ? nlFmBox(x) : ""}<p class="na-h">상태 바꾸기</p><div class="na-acts">${stSel(x)}</div>${isFile(x) ? (x.src === "re" ? naDueBox(x) : "") + `<p class="sub na-sh">내용은 나이트 오딧에서 고친 뒤 파일을 다시 올립니다. 상태와 처리 예정일은 여기서 바꿉니다.</p>` : other(x) ? (x.src === "re" ? naDueBox(x) : "") + `<p class="sub na-sh">동료가 적은 기록입니다. 상태와 처리 예정일은 여기서 바꾸고, 내용은 적은 사람이 고칩니다.</p>` : `<div class="na-acts"><button type="button" class="btn sm" data-nl="edit" data-id="${esc(x.id)}">내용 고치기</button></div>`}</div>` : ""}</div>`).join("")}</div>
           ${!L.more && mineAll.length > rowsL.length ? `<button type="button" class="lnk" data-nl="more">30일보다 오래된 기록 ${mineAll.length - rowsL.length}건 더 보기</button>` : ""}`
           : `<div class="empty">아직 적거나 올린 기록이 없습니다.</div>`}
-        <p class="sub">${team ? `야간 파트로 지정된 계정이라 야간 파트 동료가 적거나 올린 기록과 관리자가 올린 기록이 함께 보입니다. 앞 근무자가 남긴 "아직 안 끝난 것"은 처리되면 여기서 상태를 바꿔 주세요. 기입 오류자는 관리자와 적은 본인만 봅니다. 금액 합계와 월 매출은 관리자 "월정산·특이사항"에만 있습니다.` : `여기에는 내가 적거나 올린 기록만 보입니다. 전체 기록과 금액 합계는 관리자 "월정산·특이사항"에 모입니다.`}</p></section>`;
+        <p class="sub">${team ? `야간 파트로 지정된 계정이라 야간 파트 동료가 적거나 올린 기록과 관리자가 올린 기록이 함께 보입니다. 앞 근무자가 남긴 "아직 안 끝난 것"은 처리되면 여기서 상태를 바꿔 주세요. 기입 오류자는 관리자와 적은 본인만 봅니다. 금액 합계는 관리자 "특이사항"에만, 월 매출은 「월 정산」에만 있습니다.` : `여기에는 내가 적거나 올린 기록만 보입니다. 전체 기록과 금액 합계는 관리자 "특이사항"에 모입니다.`}</p></section>`;
     return msg + head + up + form + list + csvBox("cp", "컴플레인 · 예약 오류 기록");   // [web] 2026-12-19 C3 — 이 화면이 보여 주는 기록(내 것 · 야간 파트)만
   }
   // 나이트 오딧 "OPS로 자료 전달" 파일을 직원이 직접 올린다. 같은 기록은 건너뛰고, 나이트 오딧에서 고친 기록만 덮어쓴다(이전 값은 이력에 남음)
@@ -9686,10 +9688,12 @@
   const slFile = ym => (st.na.sales || []).find(x => x.id === ym) || null;
   const slDoc = ym => { const s = slSync(ym); return s.busy && !s.doc ? null : s.doc || slFile(ym); };
   const SL_KEEP = 10 * 60e3;
+  const slCan = () => OPS.isMgr(st.role) && settleCan.month(settleWho());   // 월 매출 = 「월 정산」을 볼 수 있는 사람만(결정 76 · 0036과 같은 기준)
+  const slLink = ym => `<a class="btn main sl-go" href="settle/month.html?m=${ym}">${+ym.slice(5, 7)}월 매출 — 월 정산에서 보기 ▶</a>`;
   st.na.sync = {};
   function slSync(ym) {
     const s = st.na.sync[ym] || (st.na.sync[ym] = { at: 0, busy: false, doc: null, err: "" });
-    if (!s.busy && Date.now() - s.at > SL_KEEP && OPS.isMgr(st.role) && Store.backend) {
+    if (!s.busy && Date.now() - s.at > SL_KEEP && slCan() && Store.backend) {
       s.busy = true;
       slSyncRead(ym).then(rows => { s.doc = OPS.Sales.fromSync(rows, ym); s.err = ""; }, e => { s.err = (e && e.code) === "42501" ? "deny" : "fail"; if (s.err === "deny") s.doc = null; })
         .then(() => { s.busy = false; s.at = Date.now(); if (st.tab === "naudit" || st.tab === "center") soon(); });
@@ -9717,10 +9721,13 @@
     if (!OPS.Sales) return "";
     const SL = OPS.Sales, m = +ym.slice(5, 7), D = slDoc(ym), W = SL.won, K = SL.short, today = OPS.ymd(Date.now());
     const S = D ? SL.month(D, ym, today) : null;
-    const title = `<h2 class="sl-sec">① ${m}월 매출 <small>예약표 기준 · 플랫폼 + 기타 결제</small>${S ? `<span class="sl-asof${slAsOf(S).old ? " old" : ""}">${esc(slAsOf(S).t)}</span>` : ""}</h2>`;
+    if (!slCan()) return `<h2 class="sl-sec">① ${m}월 정산 마감</h2><section class="card sl-card"><p class="sl-empty">월 매출과 마감은 「월 정산」을 볼 수 있는 사람만 봅니다.</p></section>`;
+    // 결정 319(2026-12-18 대표, 가): 월 매출은 정산 「월 정산」 하나. 여기에는 링크 · 마감(차수)만, 연동 자료가 없는 달은 올린 파일 숫자를 접어서
+    const title = `<h2 class="sl-sec">① ${m}월 정산 마감 <small>월 매출은 「월 정산」에서 봅니다</small>${S ? `<span class="sl-asof${slAsOf(S).old ? " old" : ""}">${esc(slAsOf(S).t)}</span>` : ""}</h2>`;
     const YS = slSync(ym), sync = !!(S && S.src === "sync");
     if (!S && YS.busy) return title + `<section class="card sl-card"><p class="sl-empty" role="status">예약표 연동 자료를 불러오는 중입니다…</p></section>`;
-    if (!S || !S.blds.length) return title + `<section class="card sl-card"><p class="sl-empty">아직 ${m}월 매출이 없습니다. 위 <b>예약표 올리기</b>로 예약표(2026(본관)·2026(신관) 시트가 있는 엑셀)를 올리면 플랫폼별 객실 매출과 기타 결제가 바로 나옵니다. 이 화면에서 올린 예약표는 객실 현황을 바꾸지 않습니다.</p></section>`;
+    if (!S || !S.blds.length) return title + `<section class="card sl-card"><p class="sl-empty">아직 ${m}월 매출이 없습니다. 위 <b>예약표 올리기</b>로 예약표(2026(본관)·2026(신관) 시트가 있는 엑셀)를 올리면 플랫폼별 객실 매출과 기타 결제가 바로 나옵니다. 이 화면에서 올린 예약표는 객실 현황을 바꾸지 않습니다.</p>${slLink(ym)}</section>`;
+    if (sync) return title + slStatus(ym, S) + `<p class="sl-gow">${slLink(ym)}</p>` + slCloseCard(ym, S, D) + slFileOld(ym, today);
     const two = S.blds.length > 1, one = two ? "" : SL.BN[S.blds[0]];
     const bb = b => S.byB[b] || { rooms: 0, misc: 0 };
     const pct = x => (x * 100 >= 10 ? Math.round(x * 100) : (Math.round(x * 1000) / 10)) + "%";
@@ -9756,7 +9763,7 @@
     const deltaHtml = delta === null ? (done ? "" : `<span class="sl-prog">진행 중인 달 · 지금 잡힌 예약 기준</span>`)
       : `<span class="sl-delta ${delta >= 0 ? "up" : "down"}">${delta >= 0 ? "▲" : "▼"} 지난달보다 ${Math.abs(Math.round(delta * 1000) / 10)}% ${delta >= 0 ? "늘었습니다" : "줄었습니다"} <small>(${prevYm.slice(5).replace(/^0/, "")}월 ${K(P.total)}${P.src !== S.src ? ` · ${P.src === "sync" ? "연동" : hm(P.at) + " 파일"} 기준` : ""})</small></span>`;
     // 특이사항: 고칠 것 → 확인 → 참고. 첫 마디(— 앞)는 굵게, 나머지는 설명
-    const notes = S.notes.filter(n => !n.top);   // top = 위쪽 「숨긴 객실 줄」 한 줄에 이미 보임(보고서 복사에는 남김)
+    const notes = S.notes.slice();
     if (NS && NS.total) notes.push({ lv: NS.pend ? "warn" : "info", t: `나이트 오딧 특이사항 ${NS.total}건 · 미처리 ${NS.pend}건 — ${NA().amountText(NS)}. 아래 ②에서 처리할 것부터 확인` });
     if (NO && (NO.carried || NO.over)) notes.push({ lv: "warn", t: `아직 안 끝난 특이사항 ${NO.n}건(지난달 이전에서 넘어온 것 ${NO.carried}건${NO.over ? ` · 예정일 지남 ${NO.over}건` : ""}) — 끝나기 전에는 예약표 매출과 플랫폼 정산이 안 맞을 수 있음. 아래 ② 맨 위 "아직 안 끝난 특이사항 전체"에서 확인` });
     if (NS && NS.miss) notes.push({ lv: "warn", t: `나이트 오딧 파일을 안 받은 날 ${NS.miss}일 — 아래 ② 받은 파일 현황` });
@@ -9776,37 +9783,29 @@
     const misc = S.cats.length ? `<section class="card sl-card"><h2>기타 결제 <small>${S.miscN}건 · ${W(S.misc)}원 · 코멘트로 항목 분류</small></h2><ul class="sl-mlist${two ? " two" : ""}">${S.cats.map(c => `<li><span class="sl-mn">${esc(c.k)}</span><span class="sl-meter"><i class="sl-cm" style="width:${Math.max(1.5, c.amt / cmax * 100)}%"></i></span><span class="sl-mv">${W(c.amt)}원 <small>${c.n}건</small>${two ? `<small class="sl-mb">본관 ${c.main ? W(c.main) : "—"} · 신관 ${c.annex ? W(c.annex) : "—"}</small>` : ""}</span></li>`).join("")}</ul></section>` : "";
     // 판매·단가: 예약표 월 집계표 값(판매가능·판매완료 객실)이 있으면 예약표와 같은 식으로, 없으면 금액 칸 기준으로(0원으로 적힌 연박 칸 포함)
     const BK = S.book, pc1 = x => (Math.round(x * 1000) / 10) + "%";
-    const vol = BK ? `<p class="sl-book"><b>판매완료 ${BK.sold.toLocaleString("ko-KR")}박</b><span>판매가능 ${BK.avail.toLocaleString("ko-KR")}박</span><span>OCC ${pc1(BK.occ)}</span><span>ADR ${W(BK.adr)}원</span><span>RevPAR ${W(BK.revpar)}원</span><small>${sync ? "시트 월 집계표의 판매가능 · 판매완료 칸 값" : "올린 파일의 월 집계표 기준"} · ADR = 총 매출(객실 + 기타 결제) ÷ 판매완료 객실</small></p>`
-      : sync ? `<p class="sl-book"><b>OCC · ADR · RevPAR는 시트에서 확인</b><small>시트 월 집계표의 판매가능 · 판매완료 칸을 두 동 모두에서 읽지 못했습니다</small></p>`
+    const vol = BK ? `<p class="sl-book"><b>판매완료 ${BK.sold.toLocaleString("ko-KR")}박</b><span>판매가능 ${BK.avail.toLocaleString("ko-KR")}박</span><span>OCC ${pc1(BK.occ)}</span><span>ADR ${W(BK.adr)}원</span><span>RevPAR ${W(BK.revpar)}원</span><small>올린 파일의 월 집계표 기준 · ADR = 총 매출(객실 + 기타 결제) ÷ 판매완료 객실</small></p>`
       : S.nights ? `<p class="sl-book"><b>판매 ${S.nights.toLocaleString("ko-KR")}박</b><span>1박 평균 ${W(S.total / S.nights)}원</span><small>금액 칸 기준(예약표 월 집계표 값을 찾지 못함) · 0원으로 적힌 연박 칸 포함 · 1박 평균 = 총 매출 ÷ 판매 박</small></p>` : "";
     const hero = `<section class="card sl-card sl-hero"><div class="sl-hl"><span class="sl-hk">${m}월 총 매출</span><b class="sl-hv">${K(S.total)}<small>원</small></b><span class="sl-hx">${W(S.total)}원</span>${deltaHtml}</div>
-      <dl class="sl-hs"><div><dt>객실 매출</dt><dd>${K(S.rooms)}<small>원</small></dd><dd class="sub">${sync ? "객실 칸 합계" : "플랫폼 색 칸 합계(기타 결제 줄의 플랫폼 색 포함)"}</dd></div>
-      <div><dt>기타 결제</dt><dd>${K(S.misc)}<small>원</small></dd><dd class="sub">${sync ? "「매출 반영」 줄 합계" : S.miscN + "건"}</dd></div>
+      <dl class="sl-hs"><div><dt>객실 매출</dt><dd>${K(S.rooms)}<small>원</small></dd><dd class="sub">플랫폼 색 칸 합계(기타 결제 줄의 플랫폼 색 포함)</dd></div>
+      <div><dt>기타 결제</dt><dd>${K(S.misc)}<small>원</small></dd><dd class="sub">${S.miscN}건</dd></div>
       <div class="${fix ? "hot" : ""}"><dt>확인할 것</dt><dd>${fix}<small>건</small></dd><dd class="sub">${fix ? "아래 특이사항" : "없음"}</dd></div></dl>${vol}</section>`;
     // 본관 · 신관 따로(2026-12-03): 예약표가 동별 시트라서, 각 시트의 월 집계표와 같은 순서·같은 식으로 나란히 보여 준다. 월 집계표 값이 없는 동은 "—"
     const bld = two ? (() => {
       const k = { main: SL.bldKpi(S, "main"), annex: SL.bldKpi(S, "annex") }, T = BK ? { total: S.total, sold: BK.sold, avail: BK.avail, occ: BK.occ, adr: BK.adr, revpar: BK.revpar } : { total: S.total, sold: 0 };
       const cols = [k.main, k.annex, T], n = v => v.toLocaleString("ko-KR"), row = (name, f, sub) => `<tr><td>${name}${sub ? `<small>${sub}</small>` : ""}</td>${cols.map((c, i) => `<td class="num${i === 2 ? " sl-bt" : ""}">${f(c)}</td>`).join("")}</tr>`;
-      const need = f => c => c.sold ? f(c) : sync ? "시트에서 확인" : "—", same = sync && S.blds.every(b => { const g = S.byB[b].chk; return g && g.rev != null && Math.abs(g.gap) < 0.5; });
-      return `<section class="card sl-card"><h2>본관 · 신관 <small>${sync ? (same ? (S.blds.some(b => Math.abs((S.byB[b].hid || {}).amt || 0) >= 0.5) ? "✓ 시트 달성매출 − 숨긴 객실 줄과 같음(나머지 0원)" : "✓ 시트 달성매출 칸과 같음(차이 0원)") : "시트 달성매출 칸과 다른 동이 있음 — 아래 특이사항") : `${esc(slAsOf(S).t)}`}</small></h2><div class="sl-scroll"><table class="na-t sl-bldt"><thead><tr><th>항목</th><th class="num">본관</th><th class="num">신관</th><th class="num">합계</th></tr></thead><tbody>
+      const need = f => c => c.sold ? f(c) : "—";
+      return `<section class="card sl-card"><h2>본관 · 신관 <small>${esc(slAsOf(S).t)}</small></h2><div class="sl-scroll"><table class="na-t sl-bldt"><thead><tr><th>항목</th><th class="num">본관</th><th class="num">신관</th><th class="num">합계</th></tr></thead><tbody>
         ${row("달성매출", c => W(c.total), "원 · 객실 + 기타 결제")}${row("판매가능 객실", need(c => n(c.avail)), "박")}${row("판매완료 객실", need(c => n(c.sold)), "박")}${row("OCC", need(c => (c.occ * 100).toFixed(1) + "%"), "판매완료 ÷ 판매가능")}${row("ADR", need(c => W(c.adr)), "원 · 달성매출 ÷ 판매완료")}${row("RevPAR", need(c => W(c.revpar)), "원 · 달성매출 ÷ 판매가능")}
-        </tbody></table></div>${!sync && cols.slice(0, 2).some(c => !c.sold) ? `<p class="sub">"—"는 올린 예약표에서 그 동의 월 집계표 값(판매가능·판매완료 객실)을 찾지 못한 칸입니다.</p>` : ""}</section>`;
+        </tbody></table></div>${cols.slice(0, 2).some(c => !c.sold) ? `<p class="sub">"—"는 올린 예약표에서 그 동의 월 집계표 값(판매가능·판매완료 객실)을 찾지 못한 칸입니다.</p>` : ""}</section>`;
     })() : "";
     const mix = `<section class="card sl-card"><h2>플랫폼 비중 <small>객실 매출 ${W(S.rooms)}원 · 가장 큰 곳 ${esc(S.rows[0] ? S.rows[0].k : "-")} ${S.rows[0] ? pct(S.rows[0].share) : ""}</small></h2>
       ${bar(rowsAll, S.rooms, "tall", "전체 플랫폼 비중")}${legend}${bldBars ? `<div class="sl-bld">${bldBars}</div>` : ""}
-      ${table}<p class="na-basis sl-basis">${esc(slBasis(D))} · ${sync ? "묵은 밤의 달 기준 · 플랫폼은 메모의 채널, 없으면 칸 색" : "칸이 시작하는 날의 달 기준 · 플랫폼은 칸 색(시트 하단 합계와 같은 색표), 색이 없으면 코멘트"} · 화면의 플랫폼 색 = 예약표 칸 색 · 막대에 마우스를 올리면 금액</p></section>`;
-    return title + slStatus(ym, S) + hero + slHidLine(S) + bld + noteHtml + slCloseCard(ym, S, D) + mix + misc + (sync ? slFileOld(ym, today) : "");
+      ${table}<p class="na-basis sl-basis">${esc(slBasis(D))} · 칸이 시작하는 날의 달 기준 · 플랫폼은 칸 색(시트 하단 합계와 같은 색표), 색이 없으면 코멘트 · 화면의 플랫폼 색 = 예약표 칸 색 · 막대에 마우스를 올리면 금액</p></section>`;
+    return title + slStatus(ym, S) + `<p class="sl-gow sub">이 달은 「월 정산」에 예약표 연동 자료가 없어 올린 파일 숫자로 보입니다.</p>` + slCloseCard(ym, S, D) + `<details class="card sl-card sl-old" id="slFileD"${st.na.fileOpen ? " open" : ""}><summary>${m}월 매출 <small>${esc(slAsOf(S).t)}</small></summary>${hero}${slHidLine(S)}${bld}${noteHtml}${mix}${misc}</details>`;
   }
   // 숨긴 객실 줄(결정 497): 동마다 「시트 − 숨긴 줄 = OPS」 한 줄. 자료가 없으면 숨기지 않고 「확인 전」
   function slHidLine(S) {
-    const SL = OPS.Sales, W = SL.won, sync = S.src === "sync", rn = r => (+r >= 3000 ? +r - 3000 : r) + "호";
-    const L = S.blds.map(b => {
-      const B = S.byB[b], h = B.hid || {}, n = (h.rooms || []).length, ops = B.rooms + B.misc, amt = h.amt || 0, has = Math.abs(amt) >= 0.5;
-      if (sync && h.state !== "ok") return `<li class="w"><b>${SL.BN[b]}</b> ${h.state === "skip" ? `숨긴 객실 줄 ${h.n}개를 빼지 않음 — 아래 특이사항` : "숨긴 객실 줄 확인 전 — 숨긴 줄에 금액이 있으면 합계에 들어 있음"}</li>`;
-      if (!has) return sync ? `<li><b>${SL.BN[b]}</b> 숨긴 객실 줄에 금액 없음</li>` : "";
-      const rest = B.rev == null ? null : B.rev - amt - ops;
-      return `<li><b>${SL.BN[b]}</b> 숨긴 객실 줄 제외 ${n}실(${esc(h.rooms.map(rn).join(" · "))}) ${W(amt)}원${rest == null ? "" : ` <span>시트 ${W(B.rev)} − 숨긴 줄 ${W(amt)} = ${W(B.rev - amt)}원 · ${Math.abs(rest) < 0.5 ? "OPS와 나머지 0원" : `OPS와 나머지 ${sgn(rest)}원`}</span>`}</li>`;
-    }).join("");
+    const L = OPS.Sales.hidLines(S).map(x => `<li${x.w ? ' class="w"' : ""}><b>${OPS.Sales.BN[x.b]}</b> ${esc(x.t)}${x.sub ? ` <span>${esc(x.sub)}</span>` : ""}</li>`).join("");
     return L ? `<ul class="card sl-card sl-hid" aria-label="숨긴 객실 줄">${L}</ul>` : "";
   }
   // 연동 자료로 보이는 달: 올린 파일에서만 나오는 것(칸 색 ↔ 메모 채널 다름 · 기타 결제 항목)은 접어서, 언제 올린 파일인지와 함께 남긴다
@@ -9863,7 +9862,7 @@
         : `<div class="sl-cform">${n > 0 ? `<label class="f">${BN} 바뀐 이유(메모)<input id="slMemo_${b}" maxlength="200" placeholder="예: 1015호 11/29 금액 정정, 취소 수수료 추가"${need ? " required" : ""}></label>` : `<label class="f">${BN} 메모(선택)<input id="slMemo_${b}" maxlength="200" placeholder="예: 12/1 예약표 기준"></label>`}
           <button type="button" class="btn main" data-na="close" data-b="${b}" ${st.na.clBusy ? "disabled" : ""}>${st.na.clBusy === b ? "마감 중…" : `${m}월 ${BN} ${n}차 마감하기`}</button></div>`;
       const undo = last && adminOk() ? `<button type="button" class="lnk" data-na="unclose" data-b="${b}">${BN} 마지막 마감(${last.n}차) 취소</button>` : "";
-      return `<div class="sl-cb" data-b="${b}"><h3>${BN} <span class="sl-cst ${ST[2]}"><i aria-hidden="true">${ST[0]}</i>${ST[1]}</span></h3>${hist}${dtab}${act}${undo}</div>`;
+      return `<div class="sl-cb" data-b="${b}"><h3>${BN} <span class="sl-cst ${ST[2]}"><i aria-hidden="true">${ST[0]}</i>${ST[1]}</span></h3><p class="sl-now">지금 총 매출 <b>${W(cur.total)}원</b></p>${hist}${dtab}${act}${undo}</div>`;
     };
     const log = ((D && D.log) || []).slice(0, 10);
     const logHtml = log.length ? `<details class="sl-log"><summary>예약표를 올려 ${m}월 숫자가 바뀐 이력 ${log.length}건</summary><ul>${log.map(l => `<li>${esc(hm(l.at))} · ${esc(l.who || "")} · ${esc(l.file || "")}<br><small>${Object.entries(l.ch || {}).map(([b, v]) => `${SL.BN[b] || b} ${v[0] == null ? "처음 올림" : W(v[0]) + "원 →"} ${W(v[1])}원${v[0] == null ? "" : ` (${sgn(v[1] - v[0])})`}`).join(" · ")}</small></li>`).join("")}</ul></details>` : "";

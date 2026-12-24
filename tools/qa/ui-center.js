@@ -424,7 +424,7 @@ async function boot(b, auth, opt) {
         await page.evaluate(async () => { const ym = OPS.ymd(Date.now()).slice(0, 7); await OPS.Store.set(OPS.Sales.COL, ym, { id: ym, main: { rooms: { '아고다': [12340000, 10, 20] }, misc: { total: 660000, n: 2, cats: {} } } }); });
         await shut(page); await page.evaluate(() => { const x = document.getElementById('adminBtn'); if (x) x.click(); }); await page.waitForTimeout(600); await shut(page);   // OWNER 관리 화면(MG)
         await go(page, 'center'); await page.waitForTimeout(900); await shut(page);
-        r.mg = await page.evaluate(() => { const x = [...document.querySelectorAll('.cckpi .kp')].find(k => /이번 달 매출/.test(k.textContent)); return x ? { t: x.textContent.replace(/\s+/g, ' ').trim(), go: x.dataset.gotab } : null; });
+        r.mg = await page.evaluate(() => { const x = [...document.querySelectorAll('.cckpi .kp')].find(k => /이번 달 매출/.test(k.textContent)); return x ? { t: x.textContent.replace(/\s+/g, ' ').trim(), go: x.dataset.gotab || x.getAttribute('href') } : null; });
         r.mgErr = log.filter(x => /pageerror/.test(x)).slice(0, 2); await ctx.close(); }
       const HK = ['청소 진행', '인스펙 대기', '담당 없음 · 지금 할 방', '퇴실 · 정비 전', '시간 지난 청소'];   // 2차 리허설 B6: 「배정 안 된 방」 → 「담당 없음 · 지금 할 방」
       rec('⑲ KPI 역할별: 키핑 부서장 칸 5개(누르면 그 목록) · 프론트는 그 칸 없음 · 매출 칸 없음 · 오류 0',

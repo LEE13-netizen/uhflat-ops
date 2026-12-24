@@ -23,7 +23,7 @@ async function upload(page, files) { await page.setInputFiles('#naFile', files.m
   }
   const { ctx, page, log } = await open(b, { role: 'mg', time: '2026-12-01T09:00:00+09:00' });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
-  rec('관리자: 월정산·특이사항 메뉴', await go(page), '');
+  rec('관리자: 특이사항 메뉴', await go(page), '');
   await page.waitForTimeout(500);
   // 1) 미리 보기: 새 기록 · 이상 없음(0건) · 잘못된 파일
   await upload(page, [F1, F0, 'not-na.json']);

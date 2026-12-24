@@ -105,7 +105,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="../js/settle/recon.js?v=dev"></script><script src="plat-defs.js?v=dev"></script><!-- 2026-12-24 플랫폼 파일 읽는 법 더하기 -->
 <script>window.SETTLE_MENU = "month";</script><script src="settle-store.js?v=dev"></script>
 <script src="sheet-sync.js?v=dev"></script><script src="sheet-mode.js?v=dev"></script>
-<script src="judge.js?v=dev"></script><script src="infile.js?v=dev"></script><script src="filepick.js?v=dev"></script><script src="cover.js?v=dev"></script><!-- 재검수 ③ 공통 판정 --><script src="month-calc.js?v=dev"></script>
+<script src="judge.js?v=dev"></script><script src="infile.js?v=dev"></script><script src="filepick.js?v=dev"></script><script src="cover.js?v=dev"></script><!-- 재검수 ③ 공통 판정 --><script src="month-calc.js?v=dev"></script><script src="../js/sales.js?v=dev"></script><script src="month-sales.js?v=dev"></script><!-- 결정 319: 월 매출은 월 정산 하나(계산 = 보관함 마감과 같은 js/sales.js) -->
 <link rel="stylesheet" href="settle-v3.css?v=dev"><!-- 2026-12-17 v3 모양(테크 + 아이폰) — 맨 끝에 둬서 덮음 -->
 <script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
@@ -123,6 +123,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   <!-- 2026-12-22 대표 결정 442 = 가: [전체 | 본관 | 신관] 칩 하나(일일과 같게, 기본 전체 · 이 기기에 기억) — 예전 「예약표 금액」 카드의 「합계 | 본관 | 신관」 단추를 합침 -->
   <div class="sv7-bld" id="bldBar"></div>
   <p class="asof" id="asOf" aria-live="polite" hidden></p><!-- 2026-12-24 대표 지적: 예약표 기준 시각을 맨 위에 크게 -->
+  <!-- 결정 319 = 가(2026-12-18 대표): 월 매출은 월 정산 하나 — 총 매출 · 목표매출 · OCC · ADR · RevPAR. 고른 동 · 고른 달 -->
+  <section class="card ms-card" id="msCard" aria-label="월 매출" hidden><div class="row"><h2 id="msH">월 매출</h2><label class="sel">월 <select id="amtMon"></select></label></div><div id="msBody"></div></section>
   <!-- ① 기준 줄(검수 형식, 결정 371) -->
   <section class="card av-base" id="upCard" aria-label="기준">
     <div class="av-src">
@@ -150,7 +152,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   </section>
   <!-- 2026-12-21 대표 지시("세로 표로 진행"): 일자별 금액(날짜 줄, 맨 아래 월 합계, 날짜 → 그날 일일 정산) -->
   <section class="card" id="amtCard" hidden>
-    <div class="row"><h2>예약표 금액 · 일자별</h2><button type="button" class="btn" id="pfBtn" aria-pressed="false" style="margin-left:auto">플랫폼별 금액 보기</button><button type="button" class="btn" id="csvDay" hidden>일자별 CSV</button><label class="sel">월 <select id="amtMon"></select></label></div>
+    <div class="row"><h2>예약표 금액 · 일자별 <small class="sub" id="amtYm"></small></h2><button type="button" class="btn" id="pfBtn" aria-pressed="false" style="margin-left:auto">플랫폼별 금액 보기</button><button type="button" class="btn" id="csvDay" hidden>일자별 CSV</button></div>
     <p class="sub" id="amtSub"></p>
     <div class="row" style="margin-bottom:8px"><b class="num" id="amtTot"></b></div>
     <p class="sub dm-line" id="dmLine" hidden></p>
@@ -188,12 +190,14 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("tolTxt").textContent = st.tol.toLocaleString("ko-KR");
     // 결정 270: 예약표는 연동 자료로 — 지지난달 ~ 다음 달(월 경계 숙박 때문에 앞달도)
     const ym = SettleSheet.kstYm();
-    st.sync = await SettleSheet.fetch(S, [-2, -1, 0, 1].map(n => SettleSheet.ymAdd(ym, n)));
+    const want = (/[?&]m=(\d{4}-(?:0[1-9]|1[0-2]))(?:&|$)/.exec(location.search) || [])[1] || "";   // 보관함 · 커맨드 센터에서 고른 달(앞달도 — 월 경계 숙박)
+    st.sync = await SettleSheet.fetch(S, [...new Set([-2, -1, 0, 1].map(n => SettleSheet.ymAdd(ym, n)).concat(want ? [SettleSheet.ymAdd(want, -1), want] : []))].sort());
     if (st.sync && st.sync.ok) SettleLedger.colorsFrom(st.sync.parts);   // B: 시트 「플랫폼 색상」이 연동에 오면 그 색 · 순서(없으면 엔진 기본 표)
     try { const P = await S.api.opsGet("property", "main"); st.rooms = (P && P.rooms) || null; } catch (e) { st.rooms = null; }   // 객실 타입(없으면 동 평균)
     syncLine();
     SettleBld.mount($("bldBar"), () => { if (st.sync && st.sync.ok) drawAmounts($("amtMon").value); else drawLedger(); });
-    drawAmounts(ym);
+    if (want && st.sync.ok && !st.sync.parts.some(p => p.ym === want)) st.noYm = `<p class="ms-n w">${+want.slice(5, 7)}월은 예약표 연동 자료가 없어 다른 달을 보입니다 — 올린 파일 숫자는 보관함 「특이사항」에 있습니다</p>`;   // 달을 고르면 사라짐
+    drawAmounts(st.noYm ? ym : want || ym);
     steps(0);
   });
   // 기준 시각: 맨 위 크게 + 월 합계 옆
@@ -211,15 +215,24 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   const WD = "일월화수목금토";
   const dLink = d => "index.html?d=" + d + (/grade=/.test(location.search) ? "&" + location.search.slice(1).split("&").filter(x => /^grade=/.test(x)).join("&") : "");   // 시험판 등급 유지
   const chKey = c => { try { return OPS.Settle.recon.findChannelDef(c) || c; } catch (e) { return c; } };
+  // 지난달 대비용 지난달 묶음 — 받은 달에 없으면 한 번 더 읽는다(대조 · 달 고르기에는 넣지 않음). null = 읽는 중
+  st.prev = {};
+  function prevOf(ym) {
+    const pm = SettleSheet.ymAdd(ym, -1), have = st.sync.parts.filter(p => p.ym === pm); if (have.length) return have;
+    if (st.prev[pm] === undefined) { st.prev[pm] = null; SettleStore.ready().then(S => SettleSheet.fetch(S, [pm])).then(r => { st.prev[pm] = r.ok ? r.parts : []; if ($("amtMon").value === ym) drawAmounts(ym); }); }
+    return st.prev[pm];
+  }
   function drawAmounts(pick) {
-    if (!st.sync || !st.sync.ok) { $("amtCard").hidden = true; drawLedger(); return; }
+    if (!st.sync || !st.sync.ok) { $("amtCard").hidden = $("msCard").hidden = true; drawLedger(); return; }
     const yms = [...new Set(st.sync.parts.map(p => p.ym))].sort();
-    if (!yms.length) { $("amtCard").hidden = true; drawLedger(); return; }
+    if (!yms.length) { $("amtCard").hidden = $("msCard").hidden = true; drawLedger(); return; }
     const ym = yms.includes(pick) ? pick : yms[yms.length - 1];
     $("amtMon").innerHTML = yms.map(m => `<option value="${m}"${m === ym ? " selected" : ""}>${m}</option>`).join("");
     syncLine();
     const vis = SettleSheet.visible(st.sync.parts), SA = SettleSheet.amounts(st.sync.parts, ym, BLD()), hidW = SA.hid.sold;   // 결정 497: 숨긴 줄은 일자별 · 월 합계에서 뺌(sheet-mode hidOf). 플랫폼 대조는 그대로
     st.SA = SA;
+    const more = $("msMore"); if (more) st.msOpen = more.open;   // 펼침은 다시 그리기 직전에 읽는다 — toggle 알림은 늦게 와서 그 사이 다시 그리면 닫혔다
+    $("msCard").hidden = false; $("msH").textContent = `${+ym.slice(5, 7)}월 매출${BLD() === "all" ? "" : " · " + SettleBld.label(BLD())}`; $("msBody").innerHTML = (st.noYm || "") + SettleMonthSales.html(st.sync.parts, ym, BLD(), { prev: prevOf(ym), open: st.msOpen }); $("amtYm").textContent = ym;
     $("amtCard").hidden = false;
     $("amtSub").textContent = SettleSheet.ago(SettleSheet.fresh(st.sync, [ym], BLD()).at || st.sync.synced) + " · 시트 날짜 열과 같은 기준(연박은 금액이 적힌 칸 날짜에 전액) · 날짜를 누르면 그날 불일치가 아래로 펼쳐집니다" + (hidW ? ` · 예약표에서 숨긴 줄 ${won(hidW)}은 뺐습니다` : "");
     const dayL = SettleLedger.sheetByCheckin(vis, ym + "-01", ym + "-31", chKey, BLD()), dayT = d => Object.values(dayL[d] || {}).reduce((a, e) => a + (e.sheet || 0), 0), dayS = SA.days.reduce((a, d) => a + dayT(d), 0);
@@ -403,7 +416,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const amt = [Math.abs(sheet) >= 1 ? "예약표 " + won(sheet) : "", Math.abs(plat) >= 1 ? "플랫폼 파일 " + won(plat) : ""].filter(Boolean).join(" · ");
     return F.fold("m", "동 모름", probs.length, probs.map(([p, i]) => probLi(p, i, r)).join(""), b => `<li class="av-grp pl-none"><span>${probs.length ? b : "<b>동 모름</b> 0건"}${amt ? " · " + esc(amt) : ""}</span><span class="sub">예약표에 객실이 없는 플랫폼 줄 · 동을 못 나눈 기타 결제 — 본관 · 신관 어느 화면에서나 보입니다</span></li>`);
   }
-  $("amtMon").addEventListener("change", e => drawAmounts(e.target.value));
+  $("amtMon").addEventListener("change", e => { st.noYm = ""; drawAmounts(e.target.value); });
 
   const drop = $("upCard");   // 끌어다 놓기 = 기준 줄 카드 전체
   // 재검수 ③ C3 후속(Ops 11기): 모르는 상태 글자를 사람이 정함

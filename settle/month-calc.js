@@ -97,6 +97,13 @@
         if (pm) { rows[i] = Object.assign({}, r, { status: "LACK", issues: [{ code: "LACK", lack: "prev", msg: `지난달부터 묵은 예약으로 보입니다 → ${pm}에 체크인한 예약이 든 ${r.ch} 파일을 함께 올리거나 ${pm} 월 정산에서 확인합니다` }] }); prevs.push(rows[i]); }
       } else if (/^SPLIT/.test(r.status) && Math.abs(r.diff || 0) <= 2 && is.length && is.every(x => /균등 안분|기준 월 귀속과 다름/.test(x.msg || ""))) { rows[i] = Object.assign({}, r, { status: "OK", round: true }); rounds.push(rows[i]); }
     });
+    // ③ 돈은 맞고 예약번호만 틀린 꼴 → 「금액 차이 + 시트 누락」 두 줄 대신 「예약번호 고치기」 한 줄(settle/judge.js paired)
+    { const J = G.SettleJudge, d4 = r => String(B ? B.disp(r.resNo || "") : r.resNo || "").replace(/[^A-Za-z0-9]/g, "").slice(-4), drop = new Set(), rmT = x => (Number(x) >= 3000 ? "신관 " + +String(x).slice(1) : String(x));
+      rows.forEach((r, i) => { if (r.kind !== "unit" || r.status !== "AMT" || (r.rooms || []).length < 2 || (r.issues || []).some(x => /연박\(병합\) 표기/.test(x.msg || ""))) return;
+        const by = {}; (r.cells || []).forEach(c => { by[c.room] = (by[c.room] || 0) + (Number(c.amt) || 0); }); const Y = rows.filter(y => y.status === "SHEET_MISS" && y.kind === "unit" && y.ch === r.ch && y.checkin === r.checkin && y.checkout === r.checkout && !drop.has(y));
+        if (!Y.length || !J.paired(Object.values(by), [Number(r.P) || 0].concat(Y.map(y => Number(y.P) || 0)))) return; Y.forEach(y => drop.add(y));
+        const C = (r.C_M || 0) + Y.reduce((s, y) => s + (y.C_M || 0), 0); rows[i] = Object.assign({}, r, { status: "NUM", C_M: C, diff: (r.S_M || 0) - C, issues: [{ code: "NUM", msg: J.numWhy(r.rooms.map(rmT), d4(r), Y.map(d4)) }] }); });
+      if (drop.size) for (let i = rows.length - 1; i >= 0; i--) if (drop.has(rows[i])) rows.splice(i, 1); }
     const nCmp = rows.filter(r => r.status !== "LACK").length;   // 실제로 대조한 예약
     const ch = {};
     // 2026-12-22 대표 결정 442: 같은 줄을 동으로도 나눔(계산은 그대로) — 동 = 예약표 객실(3000번대 = 신관) · 없으면 엔진 r.bld · 그래도 없으면 none(동 모름)
@@ -137,7 +144,7 @@
       return Math.abs(sh - net) <= Math.max(1, tol || 0) ? "일일 정산은 메모 계좌이체(실제 수수료) 기준 — 그 기준으로는 맞음" : `일일 정산은 메모 계좌이체(실제 수수료) 기준 — 그 기준으로도 다름(시트 ${Math.round(sh).toLocaleString("ko-KR")}원 ↔ 메모 지불금 ${Math.round(net).toLocaleString("ko-KR")}원)`;
     };
     const problems = rows.filter(r => r.status !== "OK" && r.status !== "LACK").map(r => ({
-      status: r.status, label: L[r.status] || r.status, ch: r.ch || "", bld: bldOf(r) === "none" ? "" : bldOf(r), resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"),
+      status: r.status, label: r.status === "NUM" ? "예약번호 고치기" : L[r.status] || r.status, ch: r.ch || "", bld: bldOf(r) === "none" ? "" : bldOf(r), resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"),
       checkin: r.checkin || "", checkout: r.checkout || "", sheet: r.S_M || 0, plat: r.C_M || 0, diff: r.diff || 0, boundary: !!r.boundary,
       why: maskLong((B ? B.clean : String)((r.issues || []).map(i => i.msg).filter(Boolean).concat(memoNote(r) || []).join(" · ")))
     }));

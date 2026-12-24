@@ -39,7 +39,11 @@
       const now = N.filter(n => String(n[0]).slice(0, 10) === m1).map(n => n[8]).filter(Boolean);
       return N.some(n => String(n[0]).slice(0, 10) === day(m1, -1) && K(String(n[4] || "")) === o.ch && !(n[8] && now.length && !now.includes(n[8]))) ? (o.sure = true, mon(day(m1, -1))) : ""; }
   }
+  // 돈은 맞고 예약번호만 틀린 꼴(2026-12-24 실제 자료): 같은 날 두 방 칸에 같은 번호가 적혀 있고, 파일에는 번호가 다른 예약이 방 수만큼 있음.
+  //   cells = 방마다 예약표 금액, files = 파일 예약마다 금액 → 하나씩 1원 안에서 모두 짝이 맞을 때만 true(금액이 다르면 진짜 불일치로 둠)
+  const paired = (cells, files) => { if (cells.length < 2 || cells.length !== files.length) return false; const s = x => x.slice().sort((a, b) => a - b), a = s(cells), b = s(files); return a.every((v, i) => v > 0 && Math.abs(v - b[i]) < 1); };
+  const numWhy = (rooms, x, ys) => `돈은 맞고 예약번호만 다릅니다 — ${rooms.join(" · ")} 칸에 같은 번호(…${x})가 적혀 있는데 파일에는 …${[x].concat(ys).join(" · …")} ${ys.length + 1}건이 있습니다 → 예약표 메모에서 한 칸의 번호를 …${ys.join(" · …")}(으)로 고쳐 주세요`;
   const status = c => (c.problems ? "불일치 있음" : c.compared && clean(c) ? "정상 완료" : "확인 대기");
   const text = (c, unit) => (c && c.got ? `받은 줄 ${c.got} · 읽은 줄 ${c.read} · 못 읽은 줄 ${c.unread}` + (c.n ? " · " : "") : "") + (c && c.n ? `올린 ${unit === "예약" ? `파일의 이 달 예약 ${c.n}건` : `${c.n}줄(취소 제외)`} 중 ${c.ok}${unit === "예약" ? "건" : "줄"} 대조` + (c.no ? ` · ${c.no}${unit === "예약" ? "건" : "줄"} 못 함` : "") + (c.out ? ` · ${c.out}줄은 범위 밖(다른 달)` : "") : "");
-  G.SettleJudge = { verdict, same, clean, status, text, prevFile };
+  G.SettleJudge = { paired, numWhy, verdict, same, clean, status, text, prevFile };
 })(typeof window !== "undefined" ? window : globalThis);

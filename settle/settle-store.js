@@ -143,6 +143,11 @@
         if (error) { if (error.code === "PGRST202" || error.code === "42883") return null; throw korErr(error); }
         return data || null;
       },
+      // 정산 연동 상태 한 줄(0041 · 0072 sync_state) — 정한 시각에 자료가 안 들어왔을 때 까닭을 보이려고. 못 읽으면 null(까닭 없이 표시)
+      async sheetState() {
+        const { data, error } = await sb.from("sync_state").select("last_ok_at, last_try_at, last_code, last_msg").eq("source", "settle").maybeSingle();
+        return error ? null : data || null;
+      },
       async sheetSalt() {
         const { data, error } = await sb.rpc("settle_sheet_salt");
         if (error) throw korErr(error); return data || "";
@@ -213,6 +218,7 @@
       async cleanRead(ym) { if (!me.result && !me.hkHead) deny("권한 없음"); try { return (JSON.parse(localStorage.getItem("opsSettleLocal:cleanDrive") || "null") || {})[ym] || null; } catch (e) { return null; } },
       async sheetRead(ym) { if (!me.result) deny("권한 없음"); let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null"); } catch (e) { o = null; } return ((o && o.months) || {})[ym] || []; },
       async sheetSalt() { if (!me.result) deny("권한 없음"); let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null"); } catch (e) { o = null; } return (o && o.salt) || ""; },
+      async sheetState() { let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null"); } catch (e) { o = null; } return (o && o.state) || null; },
       async note(act, p) { const d = load(); (d.notes = d.notes || []).push({ act, p, at: new Date().toISOString() }); save(d); }
     };
   }

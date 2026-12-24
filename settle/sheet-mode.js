@@ -53,6 +53,9 @@
     return o;
   }
 
+  // 원 단위 반올림은 화면에 보일 때 한 번만(시트 합계와 같은 방식, 2026-12-24). 연박 금액을 밤으로 나누면 소수 끝자리(1e-9)가 어긋나
+  //   ".5원" 경계에서 1원이 달라질 수 있어, 더한 값의 끝자리만 다듬는다(원 단위로 자르지 않음)
+  const trim = n => Math.round(n * 1e6) / 1e6;
   // 「예약표 금액」 — ym 달, bld = "main" | "annex" | "all"
   //   → { days:["YYYY-MM-DD"…], rows:[{ch, by:{날짜: 원}, total, nights}], misc:{by, total}, dayTotal:{날짜: 원}, total, nights }
   function amounts(parts, ym, bld) {
@@ -75,9 +78,12 @@
     // 기타 결제(결정 443): 전체 = 지금 값(본관 묶음 misc) 그대로, 본관 · 신관 = 동별 장부 칸(settle/bld.js — 화면에 있을 때)
     if (G.SettleBld) { const M = G.SettleBld.misc(parts.filter(p => p.ym === ym), d => d.slice(0, 7) === ym)[bld === "main" || bld === "annex" ? bld : "all"];
       Object.keys(M).forEach(d => { const a = M[d]; if (!a) return; misc.by[d] = (misc.by[d] || 0) + a; misc.total += a; dayTotal[d] = (dayTotal[d] || 0) + a; total += a; }); }
+    total = trim(total); misc.total = trim(misc.total);
+    [dayTotal, misc.by].concat(Object.values(rows).map(r => r.by)).forEach(o => Object.keys(o).forEach(d => { o[d] = trim(o[d]); }));
+    Object.values(rows).forEach(r => { r.total = trim(r.total); });
     const list = Object.values(rows).sort((a, b) => b.total - a.total || (a.ch < b.ch ? -1 : 1));
     return { ym, bld, days, rows: list, misc, dayTotal, total, nights };
   }
 
-  G.SettleSheet = { fetch, ago, fresh, amounts, ymAdd, kstYm };
+  G.SettleSheet = { fetch, ago, fresh, amounts, ymAdd, kstYm, trim };
 })(typeof window !== "undefined" ? window : globalThis);

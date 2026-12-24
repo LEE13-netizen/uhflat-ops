@@ -11,6 +11,7 @@
   const isoOf = n => new Date(EPOCH + Math.round(n) * 864e5).toISOString().slice(0, 10);
   const s = v => (v === null || v === undefined ? "" : String(v)).trim();
   const r2 = n => Math.round(n * 100) / 100;
+  const r6 = n => Math.round(n * 1e6) / 1e6;   // 합계는 소수까지 더하고 보일 때 한 번만 반올림(시트와 같게) — 여기서는 끝자리 오차만 다듬는다
 
   // 채널 이름 통일
   const CH_STD = [[/트립토파즈/, "트립토파즈"], [/아고다|고다/, "아고다"], [/부킹/, "부킹닷컴"], [/익스/, "익스피디아"], [/트립|씨트립/, "트립닷컴"],
@@ -226,13 +227,48 @@
     });
     // 숫자 정리(소수점 둘째 자리)
     Object.values(out.months).forEach(M => Object.values(M).forEach(B => {
-      Object.values(B.rooms).forEach(o => { o[0] = r2(o[0]); });
-      Object.values(B.misc.cats).forEach(o => { o[0] = r2(o[0]); });
-      B.misc.total = r2(B.misc.total); B.neg.amt = r2(B.neg.amt);
+      Object.values(B.rooms).forEach(o => { o[0] = r6(o[0]); });
+      Object.values(B.misc.cats).forEach(o => { o[0] = r6(o[0]); });
+      B.misc.total = r6(B.misc.total); B.neg.amt = r2(B.neg.amt);
       if (B.hid) { B.hid.amt = r2(B.hid.amt); B.hid.rooms.sort((a, c) => +a - +c); }
       Object.values(B.flags).forEach(f => { f.amt = r2(f.amt); });
     }));
     return out;
+  }
+
+  // ---------- 예약표 연동 자료(DB 규칙 0072) → 저장된 달과 같은 모양 ----------
+  // 2026-12-24 대표 지적("12월 금액 월정산 출력되는거 시트랑 너무달라"): 이 화면은 예약표 파일을 올릴 때만 바뀌는 자료를 읽어, 옛 숫자를 지금 값처럼 보였다.
+  //   금액은 정산 「월 정산」과 같은 함수(settle/sheet-mode.js amounts) 하나로만 더한다. 판매가능 · 판매완료 · 달성매출은 시트 월 집계표 칸 값(payload.book) 그대로.
+  //   parts = [{ ym, bld, payload, synced }]. 칸이 있는 동만. 자료가 없으면 null
+  function fromSync(parts, ym, now) {
+    const Q = G.SettleSheet; if (!Q) return null;
+    const P = (parts || []).filter(p => p.ym === ym && ((p.payload.cells || []).length || (p.payload.nights || []).length)); if (!P.length) return null;
+    const F = Q.fresh({ parts: P }, [ym], "all", now), D = { id: ym, ym, src: "sync", at: F.at, old: !!F.old.length, warn: F.text, miss: F.miss };
+    let sum = 0;
+    P.forEach(p => {
+      const b = p.bld, A = Q.amounts(P, ym, b), bk = ((p.payload.book || {}).months || {})[ym] || {}, rooms = {};
+      A.rows.forEach(r => { rooms[r.ch] = [r.total, r.nights, r.nights]; });
+      D[b] = { rooms, misc: { total: A.misc.total, n: 0, cats: {} }, flags: {}, src: "sync", file: "예약표 연동", at: p.synced, by: "",
+        book: bk.sold > 0 && bk.avail > 0 ? { sold: bk.sold, avail: bk.avail } : null, chk: sheetGap(p.payload, ym, bk.rev, A.total) };
+      sum += A.total;
+    });
+    const none = r6(Q.amounts(P, ym, "all").total - sum); if (none) D.miscNone = none;   // 동을 나누지 못한 기타 결제(settle/bld.js) — 합계에는 들어감
+    return D;
+  }
+  // 시트 「달성매출」 칸과 우리 합계가 왜 다른지: 차이 = 플랫폼을 모르는 칸 + 달을 넘는 칸 + 시트 수식 범위 + 남은 것. 맞추려고 더하는 값은 없다
+  function sheetGap(P, ym, rev, total) {
+    if (typeof rev !== "number") return { rev: null };
+    let hb = 0, hbN = 0, out = 0, inn = 0, crossN = 0, txt = 0; const G2 = {}, days0 = {};
+    (P.spans || []).forEach(s => (s[4] || [s[0]]).forEach(r => { days0[r + "|" + s[1]] = s[2]; }));   // 합친 칸이 덮는 날 수(세로로 합친 칸은 방마다)
+    (P.nights || []).forEach(n => {
+      const a = Number(n[3]) || 0; if (n[2] === "txt") { txt++; return; } if (!a) return;
+      const k = n[1] + "|" + n[6], g = G2[k] || (G2[k] = { a, n: days0[k] || (P.spans ? 1 : Number(n[7]) || 1), here: 0, ad: String(n[6] || n[0]), hb: n[2] === "hb" }); g.here++;
+      if (n[2] === "hb") hb += a;
+    });
+    Object.values(G2).forEach(g => { if (g.hb) hbN++; if (g.ad.slice(0, 7) !== ym) { inn += g.a * g.here; crossN++; } else if (g.n > g.here) { out += g.a * (g.n - g.here); crossN++; } });
+    const days = (P.book || {}).days || {}, cells = (P.cells || []).reduce((s, c) => s + (Number(c[2]) || 0), 0) + Object.values(days).reduce((s, d) => s + (Number(d && d.misc) || 0), 0);
+    const gap = r6(rev - total), range = r6(rev - cells);
+    return { rev, gap, hb: r6(hb), hbN, cross: r6(out - inn), crossN, range, rest: r6(gap - hb - (out - inn) - range), txt };
   }
 
   // ---------- 한 달 요약(본관+신관) ----------
@@ -252,15 +288,31 @@
       Object.entries((B.misc && B.misc.cats) || {}).forEach(([k, o]) => { const x = cats[k] || (cats[k] = { k, amt: 0, n: 0, main: 0, annex: 0 }); x.amt += o[0]; x.n += o[1]; x[b] += o[0]; });
     });
     const rows = Object.values(ch).map(x => Object.assign(x, { tot: x.main + x.annex })).filter(x => Math.round(x.tot)).sort((a, b) => b.tot - a.tot);
-    const total = rooms + misc;
+    if (doc.miscNone) misc += doc.miscNone;
+    rooms = r6(rooms); misc = r6(misc);
+    const total = r6(rooms + misc), sync = doc.src === "sync";
     rows.forEach(x => { x.share = rooms ? x.tot / rooms : 0; });
     // 예약표 기준 지표: 올린 동 모두에 월 집계표 값이 있을 때만(한쪽만 있으면 섞지 않는다). ADR = 총 매출(객실 + 기타 결제) ÷ 판매완료, RevPAR = 총 매출 ÷ 판매가능 — 예약표 수식과 같은 식
     const bks = blds.map(b => doc[b].book).filter(k => k && k.sold > 0 && k.avail > 0);
     const book = blds.length && bks.length === blds.length ? (() => { const sold = bks.reduce((a, k) => a + k.sold, 0), avail = bks.reduce((a, k) => a + k.avail, 0); return { sold, avail, occ: sold / avail, adr: total / sold, revpar: total / avail }; })() : null;
     // 특이사항(무엇 · 얼마 · 어떻게)
     const notes = [];
-    if (today && today.slice(0, 7) <= ym) notes.push({ lv: "info", t: `${+ym.slice(5, 7)}월은 아직 끝나지 않았습니다 — 올린 예약표에 지금 잡힌 예약 기준이라 앞으로 바뀝니다.` });
+    if (today && today.slice(0, 7) <= ym) notes.push({ lv: "info", t: `${+ym.slice(5, 7)}월은 아직 끝나지 않았습니다 — ${sync ? "예약표" : "올린 예약표"}에 지금 잡힌 예약 기준이라 앞으로 바뀝니다.` });
+    if (sync) {
+      if (doc.warn) notes.push({ lv: doc.miss.length ? "hot" : "warn", t: doc.warn });
+      if (doc.miscNone) notes.push({ lv: "warn", t: `본관 · 신관을 나누지 못한 기타 결제 ${won(doc.miscNone)}원 — 합계에는 들어 있습니다.` });
+      blds.forEach(b => {
+        const c = doc[b].chk || {}, sg = n => (n < 0 ? "−" : "+") + won(n) + "원";
+        if (c.txt) notes.push({ lv: "hot", t: `${BN[b]} 글자로 적힌 금액 ${c.txt}칸 — 숫자가 아니라 합계에 들어가지 않습니다. 예약표 칸을 숫자로 고쳐 주세요.` });
+        if (c.rev == null) { notes.push({ lv: "warn", t: `${BN[b]} 시트 달성매출 칸을 읽지 못했습니다 — 시트 월 집계표에서 직접 확인해 주세요.` }); return; }
+        if (Math.abs(c.gap) < 0.5 && !c.hbN && !c.crossN) return;
+        const why = [Math.abs(c.hb) >= 0.5 ? `플랫폼을 알 수 없는 칸 ${c.hbN}개 ${sg(c.hb)}(칸 색이나 메모를 넣으면 들어옴)` : "", Math.abs(c.cross) >= 0.5 ? `달을 넘는 칸 ${c.crossN}개 ${sg(c.cross)}(시트는 시작한 달에 전부, 여기는 묵은 밤대로)` : "",
+          Math.abs(c.range) >= 0.5 ? `시트 수식 범위 ${sg(c.range)}(달성매출 수식이 더하는 칸이 다름)` : "", Math.abs(c.rest) >= 0.5 ? `설명 안 됨 ${sg(c.rest)}` : ""].filter(Boolean);
+        if (Math.abs(c.gap) >= 0.5 || why.length) notes.push({ lv: Math.abs(c.gap) >= 0.5 ? "hot" : "warn", t: `${BN[b]} 시트 달성매출 ${won(c.rev)}원과 ${Math.abs(c.gap) >= 0.5 ? `${sg(c.gap)} 다릅니다` : "합계는 같습니다"} — ${why.join(" · ") || "1원 미만 반올림"}` });
+      });
+    }
     blds.forEach(b => {
+      if (sync) return;
       const B = doc[b], F = B.flags || {}, I = B.info || {}, fx = B.fx;
       const exL = (f, fn) => `${(f.ex || []).map(fn).join(", ")}${f.n > (f.ex || []).length ? " 외" : ""}`;
       if (I.badCols) notes.push({ lv: "hot", t: `${BN[b]} 날짜 줄에 날짜가 아닌 칸 ${I.badCols.n}개 — 그 열에 적힌 금액 ${I.badCols.cells}칸 ${won(I.badCols.amt)}원은 어느 달에도 넣지 못했습니다. 날짜 줄의 그 칸을 날짜 형식으로 고쳐 주세요.` });
@@ -294,8 +346,8 @@
     });
     const RANK = { hot: 0, warn: 1, info: 2 };
     notes.sort((a, b) => RANK[a.lv] - RANK[b.lv]);
-    return { ym, blds, rows, rooms, nights, zeroW, misc, miscN, total, book, cats: Object.values(cats).sort((a, b) => b.amt - a.amt), notes,
-      byB: Object.fromEntries(blds.map(b => [b, { rooms: Object.values(doc[b].rooms || {}).reduce((a, o) => a + o[0], 0), misc: (doc[b].misc && doc[b].misc.total) || 0, book: doc[b].book || null, file: doc[b].file, at: doc[b].at, by: doc[b].by }])) };
+    return { ym, src: doc.src || "file", at: sync ? doc.at : Math.min(...blds.map(b => doc[b].at || 0)) || 0, blds, rows, rooms, nights, zeroW, misc, miscN, total, book, cats: Object.values(cats).sort((a, b) => b.amt - a.amt), notes,
+      byB: Object.fromEntries(blds.map(b => [b, { rooms: Object.values(doc[b].rooms || {}).reduce((a, o) => a + o[0], 0), misc: (doc[b].misc && doc[b].misc.total) || 0, book: doc[b].book || null, chk: doc[b].chk || null, file: doc[b].file, at: doc[b].at, by: doc[b].by }])) };
   }
   function headline(S) {
     const m = +S.ym.slice(5, 7);
@@ -303,7 +355,7 @@
   }
   // 동별 지표(2026-12-03): 예약표가 본관·신관 시트로 나뉘어 있으므로 각 시트의 월 집계표와 같은 식으로 따로 낸다. 월 집계표 값이 없는 동은 sold 0(화면에서 "—")
   function bldKpi(S, b) {
-    const B = (S && S.byB && S.byB[b]) || {}, total = (B.rooms || 0) + (B.misc || 0), k = B.book && B.book.sold > 0 && B.book.avail > 0 ? B.book : null;
+    const B = (S && S.byB && S.byB[b]) || {}, total = r6((B.rooms || 0) + (B.misc || 0)), k = B.book && B.book.sold > 0 && B.book.avail > 0 ? B.book : null;
     return k ? { total, sold: k.sold, avail: k.avail, occ: k.sold / k.avail, adr: total / k.sold, revpar: total / k.avail } : { total, sold: 0, avail: 0, occ: 0, adr: 0, revpar: 0 };
   }
   // basis(선택) = 정산 마감 기준 한 줄(화면이 만들어 넘긴다 — 동별 차수). 요약 문장 바로 아래에 둔다
@@ -373,5 +425,5 @@
     return { ym: snap.ym, bld: b, blds: [b], total: r2(rooms + misc), rooms, misc, rows, miscB: { [b]: misc }, book: null, files: { [b]: (snap.files || {})[b] || {} }, joint: true };
   }
   const closeId = (ym, n, b) => b ? ym + "_" + b + "_c" + n : ym + "_c" + n;
-  OPS.Sales = { COL: "salesMonth", CLOSE: "salesClose", fromWorkbook, month, headline, reportText, catOf, chOfComment, won, short, slotOf, colorOf, lightBg, bldKpi, MISC_HEX: "#" + MISC_COLOR, BN, snapOf, snapB, diff, closeId, tot1 };
+  OPS.Sales = { COL: "salesMonth", CLOSE: "salesClose", fromWorkbook, fromSync, month, headline, reportText, catOf, chOfComment, won, short, slotOf, colorOf, lightBg, bldKpi, MISC_HEX: "#" + MISC_COLOR, BN, snapOf, snapB, diff, closeId, tot1 };
 })(typeof window !== "undefined" ? window : globalThis);

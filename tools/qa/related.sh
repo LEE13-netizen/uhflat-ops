@@ -34,7 +34,7 @@ for f in $FILES; do
     js/guest.js) addglob 'ui-guest.*' 'ui-stay.*' ui-resvsync ui-board-ci;;
     js/tpl.js) addglob 'ui-tpl.*';;
     js/search.js) addglob 'ui-search.*'; add base;;
-    js/sales.js) add ui-sales ui-settle-month ui-settle-monthly; add base;;
+    js/sales.js) add ui-sales ui-sales-sync ui-settle-month ui-settle-monthly; add base;;
     js/rooms.js|js/seocho-ct.js|js/stays.js) addglob 'ui-ct.*' 'ui-stay.*' ui-sheetdiff ui-dropstay ui-hidrow ui-cleantype ui-resvsync; add base;;
     web/auth.js|web/space-intro.js|web/pledge.js|web/config.js|index.html) add ui-space-intro ui-login-v3 ui-login-con ui-gate-back ui-boot-cover ui-brand ui-signup ui-auth-tab ui-pledge ui-loginen ui-ver;;
     web/audit.js|web/auditlog.js) addglob 'ui-audit.*';;

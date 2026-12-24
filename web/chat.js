@@ -441,6 +441,10 @@
   const bldAsk = p => !!p.room && !p.rid && (p.need === "bld" || (!p.need && p.kind === "clean"));   // 두 동에 같은 호수라 동을 골라야 하는 건
   const bldBtns = (m, p, i) => `<span class="chbld">${["main", "annex"].map(b => `<button type="button" class="btn sm" data-chbld="${m.id}${i == null ? "" : "|" + i}|${b}">${BN[b]} ${esc(p.room)}</button>`).join("")}</span>`;
   const ST = { open: "접수", doing: "진행 중", done: "✓ 완료", cancel: "취소", fail: "못 함" };
+  // 2026-12-24 책자 만들며 찾음: 하우스맨이 [일부만]으로 끝내도 여기에는 「✓ 완료」로만 보여 프론트가 덜 간 것을 몰랐다 → 일부 완료 · 못 함은 적은 까닭까지. 서버 상태(chat_ref_status)는 그대로
+  const dlvEnd = (col, ref, st) => { const d = col === "deliveries" && (st === "done" || st === "fail") && OPS.dlvDoc ? OPS.dlvDoc(ref) : null; return !d ? null : d.done && d.done.partial ? ["fail", "일부 완료", d.done.note] : d.fail ? ["fail", ST.fail, d.fail.why] : null; };
+  const endTxt = (col, ref, st) => { const e = dlvEnd(col, ref, st); return `<b>${esc(e ? e[1] : ST[st] || st)}</b>${e && e[2] ? " — " + esc(e[2]) : ""}`; };
+  const endCls = (col, ref, st) => (dlvEnd(col, ref, st) || [st])[0];
   const itemTxt = p => (p.items || []).map(x => { const D = OPS.Desk, it = D && (D.ITEMS.concat(D.TASKS || [])).find(i => i.id === x.id); return (it ? it.ko : x.id) + (x.qty > 1 ? " " + x.qty : ""); }).join(" · ");
   const roomTxt = p => p.rid ? (BN[String(p.rid).split("-")[0]] || "") + " " + (p.room || String(p.rid).split("-").slice(1).join("-")) : "";
   const NEED = { room: "호수를 넣으면 기록으로 보냅니다", bld: "본관 · 신관 — 보낸 뒤 1번 고르기", check: "확인 필요" };
@@ -593,7 +597,7 @@
       if (!r) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${failOf(m.id, i) ? "<b>기록 안 됨</b> — " + esc(failOf(m.id, i)) : "기록 없음"}${mine || isHead() ? ` <button type="button" class="btn sm" data-chmk="${k}">다시 만들기</button>` : ""}</li>`;
       const st = r.gone ? "cancel" : r.state, open = st === "open" || st === "doing";
       const can = open && canDone(r.col), cx = open && cxOk(m, r.col);
-      const hw = howTxt(m, i); return `<li class="s-${esc(st)}">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""}${hw ? " · " + hw : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${k}">${r.col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${k}">취소</button>` : ""}</li>`;
+      const hw = howTxt(m, i); return `<li class="s-${esc(endCls(r.col, r.ref, st))}">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""}${hw ? " · " + hw : ""} · ${endTxt(r.col, r.ref, st)}${can ? ` <button type="button" class="btn sm chdone" data-chdone="${k}">${r.col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${k}">취소</button>` : ""}</li>`;
     }).join("");
     return `<div class="chres chmulti">→ 이 글에서 ${mp.list.length}건${mp.over ? ` · ⚠ 10건 넘음 — 나머지 ${mp.over}건은 다시 보내 주세요` : ""}<ol>${rows}</ol></div>`;
   }
@@ -782,7 +786,7 @@
       : `<div class="chres s-cancel">→ ${esc(roomTxt(p).trim())}${itemTxt(p) ? " " + esc(itemTxt(p)) : ""} 불출 · <b>되돌림(취소)</b></div>`;
     const open = st === "open" || st === "doing", can = open && canDone(m.ref_col);
     const cx = open && cxOk(m, m.ref_col);   // 결정 387 = 가: 여러 건 줄과 같은 조건
-    const hw = howTxt(m); return `<div class="chres s-${esc(st)}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""}${hw ? " · " + hw : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${m.id}">취소</button>` : ""}</div>`;
+    const hw = howTxt(m); return `<div class="chres s-${esc(endCls(m.ref_col, m.ref_id, st))}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""}${hw ? " · " + hw : ""} · ${endTxt(m.ref_col, m.ref_id, st)}${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${m.id}">취소</button>` : ""}</div>`;
   }
   // 이미 한 불출(결정 331 = 가): 글에 한 일을 쓴 말이 있으면(서버는 done 칸을 남기지 않음 → 이 기기에서 같은 규칙으로 다시 읽음)
   const doneOf = m => !!(m && m.kind === "user" && CD() && (m.parse && m.parse.done || (CD().parse(m.body || "") || {}).done));

@@ -487,6 +487,7 @@
   // 24시간 운영이라 시계로 선을 긋지 않는다. 근무를 넘겨받는 순간("인수 확인")이 경계다.
   // 누르기 전까지는 앞 근무의 일. 아무도 안 눌렀을 때만 근무 시작 시각(주간·야간 시작)을 기준으로 "넘어온 것"을 보여 준다.
   const COL_HO = "handoffs";
+  OPS.dlvDoc = id => (st.delivAll || []).find(d => d.id === id) || null;   // 채팅 결과 줄이 불출의 끝난 까닭(일부만 · 못 함)을 읽음(web/chat.js)
   function dayFilter() {
     const t = st.today = OPS.ymd(Date.now());
     st.deliv = (st.delivAll || []).filter(d => d.date === t || OPS.Desk.isOpen(d));

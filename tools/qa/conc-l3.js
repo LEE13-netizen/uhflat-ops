@@ -183,7 +183,7 @@ const cerr = console.error; console.error = (...a) => cerr(...a.map(v => String(
       else await step(+k); }
   } catch (e) { stop = e.message; }
   const last = out.steps[out.steps.length - 1];
-  if (!CHECK && !OLD && Date.now() - T0 < 510e3 && !(last && last.slow && last.slow.over5)) {   // 서버가 멈칫했으면(5초 넘은 요청) 기다리지 않고 바로 연결을 닫는다   // 안전망(1분)까지 기다린 뒤에도 없는 글 = 앱 화면에서 끝까지 안 보이는 글
+  if (!CHECK && !OLD && out.all.length && Date.now() - T0 < 510e3 && !(last && last.slow && last.slow.over5)) {   // 서버가 멈칫했으면(5초 넘은 요청) 기다리지 않고 바로 연결을 닫는다   // 안전망(1분)까지 기다린 뒤에도 없는 글 = 앱 화면에서 끝까지 안 보이는 글
     await wait(65e3); let tot = 0, lost = 0; for (const x of conns) for (const b of out.all) if (b.n > x.n) { tot++; if (!x.raw[b.body] && !x.fill[b.body]) lost++; } out.lostForever = lost + '/' + tot; console.log('끝까지 못 본 글(화면 × 글)', out.lostForever);
   }
   out.totalMs = Date.now() - T0; out.stop = stop;

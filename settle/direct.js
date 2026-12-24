@@ -32,9 +32,10 @@
       // 앞 달 자료를 읽지 않은 화면에서도 같은 금액: 읽은 밤이 모자라면 한 밤 금액 × 박수(칸 하나를 박수로 나눈 값이라 같음)
       const amt = Math.round([...e.r.values()].reduce((a, c) => a + (c.n < c.all ? c.s / c.n * c.all : c.s), 0));
       return { d: e.d, ch: e.ch, bld: e.bld, room: roomTxt(rs[0]) + (rs.length > 1 ? ` 외 ${rs.length - 1}실` : ""), l4: e.l4, amt };
-    }).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.room < b.room ? -1 : 1));
+    }).filter(b => b.amt).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.room < b.room ? -1 : 1));
   }
   const isDirect = x => String(x.cause || "").indexOf(OK) === 0 || String(x.cause || "").indexOf(NO) === 0;
+  // (0원 예약은 확인할 금액이 없어 목록에 넣지 않는다 — 2026-12-24 Ops 11기)
   // 지금 상태: todo 확인 전 · 취소함 / changed 확인 뒤 예약표 금액이 바뀜 / ok 확인함(말로 적은 특이사항 포함)
   function judge(b, issues) {
     const I = G.SettleIssues, k = I.key(b.d, b.room, b.l4), L = (issues || []).map((x, i) => [x, i]).filter(([x]) => (x.kind === "daily" || x.kind === "month") && I.keyOf(x) === k)

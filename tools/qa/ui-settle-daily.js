@@ -53,7 +53,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
   const stepTxt = () => pg.evaluate(() => { const e = document.getElementById('steps'); return { t: e ? e.textContent.replace(/\s+/g, ' ').trim() : '', now: e && e.querySelector('.now') ? e.querySelector('.now').textContent.trim() : '' }; });
   const step0 = await stepTxt();
   const files = [sheet, agPath].map(p => [path.basename(p), Array.from(fs.readFileSync(p))]);
-  const put = list => pg.evaluate(async fs2 => { await window.__settleTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, list);
+  const put = async list => { await pg.evaluate(async fs2 => { await window.__settleTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, list); for (const q of ['#dAll:not([hidden])', '#probs [data-tga][aria-expanded=false]']) await pg.evaluate(s => { const b = document.querySelector(s); if (b) b.click(); }, q); };   // PR 2: 처음엔 하루 · 접힘 → 기간 전체 · 모두 펼치기
   await put(files);
   await pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
   const got = await pg.evaluate(() => ({

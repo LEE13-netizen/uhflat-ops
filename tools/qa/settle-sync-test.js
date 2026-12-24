@@ -126,7 +126,7 @@ const s1 = CORE.stampLedger(L0, null, 'T1'), s2 = CORE.stampLedger([L0[0], Objec
 const s3 = CORE.stampLedger([L0[0]], s2, 'T3');
 ok(s1.every(l => l.t === 'T1') && s2.find(l => l.id === 'A').t === 'T1' && s2.find(l => l.id === 'B').t === 'T2' && s2.find(l => l.id === 'C').t === 'T2' && s3.find(l => l.id === 'B').gone && s3.find(l => l.id === 'B').t === 'T3' && CORE.stampLedger([L0[0]], s3, 'T4').find(l => l.id === 'B').t === 'T3', '장부 바뀐 시각: 같은 줄 = 이전 시각 · 바뀐 줄 · 새 줄 = 지금 · 사라진 줄 = gone(처음 사라진 시각 유지)');
 // D) 화면 계산 묶음(settle/daily.js · month-calc.js · sheet-mode.js): 파일 방식 vs 연동 자료 방식이 같은 결과, 화면에 가짜 번호가 보이지 않음
-const LGR = fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8'), DLY = fs.readFileSync(path.join(ROOT, 'settle/daily.js'), 'utf8'), MON = fs.readFileSync(path.join(ROOT, 'settle/month-calc.js'), 'utf8'), SMD = fs.readFileSync(path.join(ROOT, 'settle/sheet-mode.js'), 'utf8');
+const LGR = fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8') + ';' + fs.readFileSync(path.join(ROOT, 'settle/flat.js'), 'utf8'), DLY = fs.readFileSync(path.join(ROOT, 'settle/daily.js'), 'utf8'), MON = fs.readFileSync(path.join(ROOT, 'settle/month-calc.js'), 'utf8'), SMD = fs.readFileSync(path.join(ROOT, 'settle/sheet-mode.js'), 'utf8');
 const scr = () => { const w = { XLSX: X }; const c = vm.createContext({ XLSX: X, console, window: w, TextEncoder }); c.globalThis = c; [REC, SYNC, SMD, LGR, fs.readFileSync(path.join(ROOT, 'settle/judge.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'settle/infile.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'settle/filepick.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'settle/cover.js'), 'utf8'), DLY, MON].forEach(t => vm.runInContext(t, c)); return w; };   // 화면처럼 ledger.js도(일일 「예약표」 금액 = 장부)
 const files = names => names.map(n => ({ name: n, bytes: bytes(n), sha256: n }));
 const sync = { parts: parts.map(p => ({ ym: p.ym, bld: p.bld, payload: p.payload })), salt: SALT };
@@ -307,7 +307,7 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   ok(/설명 안 됨 \+10,000원/.test(X.line({ file: true, diff: 10000 }, [])) && !/설명 안 됨/.test(X.line({ file: true, diff: 10000 }, [['금액 다름', 10000]])), 'C 설명 못 한 차이는 「설명 안 됨」으로 보임 · 다 설명되면 안 보임');
 }
 // B(2026-12-22 대표 지시): 플랫폼 색 · 순서 = 엔진 기본 표(예약표 「플랫폼 색상」과 같은 값)와 같고, 금액이 아니라 그 순서로 고정
-{ const w = {}; vm.runInContext(fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8'), vm.createContext({ window: w, console }));
+{ const w = {}; vm.runInContext(LGR, vm.createContext({ window: w, console }));
   const LG = w.SettleLedger, src = fs.readFileSync(path.join(ROOT, 'js/settle/recon.js'), 'utf8');
   const eng = [...src.match(/const PLATFORM_COLORS_DEFAULT = \{([\s\S]*?)\};/)[1].matchAll(/"?([^":\n]+)"?: "(#[0-9A-F]{6})"/g)].map(m => [m[1].trim(), m[2]]);
   ok(eng.length > 10 && JSON.stringify(eng) === JSON.stringify(LG.PLAT_COLORS), 'B 화면 플랫폼 색 표 = 엔진 PLATFORM_COLORS_DEFAULT(값 · 순서 같음, ' + eng.length + '개)');
@@ -354,7 +354,7 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   // 번호 · 방이 없는 줄: 특이사항 하나가 하나만 덮음
   const blank = [2, 3].map(i => ({ i, date: '2026-11-15', room: '', l4: '', bld: '' })), nb = [{ occurred_on: '2026-11-15', room: null, res_last4: null }];
   ok(of('2026-11-15', { extra: blank, issues: nb }).n === 1 && of('2026-11-15', { extra: blank, issues: nb.concat(nb.map(x => Object.assign({}, x))) }).k === 'done', 'D 번호 · 방 없는 예약 둘은 특이사항 둘이 있어야 정리됨');
-  const T = DS.sum([{ k: 'ok', miss: [] }, { k: 'left', d: 'x', miss: [] }, { k: 'pre', miss: [] }]); ok(T.text === '3일 중 일치 1 · 확인 남음 1 · 대조 전 1' && T.kind === 'bad' && T.next.d === 'x' && DS.sum([{ k: 'ok', miss: [] }, { k: 'pre', miss: [] }]).kind === 'wait', 'D 월 한 줄 · 대조 전이 하나라도 있으면 끝난 것으로 보이지 않음');
+  const T = DS.sum([{ k: 'ok', miss: [] }, { k: 'left', d: 'x', miss: [] }, { k: 'pre', miss: [] }]); ok(T.text === '3일 중 일치 1 · 고칠 날 1 · 대조 전 1' && T.kind === 'bad' && T.next.d === 'x' && DS.sum([{ k: 'ok', miss: [] }, { k: 'pre', miss: [] }]).kind === 'wait', 'D 월 한 줄 · 대조 전이 하나라도 있으면 끝난 것으로 보이지 않음');
 }
 // 재검수 ③(Ops 11기): 묶음은 있는데 칸이 0인 달 — 대조하지 않은 것을 「정상 완료」 · 「통과」로 보이지 않는다
 { const w = scr(), RE = w.OPS.Settle.recon; ['settle/daystate.js', 'settle/selfcheck.js'].forEach(f => { if (!w[f.includes('day') ? 'SettleDayState' : 'SettleSelfCheck']) { const g = vm.createContext({ console, window: w }); vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), g); } });

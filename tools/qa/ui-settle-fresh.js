@@ -18,11 +18,12 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8765/', W = process.env.S || 
   const shot = (pg, n) => pg.screenshot({ path: path.join(W, 'shots', n + '.png') }).catch(() => {});
   // C9
   { const pg = await open(pack(cross, 6e5)); await go(pg, 'month.html?grade=detail'); await put(pg, '__settleMonthTake', f1); await pg.selectOption('#monSel', '2026-12').catch(() => {}); await pg.waitForTimeout(300);
+    await pg.evaluate(() => { const b = document.querySelector('#probs [data-tga][aria-expanded=false]'); if (b) b.click(); });   // PR 2: 플랫폼 줄은 처음에 접혀 있음
     await pg.click('#probs button[data-issue]'); await pg.fill('#probs form textarea', '월 경계 시험 특이사항'); await pg.click('#probs form button[type=submit]'); await pg.waitForTimeout(400);
     const saved = await pg.evaluate(() => JSON.parse(localStorage.getItem('opsSettleLocal:v1')).issues.map(x => [x.period, x.occurred_on, x.kind]));
     await go(pg, 'month.html?grade=detail'); await pg.selectOption('#amtMon', '2026-12'); await pg.waitForTimeout(400); const t = await pg.evaluate(() => { const x = document.querySelector('#issMon'); return x.hidden ? '' : x.innerText.replace(/\s+/g, ' '); });
     rec('C9 11/30 체크인 예약의 특이사항: 새로고침 뒤 12월 목록에 보임', saved.length === 1 && saved[0][0] === '2026-11' && /특이사항 1건 · 앞 달 체크인 1건 포함/.test(t) && /월 경계 시험 특이사항/.test(t), JSON.stringify(saved) + ' ' + t.slice(0, 120)); await pg.evaluate(() => document.querySelector('#issMon').scrollIntoView()); await shot(pg, 'settle-fresh-iss');
-    await put(pg, '__settleMonthTake', f1); await pg.selectOption('#monSel', '2026-12').catch(() => {}); await pg.waitForTimeout(500); const p = await pg.innerText('#probs');
+    await put(pg, '__settleMonthTake', f1); await pg.selectOption('#monSel', '2026-12').catch(() => {}); await pg.waitForTimeout(500); await pg.evaluate(() => { const b = document.querySelector('#probs [data-tga][aria-expanded=false]'); if (b) b.click(); }); const p = await pg.innerText('#probs');
     rec('C9 파일을 다시 올리면 그 예약 줄에도 적은 것이 보임', /월 경계 시험 특이사항/.test(p), (p.match(/.{0,60}월 경계 시험.{0,30}/s) || [''])[0].replace(/\s+/g, ' '));
     await pg.selectOption('#amtMon', '2027-01'); await pg.waitForTimeout(400); const n = await pg.evaluate(() => document.querySelector('#issMon').hidden); rec('C9 이어지지 않은 달(1월)에는 안 보임', n, String(n)); await pg.context().close(); }
   // C16

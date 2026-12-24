@@ -51,7 +51,7 @@
         if ((L.isNoCh(ch) || ch === "채널 미확인") && e.n_zero && e.n_zero >= Math.max(e.n_skip || 0, (e.n_all || 0) - (e.n_ok || 0) - (e.n_bad || 0))) return;   // 0원이고 메모뿐인 칸(점검 등)은 대조할 것이 없음(F9)
         n += e.n_ok || 0; if (e.n_prev) { np += e.n_prev; pv += e.n_prev; }   // 지난달부터 묵은 예약 = 그날 체크인이 아님 → 월 정산에서 확인, 이 날은 막지 않음
         const file = files.has(ch) || !!e.platform;
-        if (e.n_skip > 0) { miss.push(L.isNoCh(ch) || ch === "채널 미확인" ? `채널 모름 ${e.n_skip}건` : file ? `${ch} 파일 기간 밖 ${e.n_skip}건` : `${ch} 파일 없음`); return; }   // 대조 안 한 예약의 금액이 섞여 있어 나머지를 말할 수 없음
+        if (e.n_skip > 0) { miss.push(L.isNoCh(ch) || ch === "채널 미확인" ? `채널 모름 ${e.n_skip}건` : e.n_nop && e.n_nop >= e.n_skip ? `1일 예약 ${e.n_nop}건 확인 못 함(앞 달 예약표 없음)` : file ? `${ch} 파일 기간 밖 ${e.n_skip}건` : `${ch} 파일 없음`); return; }   // 대조 안 한 예약의 금액이 섞여 있어 나머지를 말할 수 없음
         if (!file && e.n_all > 0 && !e.n_ok && !e.n_bad) { miss.push(L.isNoCh(ch) || ch === "채널 미확인" ? `채널 모름 ${e.n_all}건` : `${ch} 파일 없음`); return; }   // 장부에는 예약이 있는데 파일이 없어 대조하지 않음(C8 뒤로 n_skip에 안 잡힘) — 「일치」가 아니다
         if (e.n_miss) miss.push(`${ch} 예약표에 있는데 대조 못 함 ${e.n_miss}건`);
         const P = X.parts({ file, diff: file ? e.sheet - e.platform : null }, all.filter(p => p.ch === ch && mine(p)).map(p => ["", p.v]).concat((r.items || []).filter(x => x.d === d && x.ch === ch && mine(x)).map(x => ["", x.v])));

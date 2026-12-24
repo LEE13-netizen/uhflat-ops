@@ -5,8 +5,8 @@ Flow: Start shift → See my rooms → Clean → Record → End shift
 === When you arrive
 
 ## Starting your shift |start
-Log in with your name and 6-digit PIN. Read the pledge, tick the box, and tap [Agree and start]. Then tap [Start shift]. Your rooms for today appear.
-If you see "Waiting for rooms", wait. Your supervisor will give you rooms.
+Choose your department, then enter your name and 6-digit PIN. Read the pledge, tick the box, and tap [Agree and start]. Then tap [Start shift]. Your rooms for today appear.
+If you see "Waiting for rooms", or a room is missing, tell your supervisor or a houseman.
 
 ## Your first day: turn on alerts |push
 Tap [Turn on alerts], then "Allow". Your phone will ring for new rooms and requests, even when it is locked.
@@ -75,7 +75,7 @@ Note: Never do this for practice. Even writing "smoke on 4F" alerts everyone.
 Scroll down to "My recent records" and tap [Undo]. If that does not work, tell your supervisor.
 
 ## It did not save |fail
-Tap [Send again]. If the internet is weak in the room, step into the hallway and try again. Do not close the screen before it is sent.
+Tap [Send again]. Do not refresh first, or your record will be lost. If the internet is weak, step into the hallway. If it still fails, call your supervisor.
 
 === Going home
 
@@ -88,4 +88,3 @@ Check that "Left" shows 0, then tap [End shift]. If you still have rooms, tell y
 - Not finished yesterday | At the top, tap [Finish it] next to "Started yesterday".
 - Rooms you finished | Open "Done" at the end of the list.
 - Sound on or off | Tap the bell at the top.
-- You cannot see your room | Tell your supervisor or a houseman.

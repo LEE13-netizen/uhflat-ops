@@ -1,9 +1,13 @@
 // OPS 사용 가이드 책자(직급마다 A4 여러 쪽) — 근거: 2026-12-24 대표 지적(Ops 11기 전달) "사용 법 전체적으로 가이드해줘야지 숫자랑 이거 빨간색 좀 너무 심하다"
 // 쓰는 법(저장소 맨 위에서): node tools/guide/build-book.js 프론트 → docs/사용가이드/책자/<이름>.pdf
 // 글 = 책자/<이름>.md, 그림 = 책자/<이름>-그림/. 줄 규칙: `## 상황 |그림` · `=== 묶음` · `---` 쪽 나눔 · `주의: …` · `- 찾는 것 | 여는 곳` · `@조각.md`(따로 둔 상황을 끼움)
+// 한 벌: node tools/guide/build-book.js 전체 → 직급별 PDF + 표지 한 쪽(직급 → 쪽, 판 날짜)을 붙인 묶음 하나. 판 날짜 = 만든 날(한국), 바꾸려면 끝에 2026-12-27처럼 적음
 // 색은 검정 · 회색 · 흰색만. 붉은색은 「긴급」 두 글자에만(|urgent 상황 = 가는 테두리 상자)
 const fs = require('fs'), path = require('path'), { chromium } = require('playwright');
 const DIR = path.join(__dirname, '../../docs/사용가이드/책자');
+// 책 이름 = [직원이 받는 파일 이름, 표지에 적는 누구 것] — 순서 = 묶음 순서
+const BOOKS = { '프론트': ['프론트', '프론트 직원'], '룸메이드': ['룸메이드', '룸메이드'], 'Room-attendant': ['Room attendant (English)', 'Room attendants (English)'], '하우스맨': ['하우스맨', '하우스맨'], '시설': ['시설', '시설 직원'], '키핑부서장': ['키핑 부서장', '키핑 부서장'], '부서장': ['부서장 공통', '모든 부서장이 함께 보는 것'], '관리': ['관리 · OWNER', '관리 부서 · SYSTEM OWNER'] };
+const fileOf = n => 'OPS 사용가이드 - ' + (BOOKS[n] || [n])[0].replace(' · ', ' ') + '.pdf';
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const txt = s => esc(s).replace(/\[(긴급|Emergency)\]/g, '<b class="red">$1</b>').replace(/\[([^\]]+)\]/g, '<b>[$1]</b>')
   .replace(/(「[^」<]{1,14}」|<b>\[[^\]]{1,12}\]<\/b>)([가-힣]{0,3})(?![가-힣])/g, '<span class="nb">$1$2</span>');   // 단추 · 화면 이름과 조사는 줄에서 갈라지지 않게
@@ -23,7 +27,7 @@ function whole(name, l) {
   }).join('');
   return `<svg class="whole" style="font-size:${fz.toFixed(1)}px" viewBox="0 ${-G} ${W} ${h + 2 * G}"><image href="data:image/png;base64,${b.toString('base64')}" x="${ox}" width="${w}" height="${h}"/><rect x="${ox}" width="${w}" height="${h}" fill="none" stroke="#C9C9C6"/>${m}</svg>`;
 }
-function build(name, cuts) {
+function build(name, cuts, all) {   // all = 묶음에서의 앞 쪽수(쪽 번호를 이어서 적음) → 쪽 HTML만 돌려줌
   const src = fs.readFileSync(path.join(DIR, name + '.md'), 'utf8').replace(/^@(.+)$/gm, (_, f) => fs.readFileSync(path.join(DIR, f), 'utf8').trim());
   const items = [], toc = []; let title = '', flow = '', cur = null, grp = '', maxH = 0;   // items = 책 순서대로(묶음 이름 · 상황 · 전체 화면 · 찾는 것), g = 속한 묶음
   const add = (k, h) => { cur = null; items.push({ k, h, g: grp }); };
@@ -49,7 +53,7 @@ function build(name, cuts) {
   const sit = s => typeof s === 'string' ? s : s.raw ? s.raw.replace(/^<\w+/, m => m + ` data-i="${s.i}"`) : `<section data-i="${s.i}" class="s${s.k === 'urgent' ? ' urg' : ''}"><div class="pic">${pic(name, s.img)}</div><div class="tx"><h3>${s.k === 'urgent' ? `${esc(s.t)} <span class="red">${/[가-힣]/.test(s.t) ? '긴급' : 'Emergency'}</span>` : esc(s.t)}</h3>${s.p.map(x => /^(주의|Note):/.test(x) ? `<p class="c"><b>${x.split(':')[0]}</b> ${txt(x.replace(/^[^:]+:/, '').trim())}</p>` : `<p>${txt(x)}</p>`).join('')}</div></section>`;
   const steps = flow.split('→').map(x => `<span>${esc(x.trim())}</span>`).join('<i>→</i>');
   const list = toc.map(([t, p]) => `<div><span>${esc(t)}</span><em>${p}</em></div>`).join('');
-  const css = (maxH ? `.pic img{width:auto!important;max-width:82mm;max-height:${maxH}mm}` : '') + `@page{size:A4;margin:0}*{box-sizing:border-box}html{-webkit-print-color-adjust:exact}body{margin:0;font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif;color:#1D1D1F;font-size:10.5pt;line-height:1.62;word-break:keep-all;font-feature-settings:"halt"}
+  const css = `.mh .pic img{width:auto!important;max-width:82mm;max-height:var(--mh)}@page{size:A4;margin:0}*{box-sizing:border-box}html{-webkit-print-color-adjust:exact}body{margin:0;font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif;color:#1D1D1F;font-size:10.5pt;line-height:1.62;word-break:keep-all;font-feature-settings:"halt"}
 .pg{width:210mm;height:297mm;padding:13mm 14mm 14mm;position:relative;overflow:hidden;break-after:page;display:flex;flex-direction:column}.pg:last-child{break-after:auto}
 h1{font-size:25pt;line-height:1.2;margin:2mm 0 5mm;letter-spacing:-.02em}
 .flow{display:flex;justify-content:space-between;align-items:center;border-top:1.2pt solid #1D1D1F;border-bottom:.5pt solid #C9C9C6;padding:3.6mm 1mm;font-weight:700;font-size:11pt}.flow i{color:#9A9A97;font-style:normal;font-weight:400}
@@ -60,12 +64,14 @@ h2{font-size:10pt;font-weight:700;color:#6F6F6F;margin:0 0 1mm;padding-bottom:1m
 .urg{border:.8pt solid #1D1D1F!important;border-radius:2mm;padding:3.6mm 4mm;margin:2mm -4mm}.urg+.s{border-top:0}
 .etc{display:flex;gap:6mm;padding:1.3mm 0;border-bottom:.4pt solid #E3E3E0;font-size:10.5pt;line-height:1.5}.etc>b{width:62mm;flex:none}.etc span b{font-weight:700}
 .ft{position:absolute;left:14mm;right:14mm;bottom:6.5mm;display:flex;justify-content:space-between;color:#6F6F6F;font-size:8.5pt}`;
-  const body = pages.map((p, i) => `<div class="pg">${i ? '' : `<h1>${esc(title)}</h1><div class="flow">${steps}</div><div class="toc">${list}</div>`}${p.map(sit).join('')}<div class="ft"><span>${esc(title)}</span><span>${i + 1} / ${pages.length}</span></div></div>`).join('');
+  const body = pages.map((p, i) => `<div class="pg${maxH ? ' mh' : ''}"${maxH ? ` style="--mh:${maxH}mm"` : ''}>${i ? '' : `<h1>${esc(title)}</h1><div class="flow">${steps}</div><div class="toc">${list}</div>`}${p.map(sit).join('')}<div class="ft"><span>${esc(title)}</span><span>${i + 1} / ${pages.length}${all == null ? '' : ` · 전체 ${all + i + 1}쪽`}</span></div></div>`).join('');
+  if (all != null) return { body, n: pages.length, css };
   return `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style>${body}`;
 }
 (async () => {
   const b = await chromium.launch();
-  for (const name of process.argv.slice(2)) {
+  const args = process.argv.slice(2), one = args.includes('전체'), day = args.find(x => /^\d{4}-\d\d-\d\d$/.test(x)) || new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), done = {};
+  for (const name of one ? Object.keys(BOOKS) : args) {
     const p = await b.newPage({ viewport: { width: 794, height: 1123 } }), cuts = [];
     for (let n = 0; n < 60; n++) {   // 한 쪽에 들어가는 만큼 채우고, 넘치는 첫 자리에서 다음 쪽으로(묶음 이름만 쪽 끝에 남지 않게)
       await p.setContent(build(name, cuts)); await p.evaluate(() => document.fonts.ready);
@@ -75,7 +81,14 @@ h2{font-size:10pt;font-weight:700;color:#6F6F6F;margin:0 0 1mm;padding-bottom:1m
     }
     const bad = await p.evaluate(() => [...document.querySelectorAll('.pg')].map((g, i) => { const f = g.querySelector('.ft').getBoundingClientRect().top, l = g.querySelector('.ft').previousElementSibling.getBoundingClientRect().bottom; return `${i + 1}쪽 남은 높이 ${Math.round((f - l) / 3.78)}mm`; }));
     console.log(name, bad.join(' · ')); if (bad.some(x => / -\d/.test(x))) process.exitCode = 1;   // 넘치면 실패(글이 잘린 채 나가지 않게)
-    await p.pdf({ path: path.join(DIR, name + '.pdf'), printBackground: true, preferCSSPageSize: true }); await p.close();
+    await p.pdf({ path: path.join(DIR, fileOf(name)), printBackground: true, preferCSSPageSize: true }); await p.close(); done[name] = cuts;
+  }
+  if (one) {   // 묶음: 표지 1쪽 + 모든 책(쪽 번호 이어서)
+    let at = 1, rows = '', body = '', css = '';
+    for (const n of Object.keys(BOOKS)) { const r = build(n, done[n], at); rows += `<div><b>${esc(BOOKS[n][1])}</b><em>${at + 1}</em></div>`; body += r.body; css = r.css; at += r.n; }
+    const cover = `<div class="pg"><div style="margin-top:46mm"><h1 style="font-size:34pt">UHC OPS 사용 가이드</h1><div class="cv">${rows}</div><p class="cn">내 직급의 쪽부터 봅니다. 부서장은 자기 부서 것과 부서장 공통을 함께 봅니다. 쪽 아래 오른쪽의 「전체 ○쪽」이 이 숫자입니다.</p></div><div class="ft"><span>${day} 판</span><span>전체 ${at}쪽</span></div></div>`;
+    const p = await b.newPage(); await p.setContent(`<!doctype html><meta charset="utf-8"><title>UHC OPS 사용 가이드 ${day}</title><style>${css}.cv{border-top:1.2pt solid #1D1D1F;margin-top:9mm}.cv div{display:flex;justify-content:space-between;padding:3mm 1mm;border-bottom:.4pt solid #D6D6D3;font-size:14pt}.cv em{font-style:normal;color:#6F6F6F}.cn{color:#4A4A48;margin-top:7mm}</style>${cover}${body}`);
+    await p.evaluate(() => document.fonts.ready); await p.pdf({ path: path.join(DIR, 'OPS 사용가이드 - 전체.pdf'), printBackground: true, preferCSSPageSize: true }); console.log('전체', at + '쪽 ·', day);
   }
   await b.close();
 })();

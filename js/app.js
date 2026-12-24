@@ -4590,6 +4590,15 @@
   }
   const inspKindName = k => (k === "out" ? "퇴실 청소" : k === "stay" ? "재실 청소" : "인스펙만");
   const inspSec = i => { const t = OPS.HkInsp.took(i); return t == null ? "" : t < 60000 ? Math.max(1, Math.round(t / 1000)) + "초" : Math.round(t / 60000) + "분"; };
+  // 2026-12-24 Ops 11기: 「인스펙 대기 n」을 누르면 배치도(인스펙 단추 없음)가 아니라 [체크 보기 · 인스펙 ▶]가 있는 청소표 카드로. 카드가 안 나오는 때(이틀 전 날짜 · 권한 없음)는 false → 예전처럼 배치도 거르기
+  function goInspWait() {
+    if (!OPS.HkInsp || !inspFinal() || pastLock()) return false;
+    const L = svcRows().filter(x => (!bScoped() || x.r.b === st.rb) && (inspWait(x) || inspNoList(x))); if (!L.length) return false;
+    if (multiB() && !L.some(x => x.r.b === st.svcB)) st.svcB = L[0].r.b;
+    st.tab = "svc"; st.bf = ""; st.fxList = false; st.asgBoard = false; render(); toTop();
+    const c = $("inspWait"); if (c) try { c.scrollIntoView({ block: "start", behavior: "instant" }); } catch (e) { c.scrollIntoView(); }
+    return !!c;
+  }
   // [web] 2026-12-12 결정 217 · ②(b): 「인스펙 대기」 — 룸메이드가 청소하며 체크한 퇴실 방. 키핑 부서장 · 하우스맨(+ 책임자 · OWNER)이 체크 목록을 보고 [✔ 인스펙 완료]
   function inspWaitCard() {
     if (!OPS.HkInsp || !inspFinal() || pastLock() || !(st.role === "HK" || OPS.isMgr(st.role))) return "";
@@ -11116,6 +11125,7 @@
     { const of = e.target.closest("[data-obfold]"); if (of) { const k = of.dataset.obfold; uClick.at = 0;/* 펴고 접기만 하는 단추 — 곧바로 다른 곳에서 온 저장을 이 단추가 저장한 것처럼 알리지 않게 */ st.obFold = st.obFold === k ? "" : k; paintOpenBar(); return; } }   // 결정 473: 다른 부서 · 새 분실물 펼침
     if (e.target.closest("[data-obmore]")) { st.obMore = !st.obMore; paintOpenBar(); return; }   // [web] 2026-12-18 띠 긴급 최대 3개 · +n 펼치기
     const gt = e.target.closest("[data-gotab]");
+    if (gt && gt.dataset.bfset === "c-insp" && goInspWait()) return;   // 「인스펙 대기 n」(띠 · 숫자 칸) → 단추가 있는 청소표 「인스펙 대기」로 바로
     if (gt) { st.tab = gt.dataset.gotab; st.bf = gt.dataset.bfset || ""; st.fxList = gt.dataset.fxlist === "1"; render(); toTop(); const ct = gt.dataset.ctabgo; if (ct && OPS.Chat && typeof OPS.Chat.tab === "function") { OPS.Chat.tab(ct); setTimeout(() => OPS.Chat.tab(ct), 150); } return; }   // R4: 커맨드 센터 탭까지(채팅 칸이 늦게 붙으면 한 번 더)
     if (e.target.closest("[data-fxlist='0']")) { st.fxList = false; render(); toTop(); return; }   // 「열린 하자」 목록(fxView) → 처리 대기 전체
     const bfb = e.target.closest("[data-bf]");

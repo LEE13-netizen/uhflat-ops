@@ -42,7 +42,7 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   rec('플랫폼 색 = 예약표 칸 색(아고다 EA9999 · 부킹닷컴 6D9EEB · 트립닷컴 45818E · 익스피디아 F6B26B · 디다트래블 8E7CC3)', /아고다=rgb\(234,153,153\)/.test(v.segBg) && /부킹닷컴=rgb\(109,158,235\)/.test(v.segBg) && /트립닷컴=rgb\(69,129,142\)/.test(v.segBg) && /익스피디아=rgb\(246,178,107\)/.test(v.segBg) && /디다트래블=rgb\(142,124,195\)/.test(v.segBg), v.segBg);
   rec('범례 색 점도 같은 색 · 밝은 색 위 비중 글자는 어두운 글자', /아고다=rgb\(234,153,153\)/.test(v.swBg) && /부킹닷컴=rgb\(109,158,235\)/.test(v.swBg) && v.segInk.split(' ').every(c => c === 'rgb(11,11,11)'), v.swBg.slice(0, 80) + ' / ' + v.segInk);
   // 2026-12-03: 본관 · 신관 따로(예약표 각 시트의 월 집계표 순서)
-  rec('본관 · 신관 표: 달성매출은 동별 금액, 월 집계표 값이 없는 시트는 "—"', /월 집계표와 같은 값/.test(v.bldH) && v.bld[0] === '항목|본관|신관|합계' && v.bld[1] === '달성매출|400,000|1,947,390|2,347,390' && v.bld[2] === '판매가능 객실|—|—|—' && v.bld[5] === 'ADR|—|—|—' && v.bld.length === 7, v.bld.join(' / '));
+  rec('본관 · 신관 표: 달성매출은 동별 금액, 월 집계표 값이 없는 시트는 "—"', /12\/2 09:00에 올린 파일 기준/.test(v.bldH) && !/같은 값/.test(v.bldH) && v.bld[0] === '항목|본관|신관|합계' && v.bld[1] === '달성매출|400,000|1,947,390|2,347,390' && v.bld[2] === '판매가능 객실|—|—|—' && v.bld[5] === 'ADR|—|—|—' && v.bld.length === 7, v.bld.join(' / '));
   rec('기타 결제 항목마다 본관 · 신관 금액', /본관 — · 신관 [\d,]+/.test(v.miscB), v.miscB);
   rec('카드 순서: 총 매출 → 본관 · 신관 → 특이사항 → 정산 마감 → 플랫폼 비중 → 기타 결제', /^본관,특이사항,정산,플랫폼,기타/.test(v.cardOrder), v.cardOrder);
   rec('플랫폼 표: 본관·신관·합계, 큰 것부터(취소 수수료 = 아고다)', v.rows[0] === '아고다|—|937,390|937,390' && v.rows[2] === '부킹닷컴|250,000|200,000|450,000' && v.rows.some(r => /^미확인\|/.test(r)), v.rows.join(' / '));
@@ -110,7 +110,7 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   const copy = async () => { await page.click('[data-na="copy"]'); await page.waitForTimeout(300); return (await page.evaluate(() => navigator.clipboard.readText())).split('\n'); };
   await page.click('[data-na="close"][data-b="main"]'); await page.waitForTimeout(500);
   let cl = await copy();
-  rec('보고서 복사 — 마감 기준 줄: 본관만 마감 → "본관 0차 마감 기준 · 신관 마감 전" + 지금 예약표 기준이라고 밝힘', /^정산 마감: 본관 0차 마감 기준\(12\/2 \d\d:\d\d 마감\) · 신관 마감 전 — 아래 숫자는 지금 올린 예약표 기준$/.test(cl[1]) && cl[2] === '', cl[1]);
+  rec('보고서 복사 — 마감 기준 줄: 본관만 마감 → "본관 0차 마감 기준 · 신관 마감 전" + 지금 예약표 기준이라고 밝힘', /^정산 마감: 본관 0차 마감 기준\(12\/2 \d\d:\d\d 마감\) · 신관 마감 전 — 아래 숫자는 지금 올린 예약표 기준$/.test(cl[1]) && /^숫자 기준: 12\/2 09:00에 올린 파일 기준/.test(cl[2]) && cl[3] === '', cl[1]);
   await page.click('[data-na="close"][data-b="annex"]'); await page.waitForTimeout(500);
   cl = await copy();
   rec('보고서 복사 — 두 동 모두 마감: "본관 0차 마감 기준 · 신관 0차 마감 기준"(덧붙임 없음)', /^정산 마감: 본관 0차 마감 기준\([^)]*\) · 신관 0차 마감 기준\([^)]*\)$/.test(cl[1]), cl[1]);

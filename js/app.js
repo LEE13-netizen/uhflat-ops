@@ -3258,7 +3258,7 @@
   function resvTop() {
     if (!canDrop() || !OPS.SB) return "";
     const rl = resvLine();
-    const miss = resvGuestMiss() && (!rl || st.resvSync.hold_at) ? `<p class="sub resvguest" role="status">손님 이름 · 연락처를 넣지 못함 — 다음 자동 읽기에서 다시 넣습니다</p>` : "";   // 멈춤 줄이 이미 까닭을 말할 때는 겹치지 않게
+    const miss = resvGuestMiss() && (!rl || st.resvSync.hold_at || rl.includes("resvyr")) ? `<p class="sub resvguest" role="status">손님 이름 · 연락처를 넣지 못함 — 다음 자동 읽기에서 다시 넣습니다</p>` : "";   // "자동 반영 멈춤" 줄이 이미 까닭을 말할 때만 숨김(큰 변화 대기 · 해 넘김 알림과는 함께)
     return (rl ? `<div class="resvtop">${rl}</div>` : "") + miss;
   }
   // [web] 2026-12-14 대표 결정 239(조건 2): 판 위에 "예약표 마지막 반영 n분 전" 늘 표시(정상일 때). 멈춤 · 대기는 위 경고가 대신.

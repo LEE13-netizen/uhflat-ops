@@ -69,6 +69,10 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   await yr({ src: 2025, warn: ['2026년 예약표를 읽지 못해 2025년 예약표로 반영합니다 <b>'] }); await go('work');
   const y1 = await p.evaluate(() => { const e = document.querySelector('#view .resvtop .resvyr'); return { t: e ? e.textContent.replace(/\s+/g, ' ').trim() : '', role: e && e.getAttribute('role'), sw: document.documentElement.scrollWidth <= innerWidth }; });
   rec('⑦-2 해 넘김 알림: 다른 메뉴에서도 화면 맨 위 한 줄(글자 그대로 · 넘침 없음)', /예약표 확인/.test(y1.t) && /읽지 못해/.test(y1.t) && /<b>/.test(y1.t) && y1.role === 'alert' && y1.sw, JSON.stringify(y1));
+  await fake(await gRow()); await go('work'); const y3 = await p.evaluate(() => ({ yr: document.querySelectorAll('#view .resvtop .resvyr').length, g: document.querySelectorAll('#view .resvguest').length }));
+  await fake(Object.assign(await gRow(), { last_ok_at: iso(await now() - 40 * 60000) })); await go('work'); const y4 = await p.evaluate(() => ({ stop: /자동 반영 멈춤/.test((document.querySelector('#view .resvtop') || {}).textContent || ''), g: document.querySelectorAll('#view .resvguest').length }));
+  rec('⑦-4 해 넘김 알림 + 손님만 실패: 둘 다 보임 · 멈춤 경고일 때는 멈춤 줄만', y3.yr === 1 && y3.g === 1 && y4.stop && y4.g === 0, JSON.stringify([y3, y4]));
+  await fake({ last_ok_at: iso(await now()), fail_streak: 0 });
   await yr({ src: 2025, warn: [] }); await go('board');
   const y2 = await p.evaluate(() => ({ a: (document.querySelector('#view .resvage') || {}).textContent || '', n: document.querySelectorAll('#view .resvyr').length }));
   rec('⑦-3 확인할 것이 없으면 경고 없이 "2025년 예약표 기준"', /2025년 예약표 기준/.test(y2.a) && y2.n === 0, JSON.stringify(y2));

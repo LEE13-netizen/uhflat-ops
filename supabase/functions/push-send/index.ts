@@ -9,10 +9,10 @@
 import { adminClient, json, cors, BRANCH } from "../_shared/common.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 await import("../_shared/webpush.js");
-const WP = (globalThis as any).OPS.WebPush;
+await import("../_shared/push-check.js");
+const WP = (globalThis as any).OPS.WebPush, PC = (globalThis as any).OPS.PushCheck;
 
 const SUBJECT = Deno.env.get("VAPID_SUBJECT") || "https://lee13-netizen.github.io/uhflat-ops/";
-const KIND_RE = /^[a-z][a-z0-9_]{0,19}$/, REF_RE = /^[A-Za-z0-9_:.-]{1,60}$/, URL_RE = /^(\?[A-Za-z0-9_=&.-]{1,120})?$/;   // URL = 누르면 열 주소의 ?… 부분(# 은 부서 고르기에 쓰여 쓰지 않음 — sw.js)
 const clip = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, n);
 
 // 비밀 비교: 길이가 같으면 끝까지 다 비교(앞 글자부터 맞는 만큼 빨리 끝나지 않게 — 시간으로 비밀을 짐작하지 못하게)
@@ -75,10 +75,9 @@ Deno.serve(async (req) => {
       if (!ok && sec && sec.length >= 16 && sec.length <= 200) { const r = await admin.rpc("chat_fn_secret_ok", { p: sec }); ok = !r.error && r.data === true; }
       if (!ok) return json(403, { error: "서버만 부를 수 있습니다." });
       await cfgInit(admin);   // 확인을 통과한 요청만 DB를 한 번 더 부름(익명 요청이 DB 호출을 늘리지 못하게)
-      const uids = Array.isArray(b.uids) ? (b.uids as unknown[]).map(String).filter(x => /^[0-9a-f-]{36}$/.test(x)).slice(0, 200) : [];
-      const kind = String(b.kind || ""), ref = b.ref == null ? null : String(b.ref), url = String(b.url || "");
-      if (!uids.length || !KIND_RE.test(kind) || (ref && !REF_RE.test(ref)) || !URL_RE.test(url)) return json(400, { error: "보낼 내용이 맞지 않습니다." });
-      const out = await deliver(admin, String(b.branch || BRANCH), uids, { kind, ref, title: clip(b.title, 80), body: clip(b.body, 160), url, tag: clip(b.tag || kind + (ref ? "_" + ref : ""), 60), urgent: !!b.urgent });
+      const c = PC.check(b);   // 종류 이름 맞추기 + 칸 검사(_shared/push-check.js)
+      if (c.err) { console.error("push-send: 보낼 내용이 맞지 않음 " + c.err); return json(400, { error: "보낼 내용이 맞지 않습니다.", field: c.err }); }   // 칸 이름만 — DB 트리거는 답을 읽지 않으므로 함수 기록에 남긴다
+      const out = await deliver(admin, String(b.branch || BRANCH), c.uids, { kind: c.kind, ref: c.ref, title: clip(b.title, 80), body: clip(b.body, 160), url: c.url, tag: clip(c.tag, 60), urgent: !!b.urgent });
       return json(200, out);
     }
     // 아래는 로그인한 직원

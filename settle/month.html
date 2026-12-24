@@ -425,9 +425,9 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   }
   // 계산 — 파일마다 다른 예약이 있으면 먼저 어느 파일이 최신인지 고르게 하고(재검수 ③ C3) 고른 뒤 다시
   async function calc() {
-    let L;
+    let L; const go = () => { L = SettleMonth.load(st.files, st.sync && st.sync.ok ? st.sync : null, st.picks, st.tol); st.day = L.day || null; };
     // D: 날짜별 완료 상태는 일일 정산과 같은 대조(SettleDaily.run)로 — 월 엔진에는 날짜별 플랫폼 금액이 없다. 엔진 입력을 월 대조가 다시 채우므로 먼저 돌린다
-    try { L = SettleMonth.load(st.files, st.sync && st.sync.ok ? st.sync : null, st.picks, st.tol); st.day = L.day || null; } catch (e) { console.error("[월 정산] 읽기 오류"); showErr(["파일을 읽는 중 오류가 났습니다 — " + SettleMonth.maskLong(e.message || e)]); return; }
+    try { go(); if (await SettleSheet.widen(await SettleStore.ready(), st.sync, SettleDaily.fileMonths())) { const am = $("amtMon").value; go(); drawAmounts(am); } } catch (e) { console.error("[월 정산] 읽기 오류"); showErr(["파일을 읽는 중 오류가 났습니다 — " + SettleMonth.maskLong(e.message || e)]); return; }
     const KIND = { sheet: "예약표", platform: "플랫폼", locked: "비밀번호 걸림", bad: "읽지 못함", nomethod: "대조 방법 없음" };
     $("files").innerHTML = L.files.map(f => { const bad = f.kind === "locked" || f.kind === "bad"; return `<li class="${bad ? "bad" : ""}"><span class="n">${bad || f.kind === "nomethod" || f.inf && (f.inf.k || f.inf.unk.length || f.inf.noCol || f.inf.fx.length || f.inf.neg.length) ? "! " : "✓ "}${esc(f.name)}</span><span class="k">${esc(f.kind === "platform" && f.channel ? f.channel + " " + f.rows + "건" : f.kind === "sheet" ? "예약표" : KIND[f.kind] || "")} · 지문 ${esc(String(f.sha256 || "").slice(0, 4))}…${esc(String(f.sha256 || "").slice(-4))}</span>${SettleInfile.html(f.inf)}${f.msg ? `<span>${esc(f.msg)}</span>` : ""}</li>`; }).join("");
     F.files($("files"), $("filesSum"));

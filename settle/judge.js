@@ -25,17 +25,17 @@
   const nums = r => String(r || "").split(/\s*[·,]\s*/).map(x => x.replace(/[^0-9]/g, "")).filter(Boolean);
   const same = (a, b) => (a.l4 && b.l4 ? a.l4 === b.l4 : a.d === b.d && nums(a.room).some(x => nums(b.room).includes(x)));
   // 「플랫폼 파일에 없음」이 사실은 지난달 파일을 봐야 하는 예약인가(2026-12-24 11월 실제 자료 — 달을 넘겨 묵는 예약이 매달 거짓 불일치로 나왔다)
-  //   o = { ci 예약표의 첫 날, room, ch, M 보는 달, from 그 플랫폼 파일의 가장 이른 체크인, parts 예약표 묶음, chKey } → 찾을 달("10월") 또는 ""
+  //   o = { ci 예약표의 첫 날, room, ch, M 보는 달, parts 예약표 묶음, chKey } → 찾을 달("10월") 또는 ""
   //   2026-12-24(실제 자료 2차): 지난달 예약표로 확인되면(칸이 지난달에 시작 · 전날 같은 방 · 같은 플랫폼, 다른 예약번호가 아님) 파일이 언제부터 들었는지와 상관없이 「지난달부터 묵은 예약」 — 파일에 지난달 체크인 줄이 섞여 있어도 매달 1일이 거짓 불일치로 나오지 않게
-  //   확실함 = 칸이 지난달에 시작. 짐작 = 그 달 1일에 시작하는데 지난달 예약표가 없음(있으면 하루 전 칸이 같은 플랫폼으로 팔렸을 때만). 파일이 지난달 중순 전부터 들어 있으면 해당 없음
+  //   확실함(sure) = 칸이 지난달에 시작 · 전날 같은 방 · 같은 플랫폼. nop = 그 달 1일에 시작하는데 지난달 예약표가 없음 → 확인 못 함
   function prevFile(o) {
     const K = o.chKey || (x => x), rm = nums(o.room), day = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10), m1 = o.M + "-01";
-    if (!o.ci) return ""; const mon = d => +d.slice(5, 7) + "월", late = o.from && o.from > day(m1, -15);
+    if (!o.ci) return ""; const mon = d => +d.slice(5, 7) + "월";
     let ad = o.ci; const N = []; (o.parts || []).forEach(p => (p.payload.nights || []).forEach(n => { if (n[2] === "sold" && rm.includes(String(Number(n[1])))) N.push(n); }));
     N.forEach(n => { if (String(n[0]).slice(0, 10) === o.ci && n[6] && String(n[6]).slice(0, 10) < ad) ad = String(n[6]).slice(0, 10); });
     if (ad < m1) { o.sure = true; return mon(ad); }   // sure = 예약표로 확인됨(짐작 아님)
     { if (ad !== m1) return ""; const pm = day(m1, -1).slice(0, 7), had = (o.parts || []).some(p => p.ym === pm && (p.payload.nights || []).length);
-      if (!had) return late ? mon(day(m1, -1)) : "";
+      if (!had) { o.nop = true; return mon(day(m1, -1)); }   // 지난달 예약표가 없음 → 1일 예약은 확인할 수 없음(불일치로 세지 않고 「확인 못 함」으로 보임)
       const now = N.filter(n => String(n[0]).slice(0, 10) === m1).map(n => n[8]).filter(Boolean);
       return N.some(n => String(n[0]).slice(0, 10) === day(m1, -1) && K(String(n[4] || "")) === o.ch && !(n[8] && now.length && !now.includes(n[8]))) ? (o.sure = true, mon(day(m1, -1))) : ""; }
   }

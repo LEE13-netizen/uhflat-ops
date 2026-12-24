@@ -210,8 +210,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   }
   // 계산 — 파일마다 다른 예약이 있으면 먼저 어느 파일이 최신인지 고르게 하고(재검수 ③ C3) 고른 뒤 다시
   async function calc(S) {
-    let res;
-    try { res = SettleDaily.run(st.files, st.tol, st.sync && st.sync.ok ? st.sync : null, st.picks); } catch (e) { console.error(e); showErr(["대조 중 오류가 났습니다 — " + SettleDaily.maskLong(e.message || e) + ". 같은 파일을 na/ 야간 검수의 정산 대조로 확인해 주세요."]); return; }
+    let res; const run = () => SettleDaily.run(st.files, st.tol, st.sync && st.sync.ok ? st.sync : null, st.picks);
+    try { res = run(); if (await SettleSheet.widen(S, st.sync, SettleDaily.fileMonths())) { res = run(); syncLine(); } } catch (e) { console.error(e); showErr(["대조 중 오류가 났습니다 — " + SettleDaily.maskLong(e.message || e) + ". 같은 파일을 na/ 야간 검수의 정산 대조로 확인해 주세요."]); return; }
     await drawFiles(res, S);
     if (res.ask) { $("errs").innerHTML = SettleFilePick.html(res.ask); steps(0, "어느 파일이 최신인지 고르기", "결과 확인"); $("errs").onclick = e => { const b = e.target.closest("button[data-pick]"); if (!b) return; $("errs").onclick = null; $("errs").innerHTML = ""; st.picks[res.ask.set] = b.dataset.pick; calc(S); }; return; }
     if (!res.errors.length && SettleInfile.badOf(res.files).length) showErr(SettleInfile.badLines(res.files));
@@ -404,10 +404,11 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     else steps(2, "파일 올림", `불일치 ${r.problems.length}건 확인`, "줄마다 [특이사항 남기기]로 원인 · 조치 적기");
     st.V = V;
     const notes = [];
-    if (r.skipped.length) notes.push("대조하지 않은 예약(그 플랫폼 파일이 없거나 파일 기간 밖): " + r.skipped.map(s => `${s.channel} ${s.n}건`).join(" · ") + " — 그 플랫폼 파일을 함께 올리거나 그 날짜까지 든 파일로 다시 올리면 대조합니다.");
-    if (r.outRows) notes.unshift(r.outRows.text + " — " + r.outRows.list.map(o => `${o.ch} …${o.r4} ${o.date.slice(5).replace("-", "/")}`).join(" · ") + (r.outRows.n > r.outRows.list.length ? ` 외 ${r.outRows.n - r.outRows.list.length}건` : ""));   // 정상 완료여도 보임(독립 검수 ①)
+    const fold = []; if (r.skipped.length) fold.push("대조하지 않은 예약(그 플랫폼 파일이 없거나 파일 기간 밖): " + r.skipped.map(s => `${s.channel} ${s.n}건`).join(" · ") + " — 그 플랫폼 파일을 함께 올리거나 그 날짜까지 든 파일로 다시 올리면 대조합니다.");
+    if (r.outRows) fold.unshift(r.outRows.text + " — " + r.outRows.list.map(o => `${o.ch} …${o.r4} ${o.date.slice(5).replace("-", "/")}`).join(" · ") + (r.outRows.n > r.outRows.list.length ? ` 외 ${r.outRows.n - r.outRows.list.length}건` : ""));   // 정상 완료여도 보임(독립 검수 ①)
     r.notices.forEach(n => notes.push(n));
-    $("notes").innerHTML = F.notes(notes);
+    if (r.nop) notes.unshift(`${+SettleSheet.ymAdd(r.nop.d.slice(0, 7), -1).slice(5)}월 예약표 자료 없음 — ${+r.nop.d.slice(5, 7)}/1 예약 ${r.nop.n}건은 지난달부터 묵은 것인지 확인 못 함(불일치로 세지 않았습니다)`);
+    $("notes").innerHTML = F.notes(notes) + (fold.length ? `<details class="nt"><summary>${[r.skipped.length ? `대조하지 않은 예약 ${skipN}건` : "", r.outRows ? `범위 밖 ${r.outRows.n}건` : ""].filter(Boolean).join(" · ")} — 자세히</summary>${fold.map(n => `<div class="note">${A.esc(n)}</div>`).join("")}</details>` : "");
     $("csvBtn").hidden = !r.problems.length || !!(st.me && st.me.legacy);
     drawLedger();
   }

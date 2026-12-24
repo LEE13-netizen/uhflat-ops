@@ -62,9 +62,9 @@
   //      → 그 번호의 칸 합 = 살아 있는 파일 줄 합이고 모든 칸이 그 숙박 안이면 「일치」
   //   ② 그 달 1일 칸인데 파일에 없는 것 = 지난달부터 묵은 예약 → 불일치가 아니라 대조 안 함(settle/judge.js prevFile)
   function fixCells(E, recon, tol, parts) {
-    const K = c => E.findChannelDef(c) || c || "", iso = x => (/^\d{4}-\d{2}-\d{2}/.test(String(x)) ? String(x).slice(0, 10) : fmtD(x ? E.excelSerialToDate(x) : null)), live = {}, from = {}, grp = {};
+    const K = c => E.findChannelDef(c) || c || "", iso = x => (/^\d{4}-\d{2}-\d{2}/.test(String(x)) ? String(x).slice(0, 10) : fmtD(x ? E.excelSerialToDate(x) : null)), live = {}, grp = {};
     E.state().platformFilesData.forEach(en => { if (en.needsPassword) return; const k = K(en.channelType); (en.rows || []).forEach(x => { if (x.cancelled || x.__dupOf || x.amount === null || x.amount === undefined) return;
-      const a = Number(x.__netSB !== undefined && x.__netSB !== null ? x.__netSB : x.amount) || 0, ci = x.checkin ? iso(x.checkin) : "", co = x.checkout ? iso(x.checkout) : ""; if (ci && (!from[k] || ci < from[k])) from[k] = ci;
+      const a = Number(x.__netSB !== undefined && x.__netSB !== null ? x.__netSB : x.amount) || 0, ci = x.checkin ? iso(x.checkin) : "", co = x.checkout ? iso(x.checkout) : "";
       [...new Set([x.resNo, x.resNoFull].filter(Boolean).map(E.normKey))].forEach(n => { (live[k + "|" + n] = live[k + "|" + n] || []).push({ a, ci, co }); }); }); });
     recon.forEach(r => { if (r.fromSheet && r.resNo && num(r.sheetAmount) !== null) { const k = K(r.channel) + "|" + E.normKey(r.resNo); (grp[k] = grp[k] || []).push(r); } });
     Object.keys(grp).forEach(k => { const g = grp[k], P = live[k]; if (g.length < 2 || !P || !P.length || !g.some(r => kindOf(r) === "bad") || !g.every(r => ["값불일치", "취소건", "일치"].includes(r.status))) return;
@@ -72,8 +72,8 @@
       if (!g.every(r => { const d = fmtD(r.date); return P.some(x => x.ci && x.co && d >= x.ci && d < x.co); })) return;
       if (g.some((r, i) => g.some((q, j) => j > i && fmtD(q.date) === fmtD(r.date) && E.normRoom(q.room) === E.normRoom(r.room)))) return;
       g.sort((x, y) => (fmtD(x.date) < fmtD(y.date) ? -1 : 1)).forEach((r, i) => { r.status = "일치"; r.note = ""; r.platformAmount = i ? null : p; r.diff = i ? null : s - p; r.basis = "같은 예약을 " + g.length + "칸으로 나눠 적음 — 칸 합계가 플랫폼 총액과 맞음"; }); });
-    if (G.SettleJudge && G.SettleJudge.prevFile) recon.forEach(r => { if (r.status !== "플랫폼미확인" || !r.fromSheet || kindOf(r) !== "bad" || /채널 오기입/.test(r.note || "")) return; const d = fmtD(r.date), c = K(r.channel);
-      const q = { ci: d, room: r.room, ch: c, M: d.slice(0, 7), from: from[c], parts, chKey: K }, m = G.SettleJudge.prevFile(q); if (m) { r.note = ""; r.basis = q.sure ? `지난달부터 묵은 예약(${m} 체크인) — 월 정산에서 확인` : `지난달부터 묵은 예약으로 보임 — ${m}에 체크인한 예약이 든 파일에서 찾기`; r.__prev = !!q.sure; } });
+    if (G.SettleJudge && G.SettleJudge.prevFile) recon.forEach(r => { if (r.status !== "플랫폼미확인" && !(/수동/.test(r.status) && !num(r.platformAmount)) || !r.fromSheet || kindOf(r) !== "bad" || /채널 오기입/.test(r.note || "")) return; const d = fmtD(r.date), c = K(r.channel);
+      const q = { ci: d, room: r.room, ch: c, M: d.slice(0, 7), parts, chKey: K }, m = G.SettleJudge.prevFile(q); if (m) { r.note = ""; r.basis = q.sure ? `지난달부터 묵은 예약(${m} 체크인) — 월 정산에서 확인` : `${m} 예약표 자료 없음 — 1일 예약은 지난달부터 묵은 것인지 확인 못 함`; r.__prev = !!q.sure; r.__nop = !!q.nop; r.status = "플랫폼미확인"; } });
   }
   // files: [{ name, bytes(Uint8Array) }], tolerance: 원
   // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 대조한다(파일을 함께 올리면 파일이 우선 — 예비)
@@ -163,7 +163,7 @@
     if (plats.length && !rg) return noCells();
 
     const recon = (missM.size ? d.reconciled.filter(r => !(missM.has(fmtD(r.date).slice(0, 7)) && num(r.sheetAmount) === null)) : d.reconciled).map(r => Object.assign({}, r));
-    fixCells(E, recon, tolerance || 0, useSync ? sync.parts : G.SettleCover ? G.SettleCover.partsOf(E) : null);
+    fixCells(E, recon, tolerance || 0, useSync ? sync.parts.concat(sync.prev || []) : G.SettleCover ? G.SettleCover.partsOf(E) : null);
     // 재검수 ③: 올린 파일 줄(취소 · 겹친 줄 제외) 중 실제로 대조한 줄 · 못 한 줄 — 판정 줄에 늘 보인다. 못 함 = 예약표 기간 밖 · 칸 없는 달 · 체크인 날짜를 못 읽음
     //   범위 밖(out) = 연동 자료가 원래 다루지 않는 다른 달 · 올린 예약표 기간 밖 → 따로 세고 판정에서 뺀다(정상 하루 파일이 늘 「확인 대기」로 남지 않게). 묶음은 있는데 칸이 0인 달은 못 함(no)
     out.lines = Object.assign({ n: 0, ok: 0, no: 0, out: 0, days: {} }, G.SettleInfile ? G.SettleInfile.sum(out.files) : {});
@@ -215,12 +215,12 @@
       const k = kindOf(r);
       const key = keyOf(r.channel);
       if (k === "bad") bad.push(Object.assign(r, { __key: key }));
-      if (k === "skip" && !r.__prev) { const c = r.channel || "(채널 없음)"; skip[c] = (skip[c] || 0) + 1; }
+      if (k === "skip" && r.__nop) { const d1 = dk; out.nop = out.nop || { d: d1, n: 0 }; out.nop.n++; } else if (k === "skip" && !r.__prev) { const c = r.channel || "(채널 없음)"; skip[c] = (skip[c] || 0) + 1; }
       if (r.status === "취소건") { if (k === "bad") D2(dk, key).n_bad++; return; }
       const b = B(key), e = D2(dk, key);
       b.n_all++; e.n_all++;
       if (k === "ok") { b.n_ok++; e.n_ok++; }
-      if (k === "skip" && r.__prev) e.n_prev = (e.n_prev || 0) + 1; else if (k === "skip") e.n_skip++;   // 대조 안 함(파일 없음 · 기간 밖) — 날짜별 완료 상태(settle/daystate.js)가 「대조 전」으로
+      if (k === "skip" && r.__prev) e.n_prev = (e.n_prev || 0) + 1; else if (k === "skip") { e.n_skip++; if (r.__nop) e.n_nop = (e.n_nop || 0) + 1; }   // 대조 안 함(파일 없음 · 기간 밖) — 날짜별 완료 상태(settle/daystate.js)가 「대조 전」으로
       if (k === "bad") { e.n_bad++; if (r.status === "시트미기재" || r.status === "플랫폼미확인") b.n_missing++; else b.n_mismatch++; }
       if (/중복/.test(r.note || "")) b.n_dup++;
       { const a = sheetCnt(r); if (a !== null) { b.sheet_total += a; e.sheet += a; } }
@@ -243,7 +243,7 @@
       if (!b) return;   // 동을 모르는 줄은 none = 전체 − 본관 − 신관으로
       if (r.status === "취소건") { if (k === "bad") D3(b, dk, key).n_bad++; return; }
       const e = D3(b, dk, key); e.n_all++;
-      if (k === "ok") e.n_ok++; if (k === "skip" && r.__prev) e.n_prev = (e.n_prev || 0) + 1; else if (k === "skip") e.n_skip++;
+      if (k === "ok") e.n_ok++; if (k === "skip" && r.__prev) e.n_prev = (e.n_prev || 0) + 1; else if (k === "skip") { e.n_skip++; if (r.__nop) e.n_nop = (e.n_nop || 0) + 1; }
       if (k === "bad") e.n_bad++;
       { const a = sheetCnt(r); if (a !== null) e.sheet += a; }
       if (!useSrc && num(r.platformAmount) !== null) e.platform += num(r.platformAmount);
@@ -256,14 +256,14 @@
       out.book = book;
       const fc = out.files.filter(f => f.kind === "platform" && f.channel).map(f => keyOf(f.channel)), pl = [];
       platEach((row, dk, k, a) => pl.push({ res: [row.resNo, row.resNoFull].filter(Boolean).map(E.normKey), d: dk, ch: k, a, bld: row.bld || resB[E.normKey(row.resNo)] || resB[E.normKey(row.resNoFull)] || "" }), true);
-      const C = G.SettleCover.daily({ parts: book, recon, rg, chKey: c => E.findChannelDef(c) || c, kindOf, plat: pl, fileChs: fc, tol: tolerance || 0, normKey: E.normKey });
+      const C = G.SettleCover.daily({ parts: book, recon, rg, chKey: c => E.findChannelDef(c) || c, kindOf, prev: G.SettleJudge && G.SettleJudge.prevFile ? b => { const q = { ci: b.ad, room: b.rooms[0], ch: b.ch, M: b.ad.slice(0, 7), parts: useSync ? book.concat(sync.prev || []) : book, chKey: c => E.findChannelDef(c) || c }; return !!G.SettleJudge.prevFile(q) && !!q.sure; } : null, plat: pl, fileChs: fc, tol: tolerance || 0, normKey: E.normKey });
       out.miss = C.miss; out.items = C.items;
-      const M = (e, b) => G.SettleCover.merge(e, C.led[b], C.miss.filter(x => b === "all" || x.bld === b), fc);
+      const M = (e, b) => G.SettleCover.merge(e, C.led[b], C.miss.filter(x => b === "all" || x.bld === b), fc, C.prv.filter(x => b === "all" || x.bld === b));
       const all = M(byDate, "all"); Object.keys(byDate).forEach(d => delete byDate[d]); Object.assign(byDate, all); BD.main = M(BD.main, "main"); BD.annex = M(BD.annex, "annex");
     }
     Object.entries(byDate).forEach(([dk, o]) => Object.entries(o).forEach(([k, a]) => {
       const m = (BD.main[dk] || {})[k] || {}, x = (BD.annex[dk] || {})[k] || {}, z = {};
-      ["sheet", "platform", "n_all", "n_ok", "n_bad", "n_skip", "n_lack", "n_prev"].forEach(f => { z[f] = (a[f] || 0) - (m[f] || 0) - (x[f] || 0); });
+      ["sheet", "platform", "n_all", "n_ok", "n_bad", "n_skip", "n_lack", "n_prev", "n_nop"].forEach(f => { z[f] = (a[f] || 0) - (m[f] || 0) - (x[f] || 0); });
       if (Math.abs(z.sheet) >= 1 || Math.abs(z.platform) >= 1 || z.n_all || z.n_bad) { const t = BD.none[dk] || (BD.none[dk] = {}); t[k] = z; }
     }));
     out.byDateB = BD;
@@ -310,5 +310,7 @@
     r.J = G.SettleJudge.verdict({ problems: r.problems.length, compared: r.nCompared, lines: r.lines, miss: r.miss.length, days: daysOf(r) }); r.status = r.J.status;
     return r;
   }
-  G.SettleDaily = { run, core, daysOf, pk, isSheet, maskLong, bizDate, ENGINE_VER };
+  // 올린 플랫폼 파일의 체크인 달마다 줄 수(취소 제외) — 화면이 어느 달 예약표를 더 받을지 정함(settle/sheet-mode.js need)
+  const fileMonths = () => { const o = {}, E = R(); (E.state().platformFilesData || []).forEach(en => (en.rows || []).forEach(x => { if (x.cancelled || !x.checkin) return; const m = (/^\d{4}-\d{2}/.test(String(x.checkin)) ? String(x.checkin) : fmtD(E.excelSerialToDate(x.checkin)) || "").slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) o[m] = (o[m] || 0) + 1; })); return o; };
+  G.SettleDaily = { fileMonths, run, core, daysOf, pk, isSheet, maskLong, bizDate, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -30,6 +30,22 @@
     return out;
   }
 
+  // 올린 플랫폼 파일의 달에 맞춰 예약표 자료를 더 받는다(2026-12-24): 11월 파일을 12월 말에 올리면 처음 받은 달(지난달 ~ 다음 달)에 10월이 없어
+  //   1일에 이어 묵은 예약이 거짓 불일치로 나왔다. 견줄 달 = 파일의 주된 달(가장 많은 달의 20% 이상) 첫 달 ~ 마지막 달 + 1, 그 앞 달은 확인용(prev — 대조에는 넣지 않음)
+  function need(counts, have) {
+    const ks = Object.keys(counts || {}).sort(), mx = Math.max(0, ...Object.values(counts || {})), main = ks.filter(k => counts[k] >= mx * 0.2); if (!main.length) return { add: [], prev: "" };
+    const all = []; for (let m = main[0]; m <= ymAdd(main[main.length - 1], 1) && all.length < 13; m = ymAdd(m, 1)) all.push(m);
+    const p = ymAdd(main[0], -1); return { add: all.filter(m => !have.includes(m)), prev: have.includes(p) ? "" : p };
+  }
+  // → 새로 받은 것이 있으면 true(다시 계산). 서버에 없는 달은 한 번만 묻는다
+  async function widen(S, sync, counts) {
+    if (!sync || !sync.ok || !sync.salt) return false; sync.asked = sync.asked || [];
+    const n = need(counts, sync.parts.map(p => p.ym)), P0 = (sync.prev || []).map(p => p.ym), add = n.add.filter(m => !sync.asked.includes(m)), pv = n.prev && !P0.includes(n.prev) && !sync.asked.includes(n.prev) ? n.prev : ""; let got = false;
+    const move = (sync.prev || []).filter(p => n.add.includes(p.ym)); if (move.length) { sync.parts.push(...move); sync.prev = sync.prev.filter(p => !move.includes(p)); got = true; }
+    for (const [ms, k] of [[add.filter(m => !move.some(p => p.ym === m)), "parts"], [pv ? [pv] : [], "prev"]]) { if (!ms.length) continue; const r = await fetch(S, ms); if (!r.ok && !/아직 없습니다/.test(r.err)) continue; sync.asked.push(...ms); if (r.ok) { sync[k] = (sync[k] || []).concat(r.parts); sync.fps = sync.fps.concat(r.fps); got = true; } }
+    if (got) sync.parts.sort((a, b) => (a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : 0)); return got;
+  }
+
   // 반영 시각 글: "예약표 반영 14:02 (12분 전)"
   function ago(ms, now) {
     if (!ms) return "";
@@ -93,5 +109,5 @@
     return { ym, bld, days, rows: list, misc, dayTotal, total, nights };
   }
 
-  G.SettleSheet = { fetch, ago, stamp, stampHtml, HOURS, visible, fresh, amounts, ymAdd, kstYm };
+  G.SettleSheet = { fetch, need, widen, ago, stamp, stampHtml, HOURS, visible, fresh, amounts, ymAdd, kstYm };
 })(typeof window !== "undefined" ? window : globalThis);

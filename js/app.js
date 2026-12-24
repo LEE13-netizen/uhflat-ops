@@ -2566,11 +2566,25 @@
       const has = f => blds.some(bd => OPS.Layout.floors(M, bd.id).includes(f) && jobs(bd.id, f));
       const order = fl.filter(has).concat(fl.filter(f => !has(f)));
       if (fpPhone()) return `<section class="card fpw ops cc">${head}${blds.map(bd => `<div class="opsbh"><b>${esc(bd.name)}</b></div>${order.filter(f => OPS.Layout.floors(M, bd.id).includes(f)).map(f => { const n = jobs(bd.id, f), on = st.ccOpen === bd.id + "|" + f; return `<div class="fpfl"><button type="button" class="fph" data-ccfl="${esc(bd.id + "|" + f)}" aria-expanded="${on}"><b class="num">${esc(f)}F</b>${opsThumb(M, bd.id, f, C)}<span class="fpn2 num">${n ? `<em class="ccjn">일 ${n}</em>` : ""} ${on ? "▴" : "▾"}</span></button>${on ? `<div class="fpx">${fpWings(M, bd.id, f).map(w => `${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(bd.id, f, w, C, true)}`).join("")}</div>` : ""}</div>`; }).join("")}`).join("")}</section>`;
-      const gw = bd => (OPS.PlanGeo && OPS.PlanGeo[bd.name] || { w: 1100 }).w, stack = fpStack() && blds.length > 1, cols = stack ? "46px minmax(0,1fr)" : `46px ${blds.map(bd => `minmax(0,${gw(bd)}fr)`).join(" ")}`;
+      const gw = bd => (OPS.PlanGeo && OPS.PlanGeo[bd.name] || { w: 1100 }).w;
       const on = (bd, f) => OPS.Layout.floors(M, bd.id).includes(f), cell = (bd, f) => `<div class="opsc">${on(bd, f) ? fpGeoPlan(bd.id, f, fpWings(M, bd.id, f), C, true) || "" : ""}</div>`;
-      const rows = !stack ? order.map(f => `<div class="opsr${has(f) ? "" : " quiet"}" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F</span>${blds.map(bd => cell(bd, f)).join("")}</div>`)
-        : fl.flatMap(f => blds.filter(bd => on(bd, f)).map(bd => ({ bd, f, n: jobs(bd.id, f) }))).sort((a, b) => !!b.n - !!a.n).map(x => opsOne(x.bd, x.f, cols, cell(x.bd, x.f), !x.n));
-      return `<section class="card fpw ops cc">${head}<div class="opsscroll"><div class="opsgrid" style="min-width:${Math.round(stack ? Math.max(...blds.map(gw)) * 0.62 + 60 : blds.reduce((a, bd) => a + gw(bd) * 0.42, 46))}px">${rows.join("")}</div></div></section>`;
+      const two = Math.round(blds.reduce((a, bd) => a + gw(bd) * 0.42, 46));   // 두 동을 나란히 두는 데 필요한 너비(이보다 좁으면 옆으로 밀어야 함)
+      st.ccNeed = blds.length > 1 ? two : 0;
+      // 2026-12-24 대표 결정 498 = 가: 두 동이 다 들어가지 않으면 한 동씩 판 너비에 맞게([본관 | 신관]). 들어가는지는 그린 뒤 실제 너비로 잼(ccOneFit) — 창 폭 숫자를 박지 않음
+      if (st.ccNeed && st.ccOne) {
+        const jb = b => OPS.Layout.floors(M, b).reduce((a, f) => a + jobs(b, f), 0), ht = b => Array.from(nh.hotIds).filter(id => id.indexOf(b + "-") === 0).length, rn = b => Object.values(M.rooms).filter(r => r.b === b).length;
+        // 처음 여는 동 = 「같이」와 같은 규칙: 방금 고른 동 → 근무 동 → 이 기기에서 지난번 고른 동 → (없으면) 급한 일 → 할 일 → 우리 객실이 많은 동(한 번 정하면 그대로)
+        const has1 = b => !!b && blds.some(x => x.id === b), known = [(st.ccFloor || "").split("|")[0], workB(), mem.get("ccB", ""), st.ccB0].find(has1);
+        const cur = blds.find(x => x.id === known) || blds.slice().sort((x, y) => ht(y.id) - ht(x.id) || jb(y.id) - jb(x.id) || rn(y.id) - rn(x.id))[0]; if (!known) st.ccB0 = cur.id;
+        const ord = b => { const L = OPS.Layout.floors(M, b).slice().sort((x, y) => +y - +x); const q = L.filter(f => !jobs(b, f)), lone = f => fpRoomsOn(M, b, f).length < 2; return L.filter(f => jobs(b, f)).concat(q.filter(f => !lone(f)), q.filter(lone)); };   // 324: 고른 동에서 할 일 있는 층이 맨 위. 할 일 없고 우리 객실이 하나뿐인 층은 맨 뒤(첫 화면이 비어 보이지 않게, 473)
+        const seg = `<div class="viewsw ccbsw" role="group" aria-label="건물">${blds.map(bd => { const n = jb(bd.id), h = ht(bd.id); return `<button type="button" data-ccfloor="${esc(bd.id + "|" + (ord(bd.id)[0] || ""))}" aria-pressed="${bd.id === cur.id}">${esc(bd.name)}${h ? ` <em class="ccjn hot">긴급 ${h}</em>` : ""}${n ? ` <em class="ccjn">업무 ${n}</em>` : ""}</button>`; }).join("")}</div>`;
+        // 세로로 긴 도면(본관)은 판 너비를 다 채우면 한 층이 화면보다 길어 첫 화면에 객실이 안 보인다(결정 473) → 한 층이 화면에 들어오는 크기까지만. 단, 가장 좁은 방 53px(상태 글자 12px)보다 작아지지는 않게
+        const G1 = OPS.PlanGeo && OPS.PlanGeo[cur.name], cap = G1 && G1.rooms ? `max-width:max(${Math.ceil(53 * G1.w / Math.min(...Object.values(G1.rooms).map(g => g.w)))}px,calc((100vh - 450px)*${(G1.w / G1.h).toFixed(3)}))` : "";
+        return `<section class="card fpw ops cc cc1b">${head.replace('<ul class="cclg"', seg + '<ul class="cclg"')}<div class="opsscroll"><div class="opsgrid">${ord(cur.id).map(f => `<div class="opsr${jobs(cur.id, f) ? "" : " quiet"}" style="${cap}"><span class="opsfn num">${esc(f)}F</span>${cell(cur, f)}</div>`).join("")}</div></div></section>`;
+      }
+      const cols = `46px ${blds.map(bd => `minmax(0,${gw(bd)}fr)`).join(" ")}`;
+      const rows = order.map(f => `<div class="opsr${has(f) ? "" : " quiet"}" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F</span>${blds.map(bd => cell(bd, f)).join("")}</div>`);
+      return `<section class="card fpw ops cc">${head}<div class="opsscroll"><div class="opsgrid" style="min-width:${two}px">${rows.join("")}</div></div></section>`;
     }
     // 「같이」(PC): 2026-12-19 결정 370 = 가 — 고른 동의 층을 할 일 있는 층부터 위에서 아래로 쌓음(324와 같은 방식) · 층 칩 = 그 층으로 내려감 · 칸은 72px 이상(넘치면 옆으로)
     const all = blds.flatMap(bd => OPS.Layout.floors(M, bd.id).map(f => ({ b: bd.id, f, n: jobs(bd.id, f) })));
@@ -2590,6 +2604,15 @@
     const floorH = x => { const wings = fpWings(M, x.b, x.f); return `<div class="ccflr${x.n ? "" : " quiet"}" id="ccf-${esc(x.b + "-" + x.f)}"><h3 class="cch3">${esc(bn)} <span class="num">${esc(x.f)}F</span>${x.n ? ` <em class="ccjn">${x.n}</em>` : ""}</h3><div class="opsc one ccfx" data-ccx="${esc(x.b + "|" + x.f)}">${fpGeoPlan(x.b, x.f, wings, C, true) || `<div class="fpwings">${wings.map(w => fpGrid(x.b, x.f, w, C, false)).join("")}</div>`}</div></div>`; };
     return `<section class="card fpw ops cc"><div class="cctopb">${head.replace('<ul class="cclg"', chipsB + '<ul class="cclg"')}${chipsF}</div>${order.map(floorH).join("")}</section>`;
   }
+  // 결정 498: 「현황판 크게」에 두 동이 들어가는지 = 그린 판의 실제 너비로 잼(왼쪽 메뉴 · 브라우저 확대 · 세로 막대까지 저절로 포함). 달라졌을 때만 한 번 더 그림
+  let ccOneT = false;
+  function ccOneFit() {
+    const el = $("view") && $("view").querySelector(".fpw.cc .opsscroll"); if (ccOneT || !el || !st.ccNeed || !el.clientWidth || fpPhone()) return;
+    const one = el.clientWidth < st.ccNeed + (st.ccOne ? 20 : 0);   // +20 = 두 동으로 돌아갈 때만 여유(세로 막대가 생겼다 없어지며 왔다 갔다 하지 않게)
+    if (one === !!st.ccOne) return;
+    st.ccOne = one; ccOneT = true; try { render(); } finally { ccOneT = false; }
+  }
+  if (window.ResizeObserver && $("view")) new ResizeObserver(() => { if (st.tab === "center" && ccMode() === "map") ccOneFit(); }).observe($("view"));
   // 「같이」 배치도의 처음 자리(재검수 N3): 도면은 그대로 두고, 우리 객실이 밖에 있으면 첫 객실로 옮겨 놓는다. 가로는 층마다(직원이 민 자리는 기억), 세로는 동이 바뀌거나 층 칩을 눌렀을 때만
   function ccSeat(force) {
     const V = $("view"), top = V && V.querySelector(".cctopb"); if (!top) return;
@@ -10711,7 +10734,7 @@
     if (rqFocus && $(rqFocus)) { const i = $(rqFocus); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     if (st.tab === "board" && st.bMode === "plan" && !st.bf) initPlan();
     if (st.tab === "board" && st.bMode === "fp") fpTopWatch(); else if (!(cc && document.body.classList.contains("heroon"))) fpSheetClose();   // 새 배치(휴대폰)도 성함 카드를 쓴다 — 다른 직원의 일로 다시 그려도 보던 카드는 그대로
-    if (cc && !bGate) ccSeat(); else st.ccSeatB = "";
+    if (cc && !bGate) { ccSeat(); ccOneFit(); } else st.ccSeatB = "";
     if ($("dlg").open && st.openId) openTask(st.openId, true);
     else if ($("dlg").open && st.openRoomId) openRoom(st.openRoomId, true);
     if (st.prefill && st.tab === "work" && ($("fRoom") || $("dqNo"))) {

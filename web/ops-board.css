@@ -63,3 +63,8 @@
 .fpw.ops .fpc.ops.s-rdy,.fpw.ops .fpgeo .fpc.ops.blk.s-rdy{background:var(--card)}
 .fpw.ops .fpc.ops.s-rdy:not(.job):not(.need):not(.hot),.fpw.ops .fpgeo .fpc.ops.blk.s-rdy:not(.job):not(.need):not(.hot){box-shadow:inset 0 0 0 2px var(--sc)}
 .fpw.ops .fpgeo .fpc.ops.blk.s-rdy .fpw2{color:var(--ok)}   /* 흰 바탕 위만 초록 글자(대비 4.5 이상) — 초록 바탕 칸(s-cin)은 글자 검정 그대로 */
+/* 2026-12-24 결정 498 = 가: 「현황판 크게」에 두 동이 안 들어가는 창 = 한 동씩 판 너비에 맞게. 층 이름은 도면 위로(왼쪽 46px도 도면이 씀) · 글자 12px 이상 */
+.fpw.ops.cc1b .opsr{display:block;margin-bottom:14px}.fpw.ops.cc1b .opsfn{display:block;text-align:left;padding:0 0 4px;font-size:15px;color:var(--ink)}
+.fpw.ops.cc1b .ccbsw .ccjn{font-style:normal;font-size:12px;color:var(--muted)}.fpw.ops.cc1b .ccbsw .ccjn.hot{color:var(--hot);font-weight:700}
+html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk{padding:2px 3px}
+html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpn{font-size:14px;line-height:1.1}html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2,html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2 em,html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpnm{font-size:12px;line-height:1.15;letter-spacing:-.02em}

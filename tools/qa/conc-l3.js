@@ -33,7 +33,7 @@ const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const TAG = Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 5) || 'x';   // 숫자 없는 실행 표식
 const L = i => String.fromCharCode(97 + i);
 const T0 = Date.now();
-const out = { shape: OLD ? 'old' : FIXED ? 'app-fixed' : 'app', steps: [], errors: {} };
+const out = { shape: OLD ? 'old' : FIXED ? 'app-fixed' : 'app', steps: [], all: [], errors: {} };
 let stepErr = {}; const err = k => { k = String(k).slice(0, 140); out.errors[k] = (out.errors[k] || 0) + 1; stepErr[k] = (stepErr[k] || 0) + 1; if (/system/.test(k)) { const t = Math.floor((Date.now() - T0) / 5000) * 5; (out.sysAt = out.sysAt || {})[t] = (out.sysAt[t] || 0) + 1; } };
 const takeErr = () => { const e = stepErr; stepErr = {}; return e; };   // 단계마다 난 오류
 const LIMIT = 7.5 * 60e3, over = () => Date.now() - T0 > LIMIT;

@@ -257,5 +257,5 @@ details.nt{margin:0;padding:0 14px 8px}details.nt summary{color:var(--warn)}
 .ms-k,.ms-t small{font-size:13px;color:var(--muted)}.ms-t small.w{color:var(--warn)}.ms-t small.x{color:var(--c-danger,var(--hot));font-weight:700}
 .ms-t b{font-size:22px;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.ms-t b.na{font-size:15px;color:var(--muted)}
 .ms-n{margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}.ms-n.w{color:var(--warn);font-weight:600}.ms-n.x{color:var(--c-danger,var(--hot));font-weight:700}
-.ms-more{margin-top:6px;border-top:1px solid var(--line)}.ms-more summary{font-size:14px;min-height:44px}.ms-tb{max-width:520px;margin:6px 0}.ms-tb .pl-sw{display:inline-block;vertical-align:middle}
+.ms-more{margin-top:6px;border-top:1px solid var(--line)}.ms-more summary{font-size:14px;min-height:44px}.ms-tb{max-width:520px;margin:6px 0}.ms-tb .pl-sw{display:inline-block;width:12px;height:12px;margin-right:4px;border-radius:3px;vertical-align:-1px}.ms-more summary::before{content:"▸";margin-right:6px;color:var(--muted)}.ms-more[open] summary::before{content:"▾"}
 @media (max-width:900px){.ms-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}.ms-t{padding:0;border-left:0}.ms-t:first-child{grid-column:1/-1}.ms-t:first-child b{font-size:28px}.ms-t b{font-size:20px}}

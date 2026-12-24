@@ -2446,9 +2446,10 @@
   };
   // 2026-12-24 대표 지시("메인에 살리는거 빠르게 진행하자"): 새 배치(정면 도면 + 입체, web/center-hero.js). 켜는 사람은 OPS.Hero.MODE 한 곳 — "off"면 아래 어느 줄도 돌지 않는다
   const heroW = () => innerWidth >= OPS.Hero.MIN_W || fpPhone();   // PC(1100px 이상)와 휴대폰. 그 사이 폭은 지금 화면
-  const heroMay = () => { const h = OPS.Hero; return !!h && heroW() && h.MODE === "owner" && !!(OPS.Auth && OPS.Auth.owner); };   // [새 배치] 단추를 보는 사람
+  const heroMode = () => OPS.Hero.MODE[fpPhone() ? "phone" : "pc"];
+  const heroMay = () => { const h = OPS.Hero; return !!h && heroW() && heroMode() === "owner" && !!(OPS.Auth && OPS.Auth.owner); };   // [새 배치] 단추를 보는 사람
   let heroBad = false;   // 그리다 오류가 나면 이 창에서는 다시 켜지 않는다(MODE "all"일 때도 되풀이하지 않게)
-  const heroOn = () => { const h = OPS.Hero; return !!h && !heroBad && heroW() && st.tab === "center" && ccMode() !== "chat" && (h.MODE === "all" || (heroMay() && mem.get("hero", "") === "1")); };
+  const heroOn = () => { const h = OPS.Hero; return !!h && !heroBad && heroW() && st.tab === "center" && ccMode() !== "chat" && (heroMode() === "all" || (heroMay() && mem.get("hero", "") === "1")); };
   function heroTry(V) {   // 못 그리면(오류 · 도면 없음) 새 배치 모양을 걷어 내고 false → 부른 곳이 지금 화면(centerMap)을 그린다. 오류면 이 기기의 켠 값도 끈다
     let ok = false; try { ok = heroPaint(V); } catch (e) { heroBad = true; try { mem.set("hero", ""); } catch (x) {} console.error("새 배치를 그리지 못해 지금 화면으로 돌아감:", e); }
     if (!ok) { document.body.classList.remove("heroon"); const b = document.querySelector("[data-herob]"); if (b && heroBad) b.setAttribute("aria-pressed", "false"); }
@@ -2458,8 +2459,8 @@
     if (boardM() === DEMO && st.store !== "db") return false;
     const M = boardM(), by = roomTasks(M), blds = M.buildings.filter(b => st.rb === "all" || b.id === st.rb || !multiB()); if (!blds.length) return false;
     const nh = needHot(by, false), C = fpCtx(M, by, nh.needIds, nh.hotIds, ""); C.ops = true; C.alive = true;
-    const all = blds.flatMap(bd => OPS.Layout.floors(M, bd.id).map(f => { const ids = fpRoomsOn(M, bd.id, f).map(r => OPS.Rooms.roomId(bd.id, r.no)); return { b: bd.id, f, n: ids.filter(id => (by.get(id) || []).length).length, hot: ids.some(id => nh.hotIds.has(id)) }; })); if (!all.length) return false;
-    const pick = L => L.slice().sort((x, y) => y.hot - x.hot || y.n - x.n || +y.f - +x.f)[0], find = k => k && all.find(x => x.b + "|" + x.f === k);
+    const all = blds.flatMap(bd => OPS.Layout.floors(M, bd.id).map(f => { const ids = fpRoomsOn(M, bd.id, f).map(r => OPS.Rooms.roomId(bd.id, r.no)); return { b: bd.id, f, n: ids.filter(id => (by.get(id) || []).length).length, hot: ids.filter(id => nh.hotIds.has(id)).length, out: ids.filter(id => C.stOf(id).k === "out").length, all: ids.length }; })); if (!all.length) return false;
+    const pick = L => L.slice().sort((x, y) => y.hot - x.hot || y.n - x.n || y.out - x.out || y.all - x.all || +y.f - +x.f)[0]   /* 처음 여는 층 = 가장 급한 층: 긴급 방 수 → 열린 업무 방 수 → 퇴실 · 정비 전 방 수 → 우리 방이 많은 층 */, find = k => k && all.find(x => x.b + "|" + x.f === k);
     const pb = [workB(), mem.get("ccB", "")].find(b => b && all.some(x => x.b === b)) || "";   // 처음 여는 동 = 지금 화면과 같은 규칙(R2)
     const cur = find(st.ccFloor) || find(st.heroF) || pick(all.filter(x => !pb || x.b === pb)); st.heroF = cur.b + "|" + cur.f;   // 한 번 연 층은 건수가 바뀌어도 그대로(저절로 넘어가지 않음)
     const bn = (M.buildings.find(x => x.id === cur.b) || {}).name || "", G = OPS.PlanGeo && OPS.PlanGeo[bn], wings = fpWings(M, cur.b, cur.f); if (!G) return false;
@@ -2474,14 +2475,15 @@
       return `<b class="num">${esc(no)}</b> ${esc([S.w, tg, sg, S.ooo ? "판매 중지" : ""].filter(Boolean).join(" · "))}${nm ? `<p class="nm" data-noi18n>${esc(nm)}</p>` : ""}${r.type ? `<p class="m">${esc(r.type)}</p>` : ""}${ts.length ? `<p>${nh.hotIds.has(id) ? "긴급 · " : ""}열린 업무 ${ts.length} — ${esc(ts[0].title)}${ts.length > 1 ? " 외" : ""}</p>` : ""}`; };
     const lg = [["hot", "긴급"], ["out", "퇴실 · 정비 전"], ["ing", "정비 중"], ["rdy", "입실 대기"], ["job", "열린 업무"], ["need", "미확인"], ["oth", "타 운영사"]].map(([k, t]) => `<li><i class="i-${k}"></i>${t}</li>`).join("");
     const h2 = `<h2><b>${esc(bn)}</b> <span class="num">${esc(cur.f)}</span>층</h2>`, lang = document.documentElement.lang + mem.get("lang", ""), lgH = `<ul class="hrlg" aria-label="색 뜻 — 숫자는 열린 업무 건수, 방을 누르면 ${ph ? "성함 카드" : "객실 창"}">${lg}</ul>`;
+    const line = el => { const on = ccMode() === "map"; if (!on) el.innerHTML = ""; if (OPS.Chat && OPS.Chat.line) OPS.Chat.line(on ? el : null, ph ? "chat" : "both"); };   // 채팅이 없는 보기에만 도면 아래 한 줄
     if (ph) {   // 배치에 자리가 없는 우리 방도 같은 칸으로 아래 묶음에(빠지지 않게)
       const stray = fpRoomsOn(M, cur.b, cur.f).map(r => OPS.Layout.suffix(r.no)).filter(k => !wings.some(w => w.rooms[k])), W = wings.slice().sort((a, b) => Object.keys(b.rooms).length - Object.keys(a.rooms).length), wg = stray.length ? W.concat({ name: "배치에 없는 객실", cols: 1, core: [], rooms: Object.fromEntries(stray.map((k, i) => [k, [1, i + 1]])) }) : W;
-      return OPS.Hero.paint(V, { phone: true, bn, f: cur.f, wg, keys: wg.flatMap(w => Object.keys(w.rooms)), lang, head: h2 + chB, floors: chF, foot: lgH, cell });
+      return OPS.Hero.paint(V, { phone: true, bn, f: cur.f, wg, keys: wg.flatMap(w => Object.keys(w.rooms)), lang, head: h2 + chB, floors: chF, foot: lgH, cell, line });
     }
-    return OPS.Hero.paint(V, { bn, f: cur.f, wings: wings.map(w => w.name), keys, ours: keys.filter(k => M.rooms[OPS.Rooms.roomId(cur.b, cur.f + k)]), lang, head: h2 + chB + chF, foot: `${lgH}${fpStray(M, cur.b, cur.f, wings, C)}`, cell, card });
+    return OPS.Hero.paint(V, { bn, f: cur.f, wings: wings.map(w => w.name), keys, ours: keys.filter(k => M.rooms[OPS.Rooms.roomId(cur.b, cur.f + k)]), lang, head: h2 + chB + chF, foot: `${lgH}${fpStray(M, cur.b, cur.f, wings, C)}`, cell, card, line });
   }
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-herob]"); if (!b) return; heroBad = false; mem.set("hero", mem.get("hero", "") === "1" ? "" : "1"); render(); });
-  { let t = 0, w0 = innerWidth; addEventListener("resize", () => { if (!OPS.Hero || OPS.Hero.MODE === "off") return; const w = innerWidth, same = w === w0; w0 = w; if (same && fpPhone()) return; clearTimeout(t); t = setTimeout(() => { if (st.tab === "center" && (heroOn() || document.body.classList.contains("heroon"))) render(); }, 150); }); }
+  { let t = 0, w0 = innerWidth; addEventListener("resize", () => { if (!OPS.Hero || (OPS.Hero.MODE.pc === "off" && OPS.Hero.MODE.phone === "off")) return; const w = innerWidth, same = w === w0; w0 = w; if (same && fpPhone()) return; clearTimeout(t); t = setTimeout(() => { if (st.tab === "center" && (heroOn() || document.body.classList.contains("heroon"))) render(); }, 150); }); }
   function ccPaint(on, gate) {
     const w = $("ccWrap"), bar = $("ccBar"), ch = $("ccChat"); if (!w || !bar || !ch) return;
     document.body.classList.toggle("cc-on", on); document.body.classList.toggle("heroon", on && !gate && heroOn());

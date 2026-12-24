@@ -71,6 +71,7 @@ node "$QA/ww-test.js" "$ROOT" || FAIL=1
 node "$QA/store-page-test.js" "$ROOT" || FAIL=1   # 2026-12-23 1,000줄 넘는 목록이 빠지거나 겹치지 않음
 say "3-0a. 실시간 허브: 구독 준비 틈 · 서버 구독 오류 · 받기 중 알림 · 바뀐 줄만 받기(50명 점검 11-3)"
 node "$QA/hub-rt-test.js" "$ROOT" || FAIL=1
+node "$QA/rt-channel-test.js" "$ROOT" || FAIL=1   # 2026-12-24 채팅 · 공지 구독도 같은 방식
 say "3-0b. 불출 동시 처리: [완료] ↔ [불가] 하나만(50명 점검 11-2 X3)"
 node "$QA/desk-race-test.js" "$ROOT" || FAIL=1
 say "3-1. 저장 창구: 바꾼 칸만 저장한 뒤 화면 사본 유지(전수 검사 ERR-004)"

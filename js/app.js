@@ -2475,11 +2475,12 @@
       return `<b class="num">${esc(no)}</b> ${esc([S.w, tg, sg, S.ooo ? "판매 중지" : ""].filter(Boolean).join(" · "))}${nm ? `<p class="nm" data-noi18n>${esc(nm)}</p>` : ""}${r.type ? `<p class="m">${esc(r.type)}</p>` : ""}${ts.length ? `<p>${nh.hotIds.has(id) ? "긴급 · " : ""}열린 업무 ${ts.length} — ${esc(ts[0].title)}${ts.length > 1 ? " 외" : ""}</p>` : ""}`; };
     const lg = [["hot", "긴급"], ["out", "퇴실 · 정비 전"], ["ing", "정비 중"], ["rdy", "입실 대기"], ["job", "열린 업무"], ["need", "미확인"], ["oth", "타 운영사"]].map(([k, t]) => `<li><i class="i-${k}"></i>${t}</li>`).join("");
     const h2 = `<h2><b>${esc(bn)}</b> <span class="num">${esc(cur.f)}</span>층</h2>`, lang = document.documentElement.lang + mem.get("lang", ""), lgH = `<ul class="hrlg" aria-label="색 뜻 — 숫자는 열린 업무 건수, 방을 누르면 ${ph ? "성함 카드" : "객실 창"}">${lg}</ul>`;
+    const line = el => { const on = ccMode() === "map"; if (!on) el.innerHTML = ""; if (OPS.Chat && OPS.Chat.line) OPS.Chat.line(on ? el : null, ph ? "chat" : "both"); };   // 채팅이 없는 보기에만 도면 아래 한 줄
     if (ph) {   // 배치에 자리가 없는 우리 방도 같은 칸으로 아래 묶음에(빠지지 않게)
       const stray = fpRoomsOn(M, cur.b, cur.f).map(r => OPS.Layout.suffix(r.no)).filter(k => !wings.some(w => w.rooms[k])), W = wings.slice().sort((a, b) => Object.keys(b.rooms).length - Object.keys(a.rooms).length), wg = stray.length ? W.concat({ name: "배치에 없는 객실", cols: 1, core: [], rooms: Object.fromEntries(stray.map((k, i) => [k, [1, i + 1]])) }) : W;
-      return OPS.Hero.paint(V, { phone: true, bn, f: cur.f, wg, keys: wg.flatMap(w => Object.keys(w.rooms)), lang, head: h2 + chB, floors: chF, foot: lgH, cell });
+      return OPS.Hero.paint(V, { phone: true, bn, f: cur.f, wg, keys: wg.flatMap(w => Object.keys(w.rooms)), lang, head: h2 + chB, floors: chF, foot: lgH, cell, line });
     }
-    return OPS.Hero.paint(V, { bn, f: cur.f, wings: wings.map(w => w.name), keys, ours: keys.filter(k => M.rooms[OPS.Rooms.roomId(cur.b, cur.f + k)]), lang, head: h2 + chB + chF, foot: `${lgH}${fpStray(M, cur.b, cur.f, wings, C)}`, cell, card });
+    return OPS.Hero.paint(V, { bn, f: cur.f, wings: wings.map(w => w.name), keys, ours: keys.filter(k => M.rooms[OPS.Rooms.roomId(cur.b, cur.f + k)]), lang, head: h2 + chB + chF, foot: `${lgH}${fpStray(M, cur.b, cur.f, wings, C)}`, cell, card, line });
   }
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-herob]"); if (!b) return; heroBad = false; mem.set("hero", mem.get("hero", "") === "1" ? "" : "1"); render(); });
   { let t = 0, w0 = innerWidth; addEventListener("resize", () => { if (!OPS.Hero || (OPS.Hero.MODE.pc === "off" && OPS.Hero.MODE.phone === "off")) return; const w = innerWidth, same = w === w0; w0 = w; if (same && fpPhone()) return; clearTimeout(t); t = setTimeout(() => { if (st.tab === "center" && (heroOn() || document.body.classList.contains("heroon"))) render(); }, 150); }); }

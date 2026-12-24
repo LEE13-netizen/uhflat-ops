@@ -17,11 +17,12 @@
 
   // 정면 + 약한 원근. 동마다 자기 가운데에서 본다(본관 B동이 기울지 않게)
   function proj(g, outs, W, Hh, pad, minW) {
+    const low = Hh < 480; if (low) pad = [18, pad[1], 16, pad[3]];   // 낮은 창(1280×800 등): 칸 폭 50까지 줄여 도면이 거의 한 화면에
     const el = 57 * Math.PI / 180, sE = Math.sin(el), cE = Math.cos(el), D = 2600, cy = g.h / 2, mid = o => { const X = o.p.map(q => q[0]); return (Math.min(...X) + Math.max(...X)) / 2; };
     const main = outs.find(o => o.wing !== "B동") || outs[0], side = outs.find(o => o.wing === "B동"), cxOf = x => side && x < 215 ? mid(side) : mid(main);
     const raw = (x, y, z) => { const c = cxOf(x), d = D / (D - (y - cy) * cE - z * sE); return [c + (x - c) * d, ((y - cy) * sE - z * cE) * d]; };
     const all = outs.flatMap(o => o.p).flatMap(([x, y]) => [raw(x, y, -30), raw(x, y, 60)]), X = all.map(p => p[0]), Y = all.map(p => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
-    const S = Math.max(Math.min((W - pad[1] - pad[3]) / (x1 - x0), (Hh - pad[0] - pad[2]) / (y1 - y0)), CELL / minW);
+    const S = Math.max(Math.min((W - pad[1] - pad[3]) / (x1 - x0), (Hh - pad[0] - pad[2]) / (y1 - y0)), (low ? 50 : CELL) / minW);
     const w = Math.max(W, Math.ceil(S * (x1 - x0) + pad[1] + pad[3])), h = Math.max(Hh, Math.ceil(S * (y1 - y0) + pad[0] + pad[2]));
     const ox = pad[3] + (w - pad[1] - pad[3]) / 2 - S * (x0 + x1) / 2, oy = pad[0] + (h - pad[0] - pad[2]) / 2 - S * (y0 + y1) / 2;
     return { w, h, S, cxOf, P: (x, y, z) => { const p = raw(x, y, z || 0); return [ox + p[0] * S, oy + p[1] * S]; } };
@@ -97,9 +98,9 @@
   }
   function phone(view, D) {
     if (!D.wg.length || !D.keys.length) return false;
-    const one = view.firstElementChild; if (!(one && one.classList.contains("ph") && view.children.length === 1)) view.innerHTML = `<section class="hero ph cc" aria-label="건물 배치도"><div class="hrhead"></div><div class="hpb"><div class="hpp"></div><div class="hpf"></div></div><div class="hrfoot"></div></section>`;
+    const one = view.firstElementChild; if (!(one && one.classList.contains("ph") && view.children.length === 1)) view.innerHTML = `<section class="hero ph cc" aria-label="건물 배치도"><div class="hrhead"></div><div class="hpb"><div class="hpp"></div><div class="hpf"></div></div><div class="hrfoot"></div><div class="hrline"></div></section>`;
     const el = view.firstElementChild, pl = el.querySelector(".hpp"), put = (q, v) => { const e = el.querySelector(q); if (e._h !== v) e.innerHTML = e._h = v; };
-    el._D = D; put(".hrhead", D.head); put(".hpf", D.floors); put(".hrfoot", D.foot);
+    el._D = D; put(".hrhead", D.head); put(".hpf", D.floors); put(".hrfoot", D.foot); if (D.line) D.line(el.querySelector(".hrline"));
     const key = [D.bn, D.f, D.keys.join(), D.lang].join("|"); el._n = 0;
     if (el._key !== key) { el._sig = {}; const cell = (k, pos) => { const h = el._sig[k] = D.cell(k); el._n++; return phCell(k, h, pos); }; pl.innerHTML = D.wg.map(w => phWing(w, cell)).join(""); el._key = key; return true; }
     D.keys.forEach(k => { const h = D.cell(k); if (el._sig[k] === h) return; el._sig[k] = h; el._n++; const o = pl.querySelector(`[data-hk="${k}"]`); if (!o) return;
@@ -112,11 +113,12 @@
     if (D.phone) return phone(view, D);
     const g = OPS.PlanGeo && OPS.PlanGeo[D.bn], outs = (OUT[D.bn] || []).filter(o => !o.wing || D.wings.includes(o.wing)); if (!g || !outs.length || !D.keys.length) return false;
     const had = view.firstElementChild && view.firstElementChild.classList.contains("hero") && !view.firstElementChild.classList.contains("ph") && view.children.length === 1 ? view.firstElementChild : null;
-    if (!had) view.innerHTML = `<section class="hero fpw cc" aria-label="건물 배치도"><div class="hrhead"></div><div class="hrscr"></div><div class="hrfoot"></div></section>`;
+    if (!had) view.innerHTML = `<section class="hero fpw cc" aria-label="건물 배치도"><div class="hrhead"></div><div class="hrscr"></div><div class="hrfoot"></div><div class="hrline"></div></section>`;
     const el = view.firstElementChild, hd = el.children[0], scr = el.children[1], ft = el.children[2]; el._D = D; tip(el);
     if (el._head !== D.head) { hd.innerHTML = el._head = D.head; }
     if (el._foot !== D.foot) { ft.innerHTML = el._foot = D.foot; }
-    const room = Math.max(400, Math.round(innerHeight - (scr.getBoundingClientRect().top + scrollY) - ft.offsetHeight - 14)), W = Math.max(320, scr.clientWidth), key = [D.bn, D.f, D.keys.join(), D.ours.join(), D.lang, W, room].join("|");
+    if (D.line) D.line(el.children[3]);   // 채팅 한 줄(web/chat.js)
+    const room = Math.max(400, Math.round(innerHeight - (scr.getBoundingClientRect().top + scrollY) - ft.offsetHeight - el.children[3].offsetHeight - 14)), W = Math.max(320, scr.clientWidth), key = [D.bn, D.f, D.keys.join(), D.ours.join(), D.lang, W, room].join("|");
     const keys = D.keys.slice().sort((a, b) => { const p = g.rooms[a], q = g.rooms[b], c = k => Math.abs(k.x + k.w / 2 - g.w / 2) / 1e4; return p.y + p.h - c(p) - (q.y + q.h - c(q)); });   // 뒤 → 앞
     if (el._key !== key) {
       const V = el._V = proj(g, outs, W, room, [34, 26, 20, 26], Math.min(...keys.map(k => g.rooms[k].w))), B = base(V, g, outs, D.ours), at = `viewBox="0 0 ${V.w} ${V.h}" width="${V.w}" height="${V.h}" aria-hidden="true"`;

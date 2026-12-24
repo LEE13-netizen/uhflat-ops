@@ -309,6 +309,7 @@
     if (window.OPS_HEADER) setTimeout(() => window.OPS_HEADER.mount(), 0);
     if (window.OPS_PRESENCE) setTimeout(() => window.OPS_PRESENCE.mount(), 300);   // 지금 접속 중(옆 메뉴)
     if (window.OPS_CHAT) setTimeout(() => window.OPS_CHAT.mount(), 400);
+    if (window.OPS_SOS) setTimeout(() => window.OPS_SOS.mount(), 450);   // 2026-12-23 긴급 알림 띠(결정 485, DB 규칙 0103이 있을 때만)
     if (window.OPS_NOTICE) setTimeout(() => window.OPS_NOTICE.mount(), 500);   // 2026-12-19 공지(DB 규칙 0087이 있을 때만 보임)   // 2026-12-18 업무 채팅(결정 289 ~ 294, DB 규칙 0074가 있을 때만 단추가 보임)
   }
   function addHeader() {

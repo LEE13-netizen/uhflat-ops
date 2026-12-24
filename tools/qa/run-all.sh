@@ -83,11 +83,14 @@ grep -E "FAIL|결과|Error" "$W/svc-stage.log"
 say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-050)"
 node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
 node "$QA/webpush-test.js" "$ROOT" || FAIL=1   # 2026-12-18 웹 푸시 암호화 · VAPID(0035, supabase/functions/_shared/webpush.js)
+node "$QA/push-kind-test.js" "$ROOT" || FAIL=1   # 2026-12-24 DB가 보내는 알림 종류 · 칸을 push-send가 모두 받음(chat-deliveries 거절되던 것)
+node "$QA/push-send-run-test.js" "$ROOT" || FAIL=1   # 2026-12-24 push-send 함수를 그대로 돌림(DB · 푸시 서버만 대역)
 say "3-3a. 업무 채팅 AI 보조(chat-ai) 순수 부분: 지어낸 호수 · 품목 버림 · 프롬프트 경계(가짜 응답)"
 node "$QA/chat-ai-test.js" "$ROOT" || FAIL=1
 node "$QA/kakao-replay-test.js" "$ROOT" || FAIL=1   # 2026-12-19 단톡 재생(364) 파서 · 가림(가짜 글)
 node "$QA/qty-big-test.js" "$ROOT" || FAIL=1   # 2026-12-22 큰 불출 수(결정 465) — 재고 합계 · 감사 로그
 node "$QA/chat-rooms-same-test.js" "$ROOT" || FAIL=1   # 2026-12-23 채팅 호수 읽기 화면 = 서버(결정 466)
+node "$QA/chat-sos-same-test.js" "$ROOT" || FAIL=1   # 2026-12-23 긴급 낱말 화면 = 서버 정답표(결정 485, DB 규칙 0103)
 node "$QA/chat-answer-test.js" || FAIL=1   # 2026-12-23 채팅 해석 정답표 272문장(재검수 ① · Ops) — 규칙을 고칠 때 되돌아간 것 0
 node "$QA/chat-reads-test.js" "$ROOT" || FAIL=1   # 2026-12-20 채팅 청소 상태 한 번 읽기(단톡 재생 F2)
 node "$QA/chat-aimake-test.js" "$ROOT" || FAIL=1   # 2026-12-20 AI 결과 → 보낸 사람 화면이 기록 만들기(단톡 재생 F3)

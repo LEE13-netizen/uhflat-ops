@@ -9,8 +9,9 @@
     "본관": [{ wing: "A동", p: [[273, 486], [383, 486], [383, 366], [491, 366], [491, 321], [655, 321], [655, 286], [802, 286], [802, 408], [828, 408], [828, 236], [1095, 236], [1095, 369], [1107, 369], [1107, 538], [1067, 538], [1067, 680], [273, 680]] }, { wing: "B동", p: [[28, 13], [182, 13], [182, 648], [28, 648]] }],
     "신관": [{ wing: "", p: [[13, 8], [1459, 8], [1459, 399], [13, 399]] }]
   };
+  const OUT_ROOM = "line";   // 퇴실(정비 전) 방: "line" = 회색 방 + 붉은 한 줄(2026-12-24 결정 494 = 가) · "face" = 빨강 면(전 방식)
   // 높이 = 손이 갈수록 높게(긴급이 가장 높음). 색 뜻은 web/center-hero.css
-  const LV = c => /\bother\b/.test(c) ? "oth" : /\bhot\b/.test(c) ? "hot" : /\bs-out\b/.test(c) ? "out" : /\bjob\b/.test(c) ? "job" : /\bs-(vac|none|ooo)\b/.test(c) ? "vac" : "stay";
+  const LV = c => /\bother\b/.test(c) ? "oth" : /\bhot\b/.test(c) ? "hot" : OUT_ROOM === "face" && /\bs-out\b/.test(c) ? "out" : /\bjob\b/.test(c) ? "job" : /\bs-(vac|none|ooo)\b/.test(c) ? "vac" : "stay";
   const H = { hot: 104, job: 72, out: 60, stay: 46, vac: 14 };
   const n1 = v => v.toFixed(1), path = (pts, close) => "M" + pts.map(p => n1(p[0]) + " " + n1(p[1])).join("L") + (close === false ? "" : "Z");
 
@@ -59,16 +60,29 @@
     const mark = [V.P(x + 8, y + h - 8, z), V.P(x + w - 8, y + h - 8, z)].map(p => [p[0] - l, p[1] - t]), inn = [V.P(x + 4, y + 4, z), V.P(x + w - 4, y + 4, z), V.P(x + w - 4, y + h - 4, z), V.P(x + 4, y + h - 4, z)].map(p => [p[0] - l, p[1] - t]);
     const svg = `<svg class="hrs" viewBox="0 0 ${n1(W)} ${n1(Hh)}" width="${n1(W)}" height="${n1(Hh)}" aria-hidden="true">${lv === "oth" ? `<path class="hr-o" d="${path(m.top)}"/>` : `<path class="hr-s" d="${path(m.side)}"/><path class="hr-f" d="${path(m.front)}"/><path d="${path(m.front)}" fill="url(#hrFr)"/><path class="hr-t" d="${path(m.top)}"/><path d="${path(m.top)}" fill="url(#hrLt)"/><path class="hr-e" d="${path([m.top[3], m.top[2]], false)}"/><path class="hr-m" d="${path(mark, false)}"/><path class="hr-n" d="${path(inn)}"/>`}</svg>`;
     let bdg = ""; const body = html.replace(/<b class="ccbdg[^>]*>.*?<\/b>/, s => { bdg = s.replace("<b ", `<b style="left:${n1(m.top[1][0] - 11)}px;top:${n1(m.top[1][1] + 12)}px" `); return ""; });
-    const lines = th >= 62 ? 3 : th >= 40 ? 2 : 1;
+    const lines = th >= 36 ? 2 : 1;
     return body.replace(/^<(\w+) ([^>]*)>([\s\S]*)<\/\1>$/, (_, tag, at, inner) => `<${tag} ${at.replace(/class="/, `data-hk="1" class="hr v-${lv} l${lines}${tw < 66 ? " nar" : ""} `).replace(/style="[^"]*"/, `style="left:${n1(l)}px;top:${n1(t)}px;width:${n1(W)}px;height:${n1(Hh)}px"`)}>${svg}<span class="hrl" style="left:${n1(c[0] - l)}px;top:${n1(c[1] - t)}px;width:${n1(tw - 4)}px">${inner}</span>${bdg}</${tag}>`);
   }
 
-  // D = { bn, f, wings:[이름], lang, head(HTML), foot(HTML), cell(k, 자리) → 단추 HTML }. 바뀐 칸만 갈아 끼운다(층 · 창 크기 · 언어가 바뀔 때만 전체)
+  // 방에 마우스를 올리거나 키보드로 고르면 뜨는 작은 카드(결정 493 = 가: 성함은 칸이 아니라 여기). 내용은 app.js가 준다(볼 사람 규칙 그대로)
+  function tip(el) {
+    if (el._tip) return; const c = document.createElement("div"); c.className = "hrtip"; c.hidden = true; c.setAttribute("role", "tooltip"); el.append(c); el._tip = c; let now = null;
+    const hide = () => { c.hidden = true; now = null; }, show = b => { const h = el._D && el._D.card(b.dataset.hk); if (!h) return hide(); now = b; c.innerHTML = h; c.hidden = false;
+      const s = el.getBoundingClientRect(), t = b.querySelector(".hr-t").getBoundingClientRect(), w = c.offsetWidth, hh = c.offsetHeight, up = t.top - s.top - hh - 8, x = Math.max(0, Math.min(t.left + t.width / 2 - s.left - w / 2, s.width - w));
+      c.style.left = Math.round(x) + "px"; c.style.top = Math.round(t.top - hh - 8 > 0 ? up : b.getBoundingClientRect().bottom - s.top + 8) + "px"; };
+    const at = e => e.target.closest && e.target.closest("button.hr");
+    el.addEventListener("pointerover", e => { if (e.pointerType === "touch") return; const b = at(e); if (b !== now) b ? show(b) : hide(); });
+    el.addEventListener("pointerleave", hide); el.addEventListener("focusin", e => { const b = at(e); if (b && b.matches(":focus-visible")) show(b); }); el.addEventListener("focusout", hide);
+    el.addEventListener("keydown", e => { if (e.key === "Escape" && !c.hidden) { e.stopPropagation(); hide(); } }); el.children[1].addEventListener("scroll", hide, { passive: true });
+    el._re = () => { if (!now) return; const k = now.dataset.hk, b = el.querySelector(`button[data-hk="${k}"]`); b ? show(b) : hide(); };
+  }
+
+  // D = { bn, f, wings:[이름], lang, head(HTML), foot(HTML), cell(k) → 단추 HTML, card(k) → 올리면 뜨는 카드 HTML }. 바뀐 칸만 갈아 끼운다(층 · 창 크기 · 언어가 바뀔 때만 전체)
   function paint(view, D) {
     const g = OPS.PlanGeo && OPS.PlanGeo[D.bn], outs = (OUT[D.bn] || []).filter(o => !o.wing || D.wings.includes(o.wing)); if (!g || !outs.length || !D.keys.length) return false;
     const had = view.firstElementChild && view.firstElementChild.classList.contains("hero") && view.children.length === 1 ? view.firstElementChild : null;
     if (!had) view.innerHTML = `<section class="hero fpw cc" aria-label="건물 배치도"><div class="hrhead"></div><div class="hrscr"></div><div class="hrfoot"></div></section>`;
-    const el = view.firstElementChild, hd = el.children[0], scr = el.children[1], ft = el.children[2];
+    const el = view.firstElementChild, hd = el.children[0], scr = el.children[1], ft = el.children[2]; el._D = D; tip(el);
     if (el._head !== D.head) { hd.innerHTML = el._head = D.head; }
     if (el._foot !== D.foot) { ft.innerHTML = el._foot = D.foot; }
     const room = Math.max(400, Math.round(innerHeight - (scr.getBoundingClientRect().top + scrollY) - ft.offsetHeight - 14)), W = Math.max(320, scr.clientWidth), key = [D.bn, D.f, D.keys.join(), D.ours.join(), D.lang, W, room].join("|");
@@ -78,13 +92,14 @@
       const sx = el._bf === D.bn + D.f ? scr.scrollLeft : 0;
       scr.style.height = room + "px"; el._sig = {}; el._key = key; el._bf = D.bn + D.f;
       scr.innerHTML = `<div class="hrst" style="width:${V.w}px;height:${V.h}px"><svg class="hrbg" ${at}>${DEFS}${B.back}</svg>${keys.map(k => { const h = D.cell(k); el._sig[k] = h; return cell(V, g.rooms[k], h).replace('data-hk="1"', `data-hk="${k}"`); }).join("")}<svg class="hrfg" ${at}>${B.front}</svg></div>`;
-      scr.scrollLeft = sx; el._n = keys.length; return true;
+      scr.scrollLeft = sx; el._n = keys.length; el._re(); return true;
     }
     el._n = 0;
     keys.forEach(k => { const h = D.cell(k); if (el._sig[k] === h) return; el._sig[k] = h; el._n++;
       const o = scr.querySelector(`[data-hk="${k}"]`); if (!o) return; const foc = o === document.activeElement, w = document.createElement("div");
       w.innerHTML = cell(el._V, g.rooms[k], h).replace('data-hk="1"', `data-hk="${k}"`); const n = w.firstElementChild; o.replaceWith(n); if (foc) n.focus({ preventScroll: true }); });
+    el._re();
     return true;
   }
-  OPS.Hero = { MODE, MIN_W, paint };
+  OPS.Hero = { MODE, OUT_ROOM, MIN_W, paint };
 })(typeof window !== "undefined" ? window : globalThis);

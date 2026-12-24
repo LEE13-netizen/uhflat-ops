@@ -22,7 +22,7 @@
     const used = new Set();
     return list.filter(p => { const i = (issues || []).findIndex((x, k) => !used.has(k) && hit(p, x)); if (i < 0) return true; if (!p.l4) used.add(i); return false; });
   }
-  const probOf = p => ({ date: p.date, room: p.roomText || "", l4: G.SettleIssues.last4(p.resNo), bld: p.bld || "", ch: p.chKey || p.channel || "", v: (p.sheetAmount || 0) - (p.platformAmount || 0) });
+  const probOf = p => ({ none: /^(플랫폼미확인|플랫폼 누락|수동 확인 필요)$/.test(p.status || ""), date: p.date, room: p.roomText || "", l4: G.SettleIssues.last4(p.resNo), bld: p.bld || "", ch: p.chKey || p.channel || "", v: (p.sheetAmount || 0) - (p.platformAmount || 0) });
 
   // 그 날짜를 대조했나: 파일이 있고, 파일 기간 안이고, 연동 자료 밖 달이 아님
   const covered = (r, d) => !!(r && !r.outRange && !r.noPlatform && r.range && d >= r.range.from && d <= r.range.to && !(r.outRows && r.outRows.miss.includes(d.slice(0, 7))));
@@ -39,7 +39,9 @@
     const cover = covered(r, d);
     const all = cover ? r.problems.filter(p => p.date === d).map(probOf).filter(inB) : [];
     const extra = only(o.extra, r, d, o.bld);
-    const leftD = unnoted(all, o.issues), leftM = unnoted(extra, o.issues), rest = [], miss = [];
+    // 파일을 올리지 않은 플랫폼의 「파일에 없음」은 고칠 것이 아니라 파일을 기다리는 것
+    const noF = p => cover && p.none && p.ch && !L.isNonPlat(p.ch) && !(r.fileChs || []).includes(p.ch), rest = [], miss = [];
+    const leftD = unnoted(all, o.issues).filter(p => !noF(p)), leftM = unnoted(extra, o.issues).filter(p => !noF(p)); all.concat(extra).filter(noF).forEach(p => miss.push(`${p.ch} 파일 없음`));
     let n = 0, sheet = 0, np = 0;   // n = 맞은 플랫폼 예약, np = 대조 파일이 원래 없는 예약
     if (cover) {
       const files = new Set(r.fileChs || []);
@@ -83,13 +85,13 @@
     if (k === "none") why.push(np ? "그날 체크인은 대조할 플랫폼 파일이 원래 없는 결제뿐입니다" : "그날 체크인하는 예약이 없습니다");
     // 2026-12-24(Ops 11기): 고칠 예약이 있는 날과 구분 — 대조 방법이 없는 예약만 남은 날 = 「직접 확인 n건」, 파일이 없어서 못 본 날 = 「대조 전(파일 없음)」
     const dxo = k === "left" && left === dxOpen.length, nof = k === "pre" && miss.length && miss.every(t => / 파일 없음$/.test(t));
-    return { d, k, dxo, n: left, text: dxo ? `직접 확인 ${left}건` : nof ? "대조 전(파일 없음)" : (k === "none" && np ? "대조할 예약 없음" : NAME[k]) + (k === "left" ? ` ${left}건` : ""), why, miss, rest, daily: leftD.length + rest.length + dxOpen.length, month: leftM, cover };
+    return { d, k, dxo, nof, n: left, text: dxo ? `직접 확인 ${left}건` : nof ? "대조 전(파일 없음)" : (k === "none" && np ? "대조할 예약 없음" : NAME[k]) + (k === "left" ? ` ${left}건` : ""), why, miss, rest, daily: leftD.length + rest.length + dxOpen.length, month: leftM, cover };
   }
   // 여러 날 한 줄: "31일 중 일치 20 · 정리됨 6 · 확인 남음 2 · 대조 전 3" + 다음에 볼 날(확인 남은 첫 날)
   function sum(list) {
-    const c = { ok: 0, done: 0, left: 0, pre: 0, none: 0 }, dx = list.filter(s => s.dxo).length; list.forEach(s => { c[s.k]++; });
+    const c = { ok: 0, done: 0, left: 0, pre: 0, none: 0 }, dx = list.filter(s => s.dxo).length, nf = list.filter(s => s.nof).length; list.forEach(s => { c[s.k]++; });
     const S = { ok: "일치", done: "정리됨", left: "확인 남음", pre: "대조 전", none: "예약 없음" };
-    return { c, text: `${list.length}일 중 ` + (["ok", "done", "left", "pre", "none"].map(k => (k === "left" ? [c.left - dx ? `확인 남음 ${c.left - dx}` : "", dx ? `직접 확인 ${dx}` : ""].filter(Boolean).join(" · ") : c[k] ? `${S[k]} ${c[k]}` : "")).filter(Boolean).join(" · ") || "없음"), kind: c.left ? "bad" : c.pre || !list.length ? "wait" : "ok",
+    return { c, text: `${list.length}일 중 ` + (["ok", "done", "left", "pre", "none"].map(k => (k === "left" ? [c.left - dx ? `고칠 날 ${c.left - dx}` : "", dx ? `직접 확인 ${dx}` : ""].filter(Boolean).join(" · ") : k === "pre" ? [nf ? `파일 기다림 ${nf}` : "", c.pre - nf ? `대조 전 ${c.pre - nf}` : ""].filter(Boolean).join(" · ") : c[k] ? `${S[k]} ${c[k]}` : "")).filter(Boolean).join(" · ") || "없음"), kind: c.left ? "bad" : c.pre || !list.length ? "wait" : "ok",
       next: list.find(s => s.k === "left" && !s.dxo) || list.find(s => s.k === "left") || null, miss: [...new Set([].concat(...list.map(s => s.miss)).filter(t => / 파일 없음$/.test(t)))] };
   }
   const vkind = s => (s.k === "left" ? "bad" : s.k === "pre" ? "wait" : "ok");

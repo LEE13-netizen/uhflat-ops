@@ -7,12 +7,15 @@
   "use strict";
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const N = () => (G.SettleCover && G.SettleCover.NAME) || {};
-  const isAdj = k => k === N().split || k === N().span;   // 달 · 방으로 나눠 적었지만 합계는 맞는 예약 — 차이가 아니라 「대조한 예약표」를 체크인 날(그 달)에 모아서 견준다
+  const isColor = k => k === N().other;   // 칸 색(예약표)의 플랫폼과 실제 맞춰진 플랫폼이 다른 예약 — 「예약표」는 칸 색대로, 「대조한 예약표 · 차이」는 실제로 맞춘 플랫폼 줄에(진짜 차이와 서로 지우지 않게)
+  const isAdj = k => k === N().split || k === N().span || isColor(k);   // 달 · 방으로 나눠 적었지만 합계는 맞는 예약 — 차이가 아니라 「대조한 예약표」를 체크인 날(그 달)에 모아서 견준다
   const isLack = k => k === "대조 못 함" || k === N().miss || k === N().range;
 
   // 플랫폼 줄의 「대조 못 함」을 떼어 낸다. items = [[까닭, 예약표 − 파일, 파일 금액(있으면)]]. 한 줄에 한 번만
   function split(a, items) {
-    if (!a || !a.file || a.diff == null || a.split) return a;
+    if (!a || a.split) return a;
+    if (!a.file || a.diff == null) {   // 파일이 없는 줄(현장결제 등): 칸 색만 이 줄이고 다른 플랫폼과 맞춰진 금액은 「대조 못 함」이 아니다
+      const m = (items || []).filter(x => isColor(x[0])).reduce((s, x) => s + (Number(x[1]) || 0), 0); a.split = true; if (a.lackS) { a.lackS -= m; a.adj = m; } return a; }
     a.split = true; a.lackS = 0; a.lackP = 0; a.adj = 0;
     (items || []).forEach(([k, v, p]) => { if (isAdj(k)) { a.adj += Number(v) || 0; return; } if (!isLack(k)) return; a.lackP += Number(p) || 0; a.lackS += (Number(v) || 0) + (Number(p) || 0); });
     a.diff -= a.lackS - a.lackP + a.adj;
@@ -80,8 +83,8 @@
   const num = (k, h, v) => ({ k, h, v, num: true }), R = n => (n == null ? "" : Math.round(n));
   function csvTable(list, unit, label) {
     const s = sum(list), L = G.SettleLedger;
-    return { cols: [{ k: "ch", h: "플랫폼" }, num("n", unit === "박" ? "박수" : "예약", x => x.n), num("s", "예약표", x => R(x.s)), num("l", "대조 못 함", x => R(x.l)), num("j", "나눠 적은 금액(합계는 맞음)", x => R(x.j)), num("c", "대조한 예약표", x => R(x.c)), num("p", "플랫폼 파일", x => R(x.p)), num("d", "차이", x => R(x.d)), { k: "st", h: "상태" }],
+    return { cols: [{ k: "ch", h: "플랫폼" }, num("n", unit === "박" ? "박수" : "예약", x => x.n), num("s", "예약표", x => R(x.s)), num("l", "대조 못 함", x => R(x.l)), num("j", "나눠 적음 · 칸 색 다름", x => R(x.j)), num("c", "대조한 예약표", x => R(x.c)), num("p", "플랫폼 파일", x => R(x.p)), num("d", "차이", x => R(x.d)), { k: "st", h: "상태" }],
       rows: list.map(a => ({ ch: a.ch, n: a.n_all, s: a.sheet, l: a.lackS || 0, j: a.adj || 0, c: a.file ? cmp(a) : null, p: a.file ? plat(a) : null, d: a.diff, st: L.stateText(a).replace(/^[✓⚠] /, "") })).concat([{ ch: label || "합계", n: s.n, s: s.sheet, l: s.lack, j: s.adj, c: s.file ? s.cmp : null, p: s.file ? s.plat : null, d: s.file ? s.diff : null, st: "" }]) };
   }
-  G.SettleFlat = { isLack, isAdj, split, cmp, plat, sum, groups, kindNo, nText, reset, isOpen, wrap, tgl, fold, openBad, files, notes, csvTable, num };
+  G.SettleFlat = { isLack, isAdj, isColor, split, cmp, plat, sum, groups, kindNo, nText, reset, isOpen, wrap, tgl, fold, openBad, files, notes, csvTable, num };
 })(typeof window !== "undefined" ? window : globalThis);

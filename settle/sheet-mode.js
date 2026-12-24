@@ -61,6 +61,10 @@
     return o;
   }
 
+  // 결정 497 = 나: 예약표에서 숨긴 객실 줄은 매출에서 뺀다 — 묶음의 hid.rooms(방 번호)를 밤 줄에서 뺀 사본. 칸이 없거나(옛 묶음) skip이면 그대로
+  const visible = parts => (parts || []).map(p => { const h = p.payload && p.payload.hid, R = h && !h.skip && h.rooms && h.rooms.length ? new Set(h.rooms.map(x => String(Number(x) || x))) : null;
+    return R ? Object.assign({}, p, { payload: Object.assign({}, p.payload, { nights: (p.payload.nights || []).filter(n => !R.has(String(Number(n[1]) || n[1]))) }) }) : p; });
+
   // 「예약표 금액」 — ym 달, bld = "main" | "annex" | "all"
   //   → { days:["YYYY-MM-DD"…], rows:[{ch, by:{날짜: 원}, total, nights}], misc:{by, total}, dayTotal:{날짜: 원}, total, nights }
   function amounts(parts, ym, bld) {
@@ -87,5 +91,5 @@
     return { ym, bld, days, rows: list, misc, dayTotal, total, nights };
   }
 
-  G.SettleSheet = { fetch, ago, stamp, stampHtml, HOURS, fresh, amounts, ymAdd, kstYm };
+  G.SettleSheet = { fetch, ago, stamp, stampHtml, HOURS, visible, fresh, amounts, ymAdd, kstYm };
 })(typeof window !== "undefined" ? window : globalThis);

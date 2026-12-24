@@ -354,7 +354,7 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   // 번호 · 방이 없는 줄: 특이사항 하나가 하나만 덮음
   const blank = [2, 3].map(i => ({ i, date: '2026-11-15', room: '', l4: '', bld: '' })), nb = [{ occurred_on: '2026-11-15', room: null, res_last4: null }];
   ok(of('2026-11-15', { extra: blank, issues: nb }).n === 1 && of('2026-11-15', { extra: blank, issues: nb.concat(nb.map(x => Object.assign({}, x))) }).k === 'done', 'D 번호 · 방 없는 예약 둘은 특이사항 둘이 있어야 정리됨');
-  const T = DS.sum([{ k: 'ok', miss: [] }, { k: 'left', d: 'x', miss: [] }, { k: 'pre', miss: [] }]); ok(T.text === '3일 중 일치 1 · 확인 남음 1 · 대조 전 1' && T.kind === 'bad' && T.next.d === 'x' && DS.sum([{ k: 'ok', miss: [] }, { k: 'pre', miss: [] }]).kind === 'wait', 'D 월 한 줄 · 대조 전이 하나라도 있으면 끝난 것으로 보이지 않음');
+  const T = DS.sum([{ k: 'ok', miss: [] }, { k: 'left', d: 'x', miss: [] }, { k: 'pre', miss: [] }]); ok(T.text === '3일 중 일치 1 · 고칠 날 1 · 대조 전 1' && T.kind === 'bad' && T.next.d === 'x' && DS.sum([{ k: 'ok', miss: [] }, { k: 'pre', miss: [] }]).kind === 'wait', 'D 월 한 줄 · 대조 전이 하나라도 있으면 끝난 것으로 보이지 않음');
 }
 // 재검수 ③(Ops 11기): 묶음은 있는데 칸이 0인 달 — 대조하지 않은 것을 「정상 완료」 · 「통과」로 보이지 않는다
 { const w = scr(), RE = w.OPS.Settle.recon; ['settle/daystate.js', 'settle/selfcheck.js'].forEach(f => { if (!w[f.includes('day') ? 'SettleDayState' : 'SettleSelfCheck']) { const g = vm.createContext({ console, window: w }); vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), g); } });

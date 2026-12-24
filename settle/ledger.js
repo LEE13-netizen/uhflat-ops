@@ -118,13 +118,13 @@
   const Q = `<span class="q">—</span>`, W = w => (w ? " pl-w" : "");
   function head(u, w) { return `<li class="av-grp pl-h${W(w)}" aria-hidden="true"><span>플랫폼</span><span>${u === "박" ? "박수" : "예약"}</span><span>예약표</span>${w ? "<span>대조 못 함</span><span>대조한 예약표</span>" : ""}<span>플랫폼 파일</span><span>차이</span><span>상태</span></li>`; }
   const dTxt = d => (Math.round(d) ? `<span class="x">${sign(d)}</span>` : "0원");
-  const jTxt = v => (Math.round(v || 0) ? `<span class="q pl-lp">나눠 적음 ${sign(-v)}</span>` : "");   // 다른 날(달) 칸에 적힌 몫을 모은 금액
+  const jTxt = v => (Math.round(v || 0) ? `<span class="q pl-lp">다른 칸 몫 ${sign(-v)}</span>` : "");   // 다른 날(달) 칸 · 다른 색 칸에 적힌 몫을 모은 금액
   const lTxt = (l, p) => (Math.round(l) || !Math.round(p || 0) ? (Math.round(l) ? won(l) : Q) : "") + (Math.round(p || 0) ? `<span class="q pl-lp">파일 ${won(p)}</span>` : "");
   function line(a, u, w, tg) {
     const s = stateOf(a), file = a.file ? won(F().plat(a)) : Q, diff = a.diff == null ? Q : dTxt(a.diff);
     const c = colorOf(a.ch), sw = c ? `<i class="pl-sw" style="background:${c}" aria-hidden="true"></i>` : `<i class="pl-sw pl-sw0" aria-hidden="true"></i>`;
     const gr = a.gr && a.state === "bad" ? F().nText(a.gr) : "";
-    return `<li class="av-grp pl-r pl-${a.state}${W(w)}${tg ? " pl-has" : ""}${Math.round(a.lackS || 0) || Math.round(a.lackP || 0) ? "" : " pl-z"}" data-ch="${esc(a.ch)}"${c ? ` style="--pl-c:${c}"` : ""}><span class="pc">${sw}${tg || esc(a.ch)}</span><span class="pn">${a.n_all}${u || "건"}</span><span class="ps" data-k="예약표">${won(a.sheet)}</span>${w ? `<span class="pl" data-k="대조 못 함">${lTxt(a.lackS || 0, a.lackP)}</span><span class="pm" data-k="대조한 예약표">${a.file ? won(F().cmp(a)) + jTxt(a.adj) : Q}</span>` : ""}<span class="pp" data-k="플랫폼 파일">${file}</span><span class="pd" data-k="차이">${diff}</span><span class="pst"><span class="av-dot ${s[0]}"></span>${esc(s[1])}${gr ? `<span class="pl-gr">${esc(gr)}</span>` : ""}${a.tag ? `<span class="pl-tag">${esc(a.tag)}</span>` : ""}</span></li>`;
+    return `<li class="av-grp pl-r pl-${a.state}${W(w)}${tg ? " pl-has" : ""}${Math.round(a.lackS || 0) || Math.round(a.lackP || 0) ? "" : " pl-z"}" data-ch="${esc(a.ch)}"${c ? ` style="--pl-c:${c}"` : ""}><span class="pc">${sw}${tg || esc(a.ch)}</span><span class="pn">${a.n_all}${u || "건"}</span><span class="ps" data-k="예약표">${won(a.sheet)}</span>${w ? `<span class="pl" data-k="대조 못 함">${lTxt(a.lackS || 0, a.lackP)}</span><span class="pm" data-k="대조한 예약표">${a.file ? won(F().cmp(a)) + jTxt(a.adj) : Q + (Math.round(a.adj || 0) ? `<span class="q pl-lp">다른 줄에서 대조 ${won(a.adj)}</span>` : "")}</span>` : ""}<span class="pp" data-k="플랫폼 파일">${file}</span><span class="pd" data-k="차이">${diff}</span><span class="pst"><span class="av-dot ${s[0]}"></span>${esc(s[1])}${gr ? `<span class="pl-gr">${esc(gr)}</span>` : ""}${a.tag ? `<span class="pl-tag">${esc(a.tag)}</span>` : ""}</span></li>`;
   }
   function foot(list, ids, label, u, w, btn) {
     const S = F().sum(list), i = ids || {};   // 차이 합 = 줄마다 차이(대조한 것끼리)

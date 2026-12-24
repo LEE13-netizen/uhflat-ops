@@ -68,7 +68,7 @@
       [...new Set([x.resNo, x.resNoFull].filter(Boolean).map(E.normKey))].forEach(n => { (live[k + "|" + n] = live[k + "|" + n] || []).push({ a, ci, co }); }); }); });
     recon.forEach(r => { if (r.fromSheet && r.resNo && num(r.sheetAmount) !== null) { const k = K(r.channel) + "|" + E.normKey(r.resNo); (grp[k] = grp[k] || []).push(r); } });
     Object.keys(grp).forEach(k => { const g = grp[k], P = live[k]; if (g.length < 2 || !P || !P.length || !g.some(r => kindOf(r) === "bad") || !g.every(r => ["값불일치", "취소건", "일치"].includes(r.status))) return;
-      const p = P.reduce((s, x) => s + x.a, 0), s = g.reduce((t, r) => t + num(r.sheetAmount), 0); if (!(p > 0) || Math.abs(s - p) > Math.max(1, tol)) return;
+      const p = P.reduce((s, x) => s + x.a, 0), s = g.reduce((t, r) => t + num(r.sheetAmount), 0); if (!(p > 0) || Math.abs(s - p) > Math.max(0.5, tol)) return;
       if (!g.every(r => { const d = fmtD(r.date); return P.some(x => x.ci && x.co && d >= x.ci && d < x.co); })) return;
       if (g.some((r, i) => g.some((q, j) => j > i && fmtD(q.date) === fmtD(r.date) && E.normRoom(q.room) === E.normRoom(r.room)))) return;
       g.sort((x, y) => (fmtD(x.date) < fmtD(y.date) ? -1 : 1)).forEach((r, i) => { r.status = "일치"; r.note = ""; r.platformAmount = i ? null : p; r.diff = i ? null : s - p; r.basis = "같은 예약을 " + g.length + "칸으로 나눠 적음 — 칸 합계가 플랫폼 총액과 맞음"; }); });

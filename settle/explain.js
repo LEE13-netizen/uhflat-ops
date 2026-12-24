@@ -23,10 +23,10 @@
   }
   // 「대조 못 함」 칸의 까닭(차이에는 들어 있지 않음)
   function lackLine(a, items) {
-    if (!a.split) return "";
+    if (!a.split || !(items || []).length) return "";
     const seg = (is, t) => { const by = new Map(); items.forEach(([k, v]) => { if (!is(k)) return; const e = by.get(k) || { n: 0, v: 0 }; e.n++; e.v += Number(v) || 0; by.set(k, e); });
     return by.size ? `<li class="pl-xp"><span class="sub">${t}: ${[...by].map(([k, e]) => `${esc(k)} ${e.n}건 ${sign(e.v)}`).join(" + ")}</span></li>` : ""; };
-    return seg(G.SettleFlat.isAdj, "나눠 적은 예약을 체크인 날(그 달)에 모아 견줌 — 실제 차이 0") + seg(G.SettleFlat.isLack, "대조 못 함(차이에 넣지 않음)");
+    return seg(G.SettleFlat.isColor, "예약표 칸 색과 실제 플랫폼이 다름 — 대조는 실제 플랫폼 줄에서") + seg(k => G.SettleFlat.isAdj(k) && !G.SettleFlat.isColor(k), "나눠 적은 예약을 체크인 날(그 달)에 모아 견줌 — 실제 차이 0") + seg(G.SettleFlat.isLack, "대조 못 함(차이에 넣지 않음)");
   }
   // 대조하지 못한 예약을 하나씩(접힘). L = [{ d, room, l4, sheet, plat, why }] (금액 null = 그쪽에 없음), head = 앞말
   function lackLi(L, head) {

@@ -246,3 +246,6 @@ details.nt{margin:0;padding:0 14px 8px}details.nt summary{color:var(--warn)}
 .asof{margin:0 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:15px;line-height:1.5}
 .asof b{font-size:17px}.asof.w{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn)}
 .asof-s{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}.asof-s.w{color:var(--warn)}
+/* 휴대폰 일자별 표: 금액이 길어도(억 단위) 폭을 넘지 않게 칸 폭을 고정 */
+@media (max-width:720px){.amt.amtD:not(.pf-on){table-layout:fixed}.amtD:not(.pf-on) th,.amtD:not(.pf-on) td{white-space:normal;overflow-wrap:anywhere}.amtD:not(.pf-on) tr:not(.ds-open)>*:first-child{width:21%}.amtD td.st .ds{white-space:normal;max-width:100%}
+  .pl-r .ps,.pl-r .pl,.pl-r .pm,.pl-r .pp,.pl-r .pd{min-width:0;flex-wrap:wrap}.av-list .probs.pl>li{min-width:0}}

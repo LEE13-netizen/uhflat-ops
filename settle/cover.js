@@ -4,7 +4,7 @@
    → 장부에 있는데 대조하지 못한 예약(miss)과, 합계는 맞는데 날짜 · 달로 나뉘어 보이는 차이(items)를 따로 돌려준다 — 차이 풀이 · 상태가 쓴다. */
 (function (G) {
   "use strict";
-  const N = { split: "나눠 적음(월 경계 · 방 옮김, 합계는 맞음)", tol: "허용차 안 차이", other: "다른 플랫폼 예약과 맞춰짐", span: "달을 넘는 칸(밤으로 나눔)", miss: "예약표에 있는데 대조 못 함", range: "파일 기간 밖" };
+  const N = { split: "나눠 적음(월 경계 · 방 옮김, 합계는 맞음)", tol: "허용차 안 차이", other: "칸 색이 다른 예약", span: "달을 넘는 칸(밤으로 나눔)", miss: "예약표에 있는데 대조 못 함", range: "파일 기간 밖" };
   const rooms = x => String(x == null ? "" : x).split(/\s*[·,]\s*/).filter(Boolean).map(r => String(Number(r) || r));
   const day = v => (typeof v === "string" ? v.slice(0, 10) : v && v.toISOString ? v.toISOString().slice(0, 10) : "");
   const num = v => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));

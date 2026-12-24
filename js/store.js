@@ -162,30 +162,18 @@
   // [web] 2026-12-24 50명 동시 사용 점검 12장: 업무 채팅 · 공지도 저장 창구 허브(web/store-supabase.js)와 같은 구멍(① 구독 응답 뒤 몇 초 동안 온 것이 빠짐 ② 서버가 구독을 거절해도 모름)을 막는다.
   //   표 하나를 지켜보는 구독 하나. bind(채널) = postgres_changes를 붙이는 곳, sync(까닭) = 빠진 것 다시 읽기.
   //   sync를 부르는 때: "sub" 구독 응답(첫 화면을 빨리) · "ok" 서버의 DB 변경 구독이 실제로 준비됨 · "tick" 안전망(화면이 보이는 동안 1분, 문제 있으면 20초마다).
-  //   system error · 끊김이면 5초~1분 뒤(기기마다 흩뜨림) 새로 구독한다. 라이브러리가 먼저 다시 붙으면 새로 열지 않는다
+  //   새 구독은 만들지 않는다: 붐빌 때 서버를 더 붐비게 했다(시험 DB 다시 재기). 끊기면 라이브러리가 다시 붙이고, 그때까지는 안전망이 채운다
   OPS.rtChannel = function (sb, name, bind, sync, opt) {
-    const RE = Object.assign({ ok: 60e3, bad: 20e3, retry: [5e3, 10e3, 20e3, 40e3, 60e3] }, opt || {});
-    const s = { joined: false, up: false, tries: 0, ch: null, last: 0 }; let timer = null;
+    const RE = Object.assign({ ok: 60e3, bad: 20e3 }, opt || {});
+    const s = { joined: false, up: false, last: 0, ch: sb.channel(name) };
     const run = why => { s.last = Date.now(); try { const r = sync(why); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
-    const again = () => { if (timer) return; const d = RE.retry[Math.min(s.tries, RE.retry.length - 1)] * (0.75 + Math.random() * 0.5); s.tries++; timer = setTimeout(() => { timer = null; open(); }, d); };
-    function open() {
-      if (s.ch) { const old = s.ch; s.ch = null; try { sb.removeChannel(old); } catch (e) {} }
-      s.joined = s.up = false;
-      const me = sb.channel(name + ":" + Math.random().toString(36).slice(2, 8)); s.ch = me;
-      me.on("system", {}, p => {
-        if (s.ch !== me || !p || p.eventType || !p.status || (p.extension && p.extension !== "postgres_changes")) return;
-        if (p.status === "ok") { s.up = true; s.tries = 0; run("ok"); }
-        else { s.up = false; try { console.warn("realtime system", name, p.status, p.message); } catch (e) {} again(); }
-      });
-      bind(me, () => s.ch === me);
-      me.subscribe(st => {
-        if (s.ch !== me) return;
-        if (st === "SUBSCRIBED") { s.joined = true; if (timer) { clearTimeout(timer); timer = null; } run("sub"); }
-        else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") { s.joined = s.up = false; again(); }
-      });
-    }
+    s.ch.on("system", {}, p => {
+      if (!p || p.eventType || !p.status || (p.extension && p.extension !== "postgres_changes")) return;
+      s.up = p.status === "ok"; if (s.up) run("ok"); else try { console.warn("realtime system", name, p.status, p.message); } catch (e) {}
+    });
+    bind(s.ch);
+    s.ch.subscribe(st => { s.joined = st === "SUBSCRIBED"; if (s.joined) run("sub"); else s.up = false; });
     s.tick = () => { let hid = false; try { hid = document.hidden; } catch (e) {} if (!hid && Date.now() - s.last >= (s.joined && s.up ? RE.ok : RE.bad)) run("tick"); };
-    open();
     const iv = setInterval(s.tick, 5e3); if (iv && iv.unref) iv.unref();
     return s;
   };

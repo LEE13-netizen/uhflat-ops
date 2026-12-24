@@ -157,9 +157,9 @@
   }
   function subscribe() {
     if (S.ch) return;
-    S.ch = OPS.rtChannel(OPS.SB, "chat:msgs", (c, live) => c
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_msgs" }, p => { if (!live()) return; put([p.new]); arrived(p.new); })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { if (!live()) return; put([p.new]); aiMake(p.new); if (p.new && (p.new.ref_id || multiOf(p.new) || cleanOf(p.new))) soon(p.new.id); if (p.new && S.pins.has(p.new.id)) pinsChanged(); if (S.open) paint(); })
+    S.ch = OPS.rtChannel(OPS.SB, "chat:msgs", c => c
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_msgs" }, p => { put([p.new]); arrived(p.new); })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { put([p.new]); aiMake(p.new); if (p.new && (p.new.ref_id || multiOf(p.new) || cleanOf(p.new))) soon(p.new.id); if (p.new && S.pins.has(p.new.id)) pinsChanged(); if (S.open) paint(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_pins" }, () => loadPins()),
       why => { if (why !== "tick") loadPins(); return catchUp(); });   // 구독 응답 · 실제 준비됨 · 1분 안전망(OPS.rtChannel)
   }

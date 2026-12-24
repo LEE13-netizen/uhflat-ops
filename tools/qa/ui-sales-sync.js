@@ -47,7 +47,7 @@ const txt = (p, s) => p.evaluate(s => ((document.querySelector(s) || {}).innerTe
     await srv('ok'); for (let i = 0; i < 2; i++) { await page.click('[data-na="nextm"]'); await page.waitForTimeout(400); } const o = [await txt(page, '.sl-hx'), await hidL(), await txt(page, '.sl-notes')]; if (process.env.SHOT) { await page.evaluate(() => { document.querySelector('.sl-hero').scrollIntoView(); scrollBy(0, -160); }); await page.waitForTimeout(150); await page.screenshot({ path: process.env.SHOT + '/' + shot + '.png' }); } for (let i = 0; i < 2; i++) { await page.click('[data-na="prevm"]'); await page.waitForTimeout(300); } return o; };
   // 501호의 100,000원(3박)을 숨긴 줄로
   let hv = await setHid({ rooms: ['501'], n: 1, skip: '' }, 'hid'); rec('숨긴 줄: 매출에서 빼고 한 줄로 보임(나머지 0원)', hv[0] === '125,000원' && /본관 숨긴 객실 줄 제외 1실\(501호\) 100,000원 시트 130,000 − 숨긴 줄 100,000 = 30,000원 · OPS와 나머지 0원/.test(hv[1]) && !/다릅니다/.test(hv[2]), hv[1]);
-  hv = await setHid(null, 'wait'); rec('숨긴 줄 자료가 없으면 빼지 않고 「확인 전」', hv[0] === '225,000원' && /본관 숨긴 객실 줄 확인 전/.test(hv[1]), hv[1]);
+  hv = await setHid(null, 'wait'); rec('숨긴 줄 자료가 없으면 빼지 않고 「확인 전」', hv[0] === '225,000원' && /본관 숨긴 객실 줄 확인 전/.test(hv[1]) && !/확인 전/.test(hv[2]), hv[1]);
   await srv('deny'); a = await asof(); rec('권한이 없는 계정: 올린 파일 + 까닭', a.old && /볼 수 없습니다/.test(a.t), a.t);
   await srv('fail'); a = await asof(); rec('서버를 못 읽음: 주황 + 다시 열기 안내', a.old && /읽지 못했습니다/.test(a.t), a.t);
   await page.fill('#slMemo_main', '시험'); await page.click('[data-na="close"][data-b="main"]'); await page.waitForTimeout(300);

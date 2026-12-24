@@ -3,7 +3,7 @@
    계산하지 않는다: 엔진 결과를 센 수만 받는다. 저장 상태는 DB가 받는 값(정상 완료 · 불일치 있음 · 확인 대기) 그대로. */
 (function (G) {
   "use strict";
-  const clean = c => !c.no && !c.unread && !c.unk && !c.noCol && !c.fx && !c.neg && !(c.noBld && c.noBld.length) && !c.miss && c.ok + (c.out || 0) === c.n;                                   // 받은 것을 모두 대조했나
+  const clean = c => !(c.badF && c.badF.length) && !c.no && !c.unread && !c.unk && !c.noCol && !c.fx && !c.neg && !(c.noBld && c.noBld.length) && !c.miss && c.ok + (c.out || 0) === c.n;                                   // 받은 것을 모두 대조했나
   // 한 판정(재검수 ③ 2차, Ops 11기): 저장 상태 · 화면 앞머리 · 다음 할 일 · 날짜 요약이 모두 이 결과를 쓴다. 확실히 맞다고 할 수 없는 까닭이 하나라도 있으면 「정상 완료」가 아니다
   //   o = { problems, compared, lines(파일 줄), miss(예약표에 있는데 못 맞춘 예약), days: [대조한 날의 날짜 상태 — settle/daystate.js], more: [{ t 까닭, fix 다음 할 일 }] }
   //   → { k: "ok" | "bad" | "wait", status(DB 값), wait: [{ t, fix }], why, fix }

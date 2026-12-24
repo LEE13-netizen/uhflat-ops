@@ -307,7 +307,7 @@
         if (c.txt) notes.push({ lv: "hot", t: `${BN[b]} 글자로 적힌 금액 ${c.txt}칸 — 숫자가 아니라 합계에 들어가지 않습니다. 예약표 칸을 숫자로 고쳐 주세요.` });
         const h = doc[b].hid || {}, hl = () => (h.rooms || []).map(r => (+r >= 3000 ? +r - 3000 : r) + "호").join(" · ");
         if (h.state === "ok" && Math.abs(h.amt) >= 0.5) notes.push({ lv: "info", t: `${BN[b]} 예약표 숨긴 객실 줄 ${won(h.amt)}원 제외(${hl()}) — 숨긴 줄은 판매하지 않는 객실이라 매출에서 뺐습니다. 시트 달성매출 칸은 숨긴 줄도 더하므로 그만큼 큽니다.` });
-        if (h.state === "wait") notes.push({ lv: "info", t: `${BN[b]} 숨긴 객실 줄 확인 전 — 숨긴 줄 표시를 아직 받지 못했습니다. 숨긴 줄에 금액이 있으면 지금은 합계에 들어 있습니다.` });
+        if (h.state === "wait") notes.push({ lv: "info", top: 1, t: `${BN[b]} 숨긴 객실 줄 확인 전 — 숨긴 줄 표시를 아직 받지 못했습니다. 숨긴 줄에 금액이 있으면 지금은 합계에 들어 있습니다.` });
         if (h.state === "skip") notes.push({ lv: "warn", t: `${BN[b]} 시트에 숨긴 객실 줄 ${h.n}개가 있지만 매출에서 빼지 않았습니다 — ${HID_WHY[h.why] || HID_WHY.unread}` });
         if (c.rev == null) { notes.push({ lv: "warn", t: `${BN[b]} 시트 달성매출 칸을 읽지 못했습니다 — 시트 월 집계표에서 직접 확인해 주세요.` }); return; }
         if (Math.abs(c.gap) < 0.5 && !c.hbN && !c.crossN) return;

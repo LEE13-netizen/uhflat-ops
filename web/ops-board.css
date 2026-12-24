@@ -68,3 +68,4 @@
 .fpw.ops.cc1b .ccbsw .ccjn{font-style:normal;font-size:12px;color:var(--muted)}.fpw.ops.cc1b .ccbsw .ccjn.hot{color:var(--hot);font-weight:700}
 html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk{padding:2px 3px}
 html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpn{font-size:14px;line-height:1.1}html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2,html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2 em,html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpnm{font-size:12px;line-height:1.15;letter-spacing:-.02em}
+html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk.s-ooo .fpw2,html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk.ooot .fpw2 em{white-space:normal}   /* 「판매 중지」도 12px — 좁은 방은 낱말에서 줄을 바꿈(칸 밖으로 넘치지 않게) */

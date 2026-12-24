@@ -2605,12 +2605,18 @@
     return `<section class="card fpw ops cc"><div class="cctopb">${head.replace('<ul class="cclg"', chipsB + '<ul class="cclg"')}${chipsF}</div>${order.map(floorH).join("")}</section>`;
   }
   // 결정 498: 「현황판 크게」에 두 동이 들어가는지 = 그린 판의 실제 너비로 잼(왼쪽 메뉴 · 브라우저 확대 · 세로 막대까지 저절로 포함). 달라졌을 때만 한 번 더 그림
-  let ccOneT = false;
+  // 결정 500 = 가: 들어가도 상태 글자를 읽을 수 없으면 한 동씩 — 두 동으로 그렸을 때 우리 방의 가장 작은 상태 글자가 CC_READ보다 작은지 잼. ccBad = 작았던 판 너비(그보다 넓어지면 두 동으로 다시 그려 봄)
+  const CC_READ = 7.5;
+  let ccOneT = false, ccBad = 0;
   function ccOneFit() {
     const el = $("view") && $("view").querySelector(".fpw.cc .opsscroll"); if (ccOneT || !el || !st.ccNeed || !el.clientWidth || fpPhone()) return;
-    const one = el.clientWidth < st.ccNeed + (st.ccOne ? 20 : 0);   // +20 = 두 동으로 돌아갈 때만 여유(세로 막대가 생겼다 없어지며 왔다 갔다 하지 않게)
+    const W = el.clientWidth, tiny = () => { const F = [...el.querySelectorAll(".fpc:not(.other) .fpw2")].filter(e => e.getClientRects().length).map(e => parseFloat(getComputedStyle(e).fontSize)); return F.length > 0 && Math.min(...F) < CC_READ; };
+    let one;
+    if (st.ccOne) one = W < Math.max(st.ccNeed, ccBad) + 20;   // +20 = 두 동으로 돌아갈 때만 여유(세로 막대가 생겼다 없어지며 왔다 갔다 하지 않게)
+    else { one = W < st.ccNeed; if (!one && tiny()) { one = true; ccBad = W; } }
     if (one === !!st.ccOne) return;
     st.ccOne = one; ccOneT = true; try { render(); } finally { ccOneT = false; }
+    if (!one) ccOneFit();   // 두 동으로 그려 보고 글자가 작으면 바로 다시 한 동(화면에 보이기 전)
   }
   if (window.ResizeObserver && $("view")) new ResizeObserver(() => { if (st.tab === "center" && ccMode() === "map") ccOneFit(); }).observe($("view"));
   // 「같이」 배치도의 처음 자리(재검수 N3): 도면은 그대로 두고, 우리 객실이 밖에 있으면 첫 객실로 옮겨 놓는다. 가로는 층마다(직원이 민 자리는 기억), 세로는 동이 바뀌거나 층 칩을 눌렀을 때만

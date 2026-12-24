@@ -132,6 +132,8 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   const s = world({ server: (w, b) => b.step === 'make' ? { status: 'retry', code: 'stale' } : null }); s.tick(); ok(!s.writes.length, '예약표가 오래됐으면(stale) 구글에 쓰지 않고 다음 실행에');
   const e = world({ server: (w, b) => b.step === 'make' ? Object.assign({ status: 'go', real: true, date: b.date, name: '1224 청소표', template: 'Y1', folder: 'D12', writes: [], main: 0, annex: 0 }) : null }); e.tick(); ok(!e.writes.length && e.marks[0].code === 'script', '서버가 다른 날 이름을 주면 만들지 않음');
   const off = world({ want: '' }); off.tick(); ok(off.ops.length === 1 && !off.writes.length, '요청이 없으면 서버에 짧게 묻기 1번뿐(구글 안 부름)');
+  const au = world({ now: '2026-12-25T01:05:00', want: 'auto', real: false, server: (w, b) => b.step === 'make' ? { status: 'go', real: true, date: b.date, name: '1225 청소표', template: 'Y1', folder: 'D12', writes: [], main: 0, annex: 0 } : null }); au.tick();
+  ok(!au.writes.length && live(au, '1225 청소표').length === 1 && !au.marks.some(m => m.status === 'made'), '새벽 자동(want = auto) 길은 서버가 실제 이름을 주어도 아무것도 만들지 않음(257 = 가 · 499 = 버튼만)');
   const nc = world({ stays: null }); nc.tick(); ok(MK.readMade(nc.marks[0].msg).c && nc.marks[0].status === 'made', '예약표에서 연락처를 못 읽으면 표는 만들고 "연락처 못 넣음"을 알림'); }
 
 // ---- ③ 알림 실패 · 달 바뀜 · 연습 ----

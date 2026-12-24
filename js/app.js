@@ -3717,7 +3717,7 @@
     if (st.ctm === C) { C.busy = false; soon(); }
   }
   // [web] 2026-12-24 대표 원문 "청소표 제작 너무 어려운데 ? 좀 훨씬 쉽게 해주면 안돼 ?" — [MMDD 청소표 만들기] 한 번이면 회사 계정 스크립트(5분 실행)가 구글에 파일을 만든다(clean_make_request 0056 → tools/gsheet-push makeReal_).
-  //   CTM_ONE: 실제 폴더에 쓰기를 켜는 것은 대표 답(질문 499) 뒤 — 서버 비밀 CLEAN_MAKE_BUTTON과 함께 켠다. 꺼져 있으면 화면은 전과 같음(손으로 9단계).
+  //   CTM_ONE: 결정 499 = 가(버튼을 누를 때만 실제 폴더에). 서버 배포 · 스크립트 붙여 넣기 · 연습이 끝나면 서버 비밀 CLEAN_MAKE_BUTTON과 함께 켠다. 꺼져 있으면 화면은 전과 같음(손으로 9단계).
   const CTM_ONE = false, ctmOne = () => CTM_ONE || (!OPS.SB && window.__ctmOne === true);   // 뒤쪽은 로그인 없는 시험판만
   let ctmTm = 0;
   async function ctmRead(C) {

@@ -23,7 +23,7 @@ async function boot(b, auth, mode) {
       if (fn === 'audit_undo') {
         if (args.p_id === 32 && args.p_confirm) return { data: null, error: { code: '40001', message: '그 뒤에 시험프론트님이 (12-02 10:06) 바꿔서 되돌릴 수 없습니다' } };
         if (args.p_confirm) { rows[0].undone = true; rows[0].can = false; return { data: { ok: true, method: 'R' }, error: null }; }
-        return { data: { ok: false, preview: true, method: 'R', siblings: 0, note: 'OPS 안의 기록만 되돌립니다.' }, error: null };
+        return { data: { ok: false, preview: true, method: 'R', siblings: 0, note: 'OPS 안의 기록만 되돌립니다. 이미 나간 알림 · 문자 · 사람이 한 일은 되돌아가지 않습니다' }, error: null };
       }
       return { data: null, error: { code: 'x', message: 'no' } };
     } };
@@ -77,6 +77,16 @@ const put = (page, f, title) => page.evaluate(([f, t]) => { const d = document.c
     await put(page, {}, '최근 내 기록');
     const m = await page.evaluate(() => { const p = document.querySelector('#mineT .mine'); return { sw: p.scrollWidth, cw: p.clientWidth, tap: Math.min(...[...p.querySelectorAll('button')].map(e => e.getBoundingClientRect().height)) }; });
     rec('휴대폰 폭: 가로로 밀리지 않음 · [되돌리기] 44 이상', m.sw <= m.cw && m.tap >= 44, JSON.stringify(m));
+    await ctx.close(); }
+  // 영어 화면(룸메이드): 제목 · 줄 · 확인 창 · 결과에 한국어가 남지 않음(거절 이유의 직원 이름만 그대로)
+  { const { ctx, page } = await boot(b, { mobile: true });
+    await page.evaluate(() => OPS.I18n.set('en')); await put(page, {}, '최근 내 기록');
+    const t0 = await page.evaluate(() => document.querySelector('#mineT .mine').textContent.replace(/\s+/g, ' ').replace(/120\d호/g, ''));
+    await page.evaluate(() => document.querySelector('#mineT [data-mineundo="33"]').click()); await page.waitForTimeout(500);
+    const r = await page.evaluate(() => ({ d: window.__dlg.join(' | '), m: document.querySelector('#mineT .mine-msg').textContent }));
+    await page.evaluate(() => document.querySelector('#mineT [data-mineundo="32"]').click()); await page.waitForTimeout(500);
+    const e = await page.evaluate(() => document.querySelector('#mineT .mine-msg.err').textContent);
+    rec('영어 화면: 목록 · 확인 창 · 결과 · 거절 이유가 영어', !/[가-힣]/.test(t0 + r.d + r.m + e.replace(/시험\S+/, '')) && /Undo this record\?/.test(r.d), JSON.stringify([t0, r.d, r.m, e]));
     await ctx.close(); }
   await b.close();
   const f = R.filter(x => !x).length; console.log(f ? `errors ${f}` : 'ALL PASS'); process.exit(f ? 1 : 0);

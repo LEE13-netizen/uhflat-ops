@@ -1,0 +1,155 @@
+// [청소표 만들기] 버튼(2026-12-24 대표 지시) — 전날 청소표를 복사해 「MMDD 청소표」를 만드는 길(Code.gs makeTick_ → makeReal_)을 값이 남는 가짜 구글 드라이브 · 시트로 끝까지 돌린다.
+//   서버 답은 진짜 엔진(clean-make-core)의 writePlan · madeMsg · failOf로 만든다. 값은 모두 가짜.
+//   확인: 비번 · 고정 메모가 같은 호수로 · 담당 · 완료는 빔 · 정산 · 린넨 탭 그대로 · 전날 표 그대로 · 같은 이름이 있으면 덮지 않음 · 중간 실패는 만들던 복사본만 휴지통 · 서버 · 로그에 비번 · 메모 · 연락처 · 이름 없음
+//   사용: node tools/qa/gsheet-make-test.js <저장소>
+const fs = require('fs'), path = require('path');
+const ROOT = path.resolve(process.argv[2] || path.join(__dirname, '..', '..'));
+const src = fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Code.gs'), 'utf8');
+globalThis.OPS = {}; require(path.join(ROOT, 'js/seocho-ct.js'));
+const MK = require(path.join(ROOT, 'supabase/functions/_shared/clean-make-core.js'));
+require(path.join(ROOT, 'web/ct-make.js'));
+let fail = 0; const ok = (c, m, x) => { console.log((c ? '[PASS] ' : '[FAIL] ') + m + (!c && x !== undefined ? '\n       ' + x : '')); if (!c) fail++; };
+const K = s => Date.parse(s + '+09:00'), M = '청소표(본관)', A = '청소표(신관)', clone = x => JSON.parse(JSON.stringify(x));
+const colN = L => [...L].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0), colL = n => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+
+// ---- 전날 표(가짜): 실제 1224 청소표와 같은 칸 · 줄 수 한도(본관 1021행 · 신관 160행 17열) ----
+const HM = ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '연락처', '연락수단', '발송확인'], HA = ['', '', 'UH기준', '호수', '비번', '객실구분', '청소', '', '', '', '', '연락처', '연락수단', '발송확인'];
+const mainY = [   // 호수 · 청소 · 메모 · 완료 · 담당 · 연락처 · 수단 · 발송
+  [208, '객실청소', '', '완료', '가짜담당', '', '', ''], [1203, '재실청소', '11:00\n★고정메모★\n수건만', '완료', '가짜담당', '010-9999-0001', '문자', '발송완료'], [1204, '전체재실', '', '', '가짜담당', '', '', '발송완료'],
+  [1507, '재실청소', '★고정 메모★\n12/20 오후', '완료', '가짜담당', '', '', ''], [1810, '재실청소', '[고정] 창문 열기', '완료', '가짜담당', '', '', '발송완료']];
+const annexY = [   // 호수 · 비번 · 청소 · 메모 · 완료 · 담당 · 발송
+  [307, '0123', '객실청소', '', '완료', '가짜담당', ''], [308, 4567, '재실청소', '★고정★ 문 앞', '완료', '가짜담당', '발송완료'], [309, '7788*', '전체재실', '', '', '가짜담당', '발송완료'], [310, 9911, '객실청소', '', '', '가짜담당', ''], [401, '', '재실청소', '', '완료', '가짜담당', '발송완료']];
+function yFile() {
+  const tab = (id, rows, cols) => ({ id, rows, cols, v: {}, bg: {}, hid: {}, filter: null });
+  const t = { [M]: tab(0, 1021, 376), [A]: tab(54, 160, 17), 정산: tab(7, 883, 45), 린넨: tab(8, 165, 376) }, put = (T, r, L, x) => { if (x !== '') t[T].v[L + r] = x; };
+  HM.forEach((x, i) => put(M, 12, colL(i + 1), x)); HA.forEach((x, i) => put(A, 12, colL(i + 1), x));
+  put(M, 2, 'C', 46380); put(A, 2, 'B', 46380); put(M, 11, 'J', '확인담당'); put(M, 11, 'O', '발송완료'); put(M, 10, 'B', '당일'); put(A, 6, 'J', 101);
+  mainY.forEach((x, i) => { const r = 13 + i; ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'].forEach((L, j) => put(M, r, L, [x[1] === '객실청소' ? '당일' : '', 1, 2, 'A', x[0], 'B(2인실)', x[1], x[2], x[3], x[4], '', x[5], x[6], x[7]][j])); });
+  annexY.forEach((x, i) => { const r = 13 + i; ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'].forEach((L, j) => put(A, r, L, [x[2] === '객실청소' ? '당일' : '', 5, x[0], x[1], 'SD 2인', x[2], x[3], x[4], x[5], '', '', '', x[6]][j])); });
+  put(M, 60, 'F', 999); put('정산', 6, 'Z', 12); put('린넨', 8, 'G', 45);   // 60행 = 아래쪽에 남은 옛 줄(지워져야 함)
+  t[M].filter = { range: { sheetId: 0, startRowIndex: 11, endRowIndex: 107, startColumnIndex: 1, endColumnIndex: 15 }, criteria: { 7: { hiddenValues: ['재실청소'] } } }; t[M].hid[13] = 1; t[M].bg['L14'] = 'orange';
+  return t;
+}
+// 오늘 만들 줄(서버 writePlan)
+const R = (room, kind, memo, extra) => Object.assign({ room: String(room), kind, memo: memo || '', c: 1, u: 2, dong: 'A', label: 'T' + room, today: kind === '객실청소' ? '당일' : '' }, extra);
+const ROWS = { main: [R(1203, '객실청소'), R(208, '준비완료'), R(1204, '재실청소', '서버메모'), R(1507, '재실청소'), R(1306, '재실청소'), R(1205, '전체재실')], annex: [R(310, '객실청소'), R(307, '준비완료'), R(309, '재실청소'), R(308, '전체재실'), R(402, '재실청소')] };
+const stay = cm => ({ cells: { x: { s: '2026-12-20', e: '2026-12-29', _cm: cm, ids: [] } } });
+const STAYS = { main: { rooms: { 1204: stay('라인 ID: fakeline1'), 1507: stay('김가짜 010-1234-5678'), 1306: stay('카톡 아이디: fakekt'), 1205: stay('fake@mail.test') } }, annex: { rooms: { 309: stay('위챗 ID: fakewc'), 308: stay('+81 90 1234 5678'), 402: stay('') } } };
+
+function world(o) {
+  o = Object.assign({ now: '2026-12-24T23:05:00', want: 'req', real: true, stays: STAYS, rows: ROWS }, o);
+  const props = { SYNC_SECRET: 's'.repeat(64), OPS_TARGETS: 'prod', CLEAN_NIGHT: '' }, log = [], cache = {}, W = { props, log, ops: [], writes: [], marks: [], now: K(o.now), o };
+  const F = W.F = {
+    TOP: { name: '청소표', parents: ['DRV'], dir: 1 }, Y26: { name: '2026', parents: ['TOP'], dir: 1 }, D12: { name: '12월', parents: ['Y26'], dir: 1, createdTime: '2026-11-30T13:00:00Z' }, TESTD: { name: '시험', parents: ['TOP'], dir: 1 },
+    T0: { name: '자동 생성 시험 2026-12-14', parents: ['TESTD'], createdTime: '2026-12-13T00:00:00Z', tabs: {} },
+    OLD: { name: '1225 청소표', parents: ['D25'], createdTime: '2025-12-24T15:00:00Z', tabs: {} }, D25: { name: '12월', parents: ['Y25'], dir: 1 }, Y25: { name: '2025', parents: ['TOP'], dir: 1 },
+    Y1: { name: '1224 청소표', parents: ['D12'], createdTime: '2026-12-23T18:16:00Z', tabs: yFile() } };
+  if (o.files) o.files(F);
+  let seq = 0;
+  const res = (code, body) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body || {}) });
+  const parse = a => { const m = /^'([^']+)'!([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(a); return { t: m[1], c1: colN(m[2]), r1: +m[3], c2: colN(m[4] || m[2]), r2: +(m[5] || m[3]) }; };
+  const grid = (T, g) => { for (const [k, lim] of [['endRowIndex', T.rows], ['endColumnIndex', T.cols], ['endIndex', T.rows]]) if (g[k] > lim) return false; return true; };
+  function google(url, q) {
+    const du = decodeURIComponent(url), body = q.payload ? JSON.parse(q.payload) : null, meth = q.method || 'get'; let m;
+    if (meth !== 'get') W.writes.push(meth + ' ' + url.replace(/https:\/\/[^/]+/, ''));
+    if (o.google) { const r = o.google(W, du, meth, body); if (r) return res(r[0], r[1]); }
+    if (/drive\/v3\/files\?/.test(url)) {
+      const qs = /[?&]q=([^&]*)/.exec(url), s = decodeURIComponent(qs[1]), names = [...s.matchAll(/name = '([^']+)'/g)].map(x => x[1]), has = [...s.matchAll(/name contains '([^']+)'/g)].map(x => x[1]), dir = /folder/.test(s);
+      return res(200, { files: Object.entries(F).filter(([, f]) => !f.trashed && !!f.dir === dir && (names.includes(f.name) || has.some(h => f.name.includes(h)))).map(([id, f]) => ({ id, name: f.name, parents: f.parents, createdTime: f.createdTime, modifiedTime: 'm' })) });
+    }
+    if ((m = /drive\/v3\/files\/([^/?]+)\/copy/.exec(url))) { const id = 'NEW' + (++seq) + 'x'.repeat(20); F[id] = { name: body.name, parents: body.parents, createdTime: new Date(W.now).toISOString(), tabs: clone(F[m[1]].tabs), made: 1 }; W.last = id; return res(200, { id }); }
+    if ((m = /drive\/v3\/files\/([^/?]+)\?/.exec(url))) { if (meth === 'patch') { Object.assign(F[m[1]], body); return res(200, {}); } return res(200, { parents: (F[m[1]] || {}).parents || [] }); }
+    if ((m = /v4\/spreadsheets\/([^/?:]+)/.exec(url))) {
+      const f = F[m[1]], T = f.tabs;
+      const read = (a, un) => { const g = parse(a), t = T[g.t]; if (g.r1 > t.rows || g.c1 > t.cols) return null; const out = []; for (let r = g.r1; r <= Math.min(g.r2, t.rows); r++) { const row = []; for (let c = g.c1; c <= Math.min(g.c2, t.cols); c++) { const v = t.v[colL(c) + r]; row.push(v === undefined ? '' : un ? v : String(v)); } while (row.length && row[row.length - 1] === '') row.pop(); out.push(row); } while (out.length && !out[out.length - 1].length) out.pop(); return out; };
+      if (/values:batchGet/.test(url)) return res(200, { valueRanges: [...du.matchAll(/ranges=([^&]+)/g)].map(x => { const v = read(x[1], /UNFORMATTED/.test(du)); return v && v.length ? { values: v } : {}; }) });
+      if (/values:batchClear/.test(url)) { for (const a of body.ranges) { const g = parse(a), t = T[g.t]; if (g.r2 > t.rows || g.c2 > t.cols) return res(400, {}); for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) delete t.v[colL(c) + r]; } return res(200, {}); }
+      if (/values:batchUpdate/.test(url)) { for (const d of body.data) { const g = parse(d.range), t = T[g.t]; d.values.forEach((row, i) => row.forEach((v, j) => { const k = colL(g.c1 + j) + (g.r1 + i); if (g.r1 + i > g.r2 || g.c1 + j > g.c2) throw new Error('범위 밖 값 ' + d.range); if (v === '' || v == null) delete t.v[k]; else t.v[k] = v; })); } return res(200, {}); }
+      if (/:batchUpdate/.test(url)) { for (const r of body.requests) { const op = Object.keys(r)[0], x = r[op], g = x.range || (x.filter && x.filter.range) || {}, t = Object.values(T).find(z => z.id === (g.sheetId !== undefined ? g.sheetId : x.sheetId)); if (!t || !grid(t, g)) return res(400, {});
+        if (op === 'repeatCell' && /background/.test(x.fields)) t.bg = {}; if (op === 'updateDimensionProperties') t.hid = {}; if (op === 'clearBasicFilter') t.filter = null; if (op === 'setBasicFilter') t.filter = x.filter;
+        if (op === 'updateCells') x.rows.forEach((row, i) => row.values.forEach((c, j) => { const b = c.userEnteredFormat.backgroundColor; if (b) t.bg[colL(g.startColumnIndex + 1 + j) + (g.startRowIndex + 1 + i)] = [b.red, b.green, b.blue].map(n => Math.round(n * 255)).join(','); })); } return res(200, {}); }
+      if (/\?fields=/.test(url)) return res(200, { sheets: Object.entries(T).map(([title, t]) => ({ properties: { sheetId: t.id, title, gridProperties: { rowCount: t.rows } }, basicFilter: t.filter || undefined })) });
+    }
+    throw new Error('가짜 구글에 없는 부름 ' + url);
+  }
+  function server(b) {
+    W.ops.push(b); const date = new Date(W.now + 2 * 3600e3 + 864e5).toISOString().slice(0, 10);
+    if (o.server) { const r = o.server(W, b); if (r) return r; }
+    if (b.step === 'makeq') return { status: 'ok', want: W.marks.length ? (W.marks[W.marks.length - 1].status === 'retry' ? o.want : '') : o.want, real: o.real, date };
+    if (b.step === 'make') { const y = b.yfiles[0]; return { status: 'go', real: true, date, name: MK.fileNameOf(date), template: y.id, folder: y.parents[0], serial: MK.serialOf(date), writes: MK.writePlan(o.rows), main: o.rows.main.length, annex: o.rows.annex.length, carried: 1, resv_at: 'x' }; }
+    if (b.step === 'made') { W.marks.push({ status: 'made', msg: MK.madeMsg(b.fid, b.chk), main: b.main, annex: b.annex }); return { status: 'ok', held: false }; }
+    if (b.step === 'makefail') { const p = MK.failOf(b.code, b.n); W.marks.push(p); return { status: 'ok', held: p.status === 'held' }; }
+    return { status: 'plan', q: 'x', fields: 'x' };
+  }
+  const env = {
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) }, CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, ScriptApp: { getOAuthToken: () => 'g' }, Utilities: {}, console: { log: x => log.push(String(x)), error: x => log.push(String(x)) },
+    Date: class extends Date { constructor(...a) { super(...(a.length ? a : [W.now])); } static now() { return W.now; } },
+    UrlFetchApp: { fetch: (url, q) => /supabase\.co/.test(url) ? (r => res(r.code || 200, r))(server(JSON.parse(q.payload))) : google(url, q || {}) } };
+  const api = new Function(...Object.keys(env), '__stays', src + '\nresvStays_ = function () { return __stays; };\nreturn { sync, makeTry, fixedOf_, fixedSusp_, makeTick_ };')(...Object.values(env), o.stays);
+  W.tick = () => api.makeTick_(props.SYNC_SECRET); return Object.assign(W, api);
+}
+const live = (W, n) => Object.entries(W.F).filter(([, f]) => !f.trashed && f.name === n), rowOf = (t, no, b) => { const L = b === 'main' ? 'F' : 'D'; for (let r = 13; r < 160; r++) if (String(t.v[L + r]) === String(no)) return r; return 0; };
+const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|010-|fakeline|fakewc|fakekt|1234-5678|@mail/;
+
+// ---- ① 버튼 한 번: 처음부터 끝까지 ----
+{ const W = world(), y0 = JSON.stringify(W.F.Y1), line = W.tick(), got = live(W, '1225 청소표').filter(([id]) => id !== 'OLD');
+  ok(/만듦\(본관 6 · 신관 5/.test(line) && got.length === 1 && got[0][1].parents[0] === 'D12', '버튼 요청 → 전날 폴더에 「1225 청소표」 하나(지난해 같은 이름은 막지 않음): ' + line);
+  const t = got[0][1].tabs, m = t[M], a = t[A];
+  ok(m.v.C2 === MK.serialOf('2026-12-25') && a.v.B2 === MK.serialOf('2026-12-25') && m.v.J11 === '확인담당' && m.v.O11 === '발송완료' && a.v.J6 === 101, '날짜 = 만들 날(본관 C2 · 신관 B2), 12행 위 나머지는 그대로');
+  ok(t.정산.v.Z6 === 12 && t.린넨.v.G8 === 45, '정산 · 린넨 탭은 전날 값 그대로(이어 적는 장부)');
+  const pw = Object.fromEntries([307, 308, 309, 310, 402].map(n => [n, a.v['E' + rowOf(a, n, 'annex')]]));
+  ok(pw[307] === '0123' && pw[308] === 4567 && pw[309] === '7788*' && pw[310] === 9911 && pw[402] === undefined, '신관 비번이 줄 순서가 바뀌어도 같은 호수에(앞자리 0 그대로), 모르는 방만 빈칸');
+  const memo = n => m.v['I' + rowOf(m, n, 'main')];
+  ok(memo(1203) === '★고정메모★\n수건만' && memo(1507) === '★고정 메모★\n12/20 오후' && memo(1204) === '서버메모' && a.v['H' + rowOf(a, 308, 'annex')] === '★고정★ 문 앞', '고정 메모는 표시 줄부터 같은 호수로, 그날 메모(11:00)는 옮기지 않음');
+  const left = ['J', 'K', 'L'].flatMap(L => Object.keys(m.v).filter(k => k[0] === L && !/[A-Z]{2}/.test(k) && +k.slice(1) >= 13)).concat(['I', 'J', 'K'].flatMap(L => Object.keys(a.v).filter(k => k[0] === L && +k.slice(1) >= 13)));
+  ok(!left.length && m.v.F60 === undefined, '완료 · 담당 · 확인은 비움, 아래쪽에 남은 옛 줄도 지움', left.join(','));
+  const ct = (T, n, b) => { const r = rowOf(T, n, b), L = b === 'main' ? ['M', 'N', 'O'] : ['L', 'M', 'N']; return L.map(x => T.v[x + r] || '').join('|'); };
+  ok(ct(m, 1507, 'main') === '010-1234-5678|문자|' && ct(m, 1204, 'main') === 'fakeline1|라인|발송완료' && ct(m, 1205, 'main') === '||' && ct(m, 1203, 'main') === '||' && ct(a, 309, 'annex') === 'fakewc|위챗2|발송완료' && ct(a, 308, 'annex') === '+819012345678|문자2|발송완료', '연락처(446: 번호 → 문자 · 없으면 아이디 · 이메일 안 넣음 · 퇴실 줄 빈칸) · 발송완료는 이어 묵는 방만', [1507, 1204, 1205, 1203].map(n => ct(m, n, 'main')).concat([309, 308].map(n => ct(a, n, 'annex'))).join(' / '));
+  ok([1203, 208, 1204, 1507, 1306, 1205].every((n, i) => rowOf(m, n, 'main') === 13 + i), '본관 줄 순서: 객실 → 준비완료 → 재실(라인 → 문자 → 카톡) → 전체');
+  ok(m.bg.H13 === '207,226,243' && m.bg.H15 === '247,202,172' && m.bg.O15 === '247,202,172' && m.bg.N15 === '0,255,0' && m.bg.N16 === '153,153,153' && !m.bg.L14 && a.bg['N' + rowOf(a, 309, 'annex')] === '247,202,172' && a.bg['M' + rowOf(a, 309, 'annex')] === '162,196,201', '색: 청소 칸 · 연락수단 · 발송확인이 지금 칸 자리(본관 N · O, 신관 M · N)에, 전날 담당 줄 색은 지움', JSON.stringify(m.bg).slice(0, 300));
+  ok(!Object.keys(m.hid).length && m.filter && !m.filter.criteria, '전날 표에 남은 거르기 · 숨긴 줄을 풂');
+  ok(JSON.stringify(W.F.Y1) === y0 && !W.writes.some(x => /Y1/.test(x) && !/\/copy/.test(x)), '전날 청소표는 읽고 복사만 — 한 칸도 바뀌지 않음');
+  const back = OPS.CtMake.readSheet([[M, 'main', 14], [A, 'annex', 13]].map(([T, , n]) => Array.from({ length: 160 }, (_, i) => Array.from({ length: n }, (_, j) => { const v = t[T].v[colL(j + 2) + (12 + i)]; return v === undefined ? '' : /[\n"]/.test(v) ? '"' + v + '"' : v; }).join('\t')).join('\n'))[1], 'annex', { rooms: Object.fromEntries([307, 308, 309, 310, 402].map(n => ['annex-' + n, { b: 'annex', no: n }])) });
+  ok(back.hdr && !back.colErr && back.n === 5 && back.pw['annex-307'] === '0123', '만든 표를 화면의 칸 확인 규칙(web/ct-make.js)으로 읽어도 맞음', JSON.stringify(back).slice(0, 200));
+  const mk = W.ops.find(b => b.step === 'make'), md = MK.readMade(W.marks[0].msg);
+  ok(JSON.stringify(mk.ydone) === '{"main":["208","1203","1507","1810"],"annex":["307","308","401"]}' && mk.yid === 'Y1', '서버로는 완료가 찍힌 호수만: ' + JSON.stringify(mk.ydone));
+  ok(md && md.f === got[0][0] && md.p.rooms.join() === '402' && md.o.rooms.join() === '1203' && md.l.rooms.join() === '1810' && md.s.rooms.join() === '1507' && md.g.rooms.join() === '999,1810,401' && !md.c && !md.m, '알림: 비번 모르는 방 402 · 손님 바뀐 고정 메모 1203 · 줄 없는 고정 메모 1810 · 한 번짜리로 보이는 메모 1507 · 전날 표에만 있는 방 999 · 1810 · 401', W.marks[0].msg);
+  ok(!SECRET.test(JSON.stringify(W.ops)) && !SECRET.test(W.log.join('\n') + line), '서버로 보낸 것 · 실행 기록에 비번 · 메모 글 · 연락처 · 담당 이름 없음');
+  const n = W.writes.length; W.now += 3e5; ok(W.tick() === '' && W.writes.length === n, '만든 뒤 다음 5분 실행은 구글에 아무것도 쓰지 않음'); }
+
+// ---- ② 덮어쓰지 않음 · 실패하면 만들던 것만 버림 ----
+{ const human = { name: '1225 청소표', parents: ['D12'], createdTime: '2026-12-24T14:00:00Z', tabs: { x: 1 } };
+  const W = world({ google: (w, u, me) => { if (me === 'post' && /values:batchUpdate/.test(u)) w.F.HUMAN = clone(human); } }), line = W.tick();   // 만드는 사이 사람이 만듦
+  ok(/같은 이름이 생김/.test(line) && JSON.stringify(W.F.HUMAN) === JSON.stringify(human) && W.F[W.last].trashed && live(W, '1225 청소표').length === 2 && W.marks[0].status === 'held' && W.marks[0].code === 'exists', '만드는 사이 사람이 같은 이름을 만들면 그 파일은 그대로 · 만들던 복사본만 휴지통 · 멈춤(held)');
+  const cases = [['값 쓰기 500', (u, m) => m === 'post' && /values:batchUpdate/.test(u) && [500], 'google'], ['색 칠하기 429', (u, m) => m === 'post' && /[a-z0-9]:batchUpdate/i.test(u) && !/values:/.test(u) && [429], 'gquota'], ['이름 바꾸기 403', (u, m, b) => m === 'patch' && b.name && [403], 'google'], ['복사 403', (u, m) => /\/copy/.test(u) && [403, { error: {} }], 'gperm'], ['지우기 400(보호된 칸)', (u, m) => /batchClear/.test(u) && [400], 'google']];
+  cases.forEach(([nm, f, code]) => { const w = world({ google: (_w, u, m, b) => f(u, m, b) }); w.tick(); const a = clone(w.marks); w.now += 3e5; w.tick(); w.now += 3e5; const n = w.ops.length; w.tick();
+    ok(live(w, '1225 청소표').length === 1 && !live(w, '1225 청소표 만드는 중').length && !w.F.Y1.trashed && a[0].status === 'retry' && a[0].code === code && w.marks[1].status === 'held' && w.marks.length === 2 && !w.ops.slice(n).some(b => b.step === 'make'), nm + ': 남는 파일 없음 · 한 번 더 해 보고 멈춤(' + code + ')', JSON.stringify(w.marks)); });
+  const v = world({ google: (w, u, m) => { if (m === 'post' && /:batchUpdate/.test(u) && !/values:/.test(u)) w.F[w.last].tabs[A].v.E14 = 'x'; } }); v.tick();
+  ok(v.marks[0].code === 'verify' && v.marks[0].status === 'held' && !live(v, '1225 청소표 만드는 중').length && live(v, '1225 청소표').length === 1, '다시 읽어 비번이 한 칸이라도 다르면 쓰지 않고 버림');
+  const c = world({ files: F => { F.Y1.tabs[A].v.E12 = '객실구분'; F.Y1.tabs[A].v.F12 = '비번'; } }); c.tick(); ok(c.marks[0].code === 'cols' && c.marks[0].status === 'held' && !c.writes.length, '전날 표 칸 자리가 다르면 만들지 않음(구글 쓰기 0)');
+  const z = world({ files: F => { F.LEFT = { name: '1225 청소표 만드는 중', parents: ['D12'], createdTime: '2026-12-24T13:00:00Z', tabs: {} }; } }); z.tick(); ok(z.F.LEFT.trashed && live(z, '1225 청소표').length === 2, '앞 실행이 끊겨 남은 「만드는 중」은 치우고 새로 만듦');
+  const s = world({ server: (w, b) => b.step === 'make' ? { status: 'retry', code: 'stale' } : null }); s.tick(); ok(!s.writes.length, '예약표가 오래됐으면(stale) 구글에 쓰지 않고 다음 실행에');
+  const e = world({ server: (w, b) => b.step === 'make' ? Object.assign({ status: 'go', real: true, date: b.date, name: '1224 청소표', template: 'Y1', folder: 'D12', writes: [], main: 0, annex: 0 }) : null }); e.tick(); ok(!e.writes.length && e.marks[0].code === 'script', '서버가 다른 날 이름을 주면 만들지 않음');
+  const off = world({ want: '' }); off.tick(); ok(off.ops.length === 1 && !off.writes.length, '요청이 없으면 서버에 짧게 묻기 1번뿐(구글 안 부름)');
+  const nc = world({ stays: null }); nc.tick(); ok(MK.readMade(nc.marks[0].msg).c && nc.marks[0].status === 'made', '예약표에서 연락처를 못 읽으면 표는 만들고 "연락처 못 넣음"을 알림'); }
+
+// ---- ③ 알림 실패 · 달 바뀜 · 연습 ----
+{ let bad = 1; const W = world({ server: (w, b) => b.step === 'made' && bad ? { code: 500 } : null }); let thrown = 0; try { W.tick(); } catch (e) { thrown = 1; }
+  const id = W.last; ok(thrown && !W.F[id].trashed && W.F[id].name === '1225 청소표' && !W.marks.length, '만든 뒤 알리기만 실패: 만든 표는 그대로 둠');
+  bad = 0; W.now += 3e5; const n = W.writes.length; W.tick(); ok(W.marks.length === 1 && W.marks[0].status === 'made' && W.writes.length === n, '다음 실행이 결과만 다시 알림(다시 만들지 않음)');
+  const Y31 = F => { F.Y1.name = '1231 청소표'; F.Y1.createdTime = '2026-12-30T18:00:00Z'; }, Y27 = F => { Y31(F); F.Y27 = { name: '2027', parents: ['TOP'], dir: 1 }; F.D1 = { name: '1월', parents: ['Y27'], dir: 1, createdTime: '2026-12-31T09:00:00Z' }; F.D1OLD = { name: '1월', parents: ['Y26'], dir: 1, createdTime: '2025-12-31T09:00:00Z' }; };
+  const a = world({ now: '2026-12-31T23:05:00', files: Y27 }); a.tick(); ok(live(a, '0101 청소표')[0][1].parents[0] === 'D1' && !MK.readMade(a.marks[0].msg).m, '12/31 밤: 새로 만든 2027년 「1월」 폴더에(지난 1월 폴더 아님)');
+  const b = world({ now: '2026-12-31T23:05:00', files: Y31 }); b.tick(); ok(live(b, '0101 청소표')[0][1].parents[0] === 'D12' && MK.readMade(b.marks[0].msg).m, '새 달 폴더가 아직 없으면 전날 폴더에 만들고 알림');
+  const t = world({ server: (w, x) => x.step === 'make' && !x.try ? { status: 'none' } : null }); t.makeTry(); const f = t.F[t.last];
+  ok(f.name === '자동 생성 시험 2026-12-25 버튼 연습' && f.parents[0] === 'TESTD' && live(t, '1225 청소표').length === 1 && !t.marks.length && !t.ops.some(x => /made|makefail/.test(x.step)) && !SECRET.test(t.log.join()), '연습(makeTry): 시험 폴더에만 · 실제 폴더와 OPS 기록에는 아무것도 없음: ' + t.log.slice(-1)[0]); }
+
+// ---- ④ 규칙 사본이 화면과 같은지 · 서버 엔진 ----
+{ const W = world(), memos = ['', '11:00~13:00', '★고정메모★\n수건만', 'x\n*청소고정 매일\n12:00', '[고정] a\n오늘만', '고정★ b\n12/3 c', '<고정>\n14시 ~', '<고정>\n매일 14시 ~'];
+  ok(memos.every(m => W.fixedOf_(m) === OPS.CtMake.fixedOf(m) && W.fixedSusp_(OPS.CtMake.fixedOf(m)) === (OPS.SeochoCT.fixedSusp(OPS.CtMake.fixedOf(m)).length > 0)), '고정 메모 규칙(표시 · 한 번짜리로 보이는 줄) = 화면과 같음');
+  const P = { buildings: [{ id: 'B1', name: '본관' }, { id: 'B2', name: '신관' }], rooms: { 'B1-201': { b: 'B1', no: 201 }, 'B2-201': { b: 'B2', no: 201 }, 'B2-301': { b: 'B2', no: 301 } } };
+  ok(JSON.stringify(MK.doneOf({ main: ['201', '999'], annex: ['301'] }, P, true)) === '{"B1":{"B1-201":1},"B2":{"B2-301":1}}' && MK.doneOf({ main: ['201'] }, P, false) === undefined, '완료 호수 → 객실 id(동 구분, 없는 방 버림, 다른 파일이면 안 씀)');
+  const many = Array.from({ length: 137 }, (_, i) => String(300 + i)), s = MK.madeMsg('f'.repeat(44), { p: many, o: ['201', 'x', '<b>'], c: 1 }), r = MK.readMade(s);
+  ok(s.length <= 300 && r.p.n === 137 && r.p.rooms.length > 20 && r.o.rooms.join() === '201' && r.c, '알림 글은 300자 안: 호수를 줄여도 개수(137)는 그대로, 호수 꼴이 아닌 것은 버림');
+  ok(MK.madeMsg('짧음', {}) === '' && MK.readMade('예전 글') === null && MK.readMade('{"f":"javascript:1"}') === null, '파일 id 꼴이 아니면 링크를 만들지 않음'); }
+console.log(fail ? `청소표 만들기 버튼 시험: 실패 ${fail}건` : '청소표 만들기 버튼 시험: 통과'); process.exit(fail ? 1 : 0);

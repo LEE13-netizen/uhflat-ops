@@ -295,6 +295,37 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
   r = await post({ step: "made", date: "2000-01-01", name: "x" }); ok(r._status === 400, "다른 날짜의 made → 거절");
   MKS.row = { status: "made", auto: false }; p = await post({ step: "plan" }); ok(p.make === null, "이미 만든 날짜 → plan.make 없음(한 날짜 한 번)");
   Deno.env.delete("GDRIVE_CLEAN_TEMPLATE");
+  // 13) [청소표 만들기] 버튼(2026-12-24 대표 지시): 비밀 CLEAN_MAKE_BUTTON = "on"일 때만. 새벽 자동(257 = 가로 멈춤)은 켜지지 않음
+  { const yN = (() => { const d = new Date(Date.parse(tgt + "T00:00:00Z") - 864e5).toISOString().slice(0, 10); return d.slice(5, 7) + d.slice(8, 10) + " 청소표"; })();
+    const now = () => new Date().toISOString(), yF = { id: "YDAY", name: yN, createdTime: now(), modifiedTime: now(), parents: ["M12"] };
+    const args = (x: any = {}) => Object.assign({ step: "make", date: tgt, files: [], yfiles: [yF], chains: { YDAY: chain, NEW: chain }, yid: "YDAY", ydone: { main: [], annex: [] } }, x);
+    MKS.row = { status: "wait", auto: false, req_at: now() };
+    let q = await post({ step: "makeq" }); ok(q.status === "ok" && q.want === "", "버튼 꺼짐(비밀 없음): 요청이 있어도 만들지 않음");
+    q = await post(args()); ok(q.status === "none", "버튼 꺼짐: make도 거절");
+    Deno.env.set("CLEAN_MAKE_BUTTON", "on");
+    q = await post({ step: "makeq" }); ok(q.want === "req" && q.real === true && q.date === tgt && !("q" in q), "버튼 켬 + 요청 → makeq = req · 만들 날짜");
+    const keep = MKS.row; MKS.row = null; q = await post({ step: "makeq" }); ok(q.want === "", "버튼 켬 + 요청 없음 → 새벽이라도 자동으로 만들지 않음(257)"); MKS.row = keep;
+    MKS.resv = { last_ok_at: new Date(Date.now() - 5 * 60e3).toISOString(), fail_streak: 0 };
+    q = await post(args()); ok(q.status === "go" && q.real === true && q.name === nm && q.template === "YDAY" && q.folder === "M12" && q.date === tgt && q.serial > 46000 && q.main === 2 && q.annex === 1, "버튼: 실제 이름 「" + q.name + "」 · 바탕 = 전날 청소표 · 전날 폴더");
+    q = await post(args({ files: [fileT] })); ok(q.status === "held" && q.code === "exists" && last("gsheet_make_mark")!.body.p.code === "exists", "그날 파일이 이미 있음 → 만들지 않음(덮어쓰지 않음)");
+    q = await post(args({ files: [Object.assign({}, fileT, { createdTime: new Date(Date.now() - 365 * 864e5).toISOString() })] })); ok(q.status === "go", "지난해 같은 이름은 막지 않음");
+    Deno.env.set("GDRIVE_CLEAN_TEMPLATE", "TPL"); q = await post(args({ yfiles: [] })); ok(q.status === "held" && q.code === "noy", "전날 청소표가 없으면 양식 파일로 대신하지 않고 멈춤(비번 · 정산 탭이 없음)");
+    q = await post(args({ yfiles: [yF, Object.assign({}, yF, { id: "YDAY2" })], chains: { YDAY: chain, YDAY2: chain } })); ok(q.status === "held" && q.code === "noy", "전날 청소표가 두 개면 멈춤"); Deno.env.delete("GDRIVE_CLEAN_TEMPLATE");
+    // 전날 표 완료 칸: 전날 객실청소 · 오늘 입실만인 방은 전날 완료가 있을 때만 준비완료(198)
+    { const k1 = MKS.rooms, k2 = MKS.ySheet; MKS.yDate = yD; MKS.rooms = Object.assign({}, k1, { "B1-1201": { stay: "입실", clean: "" } }); MKS.ySheet = { "B1-1201": "객실청소" }; const kinds = (z: any) => (z.writes || []).filter((w: any) => /본관/.test(w.range)).flatMap((w: any) => w.values.map((v: any[]) => v[4] + v[6])).join();
+      const a1 = await post(args({ ydone: { main: ["1201"], annex: [] } })), a2 = await post(args({ ydone: { main: ["1105"], annex: [] } })), a3 = await post(args({ ydone: { main: ["1105"], annex: [] }, yid: "OTHER" }));
+      ok(/1201준비완료/.test(kinds(a1)) && /1201객실청소/.test(kinds(a2)), "전날 표 완료 호수로 준비완료를 가림: " + kinds(a1) + " / " + kinds(a2) + " / " + kinds(a3)); MKS.rooms = k1; MKS.ySheet = k2; MKS.yDate = null; }
+    MKS.resv = { last_ok_at: new Date(Date.now() - 50 * 60e3).toISOString(), fail_streak: 0 };
+    q = await post(args()); ok(q.status === "retry" && q.code === "stale", "예약표가 오래됨 → 다음 실행에 다시");
+    MKS.row = { status: "retry", auto: false, req_at: new Date(Date.now() - 61 * 60e3).toISOString() }; q = await post(args()); ok(q.status === "held" && q.code === "stale", "누른 지 1시간이 지나도 오래됨 → 멈추고 사람이 다시");
+    const nMark = count("gsheet_make_mark"); MKS.row = null; q = await post(args({ try: true })); ok(q.status === "retry" && count("gsheet_make_mark") === nMark, "연습(try): 상태를 남기지 않음");
+    MKS.resv = { last_ok_at: now(), fail_streak: 0 }; q = await post(args({ try: true, files: [fileT] })); ok(q.status === "go" && q.trial === true && count("gsheet_make_mark") === nMark, "연습: 그날 파일이 있어도 줄 목록을 줌(시험 폴더에만 씀)");
+    MKS.row = keep; const fid = "a".repeat(44);
+    await post({ step: "made", date: tgt, name: nm, main: 2, annex: 1, fid, chk: { p: ["307"], o: ["<b>"] } }); ok(last("gsheet_make_mark")!.body.p.msg === JSON.stringify({ f: fid, p: "307" }) && last("gsheet_make_mark")!.body.p.status === "made", "made: 파일 id · 호수만 저장(호수 꼴 아닌 것은 버림)");
+    q = await post({ step: "makefail", date: tgt, code: "google", n: 1 }); ok(q.held === false && last("gsheet_make_mark")!.body.p.status === "retry", "makefail 첫 번째 → 한 번 더");
+    q = await post({ step: "makefail", date: tgt, code: "google", n: 2 }); ok(q.held === true && last("gsheet_make_mark")!.body.p.status === "held", "makefail 두 번째 → 멈춤(held)");
+    q = await post({ step: "makefail", date: tgt, code: "exists", n: 1 }); ok(q.held === true && last("gsheet_make_mark")!.body.p.code === "exists", "makefail exists → 바로 멈춤");
+    Deno.env.delete("CLEAN_MAKE_BUTTON"); }
 }
 
 console.log(fail ? "0041 서버 함수 연습 실행: 실패 " + fail : "0041 서버 함수 연습 실행: 통과");

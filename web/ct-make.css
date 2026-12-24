@@ -64,3 +64,10 @@
 .ctm-ps-st{font-size:13px;color:var(--muted,#6F6F6F)}
 .ctm-ps-st.ok{color:var(--good-fg,#257C55);font-weight:600}
 .ctm-ack{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px}
+/* 2026-12-24 단추 한 번으로 만들기: 카드에 큰 단추 하나(만들기 → 구글에서 열기), 손으로 만들기는 접힘 */
+.ctm-big{display:flex;align-items:center;justify-content:center;width:100%;max-width:420px;min-height:56px;margin:12px 0 8px;padding:0 20px;border:0;border-radius:var(--r-ctl,10px);background:var(--brand);color:var(--on-brand);font:700 18px/1.2 var(--font-ui);text-decoration:none;cursor:pointer}
+.ctm-big:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ctm-big[disabled]{opacity:.55;cursor:default}
+.ctm-man{margin-top:16px;border-top:1px solid var(--hair);padding-top:4px}
+.ctm-man>summary{min-height:44px;display:flex;align-items:center;color:var(--muted);font-weight:600;cursor:pointer}
+@media (max-width:600px){.ctm-big{max-width:none}}

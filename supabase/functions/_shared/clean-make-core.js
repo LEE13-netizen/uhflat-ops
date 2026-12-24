@@ -173,7 +173,49 @@
     return ((L.kinds || {})[src] || {})[no] === "전체재실" && !!(dn.ok || {})[no] && (!dn.judged || !!(dn.rooms || {})[no]);   // 판정 모듈이 없으면(judged 없음) 177 = 다 그대로
   }
 
-  const API = { fullOk, anchorFull, readyRooms, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
+  // ---- [청소표 만들기] 버튼(2026-12-24 대표 지시) ----
+  // 스크립트가 보낸 전날 청소표의 완료 호수 { main: ["1203"], annex: [] } → readyRooms의 ySheet { 동 id: { 객실 id: 1 } }. 한 줄도 없는 동은 넘기지 않는다(안 쓰는 칸으로 봄 — 화면과 같음)
+  function doneOf(y, prop, ok) {
+    if (!ok || !y || typeof y !== "object") return undefined;
+    const out = {}, bm = { main: "main", annex: "annex" }, R = (prop && prop.rooms) || {}, by = {};
+    ((prop && prop.buildings) || []).forEach(x => { if (x.name === "본관") bm.main = x.id; if (x.name === "신관") bm.annex = x.id; });
+    Object.keys(R).forEach(id => { by[R[id].b + "|" + R[id].no] = id; });
+    ["main", "annex"].forEach(k => (Array.isArray(y[k]) ? y[k] : []).slice(0, 500).forEach(no => {
+      const id = by[bm[k] + "|" + String(no)]; if (id) (out[bm[k]] = out[bm[k]] || {})[id] = 1; }));
+    return out;
+  }
+  // 만들기 결과를 clean_make.msg(300자) 한 칸에: { f: 파일 id, p: 비번을 못 찾은 신관 호수, o: 손님이 바뀐 방의 고정 메모, l: 고정 메모가 있었는데 줄이 없는 방, s: 한 번짜리로 보이는 고정 메모, g: 전날 표에는 있었는데 새 표에 줄이 없는 방, c: 연락처 못 넣음, m: 지난달 폴더에 만듦 }
+  //   호수만(비번 · 메모 글 · 이름 없음). 길면 줄이고 개수(n)는 그대로 — 화면이 "외 n실"로 보인다
+  const MADE_KEYS = ["p", "o", "l", "s", "g"];
+  function madeMsg(fid, chk) {
+    if (!/^[A-Za-z0-9_-]{15,80}$/.test(String(fid || ""))) return "";
+    const L = {}, n = {}, x = chk && typeof chk === "object" ? chk : {};
+    MADE_KEYS.forEach(k => { const a = (Array.isArray(x[k]) ? x[k] : []).map(String).filter(v => /^\d{3,4}$/.test(v)); if (a.length) { L[k] = a; n[k] = a.length; } });
+    const make = () => { const o = { f: String(fid) }; MADE_KEYS.forEach(k => { if (L[k]) { o[k] = L[k].join(","); if (n[k] > L[k].length) o[k + "n"] = n[k]; } }); if (x.c) o.c = 1; if (x.m) o.m = 1; return JSON.stringify(o); };
+    let t = make();
+    while (t.length > 300) { const k = MADE_KEYS.filter(q => L[q] && L[q].length).sort((a, b) => L[b].length - L[a].length)[0]; if (!k) return ""; L[k].pop(); t = make(); }
+    return t;
+  }
+  // 화면이 읽는 쪽(js/app.js) → { f, p: { rooms, n }, …, c, m } | null
+  function readMade(msg) {
+    let o; try { o = JSON.parse(msg || ""); } catch (_e) { return null; }
+    if (!o || !/^[A-Za-z0-9_-]{15,80}$/.test(String(o.f || ""))) return null;
+    const out = { f: o.f, c: !!o.c, m: !!o.m };
+    MADE_KEYS.forEach(k => { const a = String(o[k] || "").split(",").filter(v => /^\d{3,4}$/.test(v)); out[k] = { rooms: a, n: Math.max(a.length, +o[k + "n"] || 0) }; });
+    return out;
+  }
+  // 스크립트가 만들다 멈춘 까닭 → 상태. 다시 해도 같은 것 · 두 번째 실패(n)는 held(사람이 다시 누름), 처음 겪는 구글 오류는 retry(다음 실행에 한 번 더)
+  const MAKE_FAIL = {
+    gperm: "구글이 파일 만들기를 허락하지 않았습니다 — 스크립트 계정의 폴더 권한 확인", gquota: "구글 사용 한도 초과", google: "구글 응답 오류", script: "만들기 스크립트 오류",
+    cols: "전날 청소표의 칸 위치가 예상과 달라 만들지 않았습니다 — 12행 머리글 확인", exists: "만드는 사이 같은 이름의 청소표가 생겨 만들지 않았습니다 — 덮어쓰지 않습니다",
+    verify: "만든 표를 다시 읽어 보니 값이 맞지 않아 쓰지 않고 버렸습니다", noy: "바탕이 될 전날 청소표를 하나로 정하지 못했습니다" };
+  const MAKE_STOP = ["cols", "exists", "verify", "noy"];
+  function failOf(code, n) {
+    const c = Object.prototype.hasOwnProperty.call(MAKE_FAIL, code) ? code : "script", stop = MAKE_STOP.indexOf(c) >= 0 || (+n || 0) >= 2;
+    return { status: stop ? "held" : "retry", code: c, msg: MAKE_FAIL[c] + (stop ? "" : " — 다음 실행(5분 안)에 한 번 더 해 봅니다") };
+  }
+
+  const API = { doneOf, madeMsg, readMade, failOf, MAKE_FAIL, fullOk, anchorFull, readyRooms, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanMakeCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

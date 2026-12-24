@@ -226,7 +226,7 @@ ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.prop
   const n1 = puts(w2).length, l1 = w2.props.SETTLE_YEAR_LAST; w2.now = Date.parse('2026-12-24T10:30:00+09:00'); w2.syncSettle(); w2.now = Date.parse('2026-12-24T12:30:00+09:00'); w2.syncSettle(); w2.now = Date.parse('2026-12-24T13:30:00+09:00'); w2.syncSettle();
   const c = puts(w2).map(o => o.b.part.ym + o.b.part.bld); ok(n1 > 0 && /남은 달 .*저절로 이어서/.test(l1) && /모두 끝/.test(w2.props.SETTLE_YEAR_LAST) && new Set(c).size === c.length && new Set(c.map(x => x.slice(0, 7))).size === 10, '6분 전에 멈춤 → 1시간 트리거가 이어서 끝냄 · 같은 묶음 두 번 없음', l1 + ' // ' + w2.props.SETTLE_YEAR_LAST);
   const n2 = w2.google.length; w2.now = Date.parse('2026-12-24T15:30:00+09:00'); w2.syncSettle(); ok(w2.google.length === n2, '다 끝난 뒤에는 트리거가 아무것도 하지 않음');
-  const w3 = world({ st: true, stFrom: '2026-01-01', stDays: 365 }); w3.props.SYNC_SECRET = 's3cret'; w3.now = Y; w3.props.USE_DAY = JSON.stringify({ d: '2026-12-24', clean: 0, resv: 76 * 60000, settle: 0 }); w3.settleYear(); ok(!puts(w3).length && /내일 이어서/.test(w3.props.SETTLE_YEAR_LAST), '하루 실행 75분을 넘으면 보내지 않고 내일로');
+  const w3 = world({ st: true, stFrom: '2026-01-01', stDays: 365 }); w3.props.SYNC_SECRET = 's3cret'; w3.now = Y; w3.props.USE_DAY = JSON.stringify({ d: '2026-12-24', clean: 0, resv: 34 * 60000, settle: 0 }); w3.settleYear(); ok(!puts(w3).length && /나눠 쓰느라 멈춤/.test(w3.props.SETTLE_YEAR_LAST) && JSON.parse(w3.props.SETTLE_YEAR).q.length === 10, '지난 24시간이 한도에 가까우면(옛 기록 9.5시간 34분 → 24시간 84분) 보내지 않고 남겨 둠', w3.props.SETTLE_YEAR_LAST);
   const w4 = world({ st: true }); w4.props.SYNC_SECRET = 's3cret'; w4.now = Date.parse('2027-01-20T09:30:00+09:00'); w4.settleYear(); ok(/건너뜀/.test(w4.props.SETTLE_YEAR_LAST) && /모두 끝/.test(w4.props.SETTLE_YEAR_LAST) && !puts(w4).length, '예약표에 날짜 칸이 없거나 예약이 없는 달은 건너뜀(빈 묶음을 보내지 않음)', w4.props.SETTLE_YEAR_LAST);
 }
 { const ws = world({ st: true }); ws.props.SYNC_SECRET = 's3cret';
@@ -249,10 +249,10 @@ ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.prop
     ok(np2 === np && /같은 묶음 \d+개 안 보냄/.test(ws.props.SETTLE_LAST) && /:same/.test(ws.props.SETTLE_LAST), 'syncSettle: 수정 시각만 바뀌고 묶음이 같으면 put 0번(같은 묶음 안 보냄)');
     ws.now = Date.parse('2026-12-11T08:02:00+09:00'); ws.stMod = 'm4'; ws.syncSettle(); const np3 = ws.ops.filter(o => o.b.step === 'put').length;
     ok(np3 > np2 && JSON.parse(ws.props.SETTLE_SENT).d === '2026-12-11', '다음 날 첫 실행은 같은 묶음도 모두 다시 보냄(서버가 비었을 때 대비)');
-    // 하루 예산: 오늘 청소표 + 예약표 + 정산 실행이 80분 이상이면 건너뜀(서버 · 구글 안 부름)
-    ws.props.USE_DAY = JSON.stringify({ d: '2026-12-11', clean: 12 * 60000, resv: 68 * 60000, settle: 60000 }); const n4 = ws.ops.length, g4 = ws.google.length;
+    // 지난 24시간 실행이 84분 이상이면 건너뜀(구글 안 부름 · 서버에는 까닭만)
+    const hh = Math.floor(Date.parse('2026-12-11T23:03:00+09:00') / 36e5), bk = {}; for (let i = 1; i <= 20; i++) bk[hh - i] = 4.3 * 60000; ws.props.USE24_ON = '1'; ws.props.USE24_resv = JSON.stringify(bk); const n4 = ws.ops.length, g4 = ws.google.length;
     ws.stMod = 'm5'; ws.now = Date.parse('2026-12-11T23:03:00+09:00'); ws.syncSettle();
-    ok(ws.ops.length === n4 && ws.google.length === g4 && /건너뜀 — 오늘 실행 81분/.test(ws.props.SETTLE_LAST), '하루 예산: 오늘 실행 81분(80분 이상)이면 23시 정산 건너뜀 · 기록에 남김'); }
+    const nw = ws.ops.slice(n4); ok(nw.length === 1 && nw[0].b.step === 'fail' && nw[0].b.code === 'budget' && ws.google.length === g4 && /건너뜀 — 지난 24시간 실행 8\d분\(한도 84분\)/.test(ws.props.SETTLE_LAST), '지난 24시간 84분 이상이면 23시 정산 건너뜀 · 서버에 까닭(budget) 1번 · 기록에 남김', ws.props.SETTLE_LAST); }
   const wd = world({ st: true }); wd.settleDry(); ok(wd.ops.length === 0 && wd.log.some(l => /묶음 \d+ms/.test(l)) && wd.log.some(l => /^글자로 적힌 금액 \d+칸$/.test(l)) && wd.log.some(l => /항목 KB: 칸 \d+ · 밤 \d+ .*메모 \d+\(한 메모 낱말 \d+ · 낱말 번호 \d+\) · 낱말 사전 \d+\(\d+개\)/.test(l)) && !/김가짜|010-1234|1800000101/.test(wd.log.join('\n')), 'settleDry: 서버로 보내지 않고 걸린 시간 · 크기 · 항목별 KB만 기록(값 없음)'); }
 w.status(); ok(/평균 \d+ms/.test(w.log[w.log.length - 1]), 'status: 최근 실행 평균 시간 보여 줌(트리거 한도 확인용)');
 
@@ -275,8 +275,8 @@ const rvB = JSON.parse(rvData.raw);
 ok(rvB.today === '2026-12-09' && rvB.stays.main.rooms['201'] && rvB.stays.main.rooms['201'].cells['2026-12-08'] && rvB.stays.main.rooms['201'].cells['2026-12-08'].g.phones[0] === '01012345678', '예약표: 해석 결과(칸 · 예약자 정보)를 보냄');
 ok(!/투숙객 이름|4111 1111|7391#|010-1234-5678|AG10001\\n/.test(rvData.raw) && !/note/.test(rvData.raw), '예약표: 메모 원문 · 카드 번호 · 비밀번호 칸 값은 보내지 않음');
 const nHead = w.google.filter(g => /values:batchGet/.test(g.url)).length; w.ops.length = 0; w.google.length = 0; w.syncResv();
-ok(!w.google.some(g => /sheets\.googleapis/.test(g.url)) && !w.ops.some(o => o.b.step === 'data') && /읽기 대기/.test(w.props.RESV_LAST), '읽은 지 10분 안에 또 바뀜: 시트를 열지 않고 다음 확인으로 미룸(대표 결정 07:30)');
-w.props.RESV_READ_AT = String(w.now - 11 * 60e3); w.ops.length = 0; w.google.length = 0; w.syncResv();
+ok(!w.google.length && !w.ops.length, '읽은 지 얼마 안 됨: 구글도 서버도 부르지 않고 바로 끝냄');
+w.props.RESV_READ_AT = String(w.now - 26 * 60e3); w.props.RESV_DUE = String(w.now - 60e3); w.ops.length = 0; w.google.length = 0; w.syncResv();
 ok(nHead === 1 && w.google.filter(g => /values:batchGet/.test(g.url)).length === 0 && w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).length === 1, '예약표: 머리 위치는 기억 — 두 번째 실행은 머리 줄을 다시 읽지 않음(시트 읽기 1번)');
 w.status(); ok(w.log.some(l => /예약표\(staging\): 최근 \d+번 평균/.test(l)), 'status: 예약표 실행 시간 따로 보여 줌');
 // 2026-12-22(Ops 11기 — 12/22 21:44 뒤 30분 멈춤): 읽기 실패 = 읽은 시각 되돌림(연속 2번까지) · 5xx · 429는 1번 더 · 실패 보낼 때 상태 번호
@@ -314,11 +314,10 @@ const brs = spl[1] ? spl[1].match(/ranges=[^&]+/g).map(x => x.slice(7)) : [];
 ok(w.fetchAll === 1 && spl.length === 2 && /fields=sheets\(v\)/.test(spl[0]) && /fields=sheets\(b\)/.test(spl[1]) && brs.join(' ') === "'2026(본관)'!L1:L6 '2026(본관)'!AO1:AP6 '2026(본관)'!BT1:BT6" && w.ops.some(o => o.b.step === 'data'),
   '예약표: 값 · 메모(vmask)와 월 경계 열(11/1 · 11/30~12/1 · 12/31)의 테두리(bmask)를 같이 받음 · 정상 반영');
 ok(spl.length === 2 && !/fields=sheets\(x\)/.test(spl.join(' ')), '예약표: 새 서버면 테두리 포함 전체 필드(mask)는 쓰지 않음');
-// 하루 실행 시간: 청소표 · 예약표 따로 쌓고, 어림 합계가 75분 넘으면 예약표 간격 15분 · 85분 넘으면 20분
-w.status(); ok(w.log.some(l => /오늘\(서울\) 실행 시간: 청소표 \d+분 · 예약표 \d+분 · 정산 \d+분 · 청소 정산 \d+분 · 합계 \d+분/.test(l)) && typeof JSON.parse(w.props.USE_DAY).resv === 'number', 'status: 오늘 실행 시간(청소표 · 예약표 따로) · 지금 간격');
-const kd = new Date(w.now + 9 * 3600e3), mins = Math.max(60, kd.getUTCHours() * 60 + kd.getUTCMinutes()), day = kd.toISOString().slice(0, 10);
-const gapAt = totalMin => { w.props.USE_DAY = JSON.stringify({ d: day, clean: totalMin * 6e4 * mins / 1440, resv: 0 }); w.log.length = 0; w.status(); const m = w.log.join('\n').match(/간격 지금 (\d+)분/); return m && +m[1]; };
-ok(gapAt(50) === 5 && gapAt(74) === 10 && gapAt(80) === 15 && gapAt(88) === 20, '예약표 읽기 간격(결정 175): 하루 합계 어림 50분 → 5분 · 74분 → 10분 · 80분 → 15분 · 88분 → 20분');
+// 지난 24시간 실행 시간: 종류마다 따로 쌓고, 정산 등의 몫을 뗀 나머지로 예약표 간격을 정함(하루 통째 시험은 gsheet-budget-test.js)
+w.status(); ok(w.log.some(l => /지난 24시간 실행 시간: 청소표 [\d.]+분 · 예약표 [\d.]+분 · 정산 [\d.]+분 · 청소 정산 [\d.]+분 · 채우기 [\d.]+분 · 합계 [\d.]+분\(한도 84분/.test(l)) && 'USE24_resv' in w.props, 'status: 지난 24시간 실행 시간(종류마다) · 지금 간격');
+const gapAt = (o, one) => { const h = Math.floor(w.now / 36e5); w.props.RESV_ONE = String(one * 1000); ['clean', 'resv', 'settle', 'cs', 'fill'].forEach(k => { const b = {}; for (let i = 0; i < 24; i++) b[h - i] = (o[k] || 0) * 6e4 / 24; w.props['USE24_' + k] = JSON.stringify(b); }); w.log.length = 0; w.status(); const m = w.log.join('\n').match(/간격 지금 (\d+)분/); return m && +m[1]; };
+ok(gapAt({ resv: 66 }, 42) === 15 && gapAt({ resv: 66, settle: 16 }, 42) > 15 && gapAt({ resv: 66 }, 60) > 20 && gapAt({ resv: 30 }, 42) === 10 && gapAt({ resv: 66 }, 200) === 25, '예약표 읽기 간격: 보통 15분 · 정산이 더 쓰거나 읽기가 느리면 길게(최대 25분) · 덜 썼으면 짧게');
 w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff: 예약표만 끔');
 // ---- 2026-12-10 서버 덜 부르기(A) · 새벽 1번(대표 결정 172) ----
 {

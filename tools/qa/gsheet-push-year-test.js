@@ -102,7 +102,7 @@ t('예약표', () => {
   ok(m.own.main['2027-01'] === 'new' && CT.stayStart(R, R.cells['2027-01-01']) === '2026-12-28' && !m.warn.length, '예약표 · 서버가 합치면 해를 넘긴 손님 입실일 12/28 그대로');
   ok(!/예약 번호|아고다 - 시험|"note"|010-1234-5678/.test(data(w)[0].raw), '예약표 · 메모 원문은 보내지 않음');
   go(w, '2027-01-02T12:20:00'); ok(data(w).length === 1 && !w.google.some(u => /values:batchGet/.test(u)), '예약표 · 머리 위치를 두 파일 모두 기억(다시 읽지 않음)');
-  go(w, '2027-01-02T12:26:00'); ok(data(w).length === 0 && /간격 10분/.test(w.props.RESV_LAST), '예약표 · 두 파일을 읽는 동안은 읽기 간격 10분 이상(하루 한도)');
+  go(w, '2027-01-02T12:23:00'); ok(data(w).length === 0 && !w.google.length, '예약표 · 읽은 뒤 다음 때까지 구글을 부르지 않음'); w.props.RESV_ONE = '1000'; w.props.RESV_DUE = '0'; go(w, '2027-01-02T12:40:00'); ok(data(w).length === 1 && +w.props.RESV_DUE - at('2027-01-02T12:35:00') >= 10 * 60e3, '예약표 · 두 파일을 읽는 동안은 읽기 간격 10분 이상(하루 한도)', w.props.RESV_DUE);
   w = world([A(), Bf()], NOW, { oldServer: /./ }); go(w); b = data(w)[0].b; ok(!b.v && b.stays && b.file.id === 'A', '예약표 · 서버가 옛 판이면 지금처럼 파일 하나만 보냄');
   w = world([A(), Bf()], NOW, { targets: 'staging,prod', oldServer: /vtlze/ }); go(w); ok(data(w).length === 2 && data(w)[0].b.v === 2 && !data(w)[1].b.v && data(w)[1].b.stays, '예약표 · 시험은 새 판 · 운영은 옛 판: 각각 맞는 모양으로');
   w = world([A()], NOW); go(w); ok(data(w).length === 1 && !data(w)[0].b.v, '예약표 · 새해 파일이 없으면 지금과 같은 모양');

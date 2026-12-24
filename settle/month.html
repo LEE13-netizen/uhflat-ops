@@ -197,7 +197,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     steps(0);
   });
   // 기준 시각: 맨 위 크게 + 월 합계 옆
-  function asOf(at, ym) { const e = $("asOf"), s = SettleSheet.stamp(at), file = st.loaded && st.res && st.loaded.source !== "sync"; e.hidden = !s; e.className = "asof" + (s && s.old ? " w" : ""); e.innerHTML = SettleSheet.stampHtml(at, ym === SettleSheet.kstYm()) + (file ? " · 플랫폼 대조는 올린 예약표 파일 기준" : ""); st.asOf = s; }
+  function asOf(at, ym) { const e = $("asOf"), s = SettleSheet.stamp(at), file = st.loaded && st.res && st.loaded.source !== "sync"; e.hidden = !s; e.className = "asof" + (s && (s.old || SettleSheet.missed(at, st.sync && st.sync.state)) ? " w" : ""); e.innerHTML = SettleSheet.stampHtml(at, ym === SettleSheet.kstYm(), 0, st.sync && st.sync.state) + (file ? " · 플랫폼 대조는 올린 예약표 파일 기준" : ""); st.asOf = s; }
   function syncLine() {
     const y = st.sync && st.sync.ok, F = y ? SettleSheet.fresh(st.sync, [$("amtMon").value || SettleSheet.kstYm()], BLD()) : null;   // 재검수 ③ C16: 보고 있는 달 × 동의 묶음
     $("syncLine").textContent = y && F.cls ? "! " + F.text : y ? "✓ " + SettleSheet.ago(F.at || st.sync.synced) + " — 그 달 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"

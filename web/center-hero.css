@@ -64,3 +64,33 @@ body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355
 .ccseg .herob[aria-pressed=true]{background:var(--seg-on);font-weight:600}
 .hrtip{position:absolute;z-index:6;min-width:150px;max-width:260px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);box-shadow:0 12px 32px -8px rgb(0 0 0/.55);font-size:13px;line-height:1.45;pointer-events:none}
 .hrtip[hidden]{display:none}.hrtip b{font-size:15px}.hrtip p{margin:2px 0 0}.hrtip .nm{font-size:15px;font-weight:600}.hrtip .m{color:var(--muted)}
+/* ---------- 휴대폰(③): 복도를 세로로 돌린 두 줄 + 오른쪽 층 단추. 칸은 예전 배치도 규칙(.fpc)을 쓰지 않는 자기 이름(.hp) ---------- */
+.ph .hrhead{flex-wrap:nowrap;justify-content:space-between;margin:0 0 10px}.ph .hrhead h2{font-size:23px}.ph .hrhead .chips{flex-wrap:nowrap}
+.ph .chips button{min-height:44px;min-width:44px}
+.hpb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}.hpp{min-width:0}
+.hpf .chips.chips{display:flex;flex-direction:column;flex-wrap:nowrap;gap:0;margin:0}
+.hero.ph .hpf .chips button{display:flex;flex-direction:column;align-items:center;justify-content:center;width:48px;height:44px;padding:0;border:1px solid transparent;border-radius:9px;background:none;box-shadow:none;color:var(--muted);font-size:14px;font-weight:500;line-height:1.15;text-align:center}
+.hero.ph .hpf .chips button[aria-pressed=true]{border-color:var(--line);background:var(--seg-on);color:var(--ink);font-weight:650}
+.hero.ph .hpf .chips em{display:flex;align-items:center;gap:3px;margin:0;font-size:12px;font-style:normal;font-weight:700;line-height:1.15;color:var(--ink)}.hero.ph .hpf .chips em.hot::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--hot-line)}
+.hpcap{margin:0 0 4px 2px;font-size:12px;color:var(--muted)}.hpwall+.hpcap{margin-top:20px}
+.hpwall{padding:8px 7px 12px;border:4px solid var(--h-wt);border-radius:10px;background:var(--h-fl);box-shadow:inset 0 7px 12px -3px var(--h-is),0 7px 0 var(--h-wf),0 16px 22px -6px var(--h-sh)}
+.hpg{display:grid;gap:0 4px}.hpg.two{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto}
+.hpco{display:flex;align-items:center;justify-content:center;margin:2px 2px 10px;min-height:24px;border:1px solid var(--line);border-radius:6px;background:var(--h-co);color:var(--h-tx);font-size:12px;text-align:center}
+.hpcor{display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--h-tx)}.hpcor span{writing-mode:vertical-rl;letter-spacing:.3em}
+/* 칸 = 윗면(누르는 곳) + 아래로 내린 앞면(그림자). --z = 높이 — 손이 갈수록 높게 */
+.hp{--t:var(--t-stay);--f:var(--f-stay);--i:var(--i-stay);--z:6px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;min-width:0;min-height:46px;margin:2px 2px 10px;padding:3px 6px;border:0;border-radius:7px;background:linear-gradient(160deg,rgb(255 255 255/.10),rgb(0 0 0/.12)) var(--t);color:var(--i);font:inherit;text-align:center;cursor:pointer;
+  box-shadow:inset 0 -1px 0 var(--h-ed),0 var(--z) 0 var(--f),0 calc(var(--z) + 5px) 9px var(--h-sh);transform:translateY(calc(6px - var(--z)));touch-action:manipulation}
+.hp.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac);--z:3px}.hp.v-job{--t:var(--t-job);--f:var(--f-job);--i:var(--i-job);--z:8px}.hp.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out)}.hp.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot);--z:10px;box-shadow:inset 0 -1px 0 var(--h-ed),0 var(--z) 0 var(--f),0 2px 16px 2px var(--h-gl)}
+.hp.v-oth{border:1px dashed var(--line);background:none;box-shadow:none;transform:none;cursor:default}
+.hp :is(.fpn,.fpw2){display:block;max-width:100%;margin:0;color:inherit}
+.hp .fpn{font-size:16px;font-weight:650;line-height:1.15;letter-spacing:-.01em}.hp.v-oth .fpn{font-size:13px;font-weight:400;color:var(--h-tx)}
+.hp .fpw2{font-size:12px;font-weight:500;line-height:1.2;word-break:keep-all;overflow-wrap:anywhere}
+.hp .ccbdg.ccbdg{position:absolute;top:3px;right:3px;min-width:18px;height:18px;margin:0;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#0C0C0D;color:#fff;font-size:12px;line-height:18px;box-shadow:0 0 0 1px rgb(255 255 255/.28)}
+.heroon .hp{--mo:var(--h-mo);--mi:var(--h-mi);--mr:var(--h-mr)}.heroon .hp.v-job{--mo:#8E1F19;--mi:#5C3A02;--mr:#0E4A2A}
+.hp:not(.v-hot):is(.s-out,.s-ing,.s-rdy){padding-bottom:7px}.hp:not(.v-hot):is(.s-out,.s-ing,.s-rdy)::after{content:"";position:absolute;left:8px;right:8px;bottom:3px;height:3px;border-radius:2px;background:var(--m)}
+.hp.s-out{--m:var(--mo)}.hp.s-ing{--m:var(--mi)}.hp.s-rdy{--m:var(--mr)}.hp.v-out::after{display:none}
+.hp.need{outline:2px solid var(--warn-line);outline-offset:-4px}.hp.mine{outline:2px solid var(--ink);outline-offset:-2px}
+.hp:focus-visible{outline:3px solid var(--ink);outline-offset:1px}.hp:active{filter:brightness(1.12)}
+.hp.chg{animation:hrchg 1s ease-in-out 3}@media(prefers-reduced-motion:reduce){.hp.chg{animation:none}}
+.ph .hrfoot{justify-content:flex-start;margin-top:22px}
+@media(max-width:600px){.ccseg .herob{min-height:44px}}

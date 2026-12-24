@@ -177,6 +177,10 @@
   }
 
   // 단순 화면(룸메이드 · 시설)은 머리줄이 없어 모드 단추를 맨 아래 「로그아웃」 옆에 둔다(위 줄에 넣으면 긴 이름을 가림). 머리줄 단추와 같은 이름 · 동작 · 저장 칸
+  // [web] 2026-12-24 단순 화면(룸메이드 · 시설 직원)은 머리줄이 없어 「잠금 화면 알림」 창을 열 길이 없었다(시험 운영 준비 점검) — 맨 아래 [알림 받기] + 꺼져 있을 때만 목록 위 한 줄. 창 · 저장은 web/push.js 그대로
+  const fsPushBtn = () => (OPS.Auth && window.OPS_PUSH && window.OPS_PUSH.can && window.OPS_PUSH.can() ? `<p class="fsout fspush"><button type="button" class="lnk" data-fspush="1">알림 받기</button></p>` : "");
+  const fsPushOff = () => (OPS.Auth && window.OPS_PUSH && window.OPS_PUSH.can && window.OPS_PUSH.can() && window.OPS_PUSH.off() ? `<div class="fsnews fspoff" role="status"><span>잠금 화면 알림이 꺼져 있습니다</span><button type="button" class="fsok" data-fspush="1">알림 받기</button></div>` : "");
+  addEventListener("ops:push", () => { if (st.store && document.body.classList.contains("fsimple")) soon(); });
   const fsThemeBtn = () => { const d = !themeDay(); return `<button type="button" class="lnk fsth" data-fstheme="1">${d ? MOON : SUN}<span>${d ? "다크 모드" : "주간 모드"}</span></button>`; };
 
   function renderHead() {
@@ -7975,7 +7979,7 @@
     const on = new Set((st.settings && st.settings.bothB) || []);
     const rows = list.slice().sort((a, b) => (on.has(b.uid) - on.has(a.uid)) || a.dept.localeCompare(b.dept) || a.name.localeCompare(b.name));
     return `<section class="card bothc"><h2>프론트 야간 파트 <span class="c">${list.filter(u => on.has(u.uid)).length}</span></h2>
-      <p class="sub">야간 근무자만 켜 주십시오. 본관·신관을 누가 보는지는 여기서 정하지 않습니다 — 프론트 · 시설 · 키핑 하우스맨은 두 동 전체를 보고, 그 밖의 키핑(룸메이드 · 책임 매니저 · 부서장)은 근무 시작 때 고른 한 동만 봅니다(2026-12-07~). 직원·권한에서 직함 "야간 매니저"를 고르면 여기에도 자동으로 켜집니다.</p>
+      <p class="sub">야간 근무자만 켜 주십시오. 본관·신관을 누가 보는지는 여기서 정하지 않습니다 — 프론트 · 시설은 두 동 전체를 보고, 키핑은 하우스맨 · 부서장을 포함해 모두 자기 담당 동만 봅니다. 직원·권한에서 직함 "야간 매니저"를 고르면 여기에도 자동으로 켜집니다.</p>
       <p class="sub bothn"><b>켜면 야간 파트로 봅니다.</b> 야간 기록(예약 오류·시설·컴플레인)을 야간 파트끼리 함께 보고, 앞 근무자가 남긴 건의 상태·처리 예정일도 바꿀 수 있습니다(건별 금액이 보입니다). 야간 근무자가 아니면 켜지 마십시오.</p>
       ${rows.length ? `<div class="bothl">${rows.map(u => `<label class="setrow"><span><b>${esc(u.name)}</b><small>${esc(OPS.deptName(u.dept))}</small></span><input type="checkbox" data-bothb="${esc(u.uid)}" ${on.has(u.uid) ? "checked" : ""}></label>`).join("")}</div>`
         : `<p class="sub">프론트 활성 개인 계정이 없습니다.</p>`}
@@ -9961,9 +9965,9 @@
         ${!left && P.done.length ? `<p class="fsall">✔ 모두 끝났습니다</p>` : ""}
         ${!SC.all && !maidMe() && P.wait.length + P.todo.length + P.done.length && svcRows().some(x => x.r.b === (SC.wb || x.r.b) && !isMine(x.id, me)) ? `<p class="fsall"><button type="button" class="fswall" data-fsall="2">전체 방 보기</button></p>` : ""}
         ${P.off.length + P.done.length ? `<details class="fsfold" data-fold="hk"${foldOpen("hk", false) ? " open" : ""}><summary><span>청소 X</span> <b>${P.off.length}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></summary><div class="fsms">${P.off.concat(P.done).map(x => fsMini(x, twoB)).join("")}</div></details>` : ""}`;
-    return `<div class="fs fshk" id="fsView">${head}${phBar()}${asgCardHtml(AD)}${yBar}${card}${nowNx}${SC.y ? "" : sum}${hintTop}<div class="fslist">${body}</div>
+    return `<div class="fs fshk" id="fsView">${head}${phBar()}${fsPushOff()}${asgCardHtml(AD)}${yBar}${card}${nowNx}${SC.y ? "" : sum}${hintTop}<div class="fslist">${body}</div>
       ${mineHtml({}, "최근 내 기록")}
-      <p class="fsout">${fsThemeBtn()}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
+      ${fsPushBtn()}<p class="fsout">${fsThemeBtn()}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
       ${lgMineFs()}<div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button>${OPS.LinenLedger && lgCan().write ? `<button type="button" class="fshelp fslg" data-lgnew="1">${OPS.LinenLedger.btnName()}</button>` : ""}<button type="button" class="fshelp" data-fsopen="help">🙋 도움</button>${chatBar(true)}</div></div>`;
   }
   // ---------- [web] 2026-12-07 고장 신고 사진 1장(대표 결정 ② · DB 규칙 0038) ----------
@@ -10437,11 +10441,11 @@
       ${duty || !dutyMe() || !dutyReady() ? "" : `<div class="fsduty">${dutyStartBtns()}</div>`}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 업무 <b>${news.length}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";
     const sum = `<div class="fssum"><span>남은 일</span> <b>${todo.length}</b><span class="dot">·</span><span>확인 기다림</span> <b>${P.sent.length}</b></div>`;
-    return `<div class="fs" id="fsView">${head}${phBar()}${card}${sum}${evWarn()}<div class="fslist">${todo.length ? todo.map(t => fmRow(t, P)).join("") : `<p class="fsall">✔ 지금 할 일이 없습니다</p>`}</div>
+    return `<div class="fs" id="fsView">${head}${phBar()}${fsPushOff()}${card}${sum}${evWarn()}<div class="fslist">${todo.length ? todo.map(t => fmRow(t, P)).join("") : `<p class="fsall">✔ 지금 할 일이 없습니다</p>`}</div>
       ${P.sent.length ? `<details class="fsfold" data-fold="fmsent"${foldOpen("fmsent", false) ? " open" : ""}><summary><span>확인 기다림</span> <b>${P.sent.length}</b></summary><div class="fsms">${P.sent.map(fmMini).join("")}</div></details>` : ""}
       ${(F => F.n ? `<details class="fsfold fofold" data-fold="fofold"${foldOpen("fofold", false) ? " open" : ""}><summary><span>프론트가 대신 처리한 일</span> <b>${F.n}</b></summary><p class="sub hint">${FO_HINT}</p><div class="folist">${foRows(F)}</div></details>` : "")(foDoneFor("FM"))}
       ${mineHtml({}, "최근 내 기록")}
-      <p class="fsout">${fsThemeBtn()}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
+      ${fsPushBtn()}<p class="fsout">${fsThemeBtn()}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
       <div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button><button type="button" class="fshelp" data-fsopen="help">🙋 도움</button>${chatBar(false)}</div></div>`;
   }
   async function fmMove(t, to, note, okMsg, el, extra) {
@@ -10534,13 +10538,14 @@
   document.addEventListener("pointerdown", e => { const r = e.target.closest && e.target.closest("[data-fsrow]"); if (r) st.fsRoom = r.dataset.fsrow; }, true);
   document.addEventListener("change", e => { const t = e.target; if (t && t.id === "fsEta" && /^\d{4}-\d{2}-\d{2}$/.test(t.value || "")) fmPick("eta", t.value, t.dataset.id, null); });   // [web] 2026-12-07 예정일 날짜 고르기
   document.addEventListener("click", e => {
-    const t = e.target.closest && e.target.closest("[data-fsy], [data-fssnd], [data-fslang], [data-fstheme], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-fsy], [data-fspush], [data-fssnd], [data-fslang], [data-fstheme], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
     if (t.dataset.fsy) { fsYSet(t.dataset.fsy === "1"); return; }
     if (t.dataset.fsall) { const v = t.dataset.fsall; tabMem.set(v === "2" ? "fsAllM" : "fsAll", v !== "0" ? OPS.ymd(Date.now()) : ""); if (v === "0") tabMem.set("fsAllM", ""); render(); window.scrollTo(0, 0); return; }   // 배정이 없는 날 전체 방 보기 · 닫기
     if (t.dataset.fmact) { fmAct(t.dataset.fmact, t.dataset.id, t); return; }
     if (t.dataset.fmopen) { fmOpen(t.dataset.fmopen, t.dataset.id); return; }
     if (t.dataset.fmpick) { fmPick(t.dataset.fmpick, t.dataset.code, t.dataset.id, t); return; }
     if (t.dataset.fsb) { st.fsB = t.dataset.fsb; t.parentNode.querySelectorAll("[data-fsb]").forEach(x => x.setAttribute("aria-pressed", String(x === t))); return; }
+    if (t.dataset.fspush) { window.OPS_PUSH.open(); return; }
     if (t.dataset.fssnd) { sndSet(!Snd.on()); render(); return; }   // 2026-12-07 알림 소리 켬 · 끔(이 기기)
     if (t.dataset.fstheme) { $("themeBtn").click(); render(); return; }   // 머리줄 화면 모드 단추와 같은 동작
     if (t.dataset.fslang) { $("langBtn").click(); render(); return; }   // 머리줄 언어 단추와 같은 동작(기기에 저장)

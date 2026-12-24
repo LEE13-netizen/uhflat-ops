@@ -171,7 +171,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   });
   // 기준 시각: 예약표 파일을 올렸으면 그 파일이 기준
   function asOf(at, dates) { const e = $("asOf"), file = st.res && st.res.source !== "sync", s = SettleSheet.stamp(at), t = dates.some(d => String(d).slice(0, 7) === SettleSheet.kstYm());
-    e.hidden = !s && !file; e.className = "asof" + (!file && s && s.old ? " w" : ""); e.innerHTML = file ? "<b>올린 예약표 파일 기준</b>" : SettleSheet.stampHtml(at, t); }
+    e.hidden = !s && !file; e.className = "asof" + (!file && s && (s.old || SettleSheet.missed(at, st.sync && st.sync.state)) ? " w" : ""); e.innerHTML = file ? "<b>올린 예약표 파일 기준</b>" : SettleSheet.stampHtml(at, t, 0, st.sync && st.sync.state); }
   function syncLine() {
     const y = st.sync && st.sync.ok, F = y ? SettleSheet.fresh(st.sync, selDates().map(d => String(d).slice(0, 7)), SettleBld.get()) : null;   // 재검수 ③ C16: 보고 있는 달 × 동의 묶음
     $("syncLine").textContent = y && F.cls ? "! " + F.text : y ? "✓ " + SettleSheet.ago(F.at || st.sync.synced) + " — 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"
@@ -229,7 +229,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 처음 열면 하루만(2026-12-24 PR 2): 보던 날(기본 어제)에 고칠 것이 있으면 그날, 아니면 파일 기간 안의 고칠 것 있는 첫 날 → 직접 확인 → 파일 기다림. 기간 전체는 [파일 기간 전체]
     const keep = again && (st.sel === "all" || days.includes(st.sel)), was = days.includes(st.sel) ? st.sel : ""; if (!keep) st.sel = was || days[0] || st.sel;
     drawResult(res);
-    if (!keep) { const todo = s => s.k === "left" && !s.dxo, D0 = st.days, nx = D0.find(s => s.d === was && todo(s)) || D0.find(todo) || D0.find(s => s.k === "left") || D0.find(s => s.k === "pre");
+    if (!keep) { const todo = s => s.k === "left" && !s.dxo, D0 = st.days, MM = SettleSheet.mainMonths(SettleDaily.fileMonths()), D1 = D0.filter(s => MM.includes(s.d.slice(0, 7))), nx = D0.find(s => s.d === was && todo(s)) || D1.find(todo) || D1.find(s => s.k === "left") || D0.find(todo) || D0.find(s => s.k === "left") || D0.find(s => s.k === "pre");
       const to = nx ? nx.d : res.status !== "정상 완료" && days.length > 1 ? "all" : was || (D0.find(s => s.k !== "none") || { d: st.sel }).d; if (to !== st.sel) { st.sel = to; drawLedger(); } }   // 남은 날을 집을 수 없는데 끝나지 않았으면 기간 전체(하루의 초록 「일치」로 끝난 것처럼 보이지 않게)
     drawSelf(res.range);
     await save(S, false);

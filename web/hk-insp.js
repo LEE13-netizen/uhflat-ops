@@ -263,7 +263,7 @@
       return `<li class="${b.x ? "ipcan" : ""}"><b>${esc(TO_NAME[b.to] || "")}</b> <span data-noi18n>${esc(x ? x.t : "(지운 항목)")}</span>${b.note ? ` — <span data-noi18n>${esc(b.note)}</span>` : ""}${b.x ? ` <span class="w" style="display:inline">취소 · <span data-noi18n>${esc(b.x.by || "")}</span></span>` : canUndo && b.to !== "lost" ? ` <button type="button" class="lnk" data-inspcancel="${esc(b.i)}">문제 취소</button>` : ""}</li>`; }).join("");
     // 2026-12-12 ②(c): 이상 없음(✓) 항목도 하나씩 — 접어 둠(문제 항목이 먼저 보이게)
     const okL = (i.ok || []).map(id => T.get(id)).filter(Boolean), okH = okL.length ? `<details class="ipok"><summary>✓ 이상 없음 <span data-noi18n>${okL.length}</span>개 보기</summary><ul>${okL.map(x => `<li>✓ <span data-noi18n>${esc(x.t)}</span></li>`).join("")}</ul></details>` : "";
-    return `<p class="sub"><span data-noi18n>${esc(who || "")}</span> · 항목 <span data-noi18n>${i.n}</span>개 · ${esc(sumTxt(i))}${t != null ? ` · <span data-noi18n>${Math.max(1, Math.round(t / 1000))}</span>초` : ""}${fast(i) ? ` · <span class="warnt">너무 빠른 인스펙</span>` : ""}</p>${rows ? `<ol class="iprs">${rows}</ol>` : ""}${okH}`;
+    return `<p class="sub"><span data-noi18n>${esc(who || "")}</span> · 항목 <span data-noi18n>${i.n}</span>개 · ${esc(sumTxt(i))}${t != null ? ` · ${t < 9e4 ? `<span data-noi18n>${Math.max(1, Math.round(t / 1000))}</span>초` : `<span data-noi18n>${Math.round(t / 6e4)}</span>분`}` : ""}${fast(i) ? ` · <span class="warnt">너무 빠른 인스펙</span>` : ""}</p>${rows ? `<ol class="iprs">${rows}</ol>` : ""}${okH}`;
   }
 
   // ---------- 기준표 카드(재고 화면 — 린넨 기준표 아래) ----------

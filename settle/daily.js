@@ -61,7 +61,7 @@
   //   ① 한 예약을 두 칸(달마다)으로 나눠 적었고 같은 번호의 취소된 옛 줄이 파일에 있으면 엔진이 칸마다 따로 맞춰 「값불일치 + 취소건」이 됐다
   //      → 그 번호의 칸 합 = 살아 있는 파일 줄 합이고 모든 칸이 그 숙박 안이면 「일치」
   //   ② 그 달 1일 칸인데 파일에 없는 것 = 지난달부터 묵은 예약 → 불일치가 아니라 대조 안 함(settle/judge.js prevFile)
-  function fixCells(E, recon, tol, parts) {
+  function fixCells(E, recon, tol, parts, resShown) {
     const K = c => E.findChannelDef(c) || c || "", iso = x => (/^\d{4}-\d{2}-\d{2}/.test(String(x)) ? String(x).slice(0, 10) : fmtD(x ? E.excelSerialToDate(x) : null)), live = {}, grp = {};
     E.state().platformFilesData.forEach(en => { if (en.needsPassword) return; const k = K(en.channelType); (en.rows || []).forEach(x => { if (x.cancelled || x.__dupOf || x.amount === null || x.amount === undefined) return;
       const a = Number(x.__netSB !== undefined && x.__netSB !== null ? x.__netSB : x.amount) || 0, ci = x.checkin ? iso(x.checkin) : "", co = x.checkout ? iso(x.checkout) : "";
@@ -75,6 +75,15 @@
     if (G.SettleJudge && G.SettleJudge.prevFile) recon.forEach(r => { const past = r.status === "값불일치" && r.resNo && (live[K(r.channel) + "|" + E.normKey(r.resNo)] || []).some(x => x.ci && x.ci < fmtD(r.date).slice(0, 7) + "-01");   // 지난달 체크인 · 총액 한 줄인 예약(앞 달 예약표가 없으면 합을 볼 수 없음)
       if (r.status !== "플랫폼미확인" && !past && !(/수동/.test(r.status) && !num(r.platformAmount)) || !r.fromSheet || kindOf(r) !== "bad" || /채널 오기입/.test(r.note || "")) return; const d = fmtD(r.date), c = K(r.channel);
       const q = { ci: d, room: r.room, ch: c, M: d.slice(0, 7), parts, chKey: K }, m = G.SettleJudge.prevFile(q); if (m && (!past || q.nop)) { if (past) { r.platformAmount = null; r.diff = null; } r.note = ""; r.basis = q.sure ? `지난달부터 묵은 예약(${m} 체크인) — 월 정산에서 확인` : `${m} 예약표 자료 없음 — 1일 예약은 지난달부터 묵은 것인지 확인 못 함`; r.__prev = !!q.sure; r.__nop = !!q.nop; r.status = "플랫폼미확인"; } });
+    // ③ 두 방 칸에 같은 번호 · 파일에는 다른 번호의 예약이 그만큼: 세 줄 대신 「예약번호 고치기」 한 줄(금액은 맞음)
+    const J = G.SettleJudge, two = {}, l4 = x => resShown(x || "").replace(/[^A-Za-z0-9]/g, "").slice(-4);
+    if (J && J.paired) recon.forEach(r => { if (r.fromSheet && r.resNo && r.status === "값불일치" && num(r.sheetAmount) !== null) { const k = [fmtD(r.date), K(r.channel), E.normKey(r.resNo)].join("|"); (two[k] = two[k] || []).push(r); } });
+    Object.keys(two).forEach(k => { const g = two[k], [d, c, n] = k.split("|"); if (g.length < 2 || new Set(g.map(r => E.normRoom(r.room))).size !== g.length || g.some(r => /숙박 기간 다름/.test((r.note || "") + (r.basis || "")))) return;
+      const px = g.map(r => num(r.platformAmount)).filter(v => v !== null), Y = recon.filter(r => r.resNo && fmtD(r.date) === d && K(r.channel) === c && E.normKey(r.resNo) !== n && num(r.platformAmount) !== null && (r.status === "시트미기재" || r.fromSheet === false && /오기입/.test(r.note || "")));
+      if (px.length !== 1 || !J.paired(g.map(r => num(r.sheetAmount)), px.concat(Y.map(r => num(r.platformAmount))))) return;
+      const a = g[0], rm = g.map(r => String(r.room)); a.sheetAmount = g.reduce((s, r) => s + num(r.sheetAmount), 0); a.platformAmount = px[0] + Y.reduce((s, r) => s + num(r.platformAmount), 0); a.diff = a.sheetAmount - a.platformAmount;
+      a.room = rm.join(" · "); a.status = "예약번호 고치기"; a.note = ""; a.basis = J.numWhy(rm.map(x => roomText(x)), l4(a.resNo), Y.map(r => l4(r.resNo)));
+      const drop = new Set(g.slice(1).concat(Y)); for (let i = recon.length - 1; i >= 0; i--) if (drop.has(recon[i])) recon.splice(i, 1); });
   }
   // files: [{ name, bytes(Uint8Array) }], tolerance: 원
   // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 대조한다(파일을 함께 올리면 파일이 우선 — 예비)
@@ -164,7 +173,7 @@
     if (plats.length && !rg) return noCells();
 
     const recon = (missM.size ? d.reconciled.filter(r => !(missM.has(fmtD(r.date).slice(0, 7)) && num(r.sheetAmount) === null)) : d.reconciled).map(r => Object.assign({}, r));
-    fixCells(E, recon, tolerance || 0, useSync ? sync.parts : G.SettleCover ? G.SettleCover.partsOf(E) : null);
+    fixCells(E, recon, tolerance || 0, useSync ? sync.parts : G.SettleCover ? G.SettleCover.partsOf(E) : null, resShown);
     // 재검수 ③: 올린 파일 줄(취소 · 겹친 줄 제외) 중 실제로 대조한 줄 · 못 한 줄 — 판정 줄에 늘 보인다. 못 함 = 예약표 기간 밖 · 칸 없는 달 · 체크인 날짜를 못 읽음
     //   범위 밖(out) = 연동 자료가 원래 다루지 않는 다른 달 · 올린 예약표 기간 밖 → 따로 세고 판정에서 뺀다(정상 하루 파일이 늘 「확인 대기」로 남지 않게). 묶음은 있는데 칸이 0인 달은 못 함(no)
     out.lines = Object.assign({ n: 0, ok: 0, no: 0, out: 0, days: {} }, G.SettleInfile ? G.SettleInfile.sum(out.files) : {});

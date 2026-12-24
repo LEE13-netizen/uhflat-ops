@@ -92,6 +92,8 @@ t('멈춤', () => {
   const now = at('2027-01-03T09:00:00'), Y = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['main-' + (301 + i), { stay: '연박' }]));
   const run = (st, yRooms) => C.compute({ stays: st, hid: {}, nowMs: now, days: {}, yRooms, ROOMS: RM, CT }).apply;
   ok(run(S(fill(4, ['2026-12', '2027-01']), 't'), Y).hold === true && run(o, Y).hold === false && run(o, null).hold === false, '①멈춤이 자정을 넘겨 오늘 판이 없어도 어제 판과 비교해 크게 줄면 멈춤');
+  const hd = { before: { stay: 20 }, after: { stay: 4 }, lost: 0 }, few = S(fill(4, ['2026-12', '2027-01']), 't'), ap = x => C.compute(Object.assign({ stays: few, hid: {}, nowMs: now, days: {}, ROOMS: RM, CT }, x)).apply;
+  ok(ap({ held: { diff: hd } }).hold === true && ap({ held: { diff: hd } }).diff.before.stay === 20 && ap({ held: { diff: null } }).diff === null && ap({}).hold === false, 'D4 비교할 판이 없는데 멈춰 있으면 계속 멈춤(앞 숫자 유지) · 멈춘 적 없으면 그대로 반영');
   ok(JSON.stringify(C.compute({ stays: o, hid: {}, nowMs: now, days: {}, yr: { src: 2026, warn: ['가'] }, ROOMS: RM, CT }).apply.stayIndex.yr) === '{"src":2026,"warn":["가"]}', '③화면 알림이 숙박 기간 문서에 함께 저장됨');
 });
 console.log(fail ? '해 넘김 시험: 실패 ' + fail : '해 넘김 시험: 통과'); process.exit(fail ? 1 : 0);

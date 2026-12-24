@@ -42,7 +42,7 @@ const tab = async (p, t) => { await p.evaluate(t => { const x = document.querySe
     await ctx.addInitScript(s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {} }, seed);
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
     await p.clock.install({ time: new Date(`${D}T23:30:00+09:00`) }); await p.goto(URL + '#' + role); await p.waitForTimeout(500);
-    const nm = { fo: '프론트', hk: '키핑', mg: '관리자' }[role]; const k = p.locator('#lock button:visible', { hasText: nm }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);
+    const nm = { fo: '프론트', hk: '키핑', mg: '관리자', fm: '시설' }[role]; const k = p.locator('#lock button:visible', { hasText: nm }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);
     await p.evaluate(FAKE, [mode, can, { [RM]: '0000#', [A2]: '0010', [A3]: '0020' }]); await login(p, who); await kick(p);
     await tab(p, 'board');
     return { ctx, p };
@@ -53,6 +53,14 @@ const tab = async (p, t) => { await p.evaluate(t => { const x = document.querySe
     await closeDlg(p); await tab(p, 'svc');
     const bar = await p.evaluate(() => !!document.querySelector('[data-dp="open"]')), calls = await p.evaluate(() => window.__dp.calls.join(','));
     rec('① 볼 수 없는 계정: 비번 줄 없음 · 붙여 넣기 없음 · door_pw_list 부르지 않음', !x && !bar && !/door_pw_list/.test(calls), calls);
+    await ctx.close(); }
+  // ①-2 시설 일반 직원(휴대폰 단순 화면): 방 번호를 누르면 뜨는 이력 창에서 보고 고침(결정 448 — 전에는 볼 곳이 없었음)
+  { const { ctx, p } = await start('fm', 390, 'ok', { view: true, edit: true, b: null }, { uid: 'u-fm', name: '가짜시설', dept: 'FM' });
+    await p.evaluate(id => { const e = document.createElement('button'); e.dataset.rh = id; e.id = 'qaRh'; document.body.appendChild(e); e.click(); e.remove(); }, RM); await p.waitForTimeout(900);
+    const x = await box(p); await p.click('#dlg [data-dp="edit"]'); await p.waitForTimeout(200);
+    await p.fill('#dpIn', '0001'); await p.click('#dpForm button[type=submit]'); await p.waitForTimeout(700); const y = await box(p);
+    const v = await p.evaluate(() => ({ sets: window.__dp.sets, rh: !!document.querySelector('#dlg[open] #rhBox'), ov: document.documentElement.scrollWidth - innerWidth, guest: /예약자 정보/.test(document.getElementById('dlg').innerText) }));
+    rec('①-2 시설 휴대폰: 방 번호 → 비번 줄 0000# → [고치기] 0001 저장 → 같은 창에 새 번호(손님 정보 없음 · 넘침 0)', x && /0000#/.test(x.t) && x.edit && y && /0001/.test(y.t) && v.sets.length === 1 && v.sets[0].p_room === RM && v.rh && !v.guest && v.ov <= 0, JSON.stringify([x, y, v]));
     await ctx.close(); }
   // ② 함수 없는 서버
   { const { ctx, p } = await start('fo', 1280, 'nofn', { view: true, edit: true, b: null }, { uid: 'u-f0', name: '가짜프론트', dept: 'FO' });
@@ -126,7 +134,10 @@ const tab = async (p, t) => { await p.evaluate(t => { const x = document.querySe
     await tab(p, 'svc'); await p.waitForTimeout(600);
     await p.click('[data-ctm="open"]'); await p.waitForTimeout(1400);
     const st6 = await p.evaluate(() => { const c = document.getElementById('ctmCard'); return c ? { t: c.innerText, btn: [...c.querySelectorAll('[data-ctm-copy]')].map(x => x.dataset.ctmCopy).join(',') } : null; });
-    rec('⑥ 신관 단계: [신관 B~E 복사(비번 포함)] · "E 비번 칸도" 안내 · 비번 없는 방 안내(1실)', st6 && /annex\|1E/.test(st6.btn) && !/annex\|1,/.test(st6.btn + ',') && /E 비번도/.test(st6.t) && /비번을 모르는 신관 방 1실/.test(st6.t), st6 && st6.btn);
+    rec('⑥ 신관 단계: [신관 B~E 복사(비번 포함)] · "E 비번 칸도" 안내 · 시트를 붙이기 전에는 비번 없는 방을 말하지 않음', st6 && /annex\|1E/.test(st6.btn) && !/annex\|1,/.test(st6.btn + ',') && /E 비번도/.test(st6.t) && !/비번을 모르는/.test(st6.t), st6 && st6.btn);
+    await p.evaluate(txt => { const el = document.querySelector('[data-ctm-paste="annex"]'), dt = new DataTransfer(); dt.setData('text/plain', txt); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, [A1, A2, A3, A4].map(x => ['', '', no(x), '', '', '재실청소', ''].join('\t')).join('\n')); await p.waitForTimeout(500);
+    const t6 = await p.evaluate(() => (document.querySelector('#ctmCard .ctm-stop') || {}).textContent || '');
+    rec('⑥ 신관 표를 붙인 뒤: 비번 없는 방 1실 안내(호수까지)', /비번을 모르는 신관 방 1실\(/.test(t6) && t6.includes(no(A4)), t6);
     // [2026-12-23 Ops 긴급] 비번이 한 방이라도 없으면 신관 복사는 막힘(빈칸 · 다른 호수로 밀림 방지)
     const dis6 = await p.evaluate(() => [...document.querySelectorAll('#ctmCard [data-ctm-copy^="annex"]')].every(x => x.disabled));
     rec('⑥ 비번 없는 방 1실 = 신관 복사 단추 모두 막힘', dis6, String(dis6));

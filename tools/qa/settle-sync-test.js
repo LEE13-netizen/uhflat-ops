@@ -6,7 +6,7 @@
 //   가짜 자료만(tools/qa/settle-sync-fixture.py). 쓰는 법: node settle-sync-test.js <저장소> <xlsx 모듈> <가짜 자료 폴더>
 const fs = require('fs'), vm = require('vm'), path = require('path'), crypto = require('crypto');
 const ROOT = process.argv[2], X = require(process.argv[3] || 'xlsx'), DIR = process.argv[4];
-let fail = 0; const ok = (c, m) => { if (!c) fail++; console.log((c ? '[PASS] ' : '[FAIL] ') + m); };
+let fail = 0; const ok = (c, m, x) => { if (!c) fail++; console.log((c ? "[PASS] " : "[FAIL] ") + m + (c || !x ? "" : " — " + x)); };
 const REC = fs.readFileSync(path.join(ROOT, 'js/settle/recon.js'), 'utf8'), SGS = fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8'), SYNC = fs.readFileSync(path.join(ROOT, 'settle/sheet-sync.js'), 'utf8');
 const SHEET = '예약표_연동시험.xlsx', PLATS = ['아고다.xlsx', '부킹닷컴.xlsx', '여기어때.xlsx', 'FLAT.xlsx', '익스피디아.xlsx'];
 const bytes = n => new Uint8Array(fs.readFileSync(path.join(DIR, n)));
@@ -120,6 +120,15 @@ tryBad('번호 글자 끝이 이어짐', P => { const g = Object.keys(P.memo)[0]
 tryBad('v1에 사전', P => { P.v = 1; Object.values(P.memo).forEach(M => delete M.x); });
 tryBad('범위 밖 달', P => {}); const far = JSON.parse(JSON.stringify(pm)); far.ym = '2025-01'; try { CORE.checkPart(far, NOW); bad.push('범위 밖 달(실제)'); } catch (e) {}
 bad.splice(bad.indexOf('범위 밖 달'), 1);
+tryBad('숨긴 줄에 글', P => { P.hid = { rooms: ['홍길동'], n: 1, skip: '' }; });
+tryBad('숨긴 줄 skip인데 방', P => { P.hid = { rooms: ['501'], n: 1, skip: 'many' }; });
+{ const at = ym => { const q = JSON.parse(JSON.stringify(parts.find(p => p.bld === 'annex' || p.bld === 'main'))); q.ym = ym; q.payload.cells = []; try { CORE.checkPart(q, NOW); return true; } catch (e) { return false; } };
+  ok(at('2025-12') && !at('2025-11') && at('2027-02') && !at('2027-03'), '서버가 받는 달 = 지난 12달 ~ 다음 2달(자동 삭제 1년과 같은 기간)'); }
+{ const H = (rows, o) => { o = o || {}; const g = rows.map(([rm]) => ({ values: [{}, { effectiveValue: { numberValue: rm } }] })), d = { startRow: 6, startColumn: 0, rowData: g }, m = rows.map(([, h]) => (h ? { hiddenByUser: true } : {}));
+    if (!o.noMeta) d.rowMetadata = m; const day = { startRow: 4, startColumn: 11, rowData: [{ values: [46000, 46001, 46002].map(v => ({ effectiveValue: { numberValue: v } })) }] }, hd = { startRow: 4, startColumn: 1, rowData: [{ values: [{ effectiveValue: { stringValue: '호수' } }] }] };
+    return JSON.stringify(cg.stHidden_({ sheets: [Object.assign({ properties: { title: '2026(' + (o.b || '본관') + ')' }, data: [hd, d, day] }, o.f ? { basicFilter: { filterSpecs: [{}] } } : {})] }, o.b === '신관' ? 'annex' : 'main')); };
+  const R = n => Array.from({ length: 10 }, (_, i) => [501 + i, i < n]);
+  ok(H(R(1)) === '{"rooms":["501"],"n":1,"skip":""}' && H(R(2), { b: '신관' }) === '{"rooms":["3501","3502"],"n":2,"skip":""}' && H(R(0)) === '{"rooms":[],"n":0,"skip":""}' && H(R(3)) === '{"rooms":[],"n":3,"skip":"many"}' && H(R(1), { f: 1 }) === '{"rooms":[],"n":1,"skip":"filter"}' && H(R(0), { noMeta: 1 }) === '{"rooms":[],"n":0,"skip":"unread"}', '숨긴 객실 줄: 방 번호(신관 앞 3) · 20% 넘음 · 걸러 보기 · 읽지 못함', [H(R(1)), H(R(2), { b: '신관' }), H(R(3)), H(R(1), { f: 1 }), H(R(0), { noMeta: 1 })].join(' ')); }
 ok(!bad.length, '서버 검사: 원문 칸 · 결제 줄 글 · 채널 전화 · 원문 낱말 · 모르는 칸 · 범위 밖 달 · 사전 원문 · 사전 길이 · 사전 밖 번호 · 끊긴 번호 · v1 사전 모두 거절' + (bad.length ? ' — 통과해 버림: ' + bad.join(', ') : ''));
 const L0 = [{ id: 'A', r4: '0001', rooms: [501], in: '2026-11-01', last: '2026-11-01', n: 1, amt: 1, ch: 'x', k: 'sold' }, { id: 'B', r4: '0002', rooms: [502], in: '2026-11-02', last: '2026-11-02', n: 1, amt: 2, ch: 'x', k: 'sold' }];
 const s1 = CORE.stampLedger(L0, null, 'T1'), s2 = CORE.stampLedger([L0[0], Object.assign({}, L0[1], { amt: 3 })].concat([{ id: 'C', r4: '', rooms: [503], in: '2026-11-03', last: '2026-11-03', n: 1, amt: 4, ch: 'x', k: 'sold' }]), s1, 'T2');

@@ -24,7 +24,7 @@ function world(files, now, o = {}) {
     CacheService: { getScriptCache: () => ({ get: () => null, put: () => {} }) }, LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) }, ScriptApp: { getOAuthToken: () => 'g', getProjectTriggers: () => [] }, console: { log: m => W.log.push(String(m)), error: m => W.log.push('ERR ' + m) },
     Utilities: { sleep: () => {}, getUuid: () => 'aaaaaaaa-bbbb', DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' }, computeDigest: (a, v) => [...require('crypto').createHash(a).update(String(v)).digest()] },
     Date: class extends Date { constructor(...a) { super(...(a.length ? a : [W.now])); } static now() { return W.now; } },
-    UrlFetchApp: { fetchAll: L => L.map(r => env.UrlFetchApp.fetch(r.url, r)), fetch(url, q) {
+    UrlFetchApp: { fetchAll: L => { W.all = (W.all || []).concat([L.map(r => /spreadsheets\/([^/?]+)/.exec(r.url)[1]).join('')]); if (o.allThrow) throw new Error('메모리'); return L.map(r => env.UrlFetchApp.fetch(r.url, r)); }, fetch(url, q) {
       const du = decodeURIComponent(url);
       if (/supabase/.test(url)) { const b = JSON.parse(q.payload); W.ops.push({ url, b, raw: q.payload });
         if (b.step === 'salt') return res(200, { status: 'ok', salt: 'ab'.repeat(32) });
@@ -41,7 +41,7 @@ function world(files, now, o = {}) {
       if (/values:batchGet/.test(url)) return res(200, { valueRanges: R.map(g => ({ values: grid(T(g.n), g, c => c ? c.effectiveValue.numberValue ?? c.effectiveValue.stringValue : '') })) });
       return res(200, { sheets: [...new Set(R.map(g => g.n))].map(n => { const x = T(n); return { properties: { title: n }, merges: x.merges, data: R.filter(g => g.n === n).map(g => ({ startRow: g.r1, startColumn: g.c1, rowData: grid(x, g, c => c || {}).map(values => ({ values })) })) }; }) });
     } } };
-  const N = Object.keys(env); return Object.assign(W, new Function(...N, SRC + '\nreturn { syncSettleNow, settleDry, syncResv, resvStays_, yrPick_ };')(...N.map(k => env[k])));
+  const N = Object.keys(env); return Object.assign(W, new Function(...N, (o.off ? SRC.replace('var PAIR_ON = true', 'var PAIR_ON = false') : SRC) + '\nreturn { syncSettleNow, settleDry, syncResv, resvStays_, yrPick_ };')(...N.map(k => env[k])));
 }
 const by = o => k => o.b.step === k, puts = w => w.ops.filter(o => o.b.step === 'put').map(o => o.b.part), P = (w, ym, b) => (puts(w).find(p => p.ym === ym && p.bld === (b || 'main')) || {}).payload;
 const NAME = y => '0' + 1 + '. ' + y + ' [가짜] 예약표', MO = '2027-01-02T00:00:00.000Z', MN = '2027-01-02T01:00:00.000Z';
@@ -80,10 +80,15 @@ t('정산', () => {
   N2['501'] = [['2027-01-01', 5, 900000, '1800099999']]; w = run([A({ tabs: { '2026(본관)': O2 } }), Bf({ tabs: { '2027(본관)': N2 } })]);
   ok(nightSum(w).dup === 0 && /두 파일에서 다름 1건/.test(w.props.SETTLE_LAST), '정산 · 넘는 칸의 길이가 두 파일에서 다르면 같은 밤을 두 번 세지 않고 기록에 남김');
   // 읽기 실패
-  w = run([A(), Bf()], NOW, { err: { B: [500] } });
+  w = run([A(), Bf()], NOW, { err: { B: [500, 500] } });
   ok(puts(w).length === 2 && puts(w).every(p => p.ym === '2026-12') && w.props.SETTLE_DONE === '' && w.ops.some(o => o.b.step === 'fail' && o.b.code === 'gapi'), '정산 · 새해 파일을 잠깐 못 읽음: 12월만 보내고 1 · 2월은 옛 자료 그대로 · 실패 알림 · 다음 칸에 다시');
   w = run([A(), Bf({ tabs: { '예약': {} } })]); ok(puts(w).length === 6 && norm(P(w, '2027-01')) === norm(P(base, '2027-01')), '정산 · 새해 파일 탭 이름이 다름: 앞 해 파일로 보냄');
-  w = run([A(), Bf()], NOW, { err: { A: [500] } }); ok(puts(w).length === 0 && w.ops.some(o => o.b.step === 'fail'), '정산 · 앞 해 파일을 못 읽음: 새해 파일만으로 보내지 않음');
+  w = run([A(), Bf()], NOW, { err: { A: [500, 500] } }); ok(puts(w).length === 0 && w.ops.some(o => o.b.step === 'fail'), '정산 · 앞 해 파일을 못 읽음: 새해 파일만으로 보내지 않음');
+  // 두 파일 동시에 읽기(2026-12-24): 결과는 차례로 읽을 때와 똑같고, 안 되면 차례로
+  const seq = run([A(), Bf()], NOW, { off: true }), par = run([A(), Bf()]), J = w => puts(w).map(p => JSON.stringify(p)).join();
+  ok(par.all.join() === 'AB,AB' && !seq.all && J(par) === J(seq) && J(seq).length > 1000, '정산 · 두 파일 동시에: 머리 줄 · 본문을 한 번씩 함께 부름 · 보낸 묶음이 차례로 읽을 때와 글자까지 같음');
+  for (const [n, o] of [['새해 파일 500 한 번', { err: { B: [500] } }], ['앞 해 파일 본문 500 한 번', { err: { A: [0, 500] } }], ['함께 부르기 자체가 오류', { allThrow: true }]]) { w = run([A(), Bf()], NOW, o); ok(J(w) === J(seq) && w.ops.every(x => x.b.step !== 'fail'), '정산 · 동시에 읽기 실패(' + n + '): 차례로 다시 읽어 같은 결과'); }
+  w = run([A()]); ok(!w.all, '정산 · 파일이 하나면 함께 부르기를 쓰지 않음');
   w = run([Bf()]); ok(puts(w).length === 0 && w.ops.some(o => o.b.code === 'nofile'), '정산 · 1월에 앞 해 파일이 안 보임: 보내지 않고 알림');
   w = run([A({ tabs: { '2026(본관)': { 501: [['2026-12-05', 1, 1000, '1800011111']] } } })]); ok(puts(w).length === 1 && /칸 0 묶음 2개/.test(w.props.SETTLE_LAST), '정산 · 칸이 0인 달은 보내지 않음(옛 자료를 빈 값으로 덮지 않음)');
   w = run([A(), Bf({ tabs: { '2026(본관)': OLD(), '2027(본관)': NEW(), '2027(신관)': NEW() }, from: '2026-01-01' })]); ok(puts(w).every(p => norm(p.payload) === norm(P(base, p.ym, p.bld))), '정산 · 새해 파일에 앞 해 탭이 남아 있어도 새해 탭만 읽음');
@@ -102,13 +107,15 @@ t('예약표', () => {
   ok(m.own.main['2027-01'] === 'new' && CT.stayStart(R, R.cells['2027-01-01']) === '2026-12-28' && !m.warn.length, '예약표 · 서버가 합치면 해를 넘긴 손님 입실일 12/28 그대로');
   ok(!/예약 번호|아고다 - 시험|"note"|010-1234-5678/.test(data(w)[0].raw), '예약표 · 메모 원문은 보내지 않음');
   go(w, '2027-01-02T12:20:00'); ok(data(w).length === 1 && !w.google.some(u => /values:batchGet/.test(u)), '예약표 · 머리 위치를 두 파일 모두 기억(다시 읽지 않음)');
-  go(w, '2027-01-02T12:26:00'); ok(data(w).length === 0 && /간격 10분/.test(w.props.RESV_LAST), '예약표 · 두 파일을 읽는 동안은 읽기 간격 10분 이상(하루 한도)');
+  go(w, '2027-01-02T12:23:00'); ok(data(w).length === 0 && !w.google.length, '예약표 · 읽은 뒤 다음 때까지 구글을 부르지 않음'); w.props.RESV_ONE = '1000'; w.props.RESV_DUE = '0'; go(w, '2027-01-02T12:40:00'); ok(data(w).length === 1 && +w.props.RESV_DUE - at('2027-01-02T12:35:00') >= 10 * 60e3, '예약표 · 두 파일을 읽는 동안은 읽기 간격 10분 이상(하루 한도)', w.props.RESV_DUE);
   w = world([A(), Bf()], NOW, { oldServer: /./ }); go(w); b = data(w)[0].b; ok(!b.v && b.stays && b.file.id === 'A', '예약표 · 서버가 옛 판이면 지금처럼 파일 하나만 보냄');
   w = world([A(), Bf()], NOW, { targets: 'staging,prod', oldServer: /vtlze/ }); go(w); ok(data(w).length === 2 && data(w)[0].b.v === 2 && !data(w)[1].b.v && data(w)[1].b.stays, '예약표 · 시험은 새 판 · 운영은 옛 판: 각각 맞는 모양으로');
   w = world([A()], NOW); go(w); ok(data(w).length === 1 && !data(w)[0].b.v, '예약표 · 새해 파일이 없으면 지금과 같은 모양');
   w = world([A(), Bf({ tabs: { '예약': {} } })], NOW); go(w); const n1 = data(w).length; go(w, '2027-01-02T12:05:00'); const n2 = data(w).length; go(w, '2027-01-02T12:10:00');
   ok(n1 === 0 && n2 === 0 && data(w).length === 1 && data(w)[0].b.parts[1].fail === 'head' && data(w)[0].b.parts[0].stays, '예약표 · 새해 파일을 못 읽음: 2번은 다시 읽어 보고, 계속이면 실패라고 알리고 앞 해 파일을 보냄');
-  w = world([A(), Bf()], NOW, { err: { A: [0, 500, 500, 500] } }); go(w); ok(!data(w).length && w.ops.some(o => o.b.step === 'fail'), '예약표 · 앞 해 파일을 못 읽음: 새해 파일만으로 보내지 않고 실패 알림');
+  w = world([A(), Bf()], NOW, { err: { A: [0].concat(Array(8).fill(500)) } }); go(w); ok(!data(w).length && w.ops.some(o => o.b.step === 'fail'), '예약표 · 앞 해 파일을 못 읽음: 새해 파일만으로 보내지 않고 실패 알림');
+  { const D = w => data(w).map(o => o.raw).join(), s = world([A(), Bf()], NOW, { off: true }), p = world([A(), Bf()], NOW), e = world([A(), Bf()], NOW, { err: { B: [0, 500] } }), x = world([A(), Bf()], NOW, { allThrow: true }); [s, p, e].forEach(w => go(w));
+    ok(D(s).length > 1000 && D(p) === D(s) && D(e) === D(s) && p.all.some(k => /A.*B/.test(k)) && !(s.all || []).some(k => /A.*B/.test(k)) && /두 파일 동시에/.test(p.props.RESV_LAST) && !/두 파일 동시에/.test(e.props.RESV_LAST), '예약표 · 두 파일 동시에: 보낸 내용이 차례로 읽을 때와 글자까지 같음 · 한쪽 실패면 차례로 다시 읽어 같은 결과'); }
   // 연락처 넣기 쪽 예약표 읽기
   w = world([A(), Bf({ tabs: { '2027(본관)': Object.fromEntries(nos.map(n => [n, []])) } })], NOW); let st = w.resvStays_('2027-01-02', 's'); ok(!!st.main.rooms['501'].cells['2027-01-01'], '청소표 연락처 · 빈 새해 파일이면 앞 해 파일에서');
   w = world([A({ tabs: { '2026(본관)': OLD() } }), Bf({ tabs: { '2027(본관)': Object.assign(NEW(), { 999: [['2027-01-02', 1, 1, '1800012345']] }) } })], NOW); st = w.resvStays_('2027-01-02', 's'); ok(!!st.main.rooms['999'], '청소표 연락처 · 새해 파일이 다 찼으면 새해 파일에서');

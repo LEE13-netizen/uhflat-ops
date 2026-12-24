@@ -2579,6 +2579,7 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
    → PC는 멈춤 경고도 띠 바로 아래에 붙인다(--ctstk = 붙은 머리줄 + 띠 높이, js/app.js fitHead). 겹침 0 · 경고는 늘 다 보임. 휴대폰은 화면이 좁아 그대로(띠 밑으로 겹치지 않음 — 시험 ui-resvtop) */
 @media(min-width:601px){.resvtop{position:sticky;top:var(--ctstk,var(--hh,0px));z-index:14}.resvtop .stale{margin-top:0;box-shadow:0 2px 8px rgba(0,0,0,.08)}}
 .resvage{margin:2px 0 8px;font-size:13px}
+.resvguest{margin:2px 0 8px;font-size:14px}
 .resvage b{font-variant-numeric:tabular-nums}
 .resvonly{margin:6px 0 10px;padding:8px 12px;border-radius:var(--r-ctl);border-left:4px solid var(--accent);background:var(--accent-bg);font-weight:600;font-size:14px}
 

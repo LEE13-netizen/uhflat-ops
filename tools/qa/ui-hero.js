@@ -15,7 +15,7 @@ async function boot(b, { owner = true, w = 1440, h = 900, time = '10:00', bld = 
     OPS.SB = { from: q, rpc: async (fn, a) => fn === 'chat_read' ? { data: a.p_last, error: null } : { data: null, error: { code: 'x', message: 'no' } }, channel() { const c = { on: () => c, subscribe(cb) { setTimeout(() => cb && cb('SUBSCRIBED'), 0); return c; } }; return c; }, removeChannel() {} };
   }, [owner, bld]);
   if (!(await page.evaluate(() => !!window.OPS_CHAT))) { for (const f of ['web/chat.css', 'web/ops-board.css']) await page.addStyleTag({ url: 'http://127.0.0.1:8765/' + f }); for (const f of ['js/chatparse.js', 'web/chat-data.js', 'web/chat.js']) await page.addScriptTag({ url: 'http://127.0.0.1:8765/' + f }); }
-  await page.addStyleTag({ content: '#conn{display:none!important}' + (SHOT ? '#toast,.toast{visibility:hidden!important}' : '') });
+  await page.addStyleTag({ content: '#conn{display:none!important}' + (SHOT ? '#opsToast{visibility:hidden!important}' : '') });
   await page.evaluate(() => { const w = document.createElement('span'); w.id = 'loginWho'; w.hidden = true; document.querySelector('.me').appendChild(w); });
   await page.addScriptTag({ url: 'http://127.0.0.1:8765/web/header.js' }); await page.evaluate(() => window.OPS_HEADER.mount());
   if (day) await page.evaluate(() => { if (document.documentElement.dataset.theme !== 'light') document.getElementById('themeBtn').click(); });

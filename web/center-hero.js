@@ -1,5 +1,5 @@
 /* [web] 커맨드 센터 새 배치(정면 도면 + 입체) — 2026-12-24 대표 원문 "저 3 d 느낌만 구현되면 정면이 나음 …" · "메인에 살리는거 빠르게 진행하자"(Ops 11기 전달).
-   켜고 끄는 값 = 아래 MODE 하나: "off" 아무도 못 켬(지금 화면 그대로) · "owner" SYSTEM OWNER가 자기 기기에서 [새 배치]를 눌러 켬 · "all" 모두(PC).
+   켜고 끄는 값 = 아래 MODE 하나: "off" 아무도 못 켬(지금 화면 그대로) · "owner" SYSTEM OWNER가 자기 기기에서 [새 배치]를 눌러 켬 · "all" 모두(PC · 휴대폰).
    그림만 맡는다: 칸의 글 · 상태 · 성함 규칙 · 누르면 여는 것은 js/app.js fpCell이 만든 단추 그대로(여기서는 단추 안에 면만 그려 넣음). 저장 · 권한 · DB 없음.
    좌표는 web/plan-seocho.js PlanGeo 그대로. 바깥벽 선(OUT)만 여기 있다. 도면이 없는 동은 null을 돌려주고 app.js가 지금 화면을 그린다. */
 (function (G0) {
@@ -77,10 +77,41 @@
     el._re = () => { if (!now) return; const k = now.dataset.hk, b = el.querySelector(`button[data-hk="${k}"]`); b ? show(b) : hide(); };
   }
 
+  // ---------- 휴대폰(HANDOFF ③) ----------
+  //   복도를 세로로 돌린 두 줄(결정 262) + 오른쪽 층 단추. 자리는 PlanGrid 그대로(D.wg = 이 층의 건물 묶음). 누르면 app.js 아래 카드(fpSheet)에 성함(493).
+  //   칸 높이는 글에 맞춰 늘어난다(긴 상태도 자르지 않음). 높이 차이(입체)는 css 그림자라 누르는 칸은 늘 윗면 전체(44px 이상)
+  function phCell(k, html, pos) {
+    const at = n => (html.match(new RegExp("^<\\w+ [^>]*?\\b" + n + '="([^"]*)"')) || ["", ""])[1], cls = at("class"), lv = LV(cls), g = c => (html.match(new RegExp('<(\\w+) class="' + c + '[^>]*>[\\s\\S]*?</\\1>')) || [""])[0], no = g("fpn");
+    if (lv === "oth") return `<div class="hp v-oth" data-hk="${k}" style="${pos}" aria-hidden="true">${no}</div>`;
+    const keep = cls.split(" ").filter(c => /^(s-\w+|need|mine|chg)$/.test(c)).join(" ");
+    return `<button type="button" class="hp v-${lv} ${keep}" data-hk="${k}" style="${pos}" data-fps="${at("data-room")}" aria-haspopup="dialog" aria-label="${at("aria-label")}">${no}${g("fpw2")}${g("ccbdg")}</button>`;
+  }
+  function phWing(w, cell) {
+    const T = Object.entries(w.rooms), at = (c, r, n, h) => `grid-row:${c}/span ${n || 1};grid-column:${r}/span ${h || 1}`, cap = w.name ? `<p class="hpcap">${w.name}</p>` : "";
+    if (w.cols === 1) {   // 세로로 선 작은 동(본관 B동): 계단 앞 · 뒤로 두 칸씩
+      const L = T.sort((a, b) => a[1][1] - b[1][1]), cr = ((w.core || [])[0] || [])[1] || 99, core = (w.core || []).map(c => `<div class="hpco" style="grid-column:1/-1">${c[4]}</div>`).join("");
+      return `${cap}<div class="hpwall"><div class="hpg two">${L.filter(x => x[1][1] < cr).map(x => cell(x[0], "")).join("")}${core}${L.filter(x => x[1][1] > cr).map(x => cell(x[0], "")).join("")}</div></div>`;
+    }
+    const half = T.some(x => (x[1][2] || 1) > 1);   // 반 칸 단위로 적은 동(신관)
+    return `${cap}<div class="hpwall"><div class="hpg" style="grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);grid-template-rows:repeat(${w.cols},minmax(${half ? 28 : 58}px,auto))">${T.map(([k, [c, r, n]]) => cell(k, at(c, r, n))).join("")}${(w.core || []).map(([c, r, n, h, t]) => `<div class="hpco" style="${at(c, r, n, h)}">${t}</div>`).join("")}${w.cor ? `<div class="hpcor" style="${at(w.cor[0], w.cor[1], w.cor[2])}"><span>복도</span></div>` : ""}</div></div>`;
+  }
+  function phone(view, D) {
+    if (!D.wg.length || !D.keys.length) return false;
+    const one = view.firstElementChild; if (!(one && one.classList.contains("ph") && view.children.length === 1)) view.innerHTML = `<section class="hero ph cc" aria-label="건물 배치도"><div class="hrhead"></div><div class="hpb"><div class="hpp"></div><div class="hpf"></div></div><div class="hrfoot"></div></section>`;
+    const el = view.firstElementChild, pl = el.querySelector(".hpp"), put = (q, v) => { const e = el.querySelector(q); if (e._h !== v) e.innerHTML = e._h = v; };
+    el._D = D; put(".hrhead", D.head); put(".hpf", D.floors); put(".hrfoot", D.foot);
+    const key = [D.bn, D.f, D.keys.join(), D.lang].join("|"); el._n = 0;
+    if (el._key !== key) { el._sig = {}; const cell = (k, pos) => { const h = el._sig[k] = D.cell(k); el._n++; return phCell(k, h, pos); }; pl.innerHTML = D.wg.map(w => phWing(w, cell)).join(""); el._key = key; return true; }
+    D.keys.forEach(k => { const h = D.cell(k); if (el._sig[k] === h) return; el._sig[k] = h; el._n++; const o = pl.querySelector(`[data-hk="${k}"]`); if (!o) return;
+      const foc = o === document.activeElement, w = document.createElement("div"); w.innerHTML = phCell(k, h, o.getAttribute("style") || ""); const n = w.firstElementChild; o.replaceWith(n); if (foc) n.focus({ preventScroll: true }); });
+    return true;
+  }
+
   // D = { bn, f, wings:[이름], lang, head(HTML), foot(HTML), cell(k) → 단추 HTML, card(k) → 올리면 뜨는 카드 HTML }. 바뀐 칸만 갈아 끼운다(층 · 창 크기 · 언어가 바뀔 때만 전체)
   function paint(view, D) {
+    if (D.phone) return phone(view, D);
     const g = OPS.PlanGeo && OPS.PlanGeo[D.bn], outs = (OUT[D.bn] || []).filter(o => !o.wing || D.wings.includes(o.wing)); if (!g || !outs.length || !D.keys.length) return false;
-    const had = view.firstElementChild && view.firstElementChild.classList.contains("hero") && view.children.length === 1 ? view.firstElementChild : null;
+    const had = view.firstElementChild && view.firstElementChild.classList.contains("hero") && !view.firstElementChild.classList.contains("ph") && view.children.length === 1 ? view.firstElementChild : null;
     if (!had) view.innerHTML = `<section class="hero fpw cc" aria-label="건물 배치도"><div class="hrhead"></div><div class="hrscr"></div><div class="hrfoot"></div></section>`;
     const el = view.firstElementChild, hd = el.children[0], scr = el.children[1], ft = el.children[2]; el._D = D; tip(el);
     if (el._head !== D.head) { hd.innerHTML = el._head = D.head; }

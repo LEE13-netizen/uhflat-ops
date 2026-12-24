@@ -171,7 +171,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   });
   // 기준 시각: 예약표 파일을 올렸으면 그 파일이 기준
   function asOf(at, dates) { const e = $("asOf"), file = st.res && st.res.source !== "sync", s = SettleSheet.stamp(at), t = dates.some(d => String(d).slice(0, 7) === SettleSheet.kstYm());
-    e.hidden = !s && !file; e.className = "asof" + (!file && s && s.old ? " w" : ""); e.innerHTML = file ? "<b>올린 예약표 파일 기준</b>" : SettleSheet.stampHtml(at, t); }
+    e.hidden = !s && !file; e.className = "asof" + (!file && s && (s.old || SettleSheet.missed(at, st.sync && st.sync.state)) ? " w" : ""); e.innerHTML = file ? "<b>올린 예약표 파일 기준</b>" : SettleSheet.stampHtml(at, t, 0, st.sync && st.sync.state); }
   function syncLine() {
     const y = st.sync && st.sync.ok, F = y ? SettleSheet.fresh(st.sync, selDates().map(d => String(d).slice(0, 7)), SettleBld.get()) : null;   // 재검수 ③ C16: 보고 있는 달 × 동의 묶음
     $("syncLine").textContent = y && F.cls ? "! " + F.text : y ? "✓ " + SettleSheet.ago(F.at || st.sync.synced) + " — 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"

@@ -26,6 +26,7 @@
       out.salt = await S.api.sheetSalt();
       if (!out.salt) { out.err = "대조 열쇠를 읽지 못했습니다"; out.parts = []; return out; }
       out.ok = true;
+      try { out.state = S.api.sheetState ? await S.api.sheetState() : null; } catch (e) { out.state = null; }
     } catch (e) { out.err = (e && e.message) || "연동 자료를 읽지 못했습니다"; out.parts = []; }
     return out;
   }
@@ -61,7 +62,19 @@
     if (!ms) return null; const t = now || Date.now(), k = new Date(ms + 9 * 3600e3).toISOString(), h = new Date(t + 9 * 3600e3).getUTCHours(), nx = HOURS.find(x => x > h);
     return { at: `${+k.slice(5, 7)}/${+k.slice(8, 10)} ${k.slice(11, 16)}`, next: `${nx ? "" : "내일 "}${String(nx || HOURS[0]).padStart(2, "0")}:00쯤`, old: t - ms > 3 * 3600e3 };
   }
-  const stampHtml = (ms, today, now) => { const s = stamp(ms, now); return s ? `<b>예약표 ${s.at} 기준</b> · 그 뒤 시트에서 고친 것은 아직 안 들어옴 · 다음 받기 ${s.next}${today && s.old ? " · <b>오늘이 든 달이라 지금 시트와 금액이 다를 수 있습니다</b>" : ""}` : ""; };
+  // 정한 시각(08 · 11 · 14 · 17 · 20 · 23시)이 지났는데 자료가 안 들어왔으면 까닭 한 줄(2026-12-24 — 23시 연동이 구글 실행 한도에 걸려 빠졌는데 화면은 조용히 옛 숫자를 보였음).
+  //   state = sync_state 'settle' 줄. 1시간 트리거는 몇 분에 올지 정해져 있지 않아 65분은 기다린다
+  function missed(ms, state, now) {
+    const t = now || Date.now(), k = new Date(t + 9 * 3600e3), day0 = Date.parse(k.toISOString().slice(0, 10) + "T00:00:00+09:00"); if (!ms) return "";
+    const slots = HOURS.map(h => day0 - 864e5 + h * 3600e3).concat(HOURS.map(h => day0 + h * 3600e3)), at = x => Date.parse((state && state[x]) || "") || 0;
+    const tried = slots.filter(x => x <= t).pop(), due = slots.filter(x => x + 65 * 6e4 <= t).pop(), name = x => `${x < day0 ? "어제" : "오늘"} ${String(new Date(x + 9 * 3600e3).getUTCHours()).padStart(2, "0")}시`;
+    const ok = Math.max(ms, at("last_ok_at"));
+    if (state && state.last_code && at("last_try_at") >= tried && ok < tried) return state.last_code === "budget" ? `${name(tried)} 연동을 건너뜀(구글 실행 한도)` : `${name(tried)} 연동 실패${state.last_msg ? `(${String(state.last_msg).replace(/[<>&"]/g, "").slice(0, 60)})` : ""}`;
+    if (!due || ok >= due) return "";
+    if (state && state.last_code === "budget" && at("last_try_at") >= due) return `${name(due)} 연동을 건너뜀(구글 실행 한도)`;
+    return `${name(due)}에 새 자료가 안 들어옴(예약표가 안 바뀌었거나 연동이 멈춤)`;
+  }
+  const stampHtml = (ms, today, now, state) => { const s = stamp(ms, now); const why = s ? missed(ms, state, now) : ""; return s ? `<b>예약표 ${s.at} 기준</b>${why ? ` · <b class="miss">${why}</b>` : ""} · 그 뒤 시트에서 고친 것은 아직 안 들어옴 · 다음 받기 ${s.next}${today && s.old ? " · <b>오늘이 든 달이라 지금 시트와 금액이 다를 수 있습니다</b>" : ""}` : ""; };
 
   // 묶음 상태(재검수 ③ C16, Ops 11기): 달 × 동마다 자료가 있는지 · 얼마나 됐는지. 예전에는 가장 늦은 시각 하나만 보여 신관이 없거나 멈춰도 초록이었다.
   //   오래됨 = 26시간 넘음 — 연동은 하루 첫 실행(08:00)에 두 동을 모두 다시 보내므로(tools/gsheet-push/Code.gs) 정상이면 하루를 넘지 않는다
@@ -126,5 +139,5 @@
     return { ym, bld, days, rows: list, misc, dayTotal, total, nights, hid };
   }
 
-  G.SettleSheet = { fetch, mainMonths, need, widen, ago, stamp, stampHtml, HOURS, visible, fresh, amounts, hidOf, ymAdd, kstYm, trim };
+  G.SettleSheet = { fetch, mainMonths, need, widen, ago, stamp, missed, stampHtml, HOURS, visible, fresh, amounts, hidOf, ymAdd, kstYm, trim };
 })(typeof window !== "undefined" ? window : globalThis);

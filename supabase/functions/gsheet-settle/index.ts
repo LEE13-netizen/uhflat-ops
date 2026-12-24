@@ -18,6 +18,7 @@ const BRANCH = Deno.env.get("OPS_BRANCH") || "SEOCHO";
 const FAIL: Record<string, string> = {
   gapi: "구글 시트 읽기 실패", gperm: "구글 권한 없음", nofile: "예약표 파일을 찾지 못함", head: "예약표에서 날짜 · 객실 칸을 찾지 못함",
   engine: "구글 안 정산 계산 오류", big: "보낼 묶음이 너무 큼", script: "스크립트 오류",
+  budget: "구글 하루 실행 한도에 가까워 이번 시각은 건너뜀",
   year: "그 해 예약표(본관 · 신관 탭)를 찾지 못해 그 해 달은 보내지 않음", tab: "본관 · 신관 탭 중 하나가 없거나 숨겨져 보내지 않음",
 };
 

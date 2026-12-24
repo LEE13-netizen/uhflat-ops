@@ -52,7 +52,7 @@ function resvOff() {
   console.log('예약표 보내기 끔(청소표는 그대로)');
 }
 // 정산 연동(결정 270): 하루 6번 08 · 11 · 14 · 17 · 20 · 23시(한국, 2026-12-24 대표 결정 495 = 가 — 12/18 "08시 · 23시 2번"을 바꿈),
-//   예약표 수정 시각이 바뀌었을 때만 지난달 · 이번 달 · 다음 달 정산 값을 보낸다. 오늘 쓴 실행 시간이 SETTLE_BUDGET_MIN분 이상이면 건너뜀.
+//   예약표 수정 시각이 바뀌었을 때만 지난달 · 이번 달 · 다음 달 정산 값을 보낸다. 지난 24시간 실행이 CAP_MIN분 이상이면 건너뛰고 서버에 까닭(budget)만 알린다.
 //   트리거는 1시간마다 깨어나지만 그 시각 칸에서만(그날 칸마다 1번) 일한다 — 나머지 시각은 시간을 재기 전에 바로 끝남.
 //   예약표 메모는 이 스크립트 안(Settle 파일의 정산 엔진 사본)에서만 읽고, OPS로는 정산 값 · 가짜 예약번호 · 뒤섞은 낱말만 보낸다(결정 91 · 272 = 가).
 //   처음에는 시험 DB만(SETTLE_TARGETS = staging). 운영은 운영 DB 0072 적용 뒤 settleUseProd.
@@ -70,7 +70,7 @@ function settleOff() {
 function settleUseProd() { P.setProperty('SETTLE_TARGETS', 'staging,prod'); P.setProperty('SETTLE_DONE', ''); console.log('정산 보낼 곳: staging,prod'); }   // 운영 DB 0072 적용 뒤에만
 function settleStagingOff() { P.setProperty('SETTLE_TARGETS', 'prod'); console.log('정산 보낼 곳: prod'); }
 function syncSettleNow() { syncSettle_(true); }   // 대표가 지금 한 번(시간 · 바뀜 여부와 상관없이)
-function syncSettle() { var t0 = Date.now(); try { syncSettle_(false); } finally { csTick_(); settleYearTick_(t0); } }   // 청소 정산(0102) · 지난 달 채우기(settleYear)는 같은 1시간 트리거에 얹음 — 새 트리거 없음
+function syncSettle() { var t0 = Date.now(); try { syncSettle_(false); } finally { settleYearTick_(t0); csTick_(t0); } }   // 청소 정산(0102) · 지난 달 채우기(settleYear)는 같은 1시간 트리거에 얹음 — 새 트리거 없음
 // 보내지 않고 재기만: 읽기 · 계산 · 묶음 크기 · 걸린 시간(값 · 메모 글은 기록하지 않음). 열쇠는 이 실행 안에서 만든 임시 값(OPS 열쇠 아님)
 function settleDry() {
   var t0 = Date.now(), r = settleRead_();
@@ -91,14 +91,18 @@ function settleKb_(pl) {
   if (pl.tk) n = pl.tk.length / 9;
   return '항목 KB: 칸 ' + kb(pl.cells) + ' · 밤 ' + kb(pl.nights) + ' · 합친 칸 ' + kb(pl.spans) + ' · 메모 ' + kb(pl.memo) + '(한 메모 낱말 ' + Math.round(t / 1024) + ' · 낱말 번호 ' + Math.round(x / 1024) + ') · 낱말 사전 ' + kb(pl.tk || '') + '(' + n + '개) · 월 집계 ' + kb(pl.book) + ' · 장부 ' + kb(pl.ledger) + ' · 점검 ' + kb(pl.checks) + ' · 번호 ' + kb([pl.r4, pl.rmap]);
 }
-var SETTLE_HOURS = [8, 11, 14, 17, 20, 23], SETTLE_BUDGET_MIN = 80;   // 하루 실행 한도 90분(회사 gmail 계정) — 청소표 · 예약표 · 정산 합이 80분을 넘었으면 정산은 건너뜀
+var SETTLE_HOURS = [8, 11, 14, 17, 20, 23];
 function syncSettle_(force) {
   var h = new Date(Date.now() + 9 * 3600e3).getUTCHours(), slot = kstDay_() + ' ' + h;
   if (!force && (SETTLE_HOURS.indexOf(h) < 0 || P.getProperty('SETTLE_SLOT') === slot)) return;
   if (!force) {
     P.setProperty('SETTLE_SLOT', slot);
-    var u = useToday_(), used = Math.round(((u.clean || 0) + (u.resv || 0) + (u.settle || 0) + (u.cs || 0)) / 60000);
-    if (used >= SETTLE_BUDGET_MIN) { P.setProperty('SETTLE_LAST', new Date().toISOString() + ' 건너뜀 — 오늘 실행 ' + used + '분(한도 아낌 ' + SETTLE_BUDGET_MIN + '분)'); console.log('정산 건너뜀: 오늘 실행 ' + used + '분'); return; }
+    var used = Math.round(use24_());
+    if (use24_() >= CAP_MIN) {
+      P.setProperty('SETTLE_LAST', new Date().toISOString() + ' 건너뜀 — 지난 24시간 실행 ' + used + '분(한도 ' + CAP_MIN + '분)'); console.log('정산 건너뜀: 지난 24시간 실행 ' + used + '분');
+      (P.getProperty('SETTLE_TARGETS') || 'staging').split(',').forEach(function (k) { if (SETTLE_URLS[k]) try { post_(SETTLE_URLS[k], P.getProperty('SYNC_SECRET'), { step: 'fail', code: 'budget' }); } catch (e) {} });   // 화면이 "건너뜀(구글 실행 한도)"을 보이게
+      return;
+    }
   }
   var run = +(P.getProperty('SETTLE_RUN') || 0);
   if (run && Date.now() - run < 20 * 60e3) return;   // 앞 실행이 아직 도는 중
@@ -148,18 +152,18 @@ function syncSettle_(force) {
 }
 // ---- 지난 달 채우기(2026-12-24, 1년치 비교) — 대표가 한 번 누르는 함수 ----
 // 2026-01(서버가 1년만 두므로 이르면 12달 전)부터 지지난달까지를 두 달씩 읽어 보냄. 지난달부터는 위 정기 연동이 맡는다.
-// 약 3분 30초에서 멈추고 남은 달은 1시간 트리거가 저절로 이어서(다시 눌러도 이어짐). 다 끝난 뒤 다시 누르면 처음부터 다시 읽되 바뀐 묶음만 보낸다.
-var SY_START = '2026-01', SY_RUN_MS = 210e3, SY_BUDGET_MIN = 75, SY_TRY = 6;
+// 약 3분 30초(또는 채우기 몫 FILL_MIN)에서 멈추고 남은 달은 1시간 트리거가 저절로 이어서(다시 눌러도 이어짐). 다 끝난 뒤 다시 누르면 처음부터 다시 읽되 바뀐 묶음만 보낸다.
+var SY_START = '2026-01', SY_RUN_MS = 210e3, SY_MIN_MS = 90e3, SY_TRY = 6;   // SY_MIN_MS = 두 달을 한 번 읽는 데 필요한 여유
 function settleYear() { settleYear_(SY_RUN_MS, true); console.log('지난 달 채우기: ' + (P.getProperty('SETTLE_YEAR_LAST') || '')); }
 function settleYearTick_(t0) {
-  try { var s = syState_(); if (s && s.q.length && s.tries < SY_TRY && Date.now() - t0 < 100e3) settleYear_(SY_RUN_MS - (Date.now() - t0), false); }
+  try { var s = syState_(); if (s && s.q.length && s.tries < SY_TRY && Date.now() - t0 < 100e3 && fillLeft_() >= SY_MIN_MS) settleYear_(SY_RUN_MS - (Date.now() - t0), false); }
   catch (e) { console.error('지난 달 채우기 실패: ' + String(e && e.message || e).slice(0, 120)); }
 }
 function syState_() { try { var s = JSON.parse(P.getProperty('SETTLE_YEAR') || 'null'); return s && s.q && s.fp ? s : null; } catch (e) { return null; } }
 function syMonths_() { var end = ymAdd_(kstDay_().slice(0, 7), -2), a = ymAdd_(end, -10), out = [], m; for (m = a > SY_START ? a : SY_START; m <= end; m = ymAdd_(m, 1)) out.push(m); return out; }
 function settleYear_(ms, press) {
   var run = +(P.getProperty('SETTLE_RUN') || 0); if (run && Date.now() - run < 20 * 60e3) { if (press) P.setProperty('SETTLE_YEAR_LAST', '다른 정산 실행이 도는 중 — 몇 분 뒤 다시 눌러 주세요'); return; }
-  var t0 = Date.now(), last = [], s = syState_() || { q: [], fp: {}, tries: 0 }, secret = P.getProperty('SYNC_SECRET'), used = function () { var u = useToday_(); return ((u.clean || 0) + (u.resv || 0) + (u.settle || 0) + (u.cs || 0) + Date.now() - t0) / 6e4; };
+  var t0 = Date.now(), last = [], s = syState_() || { q: [], fp: {}, tries: 0 }, secret = P.getProperty('SYNC_SECRET'), cap = fillLeft_();
   if (!secret) throw new Error('setup을 먼저 실행하세요');
   var targets = (P.getProperty('SETTLE_TARGETS') || 'staging').split(',').filter(function (k) { return SETTLE_URLS[k]; }), all = syMonths_(), save = function () { P.setProperty('SETTLE_YEAR', JSON.stringify(s)); };
   s.q = s.q.filter(function (m) { return all.indexOf(m) >= 0; }); if (press) { s.tries = 0; if (!s.q.length) s.q = all; } else s.tries++;
@@ -168,7 +172,7 @@ function settleYear_(ms, press) {
     var bad = {}, slow = 0, i, over = false;
     for (;;) {
       var rest = s.q.filter(function (m) { return !bad[m]; }); if (!rest.length) break;
-      if (used() >= SY_BUDGET_MIN) { over = true; break; }
+      if (Date.now() - t0 + Math.max(slow, SY_MIN_MS) > cap) { over = true; break; }
       if (Date.now() - t0 + slow > ms) break;   // 앞 두 달에 걸린 만큼이 남지 않았으면 다음에
       var span = [rest[0]], t1 = Date.now(); if (rest[1] && rest[1] === ymAdd_(rest[0], 1) && rest[1].slice(0, 4) === rest[0].slice(0, 4)) span.push(rest[1]);
       var r = settleRead_(null, span), drop = function (why) { last.push(span.join('~') + ' ' + why + ' — 건너뜀'); s.q = s.q.filter(function (y) { return span.indexOf(y) < 0; }); save(); };
@@ -192,9 +196,9 @@ function settleYear_(ms, press) {
       save(); slow = Math.max(slow, Date.now() - t1);
       last.push(span.join('~') + ' 보냄 ' + sentN + (same ? ' · 그대로 ' + same : '') + (got.length ? ' · ' + got.join(', ') : ''));
     }
-    last.push(s.q.length ? '남은 달 ' + s.q.join(' ') + (over ? ' — 오늘 실행 시간이 많아 내일 이어서' : s.tries >= SY_TRY ? ' — 여러 번 실패해 멈춤, 다시 눌러 주세요' : ' — 1시간 안에 저절로 이어서') : '모두 끝');
+    last.push(s.q.length ? '남은 달 ' + s.q.join(' ') + (over ? ' — 실행 시간을 나눠 쓰느라 멈춤, 저절로 이어서' : s.tries >= SY_TRY ? ' — 여러 번 실패해 멈춤, 다시 눌러 주세요' : ' — 1시간 안에 저절로 이어서') : '모두 끝');
   } finally {
-    var spent = Date.now() - t0; useAdd_('settle', spent); if (over) { s.tries = Math.max(0, s.tries - 1); save(); }
+    var spent = Date.now() - t0; useAdd_('fill', spent); if (over) { s.tries = Math.max(0, s.tries - 1); save(); }
     P.setProperty('SETTLE_YEAR_LAST', new Date().toISOString() + ' ' + Math.round(spent / 1000) + '초 · ' + last.join(' / ')); P.setProperty('SETTLE_RUN', '0');
   }
 }
@@ -339,9 +343,9 @@ function settleMerge_(r) {
 }
 // ---- 청소 정산: 드라이브의 청소표 → OPS(DB 규칙 0102, docs/청소정산-드라이브자동-설계.md) ----
 // 구글은 읽기만 한다(파일을 만들거나 고치지 않음). 방마다 판정 결과만 보내고 비번 · 연락처 칸은 읽지 않으며 메모 · 담당 이름은 보내지 않는다(Settle 파일 csRead_).
-// 처음: CS_QUEUE의 달을 차례로 모두 읽음(4분씩 나눠 이어서). 그 뒤: 하루 2번(09시 · 22시) 이번 달(10일까지는 지난달도)에서 수정 시각이 바뀐 파일만.
+// 처음: CS_QUEUE의 달을 차례로 모두 읽음(지난 달 정산 채우기가 끝난 뒤, 채우기 몫 FILL_MIN 안에서 나눠 이어서). 그 뒤: 하루 2번(09시 · 22시) 이번 달(10일까지는 지난달도)에서 수정 시각이 바뀐 파일만.
 // 어디까지 읽었는지는 서버가 가진 원본 수정 시각으로 안다 → 스크립트 기록이 지워져도, 보낼 곳이 늘어도(settleUseProd) 빠진 날짜만 저절로 채운다. 보낼 곳 = 정산과 같음(SETTLE_TARGETS).
-var CS_VER = 'c1', CS_HOURS = [9, 22], CS_FIRST = ['2026-12', '2026-11', '2026-10', '2026-09'], CS_RUN_MS = 4 * 60e3, CS_BUDGET_MIN = 75;
+var CS_VER = 'c1', CS_HOURS = [9, 22], CS_FIRST = ['2026-12', '2026-11', '2026-10', '2026-09'], CS_RUN_MS = 4 * 60e3;
 // 대표가 누르는 함수: 지금 이어서 채우기(처음 채우기 + 이번 달). 4분 안에 못 끝내면 다음 시간에 저절로 이어진다
 function cleanSettleNow() { csRun_(true); console.log('청소 정산: ' + (P.getProperty('CS_LAST') || '')); }
 // 보내지 않고 읽어 보기만: 이번 달 날짜마다 "청소표에서 센 건수 / 정산 탭 건수 · 다른 칸 수"(값 · 이름 · 금액 없음)
@@ -374,21 +378,22 @@ function cleanSettleDry(ym) {
   console.log('▶ 합계 ' + ym + ': 같은 날 ' + sum.same + '/' + sum.cmp + '(날짜 × 동) · 다른 칸 ' + sum.diff + (rows.length < days.length ? ' · 시간이 모자라 ' + (days.length - rows.length) + '일은 못 읽음' : ''));
 }
 function csCount_(p) { var c = {}; p.list.forEach(function (x) { if (x[3] === 1 && x[1]) { var k = x[1] + '|' + x[2]; c[k] = (c[k] || 0) + 1; } }); return c; }
-function csTick_() {
+function csTick_(t0) {
   try {
-    var h = new Date(Date.now() + 9 * 3600e3).getUTCHours(), slot = kstDay_() + ' ' + h, q = csQueue_();
-    if (!q.length && (CS_HOURS.indexOf(h) < 0 || P.getProperty('CS_SLOT') === slot)) return;
-    var u = useToday_(), used = Math.round(((u.clean || 0) + (u.resv || 0) + (u.settle || 0) + (u.cs || 0)) / 6e4);
-    if (used >= CS_BUDGET_MIN) { P.setProperty('CS_LAST', new Date().toISOString() + ' 건너뜀 — 오늘 실행 ' + used + '분'); return; }
+    var h = new Date(Date.now() + 9 * 3600e3).getUTCHours(), slot = kstDay_() + ' ' + h, reg = CS_HOURS.indexOf(h) >= 0 && P.getProperty('CS_SLOT') !== slot;
+    if (!reg && !csFillOk_()) return;
+    if (use24_() >= CAP_MIN) { P.setProperty('CS_LAST', new Date().toISOString() + ' 건너뜀 — 지난 24시간 실행 ' + Math.round(use24_()) + '분'); return; }
     if (CS_HOURS.indexOf(h) >= 0) P.setProperty('CS_SLOT', slot);
-    csRun_(false);
+    csRun_(false, t0);
   } catch (e) { console.error('청소 정산 실패: ' + String(e && e.message || e).slice(0, 120)); }   // 정산 · 청소표 · 예약표 연동에 영향 없음
 }
 function csQueue_() { var v = P.getProperty('CS_QUEUE'); return v === null ? CS_FIRST.slice() : v.split(',').filter(Boolean); }
-function csRun_(force) {
+function csFillOk_() { var y = syState_(); return csQueue_().length > 0 && !(y && y.q.length && y.tries < SY_TRY) && fillLeft_() >= 60e3; }
+function csRun_(force, from) {
   var run = +(P.getProperty('CS_RUN') || 0); if (run && Date.now() - run < 10 * 60e3) { P.setProperty('CS_LAST', '앞 실행이 아직 도는 중 — 끝난 뒤 다시'); return; }
   P.setProperty('CS_RUN', String(Date.now()));
-  var t0 = Date.now(), last = [], left = function () { return Date.now() - t0 < CS_RUN_MS; };
+  var t0 = Date.now(), last = [], reg = 0, fill = 0, fcap = csFillOk_() ? fillLeft_() : 0,
+    left = function () { return Date.now() - t0 < CS_RUN_MS && Date.now() - (from || t0) < 320e3; };   // 한 실행 6분 한도 — 앞의 정산 · 지난 달 채우기까지 합쳐서
   try {
     var secret = P.getProperty('SYNC_SECRET'); if (!secret) throw new Error('setup을 먼저 실행하세요');
     var targets = (P.getProperty('SETTLE_TARGETS') || 'staging').split(',').filter(function (k) { return SETTLE_URLS[k]; }), t = kstDay_(), cur = t.slice(0, 7), h = new Date(Date.now() + 9 * 3600e3).getUTCHours();
@@ -396,12 +401,13 @@ function csRun_(force) {
     if (now.length && +t.slice(8) <= 10) now.push(new Date(Date.UTC(+cur.slice(0, 4), +cur.slice(5) - 2, 1)).toISOString().slice(0, 7));
     now.concat(q.filter(function (m) { return now.indexOf(m) < 0; })).forEach(function (ym) {
       if (!left()) return;
-      var r = csMonth_(ym, targets, secret, left); last.push(ym.slice(2) + ' ' + r.note);
+      var isF = q.indexOf(ym) >= 0, m0 = Date.now(); if (isF && fill >= fcap) return;   // 처음 채우는 달은 채우기 몫에서
+      var r = csMonth_(ym, targets, secret, isF ? function () { return left() && fill + Date.now() - m0 < fcap; } : left); if (isF) fill += Date.now() - m0; last.push(ym.slice(2) + ' ' + r.note);
       if (r.done && q.indexOf(ym) >= 0) { q = q.filter(function (m) { return m !== ym; }); P.setProperty('CS_QUEUE', q.join(',')); }
     });
     if (q.length) last.push('남은 달 ' + q.join(' ') + ' — 다음 시간에 이어서');
   } catch (e) { last.push('오류 ' + String(e && e.message || e).slice(0, 100)); console.error(last[last.length - 1]); }
-  finally { var ms = Date.now() - t0; useAdd_('cs', ms); P.setProperty('CS_LAST', new Date().toISOString() + ' ' + Math.round(ms / 1000) + '초 · ' + last.join(' / ')); P.setProperty('CS_RUN', '0'); }
+  finally { var ms = Date.now() - t0; useAdd_('cs', ms - fill); if (fill) useAdd_('fill', fill); P.setProperty('CS_LAST', new Date().toISOString() + ' ' + Math.round(ms / 1000) + '초 · ' + last.join(' / ')); P.setProperty('CS_RUN', '0'); }
 }
 // 한 달: 목록 → 서버가 가진 것과 비교 → 바뀐 파일만 읽어 보냄. done = 모든 보낼 곳이 그 달을 다 가짐(읽지 못한 파일은 까닭을 남기고 다음 정기 때 다시)
 function csMonth_(ym, targets, secret, left) {
@@ -445,8 +451,7 @@ function csFile_(f, day) {
   });
 }
 function status() {
-  var u = useToday_();
-  console.log('오늘(서울) 실행 시간: 청소표 ' + Math.round(u.clean / 6e4) + '분 · 예약표 ' + Math.round(u.resv / 6e4) + '분 · 정산 ' + Math.round((u.settle || 0) / 6e4) + '분 · 청소 정산 ' + Math.round((u.cs || 0) / 6e4) + '분 · 합계 ' + Math.round((u.clean + u.resv + (u.settle || 0) + (u.cs || 0)) / 6e4) + '분(하루 한도 90분, 목표 75분 이하) · 예약표 읽기 간격 지금 ' + resvGap_() / 6e4 + '분');
+  console.log('지난 24시간 실행 시간: ' + [['clean', '청소표'], ['resv', '예약표'], ['settle', '정산'], ['cs', '청소 정산'], ['fill', '채우기']].map(function (x) { return x[1] + ' ' + (Math.round(use24_(x[0]) * 10) / 10) + '분'; }).join(' · ') + ' · 합계 ' + (Math.round(use24_() * 10) / 10) + '분(한도 ' + CAP_MIN + '분, 구글 90분) · 예약표 읽기 간격 지금 ' + Math.round(resvGap_()) + '분 · 한 번 읽기 ' + Math.round(+(P.getProperty('RESV_ONE') || 0) / 1000) + '초');
   if (P.getProperty('SETTLE_LAST')) console.log('정산(' + (P.getProperty('SETTLE_TARGETS') || 'staging') + '): ' + P.getProperty('SETTLE_LAST'));
   if (P.getProperty('SETTLE_YEAR_LAST')) console.log('지난 달 채우기: ' + P.getProperty('SETTLE_YEAR_LAST'));
   if (P.getProperty('CS_LAST')) console.log('청소 정산: ' + P.getProperty('CS_LAST'));
@@ -515,7 +520,7 @@ function sync() {
   }
 }
 
-// ---- 예약표: 5분마다 수정 시각 확인(resvOn) · 바뀌면 읽기(읽기 사이 최소 5분, 하루 실행 시간이 한도에 가까우면 10~20분) ----
+// ---- 예약표: 5분마다 수정 시각 확인(resvOn) · 바뀌면 읽기(읽기 사이 5~25분 — 남는 실행 시간에 맞춤, resvGap_) ----
 // 순서: OPS에 읽을 것을 물음(plan) → 드라이브에서 올해 예약표 이름 · 수정 시각만 → OPS가 "바뀜"이면
 //   두 탭의 머리 칸(동 · 호수 · 객실명) + 날짜 칸(오늘 −45 ~ +91일)을 호출 1번에 묶어 읽음(실측 약 18초) → 여기서 해석 → 결과만 보냄.
 //   날짜 줄 · 머리 칸 위치는 기억해 두고(RESV_HEAD) 다음 실행은 다시 읽지 않는다(실측 머리 줄 읽기만 약 17초). 어긋나면 지우고 다음에 다시 찾음.
@@ -528,8 +533,9 @@ function twoOf_(r) {
 function syncResv() {
   var run = +(P.getProperty('RESV_RUN') || 0);
   if (run && Date.now() - run < 5 * 60e3) return;   // 앞 실행이 아직 도는 중
+  if (resvWait_()) return;
   P.setProperty('RESV_RUN', String(Date.now()));
-  var t0 = Date.now(), last = [];
+  var t0 = Date.now(), last = [], didRead = false;
   try {
     var secret = P.getProperty('SYNC_SECRET');
     if (!secret) throw new Error('setup을 먼저 실행하세요');
@@ -550,10 +556,10 @@ function syncResv() {
     quietSet_('RESV_QUIET', fp && same === targets.length ? fp : '');   // 모든 곳이 "변경 없음"일 때만 기억(읽은 실행은 다음 확인에서 "변경 없음"을 받고 기억)
     if (!fp || same + Object.keys(need).length < targets.length) P.setProperty('RESV_PLAN', 'null');
     if (!file) return;
-    var lastRead = +(P.getProperty('RESV_READ_AT') || 0), gap = resvGap_(), two = Object.keys(need).some(function (k) { return !!need[k].neu; });
+    var lastRead = +(P.getProperty('RESV_READ_AT') || 0), gap = resvGap_() * 6e4, two = Object.keys(need).some(function (k) { return !!need[k].neu; });
     if (two) gap = Math.max(gap, 10 * 60e3);   // 두 파일을 읽으면 시간이 두 배 — 하루 한도 보호
-    if (lastRead && Date.now() - lastRead < gap) { last.push('바뀜 · 읽기 대기(마지막 읽기 ' + Math.round((Date.now() - lastRead) / 6e4) + '분 전, 간격 ' + gap / 6e4 + '분)'); return; }
-    P.setProperty('RESV_READ_AT', String(Date.now()));
+    // 다음 읽을 때 = 앞 예정 + 간격(늦게 온 만큼 밀리지 않게 — 평균이 간격과 같아짐, 오래 쉰 뒤에는 5분까지만 당김)
+    didRead = true; P.setProperty('RESV_READ_AT', String(Date.now())); P.setProperty('RESV_DUE', String(Math.round(Math.max(+(P.getProperty('RESV_DUE') || 0), t0 - 5 * 60e3) + gap)));
     // 2026-12-22(Ops 11기 — 12/22 21:44 뒤 30분 멈춤): 구글이 5xx · 429면 잠깐 쉬고 1번 더 읽음
     var rd = {}, read = function (f, from) { var id = f.id + '|' + (from || ''); if (rd[id]) return rd[id];
       var g = google_(function () { return resvRead_(f.id, plan, from); });
@@ -565,12 +571,12 @@ function syncResv() {
     // 새해 파일만 실패: 2번까지는 보내지 않고 다음 실행에서 다시. 계속 실패하면(탭 · 날짜 줄이 아직 덜 만들어짐) 실패라고 알려 앞 해 파일로 반영하게 한다
     var newN = neu && neu.fail ? +(P.getProperty('RESV_NEWFAILN') || 0) + 1 : 0;
     if (neu) P.setProperty('RESV_NEWFAILN', String(newN));
-    if (newN && newN <= RESV_FAIL_FAST) { P.setProperty('RESV_READ_AT', String(lastRead || 0)); last.push('새해 파일 읽기 실패 ' + neu.fail + '(' + neu.err + ') — 다음 실행에서 다시 읽음(연속 ' + newN + ')'); return; }
+    if (newN && newN <= RESV_FAIL_FAST) { P.setProperty('RESV_READ_AT', String(lastRead || 0)); P.setProperty('RESV_DUE', '0'); last.push('새해 파일 읽기 실패 ' + neu.fail + '(' + neu.err + ') — 다음 실행에서 다시 읽음(연속 ' + newN + ')'); return; }
     if (newN) last.push('새해 파일 읽기 실패 ' + neu.fail + '(' + neu.err + ') — 앞 해 파일로 반영');
     // 읽기가 실패하면 읽은 시각을 되돌려 다음 5분 실행에서 다시 읽음 — 연속 2번까지만(그 뒤는 지금 간격, 하루 실행 한도를 갉아먹지 않게)
     var failN = got.fail ? +(P.getProperty('RESV_FAILN') || 0) + 1 : 0;
     P.setProperty('RESV_FAILN', String(failN));
-    if (got.fail) { if (failN <= RESV_FAIL_FAST) { P.setProperty('RESV_READ_AT', String(lastRead || 0)); last.push('읽기 실패 — 다음 실행에서 다시 읽음(연속 ' + failN + ')'); } else last.push('읽기 실패 연속 ' + failN + ' — 지금 간격(' + gap / 6e4 + '분) 대기'); }
+    if (got.fail) { if (failN <= RESV_FAIL_FAST) { P.setProperty('RESV_READ_AT', String(lastRead || 0)); P.setProperty('RESV_DUE', '0'); last.push('읽기 실패 — 다음 실행에서 다시 읽음(연속 ' + failN + ')'); } else last.push('읽기 실패 연속 ' + failN + ' — 지금 간격(' + Math.round(gap / 6e4) + '분) 대기'); }
     var parsed = {}, parse = function (f, from) { var id = f.id + '|' + (from || ''); return parsed[id] || (parsed[id] = resvParse_(read(f, from).api, plan.today, plan.gDays, !!plan.borders)); };
     var bodies = {}, bmax = 0, bodyOf = function (x) { var id = x.one ? x.one.id : x.old.id + '+' + x.neu.id; if (bodies[id]) return bodies[id];
       var o = { step: 'data', files: found.files, file: x.one || x.old, today: plan.today }, a = parse(x.one || x.old), n = x.neu && read(x.neu, x.from);
@@ -593,7 +599,7 @@ function syncResv() {
     throw e;
   } finally {
     var ms = Date.now() - t0, runs = JSON.parse(P.getProperty('RESV_MS') || '[]');
-    runs.push(ms); P.setProperty('RESV_MS', JSON.stringify(runs.slice(-50))); useAdd_('resv', ms);
+    runs.push(ms); P.setProperty('RESV_MS', JSON.stringify(runs.slice(-50))); useAdd_('resv', ms); if (didRead) P.setProperty('RESV_ONE', String(Math.round(+(P.getProperty('RESV_ONE') || ms) * 0.8 + ms * 0.2)));
     P.setProperty('RESV_LAST', new Date().toISOString() + ' ' + last.join(' '));
     P.setProperty('RESV_RUN', '0');
   }
@@ -968,16 +974,49 @@ function planOf_(url, secret, key) {
 function filesKey_(files) { return (files || []).map(function (f) { return f.id + '@' + (f.modifiedTime || ''); }).sort().join(','); }
 function quiet_(key, fp) { var c = JSON.parse(P.getProperty(key) || 'null'); return !!c && c.fp === fp && Date.now() - c.at < BEAT_MS; }
 function quietSet_(key, fp) { P.setProperty(key, fp ? JSON.stringify({ fp: fp, at: Date.now() }) : 'null'); }
-// 하루 실행 시간(서울 날짜 기준, 청소표 · 예약표 따로) — 트리거 한도(일반 Gmail 하루 90분) 관리. 대표 결정(2026-12-09 07:30 "그렇게 진행하자")
+// ---- 실행 시간 나눠 쓰기(2026-12-24, 23시 정산이 80분에 걸려 빠진 뒤 다시 짬) ----
+// 회사 계정은 일반 계정이라 트리거 실행 합계가 하루 90분이고, 넘으면 청소표 · 예약표까지 모두 멈춘다.
+//   한도는 한국 자정이 아니라 "첫 요청 뒤 24시간"에 다시 채워진다고 한다 — 구글 한도 문서(developers.google.com/apps-script/guides/services/quotas)의 검색 요약으로만 확인했고 원문은 직접 못 봤음.
+//   그래서 언제 채워지든 안전하게 "지난 24시간"으로 센다(시간 칸마다 쌓음). 종류마다 속성을 따로 둬 동시에 도는 실행이 서로의 기록을 지우지 않는다.
+//   스크립트가 켜지는 시간(하루 약 600번)은 여기서 잴 수 없어 90분까지 쓰지 않는다. status()의 숫자와 구글 "실행" 화면을 보고 CAP_MIN 하나만 고친다.
+var CAP_MIN = 84;          // 지난 24시간 합이 이만큼이면 정산은 건너뛰고 예약표는 가장 느린 간격으로
+var FILL_MIN = 8;          // 처음 한 번 채우기(지난 달 정산 · 청소 정산)를 합쳐 24시간에 이만큼까지만 — 2~3일에 나눠 끝남
+var PLAN_MIN = { clean: 7, settle: 6, cs: 2 };   // 먼저 떼어 두는 몫(하루). 실제로 더 썼으면 그만큼 뗀다. 남는 시간이 예약표 몫
+var USE_KINDS = ['clean', 'resv', 'settle', 'cs', 'fill'];
+function useB_(k) { try { return JSON.parse(P.getProperty('USE24_' + k) || '{}') || {}; } catch (e) { return {}; } }
+// 판을 바꾼 첫 실행: 옛 기록(USE_DAY, 오늘 것만)을 24시간으로 늘려 넣는다 — 어제 저녁에 쓴 것을 0으로 보고 더 쓰지 않게
+function useSeed_() {
+  if (P.getProperty('USE24_ON')) return; P.setProperty('USE24_ON', '1');
+  var u = null; try { u = JSON.parse(P.getProperty('USE_DAY') || 'null'); } catch (e) {} if (!u) return;
+  var h = Math.floor(Date.now() / 36e5), k = new Date(Date.now() + 9 * 36e5), hrs = Math.max(1, k.getUTCHours() + k.getUTCMinutes() / 60), today = u.d === kstDay_();
+  ['clean', 'resv', 'settle', 'cs'].forEach(function (n) { var per = today ? (u[n] || 0) / hrs : n === 'resv' ? 80 * 6e4 / 24 : 0, b = {}; if (!per) return; for (var x = h - 24; x < h; x++) b[x] = Math.round(per); P.setProperty('USE24_' + n, JSON.stringify(b)); });
+}
+function useAdd_(k, ms) {
+  useSeed_(); var b = useB_(k), h = Math.floor(Date.now() / 36e5), o = {}; b[h] = (b[h] || 0) + ms;
+  Object.keys(b).forEach(function (x) { if (+x >= h - 24) o[x] = b[x]; }); P.setProperty('USE24_' + k, JSON.stringify(o));
+}
+// 지난 24시간에 쓴 분. k 없으면 모두 더함(가장 오래된 시간 칸은 남은 만큼만)
+function use24_(k) {
+  useSeed_(); var now = Date.now() / 36e5, h = Math.floor(now), t = 0;
+  (k ? [k] : USE_KINDS).forEach(function (n) { var b = useB_(n); Object.keys(b).forEach(function (x) { t += +x > h - 24 ? b[x] : +x === h - 24 ? b[x] * (1 - (now - h)) : 0; }); });
+  return t / 6e4;
+}
 function kstDay_() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
-function useToday_() { var u = JSON.parse(P.getProperty('USE_DAY') || 'null'); return u && u.d === kstDay_() ? u : { d: kstDay_(), clean: 0, resv: 0 }; }
-function useAdd_(k, ms) { var u = useToday_(); u[k] = (u[k] || 0) + ms; P.setProperty('USE_DAY', JSON.stringify(u)); }
-// 예약표 읽기 간격: 기본 5분(대표 결정 175 — 청소표를 1시간마다로 줄이고 남는 한도를 예약표에). 오늘 지금까지 쓴 시간으로 하루 합계를 어림해
-//   70분을 넘을 것 같으면 10분, 78분이면 15분, 85분이면 20분(청소표는 그대로)
+function fillPending_() { var s = syState_(); return !!(s && s.q.length && s.tries < SY_TRY) || csQueue_().length > 0; }
+// 채우기에 지금 더 쓸 수 있는 ms. 정기 연동 몫을 건드리지 않게 한도보다 3분 앞에서 멈춘다
+function fillLeft_() { return Math.max(0, Math.min(FILL_MIN - use24_('fill'), CAP_MIN - 3 - use24_())) * 6e4; }
+// 예약표 읽기 간격(분): 떼어 둘 몫을 뺀 나머지를 한 번 읽는 시간(실제로 잰 평균)으로 나눔. 덜 썼으면 더 자주. 5~25분(30분이면 화면이 멈춤으로 봄)
 function resvGap_() {
-  var u = useToday_(), now = new Date(Date.now() + 9 * 3600e3), mins = Math.max(60, now.getUTCHours() * 60 + now.getUTCMinutes());
-  var proj = (u.clean + u.resv + (u.settle || 0) + (u.cs || 0)) / 6e4 * 1440 / mins;
-  return (proj > 85 ? 20 : proj > 78 ? 15 : proj > 70 ? 10 : 5) * 6e4;
+  var o = 0; ['clean', 'settle', 'cs'].forEach(function (k) { o += Math.max(use24_(k), PLAN_MIN[k]); });
+  var fill = Math.max(use24_('fill'), fillPending_() ? FILL_MIN : 0), left = Math.max(1, CAP_MIN - 1 - o - fill), one = +(P.getProperty('RESV_ONE') || 45000) / 6e4;
+  var g = 1440 * one / left; if (use24_('resv') < left * 0.85) g *= 0.67;
+  return Math.max(5, Math.min(25, g));
+}
+// 아직 읽을 때가 아니면 true — 구글도 서버도 부르지 않고 바로 끝낸다(5분마다 물어보기만 하던 시간을 아낌)
+function resvWait_() {
+  var last = +(P.getProperty('RESV_READ_AT') || 0); if (!last) return false;
+  var due = +(P.getProperty('RESV_DUE') || 0); var u = use24_(); if (u >= CAP_MIN - 1) due = Math.max(due, last + (u >= CAP_MIN ? 25 : 20) * 6e4);
+  return Date.now() < due - 45e3;   // 트리거가 몇 초 일찍 와도 한 칸(5분)을 더 기다리지 않게
 }
 // 머리(날짜 줄 · 머리 칸 위치) 찾기 — 두 탭 머리 6줄을 호출 1번에. 값은 숫자 위치 · 칸 이름만 기억한다
 function resvHead_(fileId, base, tabs, names) {

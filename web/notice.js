@@ -148,7 +148,7 @@
     if (!sb() || !OPS.Auth) return;
     load().then(() => {
       if (!S.on || S.ch) return;
-      try { S.ch = sb().channel("notices").on("postgres_changes", { event: "*", schema: "public", table: "notices" }, () => load().catch(() => {})).subscribe(); } catch (e) {}
+      try { S.ch = OPS.rtChannel(sb(), "notices", c => c.on("postgres_changes", { event: "*", schema: "public", table: "notices" }, () => load().catch(() => {})), why => why === "sub" ? null : load(), { ok: 300e3 }); } catch (e) {}
     }).catch(() => {});
   }
   // 채팅 글 → 공지(결정 345 "「중요」 고정을 공지로 넓힘" — 직원 눈에는 「공지」 하나): 받는 곳 기본 = 내 부서, 제목 = 글 앞부분, 내용 = 글 전체

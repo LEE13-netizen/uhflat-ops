@@ -1110,11 +1110,12 @@
     else box.innerHTML = "";
   }
   function inputHtml() {
-    if (!personal()) return `<div class="chin ro">공용 계정은 읽기만 합니다. 글은 개인 계정으로 보내 주세요.</div>`;
+    const sosB = G.OPS_SOS && G.OPS_SOS.btnHtml ? G.OPS_SOS.btnHtml() : "";   // [긴급] 단추(결정 486, web/sos.js) — 공용 계정도
+    if (!personal()) return `<div class="chin ro">${sosB}<span>공용 계정은 읽기만 합니다. 글은 개인 계정으로 보내 주세요. <span class="sosro">사람이 위험하거나 불이 나면 [긴급].</span></span></div>`;
     return `<div class="chatt" id="chatAtt" hidden></div><div class="chin">
       <div class="chpick" id="chatPick" hidden></div>
       <div class="chprev" id="chatPrev" aria-live="polite"></div>
-      <button type="button" class="chcam" id="chatCam" aria-label="사진 찍기 · 앨범에서 고르기">${CAM}</button><input type="file" id="chatFile" accept="image/*" multiple hidden>
+      ${sosB}<button type="button" class="chcam" id="chatCam" aria-label="사진 찍기 · 앨범에서 고르기">${CAM}</button><input type="file" id="chatFile" accept="image/*" multiple hidden>
       <textarea id="chatIn" rows="1" maxlength="2000" placeholder="글 쓰기 · @이름" aria-label="업무 대화 글"></textarea>
       <button type="button" class="chsend" id="chatSend" aria-label="보내기">${SEND}<span>보내기</span></button>
     </div><p class="chhint">손님 연락처 · 카드 정보는 올리지 마세요. 보내면 지점 전체가 봅니다.</p>`;

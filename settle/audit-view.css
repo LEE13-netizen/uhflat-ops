@@ -242,3 +242,7 @@ details.nt{margin:0;padding:0 14px 8px}details.nt summary{color:var(--warn)}
 /* 월 일자별 표(휴대폰): 날짜 · 일 합계 · 차이 · 상태 네 칸이 한 폭에 */
 @media (max-width:720px){.amtD th,.amtD td{padding-left:4px!important;padding-right:4px!important}.amtD:not(.pf-on) td{font-size:12px}.amtD td.st .ds{padding:0 6px}.amt.amtD th:first-child,.amt.amtD td:first-child{min-width:0}}
 @media (max-width:760px){.pl-r.pl-t .pc{min-width:max-content}.pl-r.pl-t .pst .pl-gr{max-width:220px;margin-left:auto}}
+/* 예약표 기준 시각(2026-12-24) */
+.asof{margin:0 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:15px;line-height:1.5}
+.asof b{font-size:17px}.asof.w{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn)}
+.asof-s{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}.asof-s.w{color:var(--warn)}

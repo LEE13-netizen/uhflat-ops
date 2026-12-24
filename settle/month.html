@@ -122,6 +122,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   <p class="steps" id="steps" aria-live="polite"></p>
   <!-- 2026-12-22 대표 결정 442 = 가: [전체 | 본관 | 신관] 칩 하나(일일과 같게, 기본 전체 · 이 기기에 기억) — 예전 「예약표 금액」 카드의 「합계 | 본관 | 신관」 단추를 합침 -->
   <div class="sv7-bld" id="bldBar"></div>
+  <p class="asof" id="asOf" aria-live="polite" hidden></p><!-- 2026-12-24 대표 지적: 예약표 기준 시각을 맨 위에 크게 -->
   <!-- ① 기준 줄(검수 형식, 결정 371) -->
   <section class="card av-base" id="upCard" aria-label="기준">
     <div class="av-src">
@@ -194,11 +195,14 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     drawAmounts(ym);
     steps(0);
   });
+  // 기준 시각: 맨 위 크게 + 월 합계 옆
+  function asOf(at, ym) { const e = $("asOf"), s = SettleSheet.stamp(at), file = st.loaded && st.res && st.loaded.source !== "sync"; e.hidden = !s; e.className = "asof" + (s && s.old ? " w" : ""); e.innerHTML = SettleSheet.stampHtml(at, ym === SettleSheet.kstYm()) + (file ? " · 플랫폼 대조는 올린 예약표 파일 기준" : ""); st.asOf = s; }
   function syncLine() {
     const y = st.sync && st.sync.ok, F = y ? SettleSheet.fresh(st.sync, [$("amtMon").value || SettleSheet.kstYm()], BLD()) : null;   // 재검수 ③ C16: 보고 있는 달 × 동의 묶음
     $("syncLine").textContent = y && F.cls ? "! " + F.text : y ? "✓ " + SettleSheet.ago(F.at || st.sync.synced) + " — 그 달 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"
       : "! 예약표 연동 자료를 쓸 수 없습니다(" + ((st.sync && st.sync.err) || "확인 중") + ") — 예약표 파일을 플랫폼 파일과 함께 올려 주세요";
     $("syncLine").className = "sub" + (y && !F.cls ? "" : " warnTxt");
+    asOf(y ? F.at || st.sync.synced : 0, $("amtMon").value || SettleSheet.kstYm());
     $("srcSheet").innerHTML = y ? `<span class="av-dot ${F.cls}"></span>연동 · ${A.esc(F.miss.length ? F.miss.join(" · ") + " 자료 없음" : F.old.length ? F.old.join(" · ") + " 반영" : SettleSheet.ago(F.at || st.sync.synced))}` : `<span class="av-dot w"></span>연동 없음 — 파일 함께`;
   }
 
@@ -217,7 +221,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     st.SA = SA;
     $("amtCard").hidden = false;
     $("amtSub").textContent = SettleSheet.ago(SettleSheet.fresh(st.sync, [ym], BLD()).at || st.sync.synced) + " · 시트 칸 금액 그대로(1박 = 칸 금액 ÷ 박수) · 날짜 = 투숙일 · 날짜를 누르면 그날 불일치가 아래로 펼쳐집니다";
-    $("amtTot").textContent = `월 합계 ${won(SA.total)} · ${SA.nights.toLocaleString("ko-KR")}박`;
+    $("amtTot").innerHTML = `월 합계 ${won(SA.total)} · ${SA.nights.toLocaleString("ko-KR")}박` + (st.asOf ? ` <span class="asof-s${st.asOf.old ? " w" : ""}">예약표 ${st.asOf.at} 기준</span>` : "");
     { const X = SettleDayMon.explain(st.sync.parts, ym, BLD(), SA.total, chKey); st.dm = X; $("dmLine").hidden = !X; $("dmLine").innerHTML = SettleDayMon.line(X); }   // 결정 462
     drawSelf(ym, SA);
     const rows = SA.rows.concat(SA.misc.total ? [{ ch: "기타 결제", by: SA.misc.by, total: SA.misc.total }] : []);
@@ -376,7 +380,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     ensureIss(ym);
   }
   // C15(재검수 ③): 대조하지 못한 예약도 플랫폼 줄 아래 하나씩 — 「못 함 n건」을 펼쳤을 때 빈칸이 되지 않게. 많으면 접어 둠
-  const LACKN = { nofile: "플랫폼 파일 없음", range: "플랫폼 파일 기간 밖", after: "파일을 받은 뒤 들어온 예약", sheet: "예약표 자료 없음" };
+  const LACKN = { nofile: "플랫폼 파일 없음", prev: "지난달 파일에서 찾기", range: "플랫폼 파일 기간 밖", after: "파일을 받은 뒤 들어온 예약", sheet: "예약표 자료 없음" };
   const lacksOf = (r, ch, inB) => (r.lacks || []).filter(x => chKey(x.ch || "채널 미확인") === ch && inB(x));
   const lackGap = (r, ch, inB) => lacksOf(r, ch, inB).filter(x => x.unit || st.LA).map(x => ["대조 못 함", x.sheet - x.plat, x.plat]);   // 표의 「예약표」가 장부 값일 때는 예약표에만 있는 것도 차이에 들어 있음
   const missOf = (r, ch, inB) => (st.LA ? r.miss || [] : []).filter(x => x.ch === ch && inB(x));
@@ -486,6 +490,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const notes = st.loaded && st.loaded.pick ? SettleFilePick.note(st.loaded.pick) : [];
     if (st.loaded) notes.push(...SettleInfile.notes(st.loaded.files));
     if (r.lack.length) notes.push("자료 부족(대조하지 못함): " + r.lack.map(g => `${g.ch} ${g.n}건 ${won(g.amt)}${g.kind === "nofile" ? "(파일 없음)" : ""}`).join(" · ") + " — " + (r.blank ? "그 달 예약표 파일을" : "그 채널 파일을") + " 함께 올리면 대조됩니다.");
+    if (r.rounds && r.rounds.length) notes.push(`반올림 차이 ${r.rounds.length}건은 확인에서 뺐습니다 — 예약 총액은 맞고 두 달로 나눈 금액만 1~2원 다릅니다(${signWon(r.rounds.reduce((a, x) => a + x.v, 0))})`);
     if (r.totals.book && r.totals.book.formula !== null && r.totals.book.gap) notes.push(`예약표 월 집계 칸과 날짜 칸 합(+기타비용)이 ${signWon(r.totals.book.gap)} 다릅니다 — 시트 수식 확인`);
     $("notes").innerHTML = F.notes(notes);
     $("csvBtn").hidden = !r.problems.length || !!(st.me && st.me.legacy);

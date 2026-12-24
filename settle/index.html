@@ -103,6 +103,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   <p class="steps" id="steps" aria-live="polite"></p>
   <!-- 2026-12-22 대표 결정 442 = 가: [전체 | 본관 | 신관] 칩 하나(월 정산과 같게, 기본 전체 · 이 기기에 기억) -->
   <div class="sv7-bld" id="bldBar"></div>
+  <p class="asof" id="asOf" aria-live="polite" hidden></p><!-- 2026-12-24 대표 지적: 예약표 기준 시각을 맨 위에 크게 -->
   <!-- ① 기준 줄(검수 형식, 결정 371): 자료 출처 · 반영 시각 · 파일 · 범위 · 계산 기준 + [파일 올리기] -->
   <section class="card av-base" id="upCard" aria-label="기준">
     <div class="av-src">
@@ -168,11 +169,15 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     steps(0);   // 표를 못 그려도(연동 자료 없음) 첫 할 일은 보임
     drawLedger();
   });
+  // 기준 시각: 예약표 파일을 올렸으면 그 파일이 기준
+  function asOf(at, dates) { const e = $("asOf"), file = st.res && st.res.source !== "sync", s = SettleSheet.stamp(at), t = dates.some(d => String(d).slice(0, 7) === SettleSheet.kstYm());
+    e.hidden = !s && !file; e.className = "asof" + (!file && s && s.old ? " w" : ""); e.innerHTML = file ? "<b>올린 예약표 파일 기준</b>" : SettleSheet.stampHtml(at, t); }
   function syncLine() {
     const y = st.sync && st.sync.ok, F = y ? SettleSheet.fresh(st.sync, selDates().map(d => String(d).slice(0, 7)), SettleBld.get()) : null;   // 재검수 ③ C16: 보고 있는 달 × 동의 묶음
     $("syncLine").textContent = y && F.cls ? "! " + F.text : y ? "✓ " + SettleSheet.ago(F.at || st.sync.synced) + " — 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"
       : "! 예약표 연동 자료를 쓸 수 없습니다(" + ((st.sync && st.sync.err) || "확인 중") + ") — 예약표 파일을 플랫폼 파일과 함께 올려 주세요";
     $("syncLine").className = "sub" + (y && !F.cls ? "" : " warnTxt");
+    asOf(y ? F.at || st.sync.synced : 0, selDates());
     $("srcSheet").innerHTML = y ? `<span class="av-dot ${F.cls}"></span>연동 · ${A.esc(F.miss.length ? F.miss.join(" · ") + " 자료 없음" : F.old.length ? F.old.join(" · ") + " 반영" : SettleSheet.ago(F.at || st.sync.synced))}` : `<span class="av-dot w"></span>연동 없음 — 파일 함께`;
   }
   // 다음 할 일: ① 파일 올리기 → ② 결과 확인 → ③ 불일치 줄마다 특이사항(결과 등급 단추만 안내)
@@ -224,7 +229,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 처음 열면 하루만(2026-12-24 PR 2): 보던 날(기본 어제)이 파일 기간 안이면 그날, 아니면 확인 남은 첫 날. 기간 전체는 [파일 기간 전체]
     const jump = !(st.sel === "all" && again || days.includes(st.sel)); if (jump) st.sel = days[0] || st.sel;
     drawResult(res);
-    { const nx = jump && (st.days.find(s => s.k === "left") || st.days.find(s => s.k === "pre")), to = nx ? nx.d : jump && res.status !== "정상 완료" && days.length > 1 ? "all" : st.sel; if (to !== st.sel) { st.sel = to; drawLedger(); } }   // 남은 날을 집을 수 없는데 끝나지 않았으면 기간 전체(하루의 초록 「일치」로 끝난 것처럼 보이지 않게)
+    { const nx = jump && (st.days.find(s => s.k === "left" && !s.dxo) || st.days.find(s => s.k === "left") || st.days.find(s => s.k === "pre")), to = nx ? nx.d : jump && res.status !== "정상 완료" && days.length > 1 ? "all" : st.sel; if (to !== st.sel) { st.sel = to; drawLedger(); } }   // 남은 날을 집을 수 없는데 끝나지 않았으면 기간 전체(하루의 초록 「일치」로 끝난 것처럼 보이지 않게)
     drawSelf(res.range);
     await save(S, false);
   }

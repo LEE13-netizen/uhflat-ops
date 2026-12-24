@@ -81,14 +81,16 @@
     const k = left ? "left" : (!cover && !(so && !hold)) || miss.length ? "pre" : bad || dx.length ? "done" : n ? "ok" : "none";
     if (k === "pre" && !why.length) why.push(r && r.outRange ? r.outRange.text : r && r.outRows && r.outRows.miss.includes(d.slice(0, 7)) ? "그 달 예약표 자료가 없어 대조하지 않았습니다" : r ? "올린 플랫폼 파일 기간 밖입니다" : "그날 플랫폼 파일을 올리면 대조합니다");
     if (k === "none") why.push(np ? "그날 체크인은 대조할 플랫폼 파일이 원래 없는 결제뿐입니다" : "그날 체크인하는 예약이 없습니다");
-    return { d, k, n: left, text: (k === "none" && np ? "대조할 예약 없음" : NAME[k]) + (k === "left" ? ` ${left}건` : ""), why, miss, rest, daily: leftD.length + rest.length + dxOpen.length, month: leftM, cover };
+    // 2026-12-24(Ops 11기): 고칠 예약이 있는 날과 구분 — 대조 방법이 없는 예약만 남은 날 = 「직접 확인 n건」, 파일이 없어서 못 본 날 = 「대조 전(파일 없음)」
+    const dxo = k === "left" && left === dxOpen.length, nof = k === "pre" && miss.length && miss.every(t => / 파일 없음$/.test(t));
+    return { d, k, dxo, n: left, text: dxo ? `직접 확인 ${left}건` : nof ? "대조 전(파일 없음)" : (k === "none" && np ? "대조할 예약 없음" : NAME[k]) + (k === "left" ? ` ${left}건` : ""), why, miss, rest, daily: leftD.length + rest.length + dxOpen.length, month: leftM, cover };
   }
   // 여러 날 한 줄: "31일 중 일치 20 · 정리됨 6 · 확인 남음 2 · 대조 전 3" + 다음에 볼 날(확인 남은 첫 날)
   function sum(list) {
-    const c = { ok: 0, done: 0, left: 0, pre: 0, none: 0 }; list.forEach(s => { c[s.k]++; });
+    const c = { ok: 0, done: 0, left: 0, pre: 0, none: 0 }, dx = list.filter(s => s.dxo).length; list.forEach(s => { c[s.k]++; });
     const S = { ok: "일치", done: "정리됨", left: "확인 남음", pre: "대조 전", none: "예약 없음" };
-    return { c, text: `${list.length}일 중 ` + (["ok", "done", "left", "pre", "none"].filter(k => c[k]).map(k => `${S[k]} ${c[k]}`).join(" · ") || "없음"), kind: c.left ? "bad" : c.pre || !list.length ? "wait" : "ok",
-      next: list.find(s => s.k === "left") || null, miss: [...new Set([].concat(...list.map(s => s.miss)).filter(t => / 파일 없음$/.test(t)))] };
+    return { c, text: `${list.length}일 중 ` + (["ok", "done", "left", "pre", "none"].map(k => (k === "left" ? [c.left - dx ? `확인 남음 ${c.left - dx}` : "", dx ? `직접 확인 ${dx}` : ""].filter(Boolean).join(" · ") : c[k] ? `${S[k]} ${c[k]}` : "")).filter(Boolean).join(" · ") || "없음"), kind: c.left ? "bad" : c.pre || !list.length ? "wait" : "ok",
+      next: list.find(s => s.k === "left" && !s.dxo) || list.find(s => s.k === "left") || null, miss: [...new Set([].concat(...list.map(s => s.miss)).filter(t => / 파일 없음$/.test(t)))] };
   }
   const vkind = s => (s.k === "left" ? "bad" : s.k === "pre" ? "wait" : "ok");
   G.SettleDayState = { of, only, sum, vkind, md, NAME };

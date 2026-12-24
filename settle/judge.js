@@ -24,7 +24,19 @@
   // 두 엔진(일일 · 월)이 같은 예약을 말하나: 예약번호 뒤 4자리가 같으면 같은 예약, 번호가 없으면 같은 날 · 겹치는 방
   const nums = r => String(r || "").split(/\s*[·,]\s*/).map(x => x.replace(/[^0-9]/g, "")).filter(Boolean);
   const same = (a, b) => (a.l4 && b.l4 ? a.l4 === b.l4 : a.d === b.d && nums(a.room).some(x => nums(b.room).includes(x)));
+  // 「플랫폼 파일에 없음」이 사실은 지난달 파일을 봐야 하는 예약인가(2026-12-24 11월 실제 자료 — 달을 넘겨 묵는 예약이 매달 거짓 불일치로 나왔다)
+  //   o = { ci 예약표의 첫 날, room, ch, M 보는 달, from 그 플랫폼 파일의 가장 이른 체크인, parts 예약표 묶음, chKey } → 찾을 달("10월") 또는 ""
+  //   확실함 = 칸이 지난달에 시작. 짐작 = 그 달 1일에 시작하는데 지난달 예약표가 없음(있으면 하루 전 칸이 같은 플랫폼으로 팔렸을 때만). 파일이 지난달 중순 전부터 들어 있으면 해당 없음
+  function prevFile(o) {
+    const K = o.chKey || (x => x), rm = nums(o.room), day = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10), m1 = o.M + "-01";
+    if (!o.ci || !o.from || o.from <= day(m1, -15)) return "";
+    let ad = o.ci; const N = []; (o.parts || []).forEach(p => (p.payload.nights || []).forEach(n => { if (n[2] === "sold" && rm.includes(String(Number(n[1])))) N.push(n); }));
+    N.forEach(n => { if (String(n[0]).slice(0, 10) === o.ci && n[6] && String(n[6]).slice(0, 10) < ad) ad = String(n[6]).slice(0, 10); });
+    if (ad >= m1) { if (ad !== m1) return ""; const pm = day(m1, -1).slice(0, 7), had = (o.parts || []).some(p => p.ym === pm && (p.payload.nights || []).length);
+      if (had && !N.some(n => String(n[0]).slice(0, 10) === day(m1, -1) && K(String(n[4] || "")) === o.ch)) return ""; ad = day(m1, -1); }
+    return ad < o.from ? +ad.slice(5, 7) + "월" : "";
+  }
   const status = c => (c.problems ? "불일치 있음" : c.compared && clean(c) ? "정상 완료" : "확인 대기");
   const text = (c, unit) => (c && c.got ? `받은 줄 ${c.got} · 읽은 줄 ${c.read} · 못 읽은 줄 ${c.unread}` + (c.n ? " · " : "") : "") + (c && c.n ? `올린 ${unit === "예약" ? `파일의 이 달 예약 ${c.n}건` : `${c.n}줄(취소 제외)`} 중 ${c.ok}${unit === "예약" ? "건" : "줄"} 대조` + (c.no ? ` · ${c.no}${unit === "예약" ? "건" : "줄"} 못 함` : "") + (c.out ? ` · ${c.out}줄은 범위 밖(다른 달)` : "") : "");
-  G.SettleJudge = { verdict, same, clean, status, text };
+  G.SettleJudge = { verdict, same, clean, status, text, prevFile };
 })(typeof window !== "undefined" ? window : globalThis);

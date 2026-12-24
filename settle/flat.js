@@ -6,21 +6,22 @@
 (function (G) {
   "use strict";
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const N = (G.SettleCover && G.SettleCover.NAME) || {};
-  const isLack = k => k === "대조 못 함" || k === N.miss || k === N.range;
+  const N = () => (G.SettleCover && G.SettleCover.NAME) || {};
+  const isAdj = k => k === N().split || k === N().span;   // 달 · 방으로 나눠 적었지만 합계는 맞는 예약 — 차이가 아니라 「대조한 예약표」를 체크인 날(그 달)에 모아서 견준다
+  const isLack = k => k === "대조 못 함" || k === N().miss || k === N().range;
 
   // 플랫폼 줄의 「대조 못 함」을 떼어 낸다. items = [[까닭, 예약표 − 파일, 파일 금액(있으면)]]. 한 줄에 한 번만
   function split(a, items) {
     if (!a || !a.file || a.diff == null || a.split) return a;
-    a.split = true; a.lackS = 0; a.lackP = 0;
-    (items || []).forEach(([k, v, p]) => { if (!isLack(k)) return; a.lackP += Number(p) || 0; a.lackS += (Number(v) || 0) + (Number(p) || 0); });
-    a.diff -= a.lackS - a.lackP;
+    a.split = true; a.lackS = 0; a.lackP = 0; a.adj = 0;
+    (items || []).forEach(([k, v, p]) => { if (isAdj(k)) { a.adj += Number(v) || 0; return; } if (!isLack(k)) return; a.lackP += Number(p) || 0; a.lackS += (Number(v) || 0) + (Number(p) || 0); });
+    a.diff -= a.lackS - a.lackP + a.adj;
     return a;
   }
-  const cmp = a => (a.file ? a.sheet - (a.lackS || 0) : 0), plat = a => (a.file ? a.platform - (a.lackP || 0) : 0);
+  const cmp = a => (a.file ? a.sheet - (a.lackS || 0) - (a.adj || 0) : 0), plat = a => (a.file ? a.platform - (a.lackP || 0) : 0);
   function sum(list) {
-    const s = { n: 0, sheet: 0, lack: 0, lackP: 0, cmp: 0, plat: 0, diff: 0, file: false, non: 0 };
-    list.forEach(a => { s.n += a.n_all || 0; s.sheet += a.sheet || 0; s.lack += a.lackS || 0; s.lackP += a.lackP || 0; if (a.file) { s.file = true; s.cmp += cmp(a); s.plat += plat(a); s.diff += a.diff || 0; } else if (a.state === "nonplat") s.non += a.lackS || 0; });
+    const s = { n: 0, sheet: 0, lack: 0, lackP: 0, adj: 0, cmp: 0, plat: 0, diff: 0, file: false, non: 0 };
+    list.forEach(a => { s.n += a.n_all || 0; s.sheet += a.sheet || 0; s.lack += a.lackS || 0; s.lackP += a.lackP || 0; s.adj += a.adj || 0; if (a.file) { s.file = true; s.cmp += cmp(a); s.plat += plat(a); s.diff += a.diff || 0; } else if (a.state === "nonplat") s.non += a.lackS || 0; });
     return s;
   }
 
@@ -79,8 +80,8 @@
   const num = (k, h, v) => ({ k, h, v, num: true }), R = n => (n == null ? "" : Math.round(n));
   function csvTable(list, unit, label) {
     const s = sum(list), L = G.SettleLedger;
-    return { cols: [{ k: "ch", h: "플랫폼" }, num("n", unit === "박" ? "박수" : "예약", x => x.n), num("s", "예약표", x => R(x.s)), num("l", "대조 못 함", x => R(x.l)), num("c", "대조한 예약표", x => R(x.c)), num("p", "플랫폼 파일", x => R(x.p)), num("d", "차이", x => R(x.d)), { k: "st", h: "상태" }],
-      rows: list.map(a => ({ ch: a.ch, n: a.n_all, s: a.sheet, l: a.lackS || 0, c: a.file ? cmp(a) : null, p: a.file ? plat(a) : null, d: a.diff, st: L.stateText(a).replace(/^[✓⚠] /, "") })).concat([{ ch: label || "합계", n: s.n, s: s.sheet, l: s.lack, c: s.file ? s.cmp : null, p: s.file ? s.plat : null, d: s.file ? s.diff : null, st: "" }]) };
+    return { cols: [{ k: "ch", h: "플랫폼" }, num("n", unit === "박" ? "박수" : "예약", x => x.n), num("s", "예약표", x => R(x.s)), num("l", "대조 못 함", x => R(x.l)), num("j", "나눠 적은 금액(합계는 맞음)", x => R(x.j)), num("c", "대조한 예약표", x => R(x.c)), num("p", "플랫폼 파일", x => R(x.p)), num("d", "차이", x => R(x.d)), { k: "st", h: "상태" }],
+      rows: list.map(a => ({ ch: a.ch, n: a.n_all, s: a.sheet, l: a.lackS || 0, j: a.adj || 0, c: a.file ? cmp(a) : null, p: a.file ? plat(a) : null, d: a.diff, st: L.stateText(a).replace(/^[✓⚠] /, "") })).concat([{ ch: label || "합계", n: s.n, s: s.sheet, l: s.lack, j: s.adj, c: s.file ? s.cmp : null, p: s.file ? s.plat : null, d: s.file ? s.diff : null, st: "" }]) };
   }
-  G.SettleFlat = { isLack, split, cmp, plat, sum, groups, kindNo, nText, reset, isOpen, wrap, tgl, fold, openBad, files, notes, csvTable, num };
+  G.SettleFlat = { isLack, isAdj, split, cmp, plat, sum, groups, kindNo, nText, reset, isOpen, wrap, tgl, fold, openBad, files, notes, csvTable, num };
 })(typeof window !== "undefined" ? window : globalThis);

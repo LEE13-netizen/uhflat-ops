@@ -37,6 +37,14 @@
     return "예약표 반영 " + t + " (" + (m < 1 ? "방금" : m < 60 ? m + "분 전" : m < 1440 ? Math.floor(m / 60) + "시간 전" : Math.floor(m / 1440) + "일 전") + ")";
   }
 
+  // 기준 시각(2026-12-24 대표 지적 "시트랑 너무 달라" — 받은 뒤 시트에서 고친 만큼 다르다): 맨 위 크게 · 합계 옆. 3시간 넘으면 주황
+  const HOURS = [8, 23];   // 받는 시각(한국) — tools/gsheet-push/Code.gs SETTLE_HOURS와 같게
+  function stamp(ms, now) {
+    if (!ms) return null; const t = now || Date.now(), k = new Date(ms + 9 * 3600e3).toISOString(), h = new Date(t + 9 * 3600e3).getUTCHours(), nx = HOURS.find(x => x > h);
+    return { at: `${+k.slice(5, 7)}/${+k.slice(8, 10)} ${k.slice(11, 16)}`, next: `${nx ? "" : "내일 "}${String(nx || HOURS[0]).padStart(2, "0")}:00쯤`, old: t - ms > 3 * 3600e3 };
+  }
+  const stampHtml = (ms, today, now) => { const s = stamp(ms, now); return s ? `<b>예약표 ${s.at} 기준</b> · 그 뒤 시트에서 고친 것은 아직 안 들어옴 · 다음 받기 ${s.next}${today && s.old ? " · <b>오늘이 든 달이라 지금 시트와 금액이 다를 수 있습니다</b>" : ""}` : ""; };
+
   // 묶음 상태(재검수 ③ C16, Ops 11기): 달 × 동마다 자료가 있는지 · 얼마나 됐는지. 예전에는 가장 늦은 시각 하나만 보여 신관이 없거나 멈춰도 초록이었다.
   //   오래됨 = 26시간 넘음 — 연동은 하루 첫 실행(08:00)에 두 동을 모두 다시 보내므로(tools/gsheet-push/Code.gs) 정상이면 하루를 넘지 않는다
   //   → { cls: "" | "w", at: 보고 있는 묶음 중 가장 이른 시각, miss:["신관 12월"…], old:[…], text: 안내(문제 있을 때만) }
@@ -79,5 +87,5 @@
     return { ym, bld, days, rows: list, misc, dayTotal, total, nights };
   }
 
-  G.SettleSheet = { fetch, ago, fresh, amounts, ymAdd, kstYm };
+  G.SettleSheet = { fetch, ago, stamp, stampHtml, HOURS, fresh, amounts, ymAdd, kstYm };
 })(typeof window !== "undefined" ? window : globalThis);

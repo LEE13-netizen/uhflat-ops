@@ -599,7 +599,23 @@
   }
   // 기록에 안 쓰인 요청 토막(재검수 2026-12-23): [불출로 · 시설로 · 그냥 대화] 1번. v = 글|건("" = 한 건 글)|종류
   const leftBtns = (m, i, rid) => ` <span class="chneeda">${(rid ? [["deliv", "불출로"], ["defect", "시설로"]] : []).concat([["none", "그냥 대화"]]).map(([k, t]) => `<button type="button" class="btn sm" data-chleft="${m.id}|${i == null ? "" : i}|${k}">${t}</button>`).join("")}</span>`;
-  const cxlBtn = (m, i) => personal() && (m.uid === me() || isHead() || OPS.Desk.canCancel({}, deskMe())) && CD() && CD().cxlOf && CD().cxlOf(m, i) ? ` <button type="button" class="btn sm" data-chcxl="${m.id}|${i == null ? "" : i}">불출 취소</button>${leftBtns(m, i, "")}` : "";   // 취소할 것이 없으면 [그냥 대화]로 정리
+  // 취소할 수 없는 직원에게는 [불출 취소]를 처음부터 보이지 않는다(원칙 5). 프론트 · 부서장 · OWNER는 늘, 그 밖의 글쓴이는 자기가 올린 열린 불출이 있을 때만
+  const cxMine = new Map();
+  const cxCan = (m, i) => {
+    if (OPS.Desk.canCancel({}, deskMe())) return true;
+    if (m.uid !== me()) return false;
+    const k = m.id + "|" + (i == null ? "" : i), e = cxMine.get(k);
+    if (!e || (!e.wait && Date.now() - e.at > 15e3)) {
+      cxMine.set(k, { ok: !!(e && e.ok), at: Date.now(), wait: true });
+      CD().cxlFind(CD().cxlOf(m, i)).then(L => L.some(d => OPS.Desk.canCancel(d, deskMe())), () => false).then(ok => { const was = !!(e && e.ok); if (cxMine.size > 200) cxMine.clear(); cxMine.set(k, { ok, at: Date.now() }); if (ok !== was) paint(); });
+    }
+    return !!(e && e.ok);
+  };
+  const cxlBtn = (m, i) => {
+    if (!personal() || !CD() || !CD().cxlOf || !CD().cxlOf(m, i)) return "";
+    const can = cxCan(m, i); if (!can && m.uid !== me()) return "";
+    return `${can ? ` <button type="button" class="btn sm" data-chcxl="${m.id}|${i == null ? "" : i}">불출 취소</button>` : " — 취소는 올린 분이나 프론트 · 부서장이 합니다"}${leftBtns(m, i, "")}`;   // 취소할 것이 없으면 [그냥 대화]로 정리
+  };
   async function cancelAsked(v, btn) {
     const D = CD(), [id, i] = v.split("|"), m = S.msgs.get(+id), idx = i === "" ? null : +i, c = D && D.cxlOf(m, idx); if (!c) return;
     if (btn) btn.disabled = true;

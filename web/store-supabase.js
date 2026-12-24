@@ -64,10 +64,14 @@
     async function fetchCols(cols, done) {
       const N = 1000, got = new Set(); let now = null, list = [];
       const end = () => { if (now != null) { got.add(now); done(now, list); } };
-      for (let from = 0; ; from += N) {
-        const { data, error } = await sb.from(T).select("col,id,data,updated_at").in("col", cols).order("col").order("id").range(from, from + N - 1);
+      // 다음 쪽은 "몇 번째부터"가 아니라 "마지막으로 읽은 (모음, 문서) 다음부터": 읽는 사이 앞 줄이 지워져도 뒤 줄을 건너뛰지 않는다
+      const q = v => '"' + String(v).replace(/[\\"]/g, "\\$&") + '"';
+      for (let last = null; ;) {
+        let sel = sb.from(T).select("col,id,data,updated_at").in("col", cols);
+        if (last) sel = sel.or(`col.gt.${q(last.col)},and(col.eq.${q(last.col)},id.gt.${q(last.id)})`);
+        const { data, error } = await sel.order("col").order("id").limit(N);
         if (error) throw fail(error, "불러오기");
-        data.forEach(r => { r.updated_at && seenAt(r.updated_at); if (r.col !== now) { end(); now = r.col; list = []; } list.push(row(r)); });
+        data.forEach(r => { r.updated_at && seenAt(r.updated_at); if (r.col !== now) { end(); now = r.col; list = []; } list.push(row(r)); last = r; });
         if (data.length < N) break;
       }
       end(); cols.forEach(c => { if (!got.has(c)) done(c, []); });

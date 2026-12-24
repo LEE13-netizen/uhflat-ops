@@ -230,7 +230,14 @@ async function withLinks(page) {
       const i4 = await say(`본관 ${n(free[3])} 생수 취소하고 수건 2장 주세요`), t4 = await page.evaluate(id => document.querySelector(`#chatPane .chmsg[data-cid="${id}"]`).textContent, i4), b4 = await page.locator(`#chatPane .chmsg[data-cid="${i4}"] [data-chcxl]`).count(), k4 = await page.evaluate(r => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries'))).filter(d => d.roomId === r).map(d => JSON.stringify(d.items)).join(), free[3]);
       rec('④-10 X4 "생수 취소하고 수건 2장 주세요" = 수건 불출 + 생수 취소 줄', k4 === '{"big":2}' && b4 === 1 && /생수 취소/.test(t4), JSON.stringify({ k4, b4, t4: t4.slice(0, 200) }));
       const i5 = await say(`본관 ${n(free[4])} 베개 취소요`), r5 = await tap(i5, '[data-chcxl]'), t5 = await page.evaluate(id => document.querySelector(`#chatPane .chmsg[data-cid="${id}"] .chneed`).textContent, i5), z5 = await tap(i5, '[data-chleft$="|none"]'), g5 = await page.locator(`#chatPane .chmsg[data-cid="${i5}"] .chneed`).count();
-      rec('④-10 X5 취소할 불출이 없으면 알리고 [그냥 대화]로 치움 · 문구에 동 이름이 섞이지 않음', /취소할 열린 불출이 없습니다/.test(r5.all) && z5.c === 1 && g5 === 0 && /기록 안 됨: 베개 취소요/.test(t5), JSON.stringify({ t5, z: z5.c, g5 })); }
+      rec('④-10 X5 취소할 불출이 없으면 알리고 [그냥 대화]로 치움 · 문구에 동 이름이 섞이지 않음', /취소할 열린 불출이 없습니다/.test(r5.all) && z5.c === 1 && g5 === 0 && /기록 안 됨: 베개 취소요/.test(t5), JSON.stringify({ t5, z: z5.c, g5 }));
+      // ④-11 취소할 수 없는 직원(키핑 일반)에게는 [불출 취소]가 처음부터 없음 · 자기가 올린 불출이면 보임
+      const y = await page.evaluate(() => { const L = Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(d => !d.cancel && !d.done).map(d => d.roomId); return OPS.ChatData.rooms.filter(r => /^main-/.test(r) && !L.includes(r)).slice(0, 2); });
+      await mk(y[0], { water: 1 }, 'u-other', '다른직원'); await mk(y[1], { water: 1 }, uid, '시험프론트');
+      await page.evaluate(() => { const a = OPS.Auth; window.__a0 = { dept: a.dept, head: a.head, owner: a.owner }; Object.assign(a, { dept: 'HK', head: false, owner: false }); });
+      const see = async r => { const id = await say(`본관 ${n(r)} 생수 취소요`); await page.waitForTimeout(400); return page.evaluate(id => { const e = document.querySelector(`#chatPane .chmsg[data-cid="${id}"]`); return { b: e.querySelectorAll('[data-chcxl]').length, z: e.querySelectorAll('[data-chleft$="|none"]').length, t: /올린 분이나 프론트 · 부서장이 합니다/.test(e.textContent) }; }, id); };
+      const y0 = await see(y[0]), y1 = await see(y[1]); await page.evaluate(() => Object.assign(OPS.Auth, window.__a0));
+      rec('④-11 키핑 일반 직원: 남의 불출 = [불출 취소] 없음 + 누가 하는지 한 줄 + [그냥 대화] · 자기 불출 = [불출 취소] 보임', y0.b === 0 && y0.z === 1 && y0.t && y1.b === 1 && !y1.t, JSON.stringify({ y0, y1 })); }
     // ⑤ 결정 354 + 472 = 가(2026-12-23): 같은 방 · 같은 물건 · 같은 수(또는 수를 안 씀) = 연결, 수가 다르거나 "더" = 새 불출. 결과 줄에 어느 쪽인지 + 키핑 줄에 "같은 방 열린 불출 있음"
     { const n = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
       const put = async t => { const n0 = await n(); await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.click('#chatSend'); await page.waitForTimeout(900);

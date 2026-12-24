@@ -252,7 +252,7 @@
         book: bk.sold > 0 && bk.avail > 0 ? { sold: bk.sold, avail: bk.avail } : null, hid: { amt: A.hid.amt, w: A.hid.nights, rooms: A.hid.rooms, state: Q.hidOf(p).state, why: Q.hidOf(p).why || "", n: Q.hidOf(p).n }, chk: sheetGap(p.payload, ym, bk.rev, A.total, A.hid.amt, Q.hidOf(p).rooms) };
       sum += A.total;
     });
-    const none = r6(Q.amounts(P, ym, "all").total - sum); if (none) D.miscNone = none;   // 동을 나누지 못한 기타 결제(settle/bld.js) — 합계에는 들어감
+    const none = r6(Q.amounts(P, ym, "all").total - sum); if (none) D.miscNone = none;   // 동을 나누지 못한 기타 결제(settle/bld.js) — 합계에는 들어감. 소수 끝자리만 남은 것은 총액만 맞추고 알리지 않는다(month)
     return D;
   }
   // 시트 「달성매출」 − 숨긴 객실 줄(결정 497)과 우리 합계가 왜 다른지: 차이 = 플랫폼을 모르는 칸 + 달을 넘는 칸 + 시트 수식 범위 + 남은 것. 맞추려고 더하는 값은 없다
@@ -301,7 +301,7 @@
     if (today && today.slice(0, 7) <= ym) notes.push({ lv: "info", t: `${+ym.slice(5, 7)}월은 아직 끝나지 않았습니다 — ${sync ? "예약표" : "올린 예약표"}에 지금 잡힌 예약 기준이라 앞으로 바뀝니다.` });
     if (sync) {
       if (doc.warn) notes.push({ lv: doc.miss.length ? "hot" : "warn", t: doc.warn });
-      if (doc.miscNone) notes.push({ lv: "warn", t: `본관 · 신관을 나누지 못한 기타 결제 ${won(doc.miscNone)}원 — 합계에는 들어 있습니다.` });
+      if (Math.abs(doc.miscNone || 0) >= 0.5) notes.push({ lv: "warn", t: `본관 · 신관을 나누지 못한 기타 결제 ${won(doc.miscNone)}원 — 합계에는 들어 있습니다.` });
       blds.forEach(b => {
         const c = doc[b].chk || {}, sg = n => (n < 0 ? "−" : "+") + won(n) + "원";
         if (c.txt) notes.push({ lv: "hot", t: `${BN[b]} 글자로 적힌 금액 ${c.txt}칸 — 숫자가 아니라 합계에 들어가지 않습니다. 예약표 칸을 숫자로 고쳐 주세요.` });

@@ -87,6 +87,10 @@ function asFile(T, hidRows) { const hex = c => [c.red, c.green, c.blue].map(v =>
   ok(cut(f.total) === cut(s.total) && f.rows.find(r => r.k === '아고다').main === 112000 && ['main', 'annex'].every(b => cut(T.SL.bldKpi(f, b).total) === cut(T.want['2026-12'][b].sum)), '올린 파일 길: 플랫폼 색 줄을 플랫폼으로 옮겨도 총액 = 시트 = 연동');
   T.parts.forEach(p => { if (p.ym === '2026-12' && p.bld === 'annex') delete p.payload.book.days; }); ok(cut(T.S('2026-12').total) === cut(s.total), '동별 장부 칸이 없어도 총액은 그대로(나누지 못한 기타 결제로 따로 보임)'); }
 
+{ const none = T => T.S('2026-12').notes.filter(n => /나누지 못한 기타 결제/.test(n.t)).length, m = i => 100000 / 3 + i / 7, T = run({ main: base.concat([[502, '2026-12-05', 7, 77777.7, AG, A(94)]]), annex: ann }, { edit: putMisc({ main: Array.from({ length: 9 }, (_, i) => [i % 3, '2026-12-' + (10 + i), m(i)]), annex: Array.from({ length: 9 }, (_, i) => [i % 3, '2026-12-' + (10 + i), m(i + 9)]) }) });
+  const D = T.SL.fromSync(T.parts, '2026-12', NOW), tiny = Object.assign({}, D, { miscNone: 0.000001 }), big = Object.assign({}, D, { miscNone: 700 }), cnt = d => T.SL.month(d, '2026-12', '2026-12-24').notes.filter(n => /나누지 못한 기타 결제/.test(n.t)).length;
+  ok(none(T) === 0 && cnt(tiny) === 0 && cnt(big) === 1 && T.S('2026-12').total === T.mon('2026-12'), '소수 금액이 섞인 두 동: 「나누지 못한 기타 결제」 경고 0줄(끝자리 오차는 알리지 않음, 진짜 700원은 알림) — 남은 값 ' + (D.miscNone || 0)); }
+
 // 숨긴 객실 줄(2026-12-24 대표 결정 497 = 나): OPS = 시트 달성매출 − 숨긴 줄, 나머지 0원
 { const M = base.concat([[502, '2026-12-05', 2, 200000, AG, A(90)], [504, '2026-12-08', 1, 5000, null, ''], [502, '2026-11-29', 4, 400000, AG, A(91)], [505, '2026-12-09', 1, 0, AG, A(92)], [506, '2026-12-09', 1, 0, AG, A(93)]]), bk = { main: M, annex: ann, misc: { main: [['2026-12-05', 30000]] } }, H = { main: { rooms: ['502'], n: 1, skip: '' } };
   const T = run(bk, { hid: H }), s = T.S('2026-12'), c = s.byB.main.chk, h = s.byB.main.hid, W = T.want['2026-12'];

@@ -155,8 +155,8 @@ const cerr = console.error; console.error = (...a) => cerr(...a.map(v => String(
     // 순서: 기본 10 → 25 → 50 → 다시 붙기(r). r30 = 앞 30개만 끊음 · q = 느린 속도. L3_STEPS=25,r,50,r30,r40처럼 바꿀 수 있음(첫날 규모에서 다시 붙기를 따로 볼 때)
     const plan = CHECK ? ['1', 'r'] : (process.env.L3_STEPS || [10, 25, 50].filter(n => n <= MAX).concat('r').join()).split(',');
     for (const k of plan) { if (over()) { stop = '7분 30초 넘음 — ' + k + ' 앞에서 멈춤'; break; } 
-      const p = out.steps[out.steps.length - 1];   // 앞 단계가 나쁘면 더 큰 단계로 가지 않는다(2026-12-24 시험 DB가 멈춘 일)
-      if (p && !CHECK && (p.saveErr > 0 || p.saveP95 > 5000 || (p.reconnect ? p.ready < p.reconnect : p.ready < (p.N || p.quiet)))) { stop = '앞 단계가 기준에 크게 못 미침 — ' + k + ' 앞에서 멈춤'; break; }
+      const p = out.steps[out.steps.length - 1];   // 앞 단계가 나쁘면 더 큰 단계로 가지 않는다(2026-12-24 시험 DB가 멈춘 일). 안전 멈춤일 뿐 판정 기준(5장)이 아니다
+      if (p && !CHECK && (p.saveErr > 0 || p.saveP95 > 5000 || p.joined < 0.8 * (p.reconnect || p.N || p.quiet))) { stop = '앞 단계가 기준에 크게 못 미침 — ' + k + ' 앞에서 멈춤'; break; }
       if (/^r\d*$/.test(k)) await reconnect(+k.slice(1) || 0);
       else if (k === 'q') { const s = { quiet: conns.length, everyMs: 5000, joined: conns.filter(joined).length, ready: conns.filter(ready).length }; Object.assign(s, await burst('q' + L(out.steps.length), 12, 2, 5000)); s.errors = takeErr(); s.at = Math.round((Date.now() - T0) / 1000); out.steps.push(s); console.log(JSON.stringify(s)); }   // 느린 속도(5초에 글 1개) — 실제 근무에 더 가까움
       else await step(+k); }

@@ -135,10 +135,10 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   const off = world({ want: '' }); off.tick(); ok(off.ops.length === 1 && !off.writes.length, '요청이 없으면 서버에 짧게 묻기 1번뿐(구글 안 부름)');
   const au = world({ now: '2026-12-25T01:05:00', want: 'auto', real: false, server: (w, b) => b.step === 'make' ? { status: 'go', real: true, date: b.date, name: '1225 청소표', template: 'Y1', folder: 'D12', writes: [], main: 0, annex: 0 } : null }); au.tick();
   ok(!au.writes.length && live(au, '1225 청소표').length === 1 && !au.marks.some(m => m.status === 'made'), '새벽 자동(want = auto) 길은 서버가 실제 이름을 주어도 아무것도 만들지 않음(257 = 가 · 499 = 버튼만)');
-  // 묻는 횟수(하루 실행 한도): 하루 288번 → 야간 108번 + 낮 15번이 최대, 만든 뒤에는 멈춤, 꺼져 있으면 1시간에 1번
+  // 묻는 횟수(하루 실행 한도): 하루 288번 → 야간 108번 + 낮 15번이 최대, 만든 뒤에는 멈춤, 꺼져 있으면 밤 10분 · 낮 1시간에 1번
   const dayOf = (o, h0) => { const w = world(Object.assign({ now: '2026-12-24T' + h0 + ':00:30', want: '' }, o)); for (let i = 0; i < 288; i++) { w.tick(); w.now += 3e5; } return asks(w); };
   const nMax = dayOf({}, '07'), nOff = dayOf({ server: (w, b) => b.step === 'makeq' ? { status: 'ok', want: '', off: true } : null }, '07'), nDone = dayOf({ server: (w, b) => b.step === 'makeq' && w.now > K('2026-12-25T00:30:00') ? { status: 'ok', want: '', done: '2026-12-25' } : null }, '07');
-  ok(nMax === 123 && nOff <= 24 && nDone <= 47, `하루 묻기: 아무도 안 누름 ${nMax}번(야간 108 + 낮 15) · 00:30에 만든 날 ${nDone}번 · 꺼짐 ${nOff}번`);
+  ok(nMax === 123 && nOff <= 70 && nDone <= 47, `하루 묻기: 아무도 안 누름 ${nMax}번(야간 108 + 낮 15) · 00:30에 만든 날 ${nDone}번 · 꺼짐 ${nOff}번`);
   const dy = world({ now: '2026-12-24T14:03:00', want: '' }); dy.tick(); dy.o.want = 'req'; for (let i = 0; i < 11; i++) { dy.now += 3e5; dy.tick(); } const before = dy.writes.length; dy.now += 3e5; dy.tick();
   ok(!before && dy.marks[0] && dy.marks[0].status === 'made', '낮에 누름(14:05) → 15시 첫 실행에 만듦');
   const rt = world({ now: '2026-12-24T14:03:00', google: (w, u, m) => m === 'post' && /:batchUpdate/.test(u) && !/values:/.test(u) ? [500] : null }); rt.tick(); rt.now += 3e5; rt.tick();
@@ -156,7 +156,16 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   const feb = world({ now: '2027-01-31T23:05:00', files: F => { Y27(F); F.Y1.name = '0131 청소표'; F.Y1.createdTime = '2027-01-30T18:00:00Z'; F.Y1.parents = ['D1']; F.D2 = { name: '2월', parents: ['Y27'], dir: 1, createdTime: '2026-12-20T00:00:00Z' }; F.D2OLD = { name: '2월', parents: ['Y26'], dir: 1, createdTime: '2026-01-31T00:00:00Z' }; } }); feb.tick(); ok(live(feb, '0201 청소표')[0][1].parents[0] === 'D2', '1/31 밤: 같은 연도 폴더 안 「2월」(지난해 「2월」 아님)');
   const b = world({ now: '2026-12-31T23:05:00', files: Y31 }); b.tick(); ok(live(b, '0101 청소표')[0][1].parents[0] === 'D12' && MK.readMade(b.marks[0].msg).m, '새 달 폴더가 아직 없으면 전날 폴더에 만들고 알림');
   const t = world({ server: (w, x) => x.step === 'make' && !x.try ? { status: 'none' } : null }); t.makeTry(); const f = t.F[t.last];
-  ok(f.name === '자동 생성 시험 2026-12-25 버튼 연습' && f.parents[0] === 'TESTD' && live(t, '1225 청소표').length === 1 && !t.marks.length && !t.ops.some(x => /made|makefail/.test(x.step)) && !SECRET.test(t.log.join()), '연습(makeTry): 시험 폴더에만 · 실제 폴더와 OPS 기록에는 아무것도 없음: ' + t.log.slice(-1)[0]); }
+  ok(f.name === '자동 생성 시험 2026-12-25 버튼 연습' && f.parents[0] === 'TESTD' && live(t, '1225 청소표').length === 1 && !t.marks.length && !t.ops.some(x => /made|makefail/.test(x.step)) && !SECRET.test(t.log.join()), '연습(makeTry): 시험 폴더에만 · 실제 폴더와 OPS 기록에는 아무것도 없음: ' + t.log.slice(-1)[0]);
+  // 맞춰 보기(2026-12-25): 전날 표 · 예약표와 견줘 건수 · 호수만. 일부러 어긋난 자료를 넣어 잡는지 본다
+  const S2 = { main: { rooms: {} }, annex: { rooms: {} } }, put = (b, no, ...c) => { S2[b].rooms[no] = { cells: Object.fromEntries(c.map(([s, e, txt], i) => ['c' + i, { s: '2026-12-' + s, e: '2026-12-' + e, ids: [['b', no + 'x' + i].join('')], _cm: 'x', txt }])) }; };
+  put('main', 1203, [20, 24]); put('main', 208, [25, 27]); put('main', 1204, [20, 29]); put('main', 1507, [20, 24], [25, 28]); put('main', 1306, [20, 29]); put('main', 999, [20, 29]);   // 1507 = 다른 손님으로 바뀜(표는 재실) · 999 = 표에 없음 · 1205 = 예약표에 없음
+  put('annex', 310, [20, 24]); put('annex', 307, [24, 24, 'Miss'], [25, 26]); put('annex', 309, [20, 29]); put('annex', 308, [20, 29]); put('annex', 402, [20, 24]);   // 307 = Miss 뒤 입실 → 준비완료 맞음 · 402 = 나가는데 표는 재실
+  const v = world({ stays: S2 }); v.makeTry(); const L = v.log.slice(-1)[0]; console.log(L);
+  ok(/본관 방 6 .*예약표와 맞음 4 · 다름 1\(1507 나감\/재실청소\) · 표에 빠짐 1\(999\) · 예약표에는 빈방 1\(1205\)/.test(L) && /신관 방 5 .*비번 4\/4 \/ 예약표와 맞음 4 · 다름 1\(402 나감\/재실청소\) · 표에 빠짐 0 · 예약표에는 빈방 0/.test(L), '맞춰 보기: 일부러 넣은 어긋남을 호수로 찾아냄 · Miss는 빈방으로');
+  ok(/본관 방 6 .*고정 메모 1\/1/.test(L) && /신관 방 5 .*고정 메모 1\/1/.test(L) && /비번 모르는 방 1\(402\)/.test(L) && !SECRET.test(L), '맞춰 보기: 고정 메모 · 비번 건수, 글과 번호는 적지 않음');
+  const nb = world({ stays: null }); nb.makeTry(); ok(/예약표를 못 읽어 견주지 못함/.test(nb.log.slice(-1)[0]), '맞춰 보기: 예약표를 못 읽으면 맞다고 하지 않음');
+  const mm = world({ google: (w, u, m) => { if (m === 'post' && /:batchUpdate/.test(u) && !/values:/.test(u)) { const T = w.F[w.last].tabs[A], r = Object.keys(T.v).find(k => k[0] === 'H' && /★고정★/.test(T.v[k])); T.v[r] = '★고정★ 다른 글'; } } }); mm.tick(); ok(mm.marks[0].code === 'verify' && live(mm, '1225 청소표').length === 1, '다시 읽어 고정 메모가 다르면 쓰지 않고 버림'); }
 
 // ---- ④ 규칙 사본이 화면과 같은지 · 서버 엔진 ----
 { const W = world(), memos = ['', '11:00~13:00', '★고정메모★\n수건만', 'x\n*청소고정 매일\n12:00', '[고정] a\n오늘만', '고정★ b\n12/3 c', '<고정>\n14시 ~', '<고정>\n매일 14시 ~'];

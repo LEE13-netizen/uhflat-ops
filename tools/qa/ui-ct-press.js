@@ -1,5 +1,5 @@
 // [MMDD 청소표 만들기] 단추 한 번(2026-12-24 대표 원문 "청소표 제작 너무 어려운데 ? 좀 훨씬 쉽게 해주면 안돼 ?") — 가짜 자료만
-//   ① 꺼져 있으면(CTM_ONE = false, 운영에서 켜기 전) 예전 화면 그대로 · 단추 없음  ② 켜면 큰 단추 하나 · 손으로 만들기는 접힘
+//   ① 서버 스위치가 꺼져 있으면(운영에서 켜기 전) 예전 화면 그대로 · 단추 없음  ② 켜면 큰 단추 하나 · 손으로 만들기는 접힘
 //   ③ 누름 1번 → 만드는 중 → (10초 확인) → 만들었습니다 · 구글에서 열기 · 열어서 볼 것  ④ 멈춤 · 12분 · 거절 문구 = 까닭 + 다음 할 일  ⑤ 휴대폰 넘침 0 · 단추 44px 이상
 const { open, chromium, go } = require('./ui-common.js');
 const D = '2026-12-02', T = '2026-12-03', FID = 'f'.repeat(44);
@@ -20,6 +20,15 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   const set = (p, row) => p.evaluate(r => { window.__ctmFakeMake.row = r; }, row), reopen = async p => { await p.click('[data-ctm="close"]'); await p.waitForTimeout(200); await p.click('[data-ctm="open"]'); await p.waitForTimeout(800); };
   { const { ctx, page } = await run(1440, false); const v = await txt(page);
     rec('① 꺼짐: 큰 단추 없음 · 접지 않은 예전 화면', !v.big.length && !v.man && /본관|객실 자료/.test(v.t), v.t.slice(0, 120)); await ctx.close(); }
+  { const { ctx, page } = await run(1440, 'err'); let v = await txt(page);
+    rec('① 스위치를 못 물음: 까닭 한 줄 + 손으로 만들기', !v.big.length && /단추를 확인하지 못했습니다/.test(v.t), v.t.slice(0, 120));
+    await page.evaluate(() => { window.__ctmOne = true; }); await reopen(page); v = await txt(page); rec('① 다시 열면 단추가 나옴', v.big.length === 1, '');
+    await page.evaluate(() => { window.__ctmOne = false; }); await page.click('.ctm-big'); await page.waitForTimeout(500); v = await txt(page);
+    rec('① 열어 둔 사이 끔: 요청을 남기지 않고 손으로 만들기로', (await page.evaluate(() => window.__ctmFakeMake.n)) === 0 && !v.big.length && !v.man, v.t.slice(0, 120)); await ctx.close(); }
+  // 로그인한 화면이 서버 함수에 묻는 것: 옛 서버(401) = 조용히 꺼짐 · 켜짐 · 끊김
+  { const { ctx, page } = await run(1440, false); const got = await page.evaluate(async () => { const out = []; const keep = window.OPS.SB, ask = async r => { window.OPS.SB = { functions: { invoke: async (n, o) => { out.push([n, JSON.stringify(o.body)]); if (r instanceof Error) throw r; return r; } } }; const v = await window.OPS._ctmAsk(); window.OPS.SB = keep; return v; };
+      return [await ask({ data: { on: true } }), await ask({ data: { on: false } }), await ask({ data: { on: 'true' } }), await ask({ error: { context: { status: 401 } } }), await ask({ error: { name: 'FunctionsFetchError' } }), await ask(new Error('x')), out[0].join()]; });
+    rec('① 서버에 묻기: 켜짐 · 꺼짐 · 이상한 값 = 꺼짐 · 옛 서버 401 = 꺼짐 · 끊김 = 못 물음', got.join('|') === 'on|off|off|off|err|err|gsheet-sync,{"step":"switch"}', got.join('|')); await ctx.close(); }
   for (const w of [1440, 390]) { const { ctx, page, log } = await run(w, true); let v = await txt(page);
     rec(`② ${w}: 큰 단추 하나 [1203 청소표 만들기] · 손으로 만들기는 접힘`, v.big.length === 1 && v.big[0].t === '1203 청소표 만들기' && v.big[0].h >= 44 && v.man && !v.open, JSON.stringify(v.big));
     rec(`② ${w}: 누르기 전 할 일 한 줄(정산 · 린넨 먼저)`, /정산 · 린넨 탭을 다 적은 뒤/.test(v.t), '');

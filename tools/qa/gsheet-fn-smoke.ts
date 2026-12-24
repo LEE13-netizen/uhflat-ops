@@ -39,6 +39,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (u.hostname === "registry.npmjs.org") return realFetch(input, init);
   if (/googleapis\.com$/.test(u.hostname)) { googleCalled = true; return J({ error: {} }, 500); }
   if (u.hostname.endsWith(".supabase.co")) {
+    if (u.pathname === "/auth/v1/user") return /^Bearer staff-token$/.test(req.headers.get("authorization") || "") ? J({ id: "u1", aud: "authenticated" }) : J({ message: "invalid" }, 401);   // 로그인한 직원 흉내
     if (u.pathname === "/rest/v1/sync_state") return J(u.searchParams.get("source") === "eq.resv" ? MKS.resv : state);
     // 운영과 같게: service_role은 ops_docs 표를 직접 읽지 못한다(0064 배경 — 12/13 01:00 norooms). 만들기 자료는 gsheet_make_input 함수로만
     if (u.pathname === "/rest/v1/ops_docs") { opsDocsReads++; return J({ code: "42501", message: "permission denied for table ops_docs" }, 403); }
@@ -325,7 +326,13 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
     q = await post({ step: "makefail", date: tgt, code: "google", n: 1 }); ok(q.held === false && last("gsheet_make_mark")!.body.p.status === "retry", "makefail 첫 번째 → 한 번 더");
     q = await post({ step: "makefail", date: tgt, code: "google", n: 2 }); ok(q.held === true && last("gsheet_make_mark")!.body.p.status === "held", "makefail 두 번째 → 멈춤(held)");
     q = await post({ step: "makefail", date: tgt, code: "exists", n: 1 }); ok(q.held === true && last("gsheet_make_mark")!.body.p.code === "exists", "makefail exists → 바로 멈춤");
-    Deno.env.delete("CLEAN_MAKE_BUTTON"); }
+    // 화면이 묻는 스위치(2026-12-25): 로그인한 직원만 · 켜짐 여부만 · DB 안 부름. 비밀 머리글 없이 다른 단계는 전부 거절
+    const nC = calls.length, me = { authorization: "Bearer staff-token" };
+    q = await post({ step: "switch" }, me); ok(q._status === 200 && q.on === true && Object.keys(q).sort().join() === "_status,on,status", "switch: 켜짐만 돌려줌 " + JSON.stringify(q));
+    q = await post({ step: "switch" }, {}); ok(q._status === 401 && q.on === undefined, "switch: 로그인 없으면 401"); q = await post({ step: "switch" }, { authorization: "Bearer x" }); ok(q._status === 401, "switch: 틀린 토큰 401");
+    for (const s of ["plan", "makeq", "make", "made", "makefail", "file", "data", "fail"]) { q = await post({ step: s, date: tgt }, me); ok(q._status === 401 && Object.keys(q).length === 2, "로그인한 직원이라도 비밀 없이 " + s + " → 401"); }
+    ok(calls.length === nC, "switch · 거절은 DB 함수를 부르지 않음");
+    Deno.env.delete("CLEAN_MAKE_BUTTON"); q = await post({ step: "switch" }, me); ok(q.on === false, "비밀 없음 → on: false"); Deno.env.set("CLEAN_MAKE_BUTTON", "off"); q = await post({ step: "switch" }, me); ok(q.on === false, "비밀 = off → on: false"); Deno.env.delete("CLEAN_MAKE_BUTTON"); }
 }
 
 console.log(fail ? "0041 서버 함수 연습 실행: 실패 " + fail : "0041 서버 함수 연습 실행: 통과");

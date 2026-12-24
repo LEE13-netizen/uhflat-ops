@@ -897,7 +897,7 @@ function makeTick_(secret) {
   if (!makeAsk_()) return '';
   var q = post_(url, secret, { step: 'makeq' });   // 짧게 묻는다 — 만들 것이 없으면 구글은 부르지 않음
   if (q && q.done) P.setProperty('MAKE_OFF', q.done);          // 이 날짜는 이미 만듦 → 07:00에 날짜가 바뀔 때까지 묻지 않음
-  if (q && q.off) P.setProperty('MAKE_NEXT', String(Date.now() + 3600e3));   // 버튼이 꺼져 있음 → 1시간 뒤에 다시
+  if (q && q.off) P.setProperty('MAKE_NEXT', String(Date.now() + (kstHour_() >= DAY_END || kstHour_() < NIGHT_END ? 9 * 60e3 : 3600e3)));   // 버튼이 꺼져 있음 → 밤에는 10분, 낮에는 1시간 뒤에 다시(그날 밤 켜면 바로 듣게)
   if (!q || !q.want) return '';
   var date = q.date, y = new Date(Date.parse(date + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
   if (q.real) return makeReal_(secret, date, y, false);
@@ -1004,6 +1004,28 @@ function makeDir_(date, y, dir, chain) {
   var c = got.files.filter(function (f) { var p = (f.parents || [])[0]; return same ? p === year : p !== year && Date.parse(f.createdTime || 0) >= Date.now() - 340 * 864e5 && (got.chains[f.id] || []).some(function (q) { return up.indexOf(q) >= 0; }); });
   return c.length === 1 ? { id: c[0].id, old: false } : { id: dir, old: true };
 }
+// 연습 표 맞춰 보기(2026-12-25 Ops "대조에서 「맞음」으로 볼 기준을 숫자로"): 만든 표를 ① 전날 표(방 · 비번 · 고정 메모) ② 방금 다시 읽은 예약표(나감 · 이어 묵음 · 들어옴)와 견줘
+//   건수와 호수만 적는다. 비번 · 메모 글 · 손님 값은 적지 않는다. 예약표는 이 스크립트가 직접 읽은 칸이라 OPS 서버가 늦거나 잘못 받은 것도 드러난다(읽는 규칙은 같으므로 규칙 자체의 오류는 못 잡음)
+function makeCheck_(W, Y, N, stays, chk, date) {
+  try {
+    var pre = CT_.addDays(date, -1), nm = { main: '본관', annex: '신관' }, L = function (a) { return a.length + (a.length ? '(' + a.join(',') + ')' : ''); }, out = [], stay = function (k) { return k === '재실청소' || k === '전체재실'; };
+    ['main', 'annex'].forEach(function (b) {
+      var has = {}, k = { 객실청소: 0, 준비완료: 0, 재실청소: 0, 전체재실: 0 }, neu = [], fx = 0, fxAll = 0, pw = 0, pwAll = 0, same = 0, bad = [], lost = [], none = [], chg = 0;
+      W[b].forEach(function (x) { var no = String(x.no), o = Y[b].room[no], g = N[b].room[no]; has[no] = x; k[x.k] = (k[x.k] || 0) + 1; if (!o) neu.push(no); if (x.fx) { fxAll++; if (g.memo.trim() === x.fx.trim()) fx++; } });
+      Object.keys(Y[b].room).forEach(function (no) { var o = Y[b].room[no]; if (b !== 'annex' || o.pw === '' || !has[no]) return; pwAll++; if (String(N[b].room[no].pw) === String(o.pw)) pw++; });
+      var S = stays && stays[b] && stays[b].rooms; if (S) {
+        var at = function (R, d) { var hit = null; Object.keys(R.cells || {}).forEach(function (i) { var c = R.cells[i]; if (c.s <= d && d <= c.e && !/^miss$/i.test(String(c.txt || '').trim())) hit = c; }); return hit; };   // Miss = 빈방(결정 475)
+        var want = function (no) { var R = S[no]; if (!R) return ''; var a = at(R, pre), c = at(R, date); return a && c ? (a === c || CT_.stayStart(R, c) < date ? '이어' : '나감') : a ? '나감' : c ? '들어옴' : ''; };
+        Object.keys(has).forEach(function (no) { var w = want(no), x = has[no].k; if (!w) none.push(no); else if (w === '이어' ? stay(x) : w === '나감' ? x === '객실청소' : x === '객실청소' || x === '준비완료') same++; else bad.push(no + ' ' + w + '/' + x); });
+        Object.keys(S).forEach(function (no) { if (!has[String(+no)] && want(no)) lost.push(no); });
+      }
+      out.push(nm[b] + ' 방 ' + W[b].length + ' — 전날 표에만 ' + L(chk.g.filter(function (no) { return Y[b].room[no] && !has[no]; })) + ' · 새로 생김 ' + L(neu) + ' · ' + Object.keys(k).map(function (x) { return x + ' ' + k[x]; }).join(' · ')
+        + ' / 고정 메모 ' + fx + '/' + fxAll + (b === 'annex' ? ' / 비번 ' + pw + '/' + pwAll : '')
+        + (S ? ' / 예약표와 맞음 ' + same + ' · 다름 ' + L(bad) + ' · 표에 빠짐 ' + L(lost) + ' · 예약표에는 빈방 ' + L(none) : ' / 예약표를 못 읽어 견주지 못함'));
+    });
+    return '\n[맞춰 보기] ' + out.join('\n[맞춰 보기] ') + '\n[맞춰 보기] 비번 모르는 방 ' + L(chk.p) + ' · 퇴실이라 옮기지 않은 고정 메모 ' + L(chk.o) + ' · 줄이 없는 고정 메모 ' + L(chk.l) + ' · 한 번짜리로 보이는 메모 ' + L(chk.s);
+  } catch (e) { return '\n[맞춰 보기] 하지 못함(' + (e && e.name) + ')'; }
+}
 function makeReal_(secret, date, y, trial) {
   var url = OPS_URLS.prod, SS = "mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", FF = 'files(id,name,createdTime,modifiedTime,parents)', tmp = '', dir = null;
   var fail = function (code, say) {   // 만들던 복사본만 버리고, 까닭 종류만 알림
@@ -1044,7 +1066,7 @@ function makeReal_(secret, date, y, trial) {
       var T = MAKE_TAB[b], O = Y[b], has = {};
       var vals = W[b].map(function (x) {
         var no = String(x.no), old = O.room[no] || {}, fx = fixedOf_(old.memo), row = []; has[no] = 1;
-        if (fx && stay(x.k)) { x.m = fx; if (fixedSusp_(fx)) chk.s.push(no); }
+        if (fx && stay(x.k)) { x.m = x.fx = fx; if (fixedSusp_(fx)) chk.s.push(no); }
         else if (fx) chk.o.push(no);   // 퇴실 방의 고정 메모는 옮기지 않고 호수만 알림(12/17~24 실제 표: 사람도 퇴실 방 9건 모두 지움)
         if (b === 'annex') { x.pw = old.pw === undefined ? '' : old.pw; if (x.pw === '') chk.p.push(no); }
         var ct = stay(x.k) ? contact(b, no) : ['', ''], via = ct[1] && b === 'annex' ? ct[1] + '2' : ct[1];
@@ -1072,15 +1094,15 @@ function makeReal_(secret, date, y, trial) {
     });
     var pc = paintRows_(tmp, kinds, todays, vias, more);
     if (pc !== 200) return fail(pc === 429 ? 'gquota' : 'google', '색 칠하기 ' + pc);
-    // 다시 읽어 확인: 줄 수 · 호수 · 청소 종류 · 비번이 같은 호수 · 완료 칸 빔
+    // 다시 읽어 확인: 줄 수 · 호수 · 청소 종류 · 비번과 고정 메모가 같은 호수 · 완료 칸 빔
     var N = makeRead_(tmp), bad = !N ? 1 : 0;
     if (N) ['main', 'annex'].forEach(function (b) {
       if (N[b].n !== W[b].length || N[b].dup.length) bad++;
-      W[b].forEach(function (x, i) { var g = N[b].room[String(x.no)]; if (!g || g.at !== 13 + i || g.kind !== x.k || g.done || (b === 'annex' && String(g.pw) !== String(x.pw))) bad++; });
+      W[b].forEach(function (x, i) { var g = N[b].room[String(x.no)]; if (!g || g.at !== 13 + i || g.kind !== x.k || g.done || (b === 'annex' && String(g.pw) !== String(x.pw)) || (x.fx && g.memo.trim() !== x.fx.trim())) bad++; });
     });
     if (bad) return fail('verify', '다시 읽기 어긋남 ' + bad);
     var line = '본관 ' + r.main + ' · 신관 ' + r.annex + ' · 넘긴 전체재실 ' + r.carried + ' · 비번 없음 ' + chk.p.length + ' · 고정 메모 확인 ' + (chk.o.length + chk.l.length + chk.s.length) + ' · 전날 표에만 있는 방 ' + chk.g.length + (stays ? '' : ' · 연락처 못 넣음');
-    if (trial) return '연습: 시험 폴더에 만듦(' + line + ')';
+    if (trial) return '연습: 시험 폴더에 만듦(' + line + ')' + makeCheck_(W, Y, N, stays, chk, date);
     // 이름 바꾸기 직전에 한 번 더: 그 사이 사람이 만든 같은 이름이 있으면 덮지 않고 버린다
     var again = driveList_("name = '" + cleanName_(date) + "' and " + SS, FF).files.filter(function (f) { return Date.parse(f.createdTime || 0) >= Date.now() - 60 * 864e5; });
     if (again.length) return fail('exists', '같은 이름이 생김');
@@ -1100,7 +1122,7 @@ function makeReal_(secret, date, y, trial) {
 function makeTry() {
   var secret = P.getProperty('SYNC_SECRET'); if (!secret) throw new Error('setup을 먼저 실행하세요');
   var date = new Date(Date.now() + 2 * 3600e3 + 864e5).toISOString().slice(0, 10), y = new Date(Date.parse(date + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);   // 서버 targetDate와 같음
-  console.log(makeReal_(secret, date, y, true) + ' — Ops에 이 줄을 보내 주세요');
+  console.log(makeReal_(secret, date, y, true) + '\n— 여기까지 모두 Ops에 보내 주세요(건수 · 호수만 있음)');
 }
 // ---- 시험 DB에서 만들기 한 번(DB 규칙 0064 실경로 확인 — 2026-12-13 Ops 5기 요청) ----
 //   대표가 편집기에서 1번 실행. 보낼 곳 = 시험 DB(staging) 고정 — 운영(prod)을 부르지 않는다. 시간 제한 없음. MAKE_DONE · 01:00 makeTick_에 영향 없음.

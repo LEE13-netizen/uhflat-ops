@@ -339,6 +339,12 @@ Deno.serve(async (req) => {
   if (Deno.env.get("SYNC_MODE") === "pull") return await servePull(req, admin);
   // 부르는 사람 = 스크립트(비밀 머리글)만
   const secret = Deno.env.get("SYNC_CALL_SECRET") || "", given = req.headers.get("x-sync-secret") || "";
+  // 화면은 한 가지만 묻는다: [청소표 만들기] 단추가 켜져 있나(2026-12-25 Ops — 스위치를 이 비밀 하나로, 켜고 끌 때 화면 배포가 필요 없게).
+  //   비밀 머리글이 없으면 이것뿐이고 로그인해야 한다. 돌려주는 값은 켜짐 여부뿐, DB는 읽지도 쓰지도 않음
+  if (!given && +(req.headers.get("content-length") || 0) <= 200) {
+    let ask: any = null; try { ask = JSON.parse((await req.text()).slice(0, 200)); } catch { /* 아래 401 */ }
+    if (ask && ask.step === "switch" && await caller(req, admin)) return json(200, { status: "ok", on: Deno.env.get("CLEAN_MAKE_BUTTON") === "on" });
+  }
   const okCaller = given && (secret ? same(given, secret) : (await admin.rpc("gsheet_call_ok", { p_secret: given })).data === true);
   if (!okCaller) return json(401, { error: "호출 비밀이 맞지 않습니다" });
   const raw = await req.text();

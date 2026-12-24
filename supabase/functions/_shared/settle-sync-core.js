@@ -9,7 +9,7 @@
   const PHONE = /01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/, LONGNUM = /\d{9,}/;
   const PAY = /^(총 요금|수수료 및 기타 비용|총 고객 결제 금액|총 지불금|Expedia Group 수수료) -?\d{1,12}$/;
   const RATE = /^[ \t]*\d{4}[ \t]*[-./년][ \t]*\d{1,2}[ \t]*[-./월][ \t]*\d{1,2}[ \t]*일?\.?[ \t]*(\([^)\n]{0,20}\))?[ \t]*\t[ \t]*[0-9,]{4,15}(\.\d+)?$/;
-  const PAYLOAD_KEYS = ["v", "tk", "dual", "spanFail", "cells", "nights", "spans", "memo", "r4", "rmap", "ledger", "checks", "book", "dates", "misc", "colors"];
+  const PAYLOAD_KEYS = ["v", "tk", "dual", "spanFail", "cells", "nights", "spans", "memo", "r4", "rmap", "ledger", "checks", "book", "dates", "misc", "colors", "hid"];
   class Bad extends Error { constructor(m) { super(m); this.code = "shape"; } }
   const need = (c, m) => { if (!c) throw new Bad(m); };
   const str = (v, n) => typeof v === "string" && v.length <= n;
@@ -23,7 +23,7 @@
   function checkPart(part, now) {
     need(part && typeof part === "object", "묶음이 없습니다");
     need(YM.test(part.ym || ""), "달 형식");
-    const cur = kstYm(now); need(part.ym >= ymAdd(cur, -2) && part.ym <= ymAdd(cur, 2), "받는 달 범위 밖(이번 달 ±2)");
+    const cur = kstYm(now); need(part.ym >= ymAdd(cur, -12) && part.ym <= ymAdd(cur, 2), "받는 달 범위 밖(지난 12달 ~ 다음 2달)");   // 2026-12-24 1년치 비교 — 앞쪽 12달 = 자동 삭제(0072)와 같은 기간
     need(part.bld === "main" || part.bld === "annex", "동");
     const P = part.payload; need(P && typeof P === "object" && !Array.isArray(P), "payload");
     Object.keys(P).forEach(k => need(PAYLOAD_KEYS.includes(k), "모르는 칸 " + k.slice(0, 10)));
@@ -61,6 +61,7 @@
     if (P.dates !== undefined) need(Array.isArray(P.dates) && P.dates.every(d => YMD.test(d)), "dates");
     if (P.misc !== undefined) need(Array.isArray(P.misc) && P.misc.every(m => Array.isArray(m) && m.length === 2 && YMD.test(m[0]) && num(m[1])), "misc");
     if (P.colors !== undefined && P.colors !== null) need(typeof P.colors === "object" && Object.keys(P.colors).length <= 60 && Object.keys(P.colors).every(k => free(k, 20) && /^#?[0-9A-Fa-f]{6}$/.test(String(P.colors[k]))), "colors");
+    if (P.hid !== undefined) need(P.hid && typeof P.hid === "object" && Object.keys(P.hid).every(k => ["rooms", "n", "skip"].includes(k)) && Array.isArray(P.hid.rooms) && P.hid.rooms.length <= 400 && P.hid.rooms.every(r => typeof r === "string" && /^\d{3,5}$/.test(r)) && Number.isInteger(P.hid.n) && P.hid.n >= 0 && P.hid.n <= 2000 && ["", "filter", "unread", "many"].includes(P.hid.skip) && (!P.hid.skip || !P.hid.rooms.length), "hid");
     need(JSON.stringify(P).length <= MAX_PART, "묶음 크기 8MB 넘음");
     return part;
   }

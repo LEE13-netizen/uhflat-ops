@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path');
 const ROOT = process.argv[2] || path.join(__dirname, '..', '..');
 const src = fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Code.gs'), 'utf8');
 const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/appsscript.json'), 'utf8'));
-let fail = 0; const ok = (c, m) => { console.log((c ? '[PASS] ' : '[FAIL] ') + m); if (!c) fail++; };
+let fail = 0; const ok = (c, m, x) => { if (!c && x) console.log("       " + x); console.log((c ? '[PASS] ' : '[FAIL] ') + m); if (!c) fail++; };
 
 // 시각 고정(2026-12-11): 스크립트는 시각에 따라 동작이 바뀐다(175 — 22시 뒤 · 새벽 · 정시). 기본을 낮(서울 2026-12-09 10:00)으로 고정해
 //   run-all을 언제 돌려도 같은 결과가 나게 한다(전에는 실제 시각으로 돌아 22시 뒤 실패). 시각별 동작은 아래 시험이 w.now로 따로 본다.
@@ -71,21 +71,22 @@ function world(opt) {
           if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
         }
         if (opt.st) {   // 가짜 예약표(정산): 4행 = 날짜(L열부터 2026-11-01 ~ 12-31, 날짜 서식), D열 호수 501 · 502 · 503, 12/3 501호 = 아고다 칸(메모에 가짜 이름 · 전화 · 번호)
-          const ser = d => Math.round((Date.parse(d) - Date.UTC(1899, 11, 30)) / 864e5), s0 = ser('2026-11-01T00:00:00Z');
+          const ser = d => Math.round((Date.parse(d) - Date.UTC(1899, 11, 30)) / 864e5), s0 = ser((opt.stFrom || '2026-11-01') + 'T00:00:00Z'), NC = 11 + (opt.stDays || 61); W.now += opt.stSlow || 0;
           const cellOf = (r, c) => {
             if (r === 3 && c === 3) return { effectiveValue: { stringValue: '호수' } };
-            if (r === 3 && c >= 11 && c < 72) return { effectiveValue: { numberValue: s0 + c - 11 }, userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'yyyy-mm-dd' } } };
+            if (r === 3 && c >= 11 && c < NC) return { effectiveValue: { numberValue: s0 + c - 11 }, userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'yyyy-mm-dd' } } };
             if (r >= 5 && r <= 7 && c === 3) return { effectiveValue: { stringValue: String(496 + r) } };
             if (r === 5 && c === 11 + 32) return { effectiveValue: { numberValue: 120000 }, note: '아고다 - 시험\n예약 번호\n1800000101\n김가짜 010-1234-5678', userEnteredFormat: { backgroundColor: { red: 234 / 255, green: 153 / 255, blue: 153 / 255 } } };
+            if (opt.stDays && r === 6 && c >= 11 && (c - 11) % 10 === 0) return { effectiveValue: { numberValue: 90000 }, note: '아고다 - 시험\n예약 번호\n18' + String(10000000 + c), userEnteredFormat: { backgroundColor: { red: 234 / 255, green: 153 / 255, blue: 153 / 255 } } };
             return null;
           };
           if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'ST', name: '01. 2026 [가짜] 예약표', modifiedTime: W.stMod || 'm1' }] });
-          if (/spreadsheets\/ST\?fields=/.test(url)) return res(200, { sheets: [{ properties: { title: '2026(본관)', gridProperties: { rowCount: 10, columnCount: 72 } } }] });
-          if (/spreadsheets\/ST\/values:batchGet/.test(url)) { const vals = []; for (let r = 0; r < 6; r++) { const row = []; for (let c = 0; c < 72; c++) { const x = cellOf(r, c); row.push(x && x.effectiveValue ? (x.effectiveValue.numberValue !== undefined ? x.effectiveValue.numberValue : x.effectiveValue.stringValue) : ''); } vals.push(row); } return res(200, { valueRanges: [{ values: vals }] }); }
+          if (/spreadsheets\/ST\?fields=/.test(url)) return res(200, { sheets: [{ properties: { title: '2026(본관)', gridProperties: { rowCount: 10, columnCount: NC } } }] });
+          if (/spreadsheets\/ST\/values:batchGet/.test(url)) { const vals = []; for (let r = 0; r < 6; r++) { const row = []; for (let c = 0; c < NC; c++) { const x = cellOf(r, c); row.push(x && x.effectiveValue ? (x.effectiveValue.numberValue !== undefined ? x.effectiveValue.numberValue : x.effectiveValue.stringValue) : ''); } vals.push(row); } return res(200, { valueRanges: [{ values: vals }] }); }
           if (/spreadsheets\/ST\?ranges=/.test(url)) {
-            W.stRanges = decodeURIComponent(url).match(/ranges=[^&]+/g).map(x => x.slice(7)); W.stFields = decodeURIComponent(url);
-            const rowData = []; for (let r = 0; r < 10; r++) { const values = []; for (let c = 0; c < 72; c++) values.push(cellOf(r, c) || {}); rowData.push({ values }); }
-            return res(200, { sheets: [{ properties: { title: '2026(본관)' }, merges: [], data: [{ startRow: 0, startColumn: 0, rowData }] }] });
+            W.stN = (W.stN || 0) + 1; W.stRanges = decodeURIComponent(url).match(/ranges=[^&]+/g).map(x => x.slice(7)); W.stFields = decodeURIComponent(url);
+            const rowData = []; for (let r = 0; r < 10; r++) { const values = []; for (let c = 0; c < NC; c++) values.push(cellOf(r, c) || {}); rowData.push({ values }); }
+            return res(200, { sheets: [{ properties: { title: '2026(본관)' }, merges: [], data: [{ startRow: 0, startColumn: 0, rowMetadata: rowData.map((_, r) => (r === (opt.stHid || -1) ? { hiddenByUser: true } : {})), rowData }] }] });
           }
         }
         if (/supabase\.co/.test(url) && !/gsheet-resv/.test(url)) {
@@ -150,7 +151,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, (opt.st ? fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8') + '\n' : '') + src + '\nreturn { settleOn, settleOff, settleUseProd, settleStagingOff, syncSettle, syncSettleNow, settleDry, setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
+  const api = new Function(...names, (opt.st ? fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8') + '\n' : '') + src + '\nreturn { settleYear, settleOn, settleOff, settleUseProd, settleStagingOff, syncSettle, syncSettleNow, settleDry, setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -209,11 +210,27 @@ w.stagingOff(); ok(w.props.OPS_TARGETS === 'prod', 'stagingOff: 운영만');
 w = world({ ops401: true }); w.setup(); let thrown = false; try { w.sync(); } catch (e) { thrown = true; }
 ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.props.LAST || '') && JSON.parse(w.props.RUN_MS).length === 1, 'OPS 401: 비밀 확인 안내 · 마지막 결과 · 실행 시간 기록 · 실행 실패로 끝남(구글 실패 메일 = 예비 알림)');
 // ---- 정산 연동(결정 270 · 272 · 274) ----
+// 지난 달 채우기(settleYear, 2026-12-24): 두 달씩 · 시간이 모자라면 멈추고 1시간 트리거가 이어서 · 끝난 달은 다시 안 보냄
+{ const Y = Date.parse('2026-12-24T09:30:00+09:00'), w1 = world({ st: true, stFrom: '2026-01-01', stDays: 365, stHid: 6 }); w1.props.SYNC_SECRET = 's3cret'; w1.now = Y; const puts = w => w.ops.filter(o => o.b.step === 'put');
+  w1.settleYear(); const p1 = puts(w1), ms = [...new Set(p1.map(o => o.b.part.ym))].sort();
+  ok(ms.join() === '2026-01,2026-02,2026-03,2026-04,2026-05,2026-06,2026-07,2026-08,2026-09,2026-10' && /모두 끝/.test(w1.props.SETTLE_YEAR_LAST) && w1.now === Y && (w1.stN || 0) === 5, 'settleYear: 1월~지지난달을 두 달씩 5번 읽어 모두 보냄(지난달부터는 정기 연동)', w1.props.SETTLE_YEAR_LAST);
+  ok(p1.every(o => JSON.stringify(o.b.part.payload.hid) === '{"rooms":["502"],"n":1,"skip":"many"}' || JSON.stringify(o.b.part.payload.hid) === '{"rooms":[],"n":1,"skip":"many"}'), '숨긴 줄: 3줄 중 1줄(20% 넘음) → many · rooms 비움', JSON.stringify(p1[0].b.part.payload.hid));
+  ok(p1.filter(o => o.b.part.bld === 'main').every(o => o.b.part.payload.nights.every(n => n[2] === 'txtok' || n[0].slice(0, 7) === o.b.part.ym) && o.b.part.cells >= 2), '묶음마다 그 달 칸만');
+  w1.settleYear(); ok(puts(w1).length === p1.length && /그대로 2/.test(w1.props.SETTLE_YEAR_LAST), '다시 누르면 바뀐 묶음만(바뀐 것 없으면 0개)');
+  w1.props.SETTLE_TARGETS = 'staging,prod'; w1.settleYear(); const p2 = puts(w1).slice(p1.length); ok(p2.length === p1.length && p2.every(o => /vtlzett/.test(o.url)), '보낼 곳이 늘면 새 곳에만 보냄');
+  // 느릴 때: 멈췄다가 1시간 트리거가 이어서
+  const w2 = world({ st: true, stFrom: '2026-01-01', stDays: 365, stSlow: 20000 }); w2.props.SYNC_SECRET = 's3cret'; w2.props.CS_QUEUE = ''; w2.now = Y; w2.settleYear();
+  const n1 = puts(w2).length, l1 = w2.props.SETTLE_YEAR_LAST; w2.now = Date.parse('2026-12-24T10:30:00+09:00'); w2.syncSettle(); w2.now = Date.parse('2026-12-24T12:30:00+09:00'); w2.syncSettle(); w2.now = Date.parse('2026-12-24T13:30:00+09:00'); w2.syncSettle();
+  const c = puts(w2).map(o => o.b.part.ym + o.b.part.bld); ok(n1 > 0 && /남은 달 .*저절로 이어서/.test(l1) && /모두 끝/.test(w2.props.SETTLE_YEAR_LAST) && new Set(c).size === c.length && new Set(c.map(x => x.slice(0, 7))).size === 10, '6분 전에 멈춤 → 1시간 트리거가 이어서 끝냄 · 같은 묶음 두 번 없음', l1 + ' // ' + w2.props.SETTLE_YEAR_LAST);
+  const n2 = w2.google.length; w2.now = Date.parse('2026-12-24T15:30:00+09:00'); w2.syncSettle(); ok(w2.google.length === n2, '다 끝난 뒤에는 트리거가 아무것도 하지 않음');
+  const w3 = world({ st: true, stFrom: '2026-01-01', stDays: 365 }); w3.props.SYNC_SECRET = 's3cret'; w3.now = Y; w3.props.USE_DAY = JSON.stringify({ d: '2026-12-24', clean: 0, resv: 76 * 60000, settle: 0 }); w3.settleYear(); ok(!puts(w3).length && /내일 이어서/.test(w3.props.SETTLE_YEAR_LAST), '하루 실행 75분을 넘으면 보내지 않고 내일로');
+  const w4 = world({ st: true }); w4.props.SYNC_SECRET = 's3cret'; w4.now = Date.parse('2027-01-20T09:30:00+09:00'); w4.settleYear(); ok(/건너뜀/.test(w4.props.SETTLE_YEAR_LAST) && /모두 끝/.test(w4.props.SETTLE_YEAR_LAST) && !puts(w4).length, '예약표에 날짜 칸이 없거나 예약이 없는 달은 건너뜀(빈 묶음을 보내지 않음)', w4.props.SETTLE_YEAR_LAST);
+}
 { const ws = world({ st: true }); ws.props.SYNC_SECRET = 's3cret';
-  ws.settleOn(); ok(ws.triggers.some(t => t.fn === 'syncSettle' && t.n === 60) && ws.props.SETTLE_TARGETS === 'staging' && /하루 2번\(08시 · 23시\)/.test(ws.log.join('\n')), 'settleOn: 1시간마다 깨어나는 syncSettle(일은 08 · 23시만) · 처음엔 시험 DB만');
-  // 하루 2번 08 · 23시(2026-12-18 대표 결정, 274 = 가 "07~23시 1시간마다"를 바꿈)
+  ws.settleOn(); ok(ws.triggers.some(t => t.fn === 'syncSettle' && t.n === 60) && ws.props.SETTLE_TARGETS === 'staging' && /하루 6번\(8 · 11 · 14 · 17 · 20 · 23시\)/.test(ws.log.join('\n')), 'settleOn: 1시간마다 깨어나는 syncSettle(일은 하루 6번만) · 처음엔 시험 DB만');
+  // 하루 6번 08 · 11 · 14 · 17 · 20 · 23시(2026-12-24 결정 495 = 가)
   ws.now = Date.parse('2026-12-09T06:30:00+09:00'); ws.syncSettle(); ws.now = Date.parse('2026-12-09T10:00:00+09:00'); ws.syncSettle(); ws.now = Date.parse('2026-12-09T21:50:00+09:00'); ws.syncSettle();   // 22시는 청소 정산(0102) 정기 시각이라 21:50
-  ok(ws.ops.length === 0 && ws.google.length === 0, 'syncSettle: 08시 · 23시가 아니면(06:30 · 10:00 · 21:50) 아무것도 하지 않음 — 구글도 안 읽음');
+  ok(ws.ops.length === 0 && ws.google.length === 0, 'syncSettle: 정한 6번이 아니면(06:30 · 10:00 · 21:50) 아무것도 하지 않음 — 구글도 안 읽음');
   ws.now = Date.parse('2026-12-09T08:10:00+09:00'); ws.syncSettle();
   const puts = ws.ops.filter(o => o.b.step === 'put'), raw = ws.ops.map(o => o.raw || '').join('\n');
   ok(ws.ops[0] && ws.ops[0].b.step === 'salt' && ws.ops.every(o => o.secret === 's3cret' && /vgdavojjtfchdlfzngtk/.test(o.url)) && puts.length >= 1 && puts.every(o => ['2026-11', '2026-12', '2027-01'].includes(o.b.part.ym) && o.b.src_modified === 'm1'), 'syncSettle: 열쇠 받기 → 지난달 · 이번 달 · 다음 달 묶음을 시험 DB에 보냄(비밀 머리글): ' + puts.map(o => o.b.part.ym + ' ' + o.b.part.bld + ' 칸 ' + o.b.part.cells).join(', '));

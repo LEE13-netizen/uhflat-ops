@@ -38,7 +38,7 @@
   }
 
   // 기준 시각(2026-12-24 대표 지적 "시트랑 너무 달라" — 받은 뒤 시트에서 고친 만큼 다르다): 맨 위 크게 · 합계 옆. 3시간 넘으면 주황
-  const HOURS = [8, 23];   // 받는 시각(한국) — tools/gsheet-push/Code.gs SETTLE_HOURS와 같게
+  const HOURS = [8, 11, 14, 17, 20, 23];   // 받는 시각(한국) — tools/gsheet-push/Code.gs SETTLE_HOURS와 같게
   function stamp(ms, now) {
     if (!ms) return null; const t = now || Date.now(), k = new Date(ms + 9 * 3600e3).toISOString(), h = new Date(t + 9 * 3600e3).getUTCHours(), nx = HOURS.find(x => x > h);
     return { at: `${+k.slice(5, 7)}/${+k.slice(8, 10)} ${k.slice(11, 16)}`, next: `${nx ? "" : "내일 "}${String(nx || HOURS[0]).padStart(2, "0")}:00쯤`, old: t - ms > 3 * 3600e3 };

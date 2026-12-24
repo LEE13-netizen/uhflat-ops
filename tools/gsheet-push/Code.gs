@@ -19,7 +19,7 @@ var RESV_URLS = {
   staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-resv',
   prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-resv'
 };
-var SETTLE_URLS = {   // 정산 연동(결정 270, DB 규칙 0072) — 예약표 정산 값을 하루 2번(08시 · 23시, 바뀌었을 때만)
+var SETTLE_URLS = {   // 정산 연동(결정 270, DB 규칙 0072) — 예약표 정산 값을 하루 6번(08 · 11 · 14 · 17 · 20 · 23시, 바뀌었을 때만)
   staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-settle',
   prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-settle'
 };
@@ -51,9 +51,9 @@ function resvOff() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncResv') ScriptApp.deleteTrigger(t); });
   console.log('예약표 보내기 끔(청소표는 그대로)');
 }
-// 정산 연동(결정 270): 하루 2번 08시 · 23시(한국, 2026-12-18 대표 결정 — 274 = 가 "07~23시 1시간마다"를 바꿈, 하루 실행 한도 때문),
+// 정산 연동(결정 270): 하루 6번 08 · 11 · 14 · 17 · 20 · 23시(한국, 2026-12-24 대표 결정 495 = 가 — 12/18 "08시 · 23시 2번"을 바꿈),
 //   예약표 수정 시각이 바뀌었을 때만 지난달 · 이번 달 · 다음 달 정산 값을 보낸다. 오늘 쓴 실행 시간이 SETTLE_BUDGET_MIN분 이상이면 건너뜀.
-//   트리거는 1시간마다 깨어나지만 08시 · 23시 칸에서만(그날 칸마다 1번) 일한다 — 나머지 시각은 시간을 재기 전에 바로 끝남.
+//   트리거는 1시간마다 깨어나지만 그 시각 칸에서만(그날 칸마다 1번) 일한다 — 나머지 시각은 시간을 재기 전에 바로 끝남.
 //   예약표 메모는 이 스크립트 안(Settle 파일의 정산 엔진 사본)에서만 읽고, OPS로는 정산 값 · 가짜 예약번호 · 뒤섞은 낱말만 보낸다(결정 91 · 272 = 가).
 //   처음에는 시험 DB만(SETTLE_TARGETS = staging). 운영은 운영 DB 0072 적용 뒤 settleUseProd.
 function settleOn() {
@@ -61,7 +61,7 @@ function settleOn() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncSettle') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncSettle').timeBased().everyHours(1).create();
   if (!P.getProperty('SETTLE_TARGETS')) P.setProperty('SETTLE_TARGETS', 'staging');
-  console.log('정산 연동 켬 — 하루 2번(08시 · 23시), 예약표가 바뀌었을 때만. 보낼 곳: ' + P.getProperty('SETTLE_TARGETS'));
+  console.log('정산 연동 켬 — 하루 ' + SETTLE_HOURS.length + '번(' + SETTLE_HOURS.join(' · ') + '시), 예약표가 바뀌었을 때만. 보낼 곳: ' + P.getProperty('SETTLE_TARGETS'));
 }
 function settleOff() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncSettle') ScriptApp.deleteTrigger(t); });
@@ -70,15 +70,15 @@ function settleOff() {
 function settleUseProd() { P.setProperty('SETTLE_TARGETS', 'staging,prod'); P.setProperty('SETTLE_DONE', ''); console.log('정산 보낼 곳: staging,prod'); }   // 운영 DB 0072 적용 뒤에만
 function settleStagingOff() { P.setProperty('SETTLE_TARGETS', 'prod'); console.log('정산 보낼 곳: prod'); }
 function syncSettleNow() { syncSettle_(true); }   // 대표가 지금 한 번(시간 · 바뀜 여부와 상관없이)
-function syncSettle() { try { syncSettle_(false); } finally { csTick_(); } }   // 청소 정산(0102)은 같은 1시간 트리거에 얹음 — 새 트리거 없음
+function syncSettle() { var t0 = Date.now(); try { syncSettle_(false); } finally { csTick_(); settleYearTick_(t0); } }   // 청소 정산(0102) · 지난 달 채우기(settleYear)는 같은 1시간 트리거에 얹음 — 새 트리거 없음
 // 보내지 않고 재기만: 읽기 · 계산 · 묶음 크기 · 걸린 시간(값 · 메모 글은 기록하지 않음). 열쇠는 이 실행 안에서 만든 임시 값(OPS 열쇠 아님)
 function settleDry() {
   var t0 = Date.now(), r = settleRead_();
   if (r.fail) { console.log('읽기 실패: ' + r.fail + ' ' + (r.why || GERR)); return; }
   var t1 = Date.now(), x = settleMerge_(r), t2 = Date.now();
-  var out = stPayload_(x.E, { mac: stMac_(Utilities.getUuid()), months: x.months }), t3 = Date.now();
+  var out = stPayload_(x.E, { mac: stMac_(Utilities.getUuid()), months: x.months, hid: x.hid }), t3 = Date.now();
   console.log('읽기 ' + (t1 - t0) + 'ms · 응답 ' + r.kb + 'KB · 엔진 ' + (t2 - t1) + 'ms(칸 ' + x.cells + ' · 대조 대상 ' + x.rows + ') · 묶음 ' + (t3 - t2) + 'ms' + x.note);
-  out.parts.forEach(function (p) { console.log('  ' + p.ym + ' ' + p.bld + ': 칸 ' + p.cells + ' · 밤 ' + p.nights + ' · 메모 ' + Object.keys(p.payload.memo).length + ' · 장부 ' + p.payload.ledger.length + ' · 점검 ' + p.payload.checks.length + ' · ' + Math.round(JSON.stringify(p.payload).length / 1024) + 'KB' + (p.cells ? '' : ' — 칸 0, 보내지 않음')); console.log('    ' + settleKb_(p.payload)); });
+  out.parts.forEach(function (p) { console.log('  ' + p.ym + ' ' + p.bld + ': 칸 ' + p.cells + ' · 밤 ' + p.nights + ' · 메모 ' + Object.keys(p.payload.memo).length + ' · 장부 ' + p.payload.ledger.length + ' · 점검 ' + p.payload.checks.length + ' · ' + Math.round(JSON.stringify(p.payload).length / 1024) + 'KB' + (p.cells ? '' : ' — 칸 0, 보내지 않음')); var H = p.payload.hid; if (H) console.log('    숨긴 객실 줄 ' + H.n + (H.skip ? ' — 빼지 않음(' + H.skip + ')' : '')); console.log('    ' + settleKb_(p.payload)); });
   console.log('글자로 적힌 금액 ' + stTextN_(out) + '칸');
   console.log('전체 ' + (Date.now() - t0) + 'ms');
 }
@@ -91,7 +91,7 @@ function settleKb_(pl) {
   if (pl.tk) n = pl.tk.length / 9;
   return '항목 KB: 칸 ' + kb(pl.cells) + ' · 밤 ' + kb(pl.nights) + ' · 합친 칸 ' + kb(pl.spans) + ' · 메모 ' + kb(pl.memo) + '(한 메모 낱말 ' + Math.round(t / 1024) + ' · 낱말 번호 ' + Math.round(x / 1024) + ') · 낱말 사전 ' + kb(pl.tk || '') + '(' + n + '개) · 월 집계 ' + kb(pl.book) + ' · 장부 ' + kb(pl.ledger) + ' · 점검 ' + kb(pl.checks) + ' · 번호 ' + kb([pl.r4, pl.rmap]);
 }
-var SETTLE_HOURS = [8, 23], SETTLE_BUDGET_MIN = 80;   // 하루 실행 한도 90분(회사 gmail 계정) — 청소표 · 예약표 · 정산 합이 80분을 넘었으면 정산은 건너뜀
+var SETTLE_HOURS = [8, 11, 14, 17, 20, 23], SETTLE_BUDGET_MIN = 80;   // 하루 실행 한도 90분(회사 gmail 계정) — 청소표 · 예약표 · 정산 합이 80분을 넘었으면 정산은 건너뜀
 function syncSettle_(force) {
   var h = new Date(Date.now() + 9 * 3600e3).getUTCHours(), slot = kstDay_() + ' ' + h;
   if (!force && (SETTLE_HOURS.indexOf(h) < 0 || P.getProperty('SETTLE_SLOT') === slot)) return;
@@ -119,7 +119,7 @@ function syncSettle_(force) {
       try {
         var salt = post_(SETTLE_URLS[k], secret, { step: 'salt' }).salt;
         if (!salt) throw new Error('열쇠 없음');
-        var out = stPayload_(x.E, { mac: stMac_(salt), months: x.months }), got = [], mine = sent.t[k] || (sent.t[k] = {}); txt = stTextN_(out);
+        var out = stPayload_(x.E, { mac: stMac_(salt), months: x.months, hid: x.hid }), got = [], mine = sent.t[k] || (sent.t[k] = {}); txt = stTextN_(out);
         out.parts.forEach(function (p) {
           if (!p.cells) { got.push(p.ym.slice(5) + p.bld.charAt(0) + ':empty'); empty++; return; }   // 칸 0 묶음은 보내지 않음 — 서버의 옛 자료를 빈 값으로 덮지 않게
           // 바뀐 묶음만 보냄(2026-12-18 Ops 9기): 오늘 이미 같은 묶음을 보냈으면 건너뜀. 하루 첫 실행 · syncSettleNow는 모두 보냄
@@ -146,6 +146,58 @@ function syncSettle_(force) {
     P.setProperty('SETTLE_RUN', '0');
   }
 }
+// ---- 지난 달 채우기(2026-12-24, 1년치 비교) — 대표가 한 번 누르는 함수 ----
+// 2026-01(서버가 1년만 두므로 이르면 12달 전)부터 지지난달까지를 두 달씩 읽어 보냄. 지난달부터는 위 정기 연동이 맡는다.
+// 약 3분 30초에서 멈추고 남은 달은 1시간 트리거가 저절로 이어서(다시 눌러도 이어짐). 다 끝난 뒤 다시 누르면 처음부터 다시 읽되 바뀐 묶음만 보낸다.
+var SY_START = '2026-01', SY_RUN_MS = 210e3, SY_BUDGET_MIN = 75, SY_TRY = 6;
+function settleYear() { settleYear_(SY_RUN_MS, true); console.log('지난 달 채우기: ' + (P.getProperty('SETTLE_YEAR_LAST') || '')); }
+function settleYearTick_(t0) {
+  try { var s = syState_(); if (s && s.q.length && s.tries < SY_TRY && Date.now() - t0 < 100e3) settleYear_(SY_RUN_MS - (Date.now() - t0), false); }
+  catch (e) { console.error('지난 달 채우기 실패: ' + String(e && e.message || e).slice(0, 120)); }
+}
+function syState_() { try { var s = JSON.parse(P.getProperty('SETTLE_YEAR') || 'null'); return s && s.q && s.fp ? s : null; } catch (e) { return null; } }
+function syMonths_() { var end = ymAdd_(kstDay_().slice(0, 7), -2), a = ymAdd_(end, -10), out = [], m; for (m = a > SY_START ? a : SY_START; m <= end; m = ymAdd_(m, 1)) out.push(m); return out; }
+function settleYear_(ms, press) {
+  var run = +(P.getProperty('SETTLE_RUN') || 0); if (run && Date.now() - run < 20 * 60e3) { if (press) P.setProperty('SETTLE_YEAR_LAST', '다른 정산 실행이 도는 중 — 몇 분 뒤 다시 눌러 주세요'); return; }
+  var t0 = Date.now(), last = [], s = syState_() || { q: [], fp: {}, tries: 0 }, secret = P.getProperty('SYNC_SECRET'), used = function () { var u = useToday_(); return ((u.clean || 0) + (u.resv || 0) + (u.settle || 0) + (u.cs || 0) + Date.now() - t0) / 6e4; };
+  if (!secret) throw new Error('setup을 먼저 실행하세요');
+  var targets = (P.getProperty('SETTLE_TARGETS') || 'staging').split(',').filter(function (k) { return SETTLE_URLS[k]; }), all = syMonths_(), save = function () { P.setProperty('SETTLE_YEAR', JSON.stringify(s)); };
+  s.q = s.q.filter(function (m) { return all.indexOf(m) >= 0; }); if (press) { s.tries = 0; if (!s.q.length) s.q = all; } else s.tries++;
+  save(); P.setProperty('SETTLE_RUN', String(Date.now()));
+  try {
+    var bad = {}, slow = 0, i, over = false;
+    for (;;) {
+      var rest = s.q.filter(function (m) { return !bad[m]; }); if (!rest.length) break;
+      if (used() >= SY_BUDGET_MIN) { over = true; break; }
+      if (Date.now() - t0 + slow > ms) break;   // 앞 두 달에 걸린 만큼이 남지 않았으면 다음에
+      var span = [rest[0]], t1 = Date.now(); if (rest[1] && rest[1] === ymAdd_(rest[0], 1) && rest[1].slice(0, 4) === rest[0].slice(0, 4)) span.push(rest[1]);
+      var r = settleRead_(null, span), drop = function (why) { last.push(span.join('~') + ' ' + why + ' — 건너뜀'); s.q = s.q.filter(function (y) { return span.indexOf(y) < 0; }); save(); };
+      if (r.fail === 'head') { drop('날짜 칸 없음'); continue; }
+      if (r.fail) { last.push('읽기 실패 ' + r.fail + ' ' + (r.why || GERR)); break; }
+      var x = settleMerge_(r), okM = {}, got = [], same = 0, sentN = 0; span.forEach(function (m) { okM[m] = true; });
+      if (!x.cells) { drop('예약표 칸 없음'); continue; }
+      for (i = 0; i < targets.length; i++) {
+        var k = targets[i], mine = s.fp[k] || (s.fp[k] = {});
+        try {
+          var salt = post_(SETTLE_URLS[k], secret, { step: 'salt' }).salt; if (!salt) throw new Error('열쇠 없음');
+          stPayload_(x.E, { mac: stMac_(salt), months: x.months, hid: x.hid }).parts.forEach(function (p) {
+            var id = p.ym + '|' + p.bld, fp = settleFp_(p.payload); if (!p.cells) { got.push(id + ' 칸 0'); return; }
+            if (mine[id] === fp) { same++; return; }
+            var d = post_(SETTLE_URLS[k], secret, { step: 'put', src_modified: x.mod(p.bld, p.ym), part: p });
+            if (d.status === 'fail') { okM[p.ym] = false; got.push(k + ' ' + id + ' 실패(' + (d.code || '') + ')'); } else if (d.status === 'hold') got.push(k + ' ' + id + ' 옛 자료 유지(' + (d.code || '') + ')'); else { mine[id] = fp; sentN++; }
+          });
+        } catch (e) { span.forEach(function (m) { okM[m] = false; }); got.push(k + ' 오류'); console.error('지난 달 채우기(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
+      }
+      span.forEach(function (m) { if (okM[m]) s.q = s.q.filter(function (y) { return y !== m; }); else bad[m] = 1; });
+      save(); slow = Math.max(slow, Date.now() - t1);
+      last.push(span.join('~') + ' 보냄 ' + sentN + (same ? ' · 그대로 ' + same : '') + (got.length ? ' · ' + got.join(', ') : ''));
+    }
+    last.push(s.q.length ? '남은 달 ' + s.q.join(' ') + (over ? ' — 오늘 실행 시간이 많아 내일 이어서' : s.tries >= SY_TRY ? ' — 여러 번 실패해 멈춤, 다시 눌러 주세요' : ' — 1시간 안에 저절로 이어서') : '모두 끝');
+  } finally {
+    var spent = Date.now() - t0; useAdd_('settle', spent); if (over) { s.tries = Math.max(0, s.tries - 1); save(); }
+    P.setProperty('SETTLE_YEAR_LAST', new Date().toISOString() + ' ' + Math.round(spent / 1000) + '초 · ' + last.join(' / ')); P.setProperty('SETTLE_RUN', '0');
+  }
+}
 // 오늘 보낸 묶음의 지문(보낼 곳마다 { '2026-12|main': 16글자 }). 날이 바뀌거나 force면 비움 = 하루 한 번은 모두 다시 보냄(서버 쪽이 비었을 때 대비)
 function settleSent_(force) {
   var s = null; try { s = JSON.parse(P.getProperty('SETTLE_SENT') || 'null'); } catch (e) {}
@@ -160,11 +212,17 @@ function settleFp_(payload) {
 //   「플랫폼 색상」 탭은 A1:T200. 앞 15일은 지난달 1일에 걸친 숙박(합친 칸)을 온전히 읽기 위해서 — 보내는 달은 지난달 · 이번 달 · 다음 달만.
 // 해 넘김(2026-12-23 재검수 467 B): 12/20 ~ 3/31에는 앞 해 · 새해 파일을 따로 읽는다(settleMerge_가 동 × 달마다 한쪽만 고름).
 //   돌려줌: { file, api(앞 해 = 기본), neu: 없음 | { file, api } | { file, fail }, y1: '2027-01-01', months, ms, kb } | { fail, why }
-function settleRead_(D) {
+// span(['2026-03', '2026-04'], 같은 해) = 지난 달 채우기(settleYear): 그 해 예약표 하나에서 그 달들만. 앞뒤 15일을 더 읽어 달을 걸친 숙박을 온전히 봄(보내는 것은 span 달만)
+function settleRead_(D, span) {
   var t0 = Date.now(), T = D || kstDay_(), y = +T.slice(0, 4), m = +T.slice(5, 7), ym = function (k) { return new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7); };
   var q = "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
   var found = google_(function () { return { files: gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '50', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [] }; });
   if (found.fail) return { fail: found.fail === 'gperm' ? 'gperm' : 'gapi' };
+  if (span) {
+    var f1 = (found.files || []).filter(function (x) { return yrName_(x.name) === +span[0].slice(0, 4); })[0]; if (!f1) return { fail: 'nofile', why: span[0].slice(0, 4) + '년 예약표가 보이지 않음' };
+    var o1 = settleFile_(f1, serOf_(span[0] + '-01') - 15, serOf_(ymAdd_(span[span.length - 1], 1) + '-01') + 14, span[0].slice(0, 4)); if (o1.fail) return o1;
+    return { file: o1.file, api: o1.api, neu: null, y1: '', months: span, ms: Date.now() - t0, kb: o1.kb };
+  }
   var pick = yrPick_(found.files, T, '03-31');
   if (!pick) return { fail: 'nofile', why: '후보 ' + found.files.length + '개' };
   if (!pick.old) {   // 앞 해 파일이 안 보임: 2/14까지는 12월 · 이어 묵는 숙박을 확인할 수 없어 보내지 않음(서버의 옛 자료 유지)
@@ -177,6 +235,8 @@ function settleRead_(D) {
   if (pick.neu) { n = settleFile_(pick.neu, Math.max(lo, serOf_(pick.y1)), hi, pick.y1.slice(0, 4)); n.file = pick.neu; }
   return { file: o.file, api: o.api, neu: n, y1: pick.y1, multi: !!pick.multi, months: [ym(-1), ym(0), ym(1)], ms: Date.now() - t0, kb: o.kb + (n && n.kb || 0) };
 }
+function ymAdd_(ym, k) { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + k, 1)).toISOString().slice(0, 7); }
+function yrName_(name) { var m = /^\d+\.\s*(\d{4})\s.*예약표$/.exec(name); return m && !/사본|복사본/.test(name) ? +m[1] : 0; }   // yrPick_과 같은 이름 규칙
 function serOf_(iso) { return Math.round((Date.parse(iso + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5); }
 // 예약표 파일 하나를 날짜 lo ~ hi(시트 날짜 숫자)만 읽음
 function settleFile_(f, lo, hi, year) {
@@ -200,7 +260,7 @@ function settleFile_(f, lo, hi, year) {
   });
   if (!ranges.length) return { fail: 'head', why: '날짜 칸 없음' };
   if (legendTab) ranges.push(nm(legendTab.title) + '!A1:T200');
-  var fields = 'sheets(properties(title),merges,data(startRow,startColumn,rowData(values(effectiveValue,userEnteredValue.formulaValue,note,userEnteredFormat(backgroundColor,numberFormat)))))';
+  var fields = 'sheets(properties(title),merges,basicFilter(filterSpecs,criteria),data(startRow,startColumn,rowMetadata(hiddenByUser),rowData(values(effectiveValue,userEnteredValue.formulaValue,note,userEnteredFormat(backgroundColor,numberFormat)))))';
   var res = UrlFetchApp.fetch(base + '?' + ranges.map(function (x) { return 'ranges=' + encodeURIComponent(x); }).join('&') + '&fields=' + encodeURIComponent(fields), tok);
   if (res.getResponseCode() !== 200) return { fail: res.getResponseCode() === 403 ? 'gperm' : 'gapi', why: '읽기 ' + res.getResponseCode() };
   var txt = res.getContentText();
@@ -230,7 +290,7 @@ function yrNew_(ym, y1, nOld, nNew, oldMod, newMod) {
 //   → { E, cells, rows, months(보낼 달), hold(새해 달을 못 보냄), mod(동, 달) = 원본 수정 시각, note(로그 글, 값 없음) }
 function settleMerge_(r) {
   var Eo = ST_(stWb_(r.api)), lo = Eo.loadSheet(null, '예약표'), n = r.neu, y1m = String(r.y1 || '').slice(0, 7);
-  var one = function (note, hold) { return { E: Eo, cells: lo.cells, rows: lo.rows, months: hold ? r.months.filter(function (m) { return m < y1m; }) : r.months, hold: !!hold, mod: function () { return r.file.modifiedTime; }, note: note }; };
+  var one = function (note, hold) { return { E: Eo, cells: lo.cells, rows: lo.rows, months: hold ? r.months.filter(function (m) { return m < y1m; }) : r.months, hold: !!hold, hid: function (b) { return stHidden_(r.api, b); }, mod: function () { return r.file.modifiedTime; }, note: note }; };
   if (!n) return one(r.multi ? ' · 새해 예약표가 여러 개라 고르지 못함 — 앞 해 파일로' : '');
   if (n.fail === 'gapi') return one(' · 새해 파일 읽기 실패(' + (n.why || GERR) + ') — 새해 달은 보내지 않음', true);
   if (n.fail) return one(' · 새해 파일을 쓰지 못함(' + n.fail + ' ' + (n.why || '') + ') — 앞 해 파일로');
@@ -274,7 +334,7 @@ function settleMerge_(r) {
   var dualE = Eo.roomBld(101) === 'main' ? Eo : En, colE = own('main', cur) === 'n' ? [En, Eo] : [Eo, En];
   var txt = []; r.months.forEach(function (m) { if (m >= y1m) ['main', 'annex'].forEach(function (b) { txt.push(+m.slice(5) + '월 ' + (b === 'main' ? '본관' : '신관') + ' ' + (own(b, m) === 'n' ? '새해' : '앞 해') + '(' + (cn[b + '|' + m] || 0) + '/' + (co[b + '|' + m] || 0) + '박)'); }); });
   return { E: { state: function () { return st; }, roomBld: dualE.roomBld, findChannelDef: Eo.findChannelDef, resNoOrderKey: Eo.resNoOrderKey, cmPayOf: Eo.cmPayOf, getPlatformColors: function () { return colE[0].getPlatformColors() || colE[1].getPlatformColors(); } },
-    cells: st.sheetCells.length, rows: lo.rows + ln.rows, months: r.months, hold: false, mod: function (b, m) { return own(b, m) === 'n' ? n.file.modifiedTime : r.file.modifiedTime; },
+    cells: st.sheetCells.length, rows: lo.rows + ln.rows, months: r.months, hold: false, hid: function (b, m) { return stHidden_(own(b, m) === 'n' ? n.api : r.api, b); }, mod: function (b, m) { return own(b, m) === 'n' ? n.file.modifiedTime : r.file.modifiedTime; },
     note: ' · 두 해 파일: ' + txt.join(' · ') + (diff ? ' · 해를 넘는 한 칸이 두 파일에서 다름 ' + diff + '건' : '') };
 }
 // ---- 청소 정산: 드라이브의 청소표 → OPS(DB 규칙 0102, docs/청소정산-드라이브자동-설계.md) ----
@@ -388,6 +448,7 @@ function status() {
   var u = useToday_();
   console.log('오늘(서울) 실행 시간: 청소표 ' + Math.round(u.clean / 6e4) + '분 · 예약표 ' + Math.round(u.resv / 6e4) + '분 · 정산 ' + Math.round((u.settle || 0) / 6e4) + '분 · 청소 정산 ' + Math.round((u.cs || 0) / 6e4) + '분 · 합계 ' + Math.round((u.clean + u.resv + (u.settle || 0) + (u.cs || 0)) / 6e4) + '분(하루 한도 90분, 목표 75분 이하) · 예약표 읽기 간격 지금 ' + resvGap_() / 6e4 + '분');
   if (P.getProperty('SETTLE_LAST')) console.log('정산(' + (P.getProperty('SETTLE_TARGETS') || 'staging') + '): ' + P.getProperty('SETTLE_LAST'));
+  if (P.getProperty('SETTLE_YEAR_LAST')) console.log('지난 달 채우기: ' + P.getProperty('SETTLE_YEAR_LAST'));
   if (P.getProperty('CS_LAST')) console.log('청소 정산: ' + P.getProperty('CS_LAST'));
   var rm = JSON.parse(P.getProperty('RESV_MS') || '[]');
   if (rm.length) console.log('예약표(' + (P.getProperty('RESV_TARGETS') || 'staging') + '): 최근 ' + rm.length + '번 평균 ' + Math.round(rm.reduce(function (a, b) { return a + b; }, 0) / rm.length) + 'ms · 최대 ' + Math.max.apply(null, rm) + 'ms · 마지막 ' + (P.getProperty('RESV_LAST') || '-'));

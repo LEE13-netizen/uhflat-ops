@@ -36,6 +36,33 @@ function stWb_(api) {
   });
   return wb;
 }
+// 예약표에서 숨긴 객실 줄의 방 번호(결정 497 = 나, 매출에서 뺄 줄). 규칙은 월 매출(js/sales.js · js/rooms.js hiddenFrom)과 같음: 걸러 보기가 켜져 있거나 객실 줄의 20%를 넘으면 믿지 않음(rooms 비움).
+//   → { rooms: ['1018', '3512'](밤 줄과 같은 표기 — 신관은 앞 3), n: 숨긴 객실 줄 수, skip: '' | 'filter' | 'unread' | 'many' }
+function stHidden_(api, b) {
+  var nm = b === 'annex' ? '신관' : '본관', re = new RegExp('^\\d{4}\\(' + nm + '\\)$'), out = { rooms: [], n: 0, skip: '' };
+  var sh = (api.sheets || []).filter(function (x) { return re.test(String((x.properties || {}).title || '').trim()) && (x.data || []).length; }).sort(function (p, q) { return String(p.properties.title).trim() < String(q.properties.title).trim() ? 1 : -1; })[0];
+  if (!sh) return out;
+  var hid = {}, val = {}, meta = false, dr = -1, best = 0, col = -1, cnt = {};
+  sh.data.forEach(function (d) {
+    var r0 = d.startRow || 0, c0 = d.startColumn || 0;
+    if (d.rowMetadata) { meta = true; d.rowMetadata.forEach(function (m, i) { if (m && m.hiddenByUser) hid[r0 + i] = 1; }); }
+    (d.rowData || []).forEach(function (rw, i) {
+      var r = r0 + i, days = 0; (rw.values || []).forEach(function (v, j) {
+        var ev = v.effectiveValue; if (!ev) return; var x = typeof ev.numberValue === 'number' ? ev.numberValue : ev.stringValue; if (x === undefined) return;
+        if (r < 12 && typeof x === 'number' && x > 4e4 && x < 6e4) days++;
+        if (c0 + j <= 10) { val[r + '|' + (c0 + j)] = String(x).trim(); if (r < 12 && String(x).replace(/\s+/g, '') === '호수') col = c0 + j; }
+      });
+      if (days > best) { best = days; dr = r; }
+    });
+  });
+  if (dr < 0) return out;
+  if (col < 0) { Object.keys(val).forEach(function (k) { var p = k.split('|'); if (+p[0] > dr && /^\d{3,4}$/.test(val[k])) cnt[p[1]] = (cnt[p[1]] || 0) + 1; }); Object.keys(cnt).forEach(function (c) { if (col < 0 || cnt[c] > cnt[col]) col = +c; }); }
+  var all = 0, rooms = {}; Object.keys(val).forEach(function (k) { var p = k.split('|'); if (+p[1] !== col || +p[0] <= dr || !/^\d{3,4}$/.test(val[k])) return; all++; if (hid[p[0]]) { out.n++; rooms[(b === 'annex' ? '3' : '') + (+val[k])] = 1; } });
+  var bf = sh.basicFilter || {};
+  if (!meta) out.skip = 'unread'; else if (out.n && ((bf.filterSpecs || []).length || Object.keys(bf.criteria || {}).length)) out.skip = 'filter'; else if (out.n > all * 0.2) out.skip = 'many';
+  if (!out.skip) out.rooms = Object.keys(rooms).sort();
+  return out;
+}
 function stCol_(c) { var s = ''; c = c + 1; while (c > 0) { var m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; }
 function stCell_(r, c) { return stCol_(c) + (r + 1); }
 function stDecCol_(s) { var n = 0; s = String(s).toUpperCase(); for (var i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64); return n - 1; }
@@ -4882,6 +4909,7 @@ function stPayload_(E, o) {
       var payload = { v: 2, dual: dual, spanFail: st.sheetSpans === null, cells: p.cells, nights: p.nights, spans: p.spans, tk: pk.tk, memo: pk.memo, r4: p.r4, ledger: p.ledger, checks: p.checks, book: p.book || null };
       var rmap = {}; Object.keys(p.r4).forEach(function (t) { rmap[stTk_(mac, 'R', used[stNorm_(t)])] = t; });   // 플랫폼 번호를 뒤섞어 이 표에서 찾으면 → 가짜 번호
       payload.rmap = rmap;
+      if (o.hid) payload.hid = o.hid(p.bld, p.ym);   // 숨긴 객실 줄(결정 497) — 다른 칸(cells · nights …)은 숨긴 줄도 그대로 담음, 빼는 것은 화면
       if (p.bld === 'main') { payload.dates = p.dates || []; payload.misc = p.misc || []; payload.colors = p.colors || null; }
       return { ym: p.ym, bld: p.bld, payload: payload, cells: p.cells.length, nights: p.nights.length };
     })

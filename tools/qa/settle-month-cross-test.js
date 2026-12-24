@@ -48,6 +48,6 @@ const day = ({ w, r }, d, ch) => { const a = w.SettleLedger.rows(r.byDate, [d], 
 
 // 기준 시각
 { const S = L.scr().SettleSheet, at = Date.parse('2026-12-24T08:18:00+09:00'), a = S.stamp(at, Date.parse('2026-12-24T10:00:00+09:00')), b = S.stamp(at, Date.parse('2026-12-24T20:30:00+09:00')), c = S.stamp(at, Date.parse('2026-12-24T23:30:00+09:00'));
-  ok(a.at === '12/24 08:18' && !a.old && a.next === '23:00쯤' && b.old && b.next === '23:00쯤' && c.next === '내일 08:00쯤', '기준 시각 · 3시간 넘음 · 다음 받기', [a, b, c]);
+  ok(a.at === '12/24 08:18' && !a.old && a.next === '11:00쯤' && b.old && b.next === '23:00쯤' && c.next === '내일 08:00쯤', '기준 시각 · 3시간 넘음 · 다음 받기', [a, b, c]);
   const H = /SETTLE_HOURS = (\[[\d, ]+\])/.exec(require('fs').readFileSync(ROOT + '/tools/gsheet-push/Code.gs', 'utf8')); ok(JSON.stringify(S.HOURS) === JSON.stringify(JSON.parse(H[1])), '화면의 다음 받기 시각 = 구글 스크립트의 시각', H[1]); }
 console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

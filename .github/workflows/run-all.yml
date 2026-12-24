@@ -148,14 +148,46 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-1.63.0-ubuntu-24.04-${{ matrix.browser }}
+      - name: apt 캐시 이름(webkit)
+        # 2026-12-24(Ops 11기, #868 · #869): webkit이 쓰는 우분투 패키지 약 221MB를 매번 새로 받다가 패키지 서버가 느린 날 제한 시간을 3번 넘겨 시험을 못 했다 → 받은 파일을 캐시에 남긴다.
+        #   이름 = 우분투 판 + Playwright 판(아래 1.63.0과 같이 고침) + 주(일주일마다 새로 저장, 그 사이 판이 바뀐 패키지만 apt가 새로 받음).
+        if: matrix.browser == 'webkit'
+        run: echo "APT_WEEK=$(date -u +%G-W%V)" >> "$GITHUB_ENV"
+      - name: apt 캐시 꺼내기(webkit)
+        # 없거나 못 읽어도 아래 단계가 그대로 내려받는다.
+        id: apt
+        if: matrix.browser == 'webkit'
+        uses: actions/cache/restore@v4
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          path: ~/apt-webkit
+          key: apt-webkit-ubuntu-24.04-playwright-1.63.0-${{ env.APT_WEEK }}
+          restore-keys: apt-webkit-ubuntu-24.04-playwright-1.63.0-
+      - name: apt 캐시 넣기(webkit, 지문이 맞는 파일만)
+        if: matrix.browser == 'webkit'
+        run: bash tools/qa/apt-cache.sh in ~/apt-webkit
       - name: 시험 도구(판 고정, ${{ matrix.browser }})
         run: |
           retry(){ for i in 1 2 3; do "$@" && return 0; echo "::warning title=시험 도구::실패 또는 시간 넘김($i/3): $* — $((i*20))초 뒤 다시"; [ $i -lt 3 ] && sleep $((i*20)); done; echo "::error title=시험 도구::3번 모두 실패: $*"; return 1; }
           retry timeout -k 15 180 pip install openpyxl==3.1.5
           retry timeout -k 15 180 npm i -g playwright@1.63.0
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
-          retry sudo env "PATH=$PATH" timeout -k 15 300 sh -c 'dpkg --configure -a && playwright install-deps ${{ matrix.browser }}'
+          retry sudo env "PATH=$PATH" timeout -k 15 ${{ matrix.browser == 'webkit' && 600 || 300 }} sh -c 'dpkg --configure -a && playwright install-deps ${{ matrix.browser }}'
           retry timeout -k 15 300 playwright install ${{ matrix.browser }}
+      - name: apt 캐시 모으기(webkit)
+        id: aptout
+        if: matrix.browser == 'webkit' && steps.apt.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bash tools/qa/apt-cache.sh out ~/apt-webkit
+      - name: apt 캐시 저장(webkit)
+        if: matrix.browser == 'webkit' && steps.apt.outputs.cache-hit != 'true' && steps.aptout.outcome == 'success'
+        uses: actions/cache/save@v4
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          path: ~/apt-webkit
+          key: apt-webkit-ubuntu-24.04-playwright-1.63.0-${{ env.APT_WEEK }}
       - name: 전체 자동 점검(버튼 누르기)
         env:
           QA_BROWSER: ${{ matrix.browser }}

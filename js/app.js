@@ -4713,7 +4713,7 @@
     const W0 = st.inspWk;
     if (!W0 || W0.today !== today || W0.days !== c.days || (!W0.busy && Date.now() - W0.at > INSP_WK_MS)) inspWkLoad();
     const W = st.inspWk; if (!W.docs) return W.err ? { err: W.err } : { busy: true };
-    const M = boardM(), rooms = Object.keys(M.rooms).filter(id => !nsOf(id)).map(id => ({ id }));
+    const M = boardM(), fb = fixB(), rooms = Object.keys(M.rooms).filter(id => !nsOf(id) && (!fb || M.rooms[id].b === fb)).map(id => ({ id }));   // 2026-12-24 Ops 11기: 한 동만 맡는 키핑(결정 200)은 자기 동만 — 수도 목록도
     const L = H.overdue(c, rooms, W.docs.filter(d => d && d.date !== today).concat(Object.values(st.svc || {})), today) || [];
     return { err: W.err || "", list: L.map(x => ({ id: x.id, r: M.rooms[x.id], ooo: !!oooOf(x.id) })).sort((a, b) => (a.r.b === b.r.b ? 0 : a.r.b < b.r.b ? -1 : 1) || String(a.r.no).localeCompare(String(b.r.no), "ko", { numeric: true })) };
   }

@@ -317,6 +317,8 @@ const sayYes = page => page.evaluate(() => { const L = window.__no || []; if (wi
     rec('⑨-2 휴대폰 배정 화면: 누르는 곳 모두 44px 이상 · 옆으로 넘치지 않음 · 한 줄에 방 칸 4개 이상', !!bb && Math.min(...bb.btnH) >= 44 && ov <= 0 && Math.floor(390 / (bb.tiles[0].w + 8)) >= 4, bb ? `가장 낮은 것 ${Math.min(...bb.btnH)}px · 방 칸 ${bb.tiles[0].w}×${bb.tiles[0].h} · 넘침 ${ov}` : '');
     await pickP(page, 'u:u-b'); await tap(page, annexOut[0]);
     const S = await svcDocs(page);
+    { const c = await page.evaluate(() => { const t = document.querySelector('#asgBoard .asgtile.mine'), n = t && t.querySelector('span'); return t ? { t: n.textContent, w: Math.round(t.getBoundingClientRect().width), cut: n.scrollWidth > n.clientWidth || n.scrollHeight > n.clientHeight + 1, ck: getComputedStyle(t.querySelector('b'), '::after').content } : null; });
+      rec('⑨-5 휴대폰: 고른 사람의 방 칸에 이름이 잘리지 않음 · ✔는 호수 옆', !!c && c.t === '김민지' && !c.cut && /✔/.test(c.ck), JSON.stringify(c)); }
     // 방을 내려가도 사람 줄과 아래 줄이 화면에 남는지
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight * 0.5)); await page.waitForTimeout(300);
     const stick = await page.evaluate(() => { const p = document.querySelector('#asgBoard .asgb-p').getBoundingClientRect(), f = document.querySelector('#asgBoard .asgb-foot').getBoundingClientRect(); return { p: Math.round(p.top), f: Math.round(innerHeight - f.bottom) }; });

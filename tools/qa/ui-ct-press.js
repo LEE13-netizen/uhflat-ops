@@ -40,7 +40,9 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
       await set(page, { status: 'held', code: 'exists', msg: '그날 청소표가 이미 있습니다 — 덮어쓰지 않습니다' }); await reopen(page); v = await txt(page);
       rec('④ 이미 있음: 다시 만들기 단추 없이 "이미 있는 1203 청소표를 여세요"', /덮어쓰지 않습니다/.test(v.t) && /이미 있는 「1203 청소표」/.test(v.t) && !v.big.length, v.t.slice(0, 200));
       await set(page, { status: 'wait', req_at: new Date(Date.parse(D + 'T23:10:00+09:00')).toISOString() }); await reopen(page); v = await txt(page);
-      rec('④ 12분 넘게 그대로 = 스크립트 멈춤 → 손으로 만들기 안내', /12분이 지나도 시작되지 않았습니다/.test(v.t) && /손으로 만들기/.test(v.t), v.t.slice(0, 200));
+      rec('④ 12분 넘게 그대로 = 스크립트 멈춤 → 손으로 만들기 안내', /시간이 지나도 시작되지 않았습니다/.test(v.t) && /손으로 만들기/.test(v.t), v.t.slice(0, 200));
+      await set(page, { status: 'wait', req_at: new Date(Date.parse(D + 'T14:10:00+09:00')).toISOString() }); await page.clock.setFixedTime(new Date(D + 'T14:20:00+09:00')); await reopen(page); v = await txt(page);
+      rec('④ 낮에 누름(14:10): "15:00쯤 시작(낮에는 1시간에 한 번)" · 멈춤으로 보지 않음', /1203 청소표 접수 · 15:00쯤 시작/.test(v.t) && !/시작되지 않았습니다/.test(v.t), v.t.slice(0, 200)); await page.clock.setFixedTime(new Date(D + 'T23:40:00+09:00'));
       await set(page, null); await reopen(page); await page.evaluate(() => { window.__ctmFakeMake.deny = '내일 청소표는 야간 프론트(야간 시간) · 프론트 부서장 · OWNER만 만들 수 있습니다'; });
       await page.click('.ctm-big'); await page.waitForTimeout(500); v = await txt(page);
       rec('④ 서버 거절 문구를 그대로 보임 · 단추는 남음', /야간 프론트\(야간 시간\)/.test(v.t) && v.big.length === 1, v.t.slice(0, 200));

@@ -3741,6 +3741,8 @@
     } catch (e) { const m = String((e && e.message) || ""); C.one.no = /[가-힣]/.test(m) ? m : "요청을 보내지 못했습니다 — 인터넷을 확인하고 다시 눌러 주세요"; }
     C.one.sending = false; if (st.ctm === C) ctmRead(C);
   }
+  // 스크립트가 묻는 때(tools/gsheet-push makeAsk_): 22~07시 5분마다 · 낮은 정시 뒤 첫 실행. 누른 시각 → 시작해야 하는 시각(ms)
+  const ctmStart = at => { const d = new Date(at), h = d.getHours(); return h >= 22 || h < 7 ? at + 5 * 60e3 : new Date(d.getFullYear(), d.getMonth(), d.getDate(), h + 1, 5).getTime(); };
   // 맨 위 큰 단추 하나 → 만드는 중 → 만들었습니다 [구글에서 열기] + 사람이 볼 것. 다음 할 일은 늘 한 줄
   function ctmOneBox(C, yw) {
     const T = C.T, one = C.one || {}, name = `${T.slice(5, 7)}${T.slice(8, 10)} 청소표`, r = one.row, hm = t => t ? new Date(t).toTimeString().slice(0, 5) : "";
@@ -3759,9 +3761,9 @@
         + (see ? `<div class="ctm-chk"><h3>열어서 볼 것</h3><ul>${see}</ul></div>` : "") + `<p class="sub">다음 → 키핑 부서장이 담당을 적습니다.</p><p class="sub">이 날짜는 이미 만들었습니다. 다시 만들려면 구글 휴지통에서 되살리거나 아래 「안 될 때 손으로 만들기」를 쓰세요.</p>`;
     }
     if (r && (r.status === "wait" || r.status === "retry")) {
-      const late = Date.now() - Date.parse(r.req_at) > 12 * 60e3 && r.status === "wait";
-      return late ? vd("bad", "12분이 지나도 시작되지 않았습니다", "구글 스크립트가 멈춘 것 같습니다 → 아래 「안 될 때 손으로 만들기」로 만들고 부서장에게 알려 주세요") + no
-        : vd("wait", `${name} 만드는 중 · 최대 5분`, r.status === "retry" ? `${r.msg || ""} · 다시 누르지 않아도 됩니다` : `${r.req_name ? r.req_name + " · " : ""}${hm(r.req_at)}에 누름 · 이 화면을 닫아도 만들어집니다`) + no;
+      const at = Date.parse(r.req_at), by = ctmStart(at), late = Date.now() > by + 7 * 60e3 && r.status === "wait", day = by - at > 5 * 60e3;
+      return late ? vd("bad", "시간이 지나도 시작되지 않았습니다", "구글 스크립트가 멈춘 것 같습니다 → 아래 「안 될 때 손으로 만들기」로 만들고 부서장에게 알려 주세요") + no
+        : vd("wait", day && r.status === "wait" && Date.now() < by ? `${name} 접수 · ${hm(by - 5 * 60e3)}쯤 시작(낮에는 1시간에 한 번)` : `${name} 만드는 중 · 최대 5분`, r.status === "retry" ? `${r.msg || ""} · 다시 누르지 않아도 됩니다` : `${r.req_name ? r.req_name + " · " : ""}${hm(r.req_at)}에 누름 · 이 화면을 닫아도 만들어집니다`) + no;
     }
     if (r && r.status === "held") return vd("bad", "만들지 않았습니다", r.msg || "") + no + (r.code === "exists" ? `<p class="sub">이미 있는 「${esc(name)}」를 구글 드라이브에서 여세요.</p>` : btn("확인했으면 다시 만들기"));
     return no + btn(`${name} 만들기`);

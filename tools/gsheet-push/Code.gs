@@ -865,13 +865,26 @@ function paintRows_(fileId, kinds, todays, vias, more) {
 //   실제 청소표 폴더에 만드는 것은 이 코드에서 꺼 둔다(대조 뒤 Ops · 대표 확인하고 켬). 손으로 만든 "MMDD 청소표"는 서버가 보고 187대로 판단한다.
 //   차례(서울 01:00~07:00, 날짜마다 한 번): 서버 make(대상 날짜 · 그날 파일 · 전날 파일) → go면 전날 실제 청소표를 시험 폴더로 복사 · 13행 아래 지움(copyClear_)
 //   → 서버가 준 칸 · 날짜 쓰기 → 연락처(189, fillContacts_ — 구글 안에서만) → made(파일 이름 · 줄 수). 구글 오류는 makefail(종류만). 로그 · 서버에 손님 값 없음.
+// 지금 물을 때인가(하루 실행 한도 90분 — 2026-12-24 Ops: 5분마다 하루 288번은 부담). 야간 프론트가 누르는 22~07시에만 5분마다(하루 최대 108번, 만든 뒤에는 멈춤),
+//   낮(OWNER · 부서장)은 1시간에 1번(정시 뒤 첫 실행). 화면(js/app.js ctmOneBox)의 "최대 5분 / 다음 정시" 문구와 같은 시각
+function makeAsk_() {
+  var h = kstHour_();
+  if (P.getProperty('MAKE_OFF') === new Date(Date.now() + 2 * 3600e3 + 864e5).toISOString().slice(0, 10)) return false;   // 서버 targetDate와 같은 식
+  if (+(P.getProperty('MAKE_NEXT') || 0) > Date.now()) return false;
+  if (h >= DAY_END || h < NIGHT_END) return true;
+  if (P.getProperty('MAKE_SLOT') === hourSlot_()) return false;
+  P.setProperty('MAKE_SLOT', hourSlot_()); return true;
+}
 function makeTick_(secret) {
   var url = OPS_URLS.prod, pend = JSON.parse(P.getProperty('MAKE_POST') || 'null');
   if (pend) {   // 이름까지 바꿨는데 OPS에 알리지 못한 경우: 다시 만들지 않고 결과만 다시 알림(1시간 지나면 그만)
     if (Date.now() - pend.at > 3600e3) P.setProperty('MAKE_POST', 'null');
     else { post_(url, secret, pend); P.setProperty('MAKE_POST', 'null'); return '만들기: 만든 결과를 다시 알림'; }
   }
-  var q = post_(url, secret, { step: 'makeq' });   // 5분마다 짧게 묻는다 — 만들 것이 없으면 구글은 부르지 않음
+  if (!makeAsk_()) return '';
+  var q = post_(url, secret, { step: 'makeq' });   // 짧게 묻는다 — 만들 것이 없으면 구글은 부르지 않음
+  if (q && q.done) P.setProperty('MAKE_OFF', q.done);          // 이 날짜는 이미 만듦 → 07:00에 날짜가 바뀔 때까지 묻지 않음
+  if (q && q.off) P.setProperty('MAKE_NEXT', String(Date.now() + 3600e3));   // 버튼이 꺼져 있음 → 1시간 뒤에 다시
   if (!q || !q.want) return '';
   var date = q.date, y = new Date(Date.parse(date + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
   if (q.real) return makeReal_(secret, date, y, false);
@@ -985,6 +998,7 @@ function makeReal_(secret, date, y, trial) {
     if (trial) return '연습: ' + say;
     var k = JSON.parse(P.getProperty('MAKE_FAILS') || 'null'), n = k && k.d === date ? k.n + 1 : 1;
     var r = post_(url, secret, { step: 'makefail', date: date, code: code, n: n });
+    P.setProperty('MAKE_SLOT', '');
     P.setProperty('MAKE_FAILS', JSON.stringify({ d: date, n: n >= 2 || (r && r.held) ? 0 : n }));
     return '만들기: ' + say;
   };
@@ -996,6 +1010,7 @@ function makeReal_(secret, date, y, trial) {
     if (yc.length === 1) { Y = makeRead_(yc[0].id); if (!Y) return fail('cols', '전날 청소표 칸 위치가 다름'); }
     var dn = function (b) { return Y ? Object.keys(Y[b].room).filter(function (no) { return Y[b].room[no].done; }) : []; };
     var r = post_(url, secret, { step: 'make', date: date, try: trial || undefined, files: by(cleanName_(date)), yfiles: by(cleanName_(y)), chains: found.chains, yid: yc.length === 1 ? yc[0].id : '', ydone: { main: dn('main'), annex: dn('annex') } });
+    if (r.status === 'retry') P.setProperty('MAKE_SLOT', '');   // 낮에도 다시 해 볼 것은 5분 뒤에
     if (r.status !== 'go') return (trial ? '연습: ' : '만들기: ') + r.status + (r.code ? '(' + r.code + ')' : '') + (trial && r.msg ? ' — ' + r.msg : '');
     if (!r.real || r.date !== date || r.name !== cleanName_(date) || !Y || r.template !== yc[0].id || !r.folder || r.folder !== (yc[0].parents || [])[0]) return fail('script', '서버 답이 예상과 다름');
     if (trial) {   // 연습은 시험 폴더(가장 최근 「자동 생성 시험 …」 · test.ver 파일이 있는 곳)에만
@@ -1061,7 +1076,7 @@ function makeReal_(secret, date, y, trial) {
     var done = { step: 'made', date: date, name: r.name, main: r.main, annex: r.annex, resv_at: r.resv_at, fid: tmp, chk: chk, at: Date.now() };
     tmp = '';   // 이제 실제 청소표 — 뒤에서 오류가 나도 버리지 않는다
     P.setProperty('MAKE_POST', JSON.stringify(done)); P.setProperty('MAKE_FAILS', 'null');
-    post_(url, secret, done); P.setProperty('MAKE_POST', 'null');
+    post_(url, secret, done); P.setProperty('MAKE_POST', 'null'); P.setProperty('MAKE_OFF', date);
     return '만들기: 만듦(' + line + ')';
   } catch (e) {
     if (!tmp && P.getProperty('MAKE_POST') && P.getProperty('MAKE_POST') !== 'null') throw e;   // 만든 뒤 알림만 실패 — 다음 실행이 다시 알림

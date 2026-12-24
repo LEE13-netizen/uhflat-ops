@@ -348,9 +348,12 @@ Deno.serve(async (req) => {
   const t0 = Date.now();
   if (b.step === "plan") return json(200, { status: "plan", q: CORE.driveQuery(t0), fields: FIELDS, make: await makePlan(admin, t0).catch(() => null) });
   if (b.step === "make") { try { return json(200, await makeStep(admin, b, t0)); } catch (_e) { console.error("gsheet-sync: 만들기 확인 실패"); return json(200, { status: "fail" }); } }
-  if (b.step === "makeq") {   // 5분마다 짧게 묻는다: 만들 것이 있나(구글 · 예약표를 읽기 전)
+  if (b.step === "makeq") {   // 짧게 묻는다: 만들 것이 있나(구글 · 예약표를 읽기 전). off = 꺼짐(1시간 뒤 다시 묻게) · done = 이 날짜는 이미 만듦(그날은 묻지 않게)
+    if (!Deno.env.get("GDRIVE_CLEAN_TEMPLATE") && Deno.env.get("CLEAN_MAKE_BUTTON") !== "on") return json(200, { status: "ok", want: "", off: true });
     const mk = await makePlan(admin, t0).catch(() => null);
-    return json(200, { status: "ok", want: mk ? mk.why : "", real: !!(mk && mk.real), date: mk ? mk.date : "" });
+    if (mk) return json(200, { status: "ok", want: mk.why, real: !!mk.real, date: mk.date });
+    const d = MK.targetDate(t0), { data: r } = await admin.from("clean_make").select("status").eq("branch_id", "SEOCHO").eq("date", d).maybeSingle();
+    return json(200, { status: "ok", want: "", done: r && r.status === "made" ? d : undefined });
   }
   if (b.step === "made" || b.step === "makefail") {   // 스크립트가 만든 결과 · 구글 오류 종류만(고정 목록)
     const d = String(b.date || "");

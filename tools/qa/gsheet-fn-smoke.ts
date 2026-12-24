@@ -300,11 +300,11 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
     const now = () => new Date().toISOString(), yF = { id: "YDAY", name: yN, createdTime: now(), modifiedTime: now(), parents: ["M12"] };
     const args = (x: any = {}) => Object.assign({ step: "make", date: tgt, files: [], yfiles: [yF], chains: { YDAY: chain, NEW: chain }, yid: "YDAY", ydone: { main: [], annex: [] } }, x);
     MKS.row = { status: "wait", auto: false, req_at: now() };
-    let q = await post({ step: "makeq" }); ok(q.status === "ok" && q.want === "", "버튼 꺼짐(비밀 없음): 요청이 있어도 만들지 않음");
+    let q = await post({ step: "makeq" }); ok(q.status === "ok" && q.want === "" && q.off === true, "버튼 꺼짐(비밀 없음): 요청이 있어도 만들지 않음");
     q = await post(args()); ok(q.status === "none", "버튼 꺼짐: make도 거절");
     Deno.env.set("CLEAN_MAKE_BUTTON", "on");
     q = await post({ step: "makeq" }); ok(q.want === "req" && q.real === true && q.date === tgt && !("q" in q), "버튼 켬 + 요청 → makeq = req · 만들 날짜");
-    const keep = MKS.row; MKS.row = null; q = await post({ step: "makeq" }); ok(q.want === "", "버튼 켬 + 요청 없음 → 새벽이라도 자동으로 만들지 않음(257)"); MKS.row = keep;
+    const keep = MKS.row; MKS.row = null; q = await post({ step: "makeq" }); ok(q.want === "" && !q.done && !q.off, "버튼 켬 + 요청 없음 → 새벽이라도 자동으로 만들지 않음(257)"); MKS.row = { status: "made", auto: false }; q = await post({ step: "makeq" }); ok(q.want === "" && q.done === tgt, "이미 만든 날짜 → done(그날은 다시 묻지 않게)"); MKS.row = keep;
     MKS.resv = { last_ok_at: new Date(Date.now() - 5 * 60e3).toISOString(), fail_streak: 0 };
     q = await post(args()); ok(q.status === "go" && q.real === true && q.name === nm && q.template === "YDAY" && q.folder === "M12" && q.date === tgt && q.serial > 46000 && q.main === 2 && q.annex === 1, "버튼: 실제 이름 「" + q.name + "」 · 바탕 = 전날 청소표 · 전날 폴더");
     q = await post(args({ files: [fileT] })); ok(q.status === "held" && q.code === "exists" && last("gsheet_make_mark")!.body.p.code === "exists", "그날 파일이 이미 있음 → 만들지 않음(덮어쓰지 않음)");

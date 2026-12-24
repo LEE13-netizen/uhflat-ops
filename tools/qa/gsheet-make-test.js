@@ -89,6 +89,7 @@ function world(o) {
   const api = new Function(...Object.keys(env), '__stays', src + '\nresvStays_ = function () { return __stays; };\nreturn { sync, makeTry, fixedOf_, fixedSusp_, makeTick_ };')(...Object.values(env), o.stays);
   W.tick = () => api.makeTick_(props.SYNC_SECRET); return Object.assign(W, api);
 }
+const asks = W => W.ops.filter(b => b.step === 'makeq').length;
 const live = (W, n) => Object.entries(W.F).filter(([, f]) => !f.trashed && f.name === n), rowOf = (t, no, b) => { const L = b === 'main' ? 'F' : 'D'; for (let r = 13; r < 160; r++) if (String(t.v[L + r]) === String(no)) return r; return 0; };
 const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|010-|fakeline|fakewc|fakekt|1234-5678|@mail/;
 
@@ -134,6 +135,14 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   const off = world({ want: '' }); off.tick(); ok(off.ops.length === 1 && !off.writes.length, '요청이 없으면 서버에 짧게 묻기 1번뿐(구글 안 부름)');
   const au = world({ now: '2026-12-25T01:05:00', want: 'auto', real: false, server: (w, b) => b.step === 'make' ? { status: 'go', real: true, date: b.date, name: '1225 청소표', template: 'Y1', folder: 'D12', writes: [], main: 0, annex: 0 } : null }); au.tick();
   ok(!au.writes.length && live(au, '1225 청소표').length === 1 && !au.marks.some(m => m.status === 'made'), '새벽 자동(want = auto) 길은 서버가 실제 이름을 주어도 아무것도 만들지 않음(257 = 가 · 499 = 버튼만)');
+  // 묻는 횟수(하루 실행 한도): 하루 288번 → 야간 108번 + 낮 15번이 최대, 만든 뒤에는 멈춤, 꺼져 있으면 1시간에 1번
+  const dayOf = (o, h0) => { const w = world(Object.assign({ now: '2026-12-24T' + h0 + ':00:30', want: '' }, o)); for (let i = 0; i < 288; i++) { w.tick(); w.now += 3e5; } return asks(w); };
+  const nMax = dayOf({}, '07'), nOff = dayOf({ server: (w, b) => b.step === 'makeq' ? { status: 'ok', want: '', off: true } : null }, '07'), nDone = dayOf({ server: (w, b) => b.step === 'makeq' && w.now > K('2026-12-25T00:30:00') ? { status: 'ok', want: '', done: '2026-12-25' } : null }, '07');
+  ok(nMax === 123 && nOff <= 24 && nDone <= 47, `하루 묻기: 아무도 안 누름 ${nMax}번(야간 108 + 낮 15) · 00:30에 만든 날 ${nDone}번 · 꺼짐 ${nOff}번`);
+  const dy = world({ now: '2026-12-24T14:03:00', want: '' }); dy.tick(); dy.o.want = 'req'; for (let i = 0; i < 11; i++) { dy.now += 3e5; dy.tick(); } const before = dy.writes.length; dy.now += 3e5; dy.tick();
+  ok(!before && dy.marks[0] && dy.marks[0].status === 'made', '낮에 누름(14:05) → 15시 첫 실행에 만듦');
+  const rt = world({ now: '2026-12-24T14:03:00', google: (w, u, m) => m === 'post' && /:batchUpdate/.test(u) && !/values:/.test(u) ? [500] : null }); rt.tick(); rt.now += 3e5; rt.tick();
+  ok(rt.marks.map(m => m.status).join() === 'retry,held', '낮에 구글 오류 → 1시간을 기다리지 않고 5분 뒤 한 번 더');
   const nc = world({ stays: null }); nc.tick(); ok(MK.readMade(nc.marks[0].msg).c && nc.marks[0].status === 'made', '예약표에서 연락처를 못 읽으면 표는 만들고 "연락처 못 넣음"을 알림'); }
 
 // ---- ③ 알림 실패 · 달 바뀜 · 연습 ----

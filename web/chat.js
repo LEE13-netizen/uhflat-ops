@@ -35,7 +35,7 @@
   const SEND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
 
   const S = {
-    on: false, ready: false, off: false, msgs: new Map(), order: [], minId: null, maxId: 0, more: true,
+    on: false, ready: false, off: false, msgs: new Map(), order: [], minId: null, maxId: 0, syncId: 0, more: true,
     lastRead: 0, readSent: 0, unread: 0, chip: null, open: false, pending: new Map(), people: [], mentions: new Set(),
     ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), aiDone: new Set(), refSeen: new Map(), dirty: new Set(), dirtyT: null, readT: null, refBusy: false, refAgain: false, fail: new Map(), how: new Map(), need: new Map(), needOnly: false,
     pins: new Map(), pinMsg: new Map(), pinOff: false,
@@ -110,7 +110,7 @@
     const { data, error } = await OPS.SB.from("chat_msgs").select(COLS).order("id", { ascending: false }).limit(PAGE);
     if (error) throw error;
     S.more = (data || []).length === PAGE;
-    put(data); aiCatch();
+    put(data); S.syncId = S.maxId; aiCatch();
   }
   async function loadOlder() {
     if (S.busyOld || !S.more || S.minId == null) return;
@@ -122,14 +122,27 @@
     } catch (e) { S.msg = "이전 글을 불러오지 못했습니다."; }
     S.busyOld = false; paint(true);
   }
-  // 다시 붙으면 "마지막으로 받은 글 다음"을 한 번 읽어 빠진 것을 채운다(설계 10장)
+  // 빠진 글 채우기(설계 10장). [web] 2026-12-24 50명 점검 12장: 실시간으로 받은 가장 큰 번호(maxId)가 아니라 "빠짐없이 읽은 번호"(syncId) 다음부터 읽는다
+  //   — 예전에는 빠진 글 뒤에 새 글이 하나라도 오면 maxId가 넘어가 그 글이 새로 열 때까지 안 보였다. 앞 30개를 겹쳐 읽어 늦게 저장된 글 · 그 사이 바뀐 글(지움 · 해석)도 맞춘다
+  let cuBusy = false, cuMore = false;
   async function catchUp() {
     if (!S.ready) return;
+    if (cuBusy) { cuMore = true; return; }   // 읽는 중에 또 부르면 끝난 뒤 한 번 더(실제 준비됨 신호를 놓치지 않게)
+    cuBusy = true;
     try {
-      const { data, error } = await OPS.SB.from("chat_msgs").select(COLS).gt("id", S.maxId).order("id", { ascending: true }).limit(500);
-      if (error) throw error;
-      if (data && data.length) { put(data); aiCatch(); paint(); }
+      let from = Math.max(0, S.syncId - 30), diff = false;
+      for (let k = 0; k < 10; k++) {
+        const { data, error } = await OPS.SB.from("chat_msgs").select(COLS).gt("id", from).order("id", { ascending: true }).limit(500);
+        if (error) throw error;
+        const L = data || []; if (!L.length) break;
+        const news = L.filter(r => { const o = S.msgs.get(r.id); return !o ? r.id > S.syncId || r.id >= (S.minId || 0) : JSON.stringify(o) !== JSON.stringify(r); });
+        if (news.length) { put(news); diff = true; }
+        from = L[L.length - 1].id; S.syncId = Math.max(S.syncId, from);
+        if (L.length < 500) break;
+      }
+      if (diff) { aiCatch(); paint(); }
     } catch (e) {}
+    cuBusy = false; if (cuMore) { cuMore = false; return catchUp(); }
   }
   async function loadRead() {
     if (!personal()) { try { S.lastRead = +(localStorage.getItem("ops.chat.read." + me()) || 0); } catch (e) {} return; }
@@ -144,11 +157,11 @@
   }
   function subscribe() {
     if (S.ch) return;
-    S.ch = OPS.SB.channel("chat:msgs")
+    S.ch = OPS.rtChannel(OPS.SB, "chat:msgs", c => c
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_msgs" }, p => { put([p.new]); arrived(p.new); })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { put([p.new]); aiMake(p.new); if (p.new && (p.new.ref_id || multiOf(p.new) || cleanOf(p.new))) soon(p.new.id); if (p.new && S.pins.has(p.new.id)) pinsChanged(); if (S.open) paint(); })
-      .on("postgres_changes", { event: "*", schema: "public", table: "chat_pins" }, () => loadPins())
-      .subscribe(s => { if (s === "SUBSCRIBED") { catchUp(); loadPins(); } });
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_pins" }, () => loadPins()),
+      why => { if (why !== "tick") loadPins(); return catchUp(); });   // 구독 응답 · 실제 준비됨 · 1분 안전망(OPS.rtChannel)
   }
   // AI 결과가 오면(서버가 parse_src = ai로 채움) 내 글이면 이 화면이 기록을 만든다 — 규칙 해석과 같은 길(단톡 재생 F3). 글 하나에 한 번만.
   //   화면을 닫았거나 이 기기가 꺼져 있으면 못 만든다 → 3분 뒤 「확인 필요 · 기록을 만들지 못함」 [다시 만들기](그대로). 다시 열면 10분 안의 내 글은 한 번 더 봄(aiCatch)

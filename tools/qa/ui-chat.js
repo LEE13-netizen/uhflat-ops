@@ -73,7 +73,7 @@ async function boot(b, auth, opt) {
           if (window.__dlBroken > 0) { window.__dlBroken--; return { data: new Blob(['not an image'], { type: 'image/jpeg' }), error: null }; }
           const b = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), c => c.charCodeAt(0));
           return { data: new Blob([b], { type: 'image/gif' }), error: null }; } }; } },
-      channel() { const c = { h: {}, on(ev, f, cb) { c.h[f.event] = cb; return c; }, subscribe(cb) { window.__ch = c; setTimeout(() => cb && cb('SUBSCRIBED'), 0); return c; } }; return c; }
+      channel() { const c = { h: {}, on(ev, f, cb) { if (ev === 'system') c.sys = cb; else c.h[f.event] = cb; return c; }, subscribe(cb) { if (c.h.INSERT || !window.__ch) window.__ch = c; (window.__chs = window.__chs || []).push(c); setTimeout(() => cb && cb('SUBSCRIBED'), 0); return c; } }; return c; }
     };
   }, [auth, ROWS, opt]);
   if (!(await page.evaluate(() => !!window.OPS_CHAT))) {
@@ -96,6 +96,16 @@ const push = (page, row) => page.evaluate(r => { const x = Object.assign({ lang:
     // ① 0074 전
     { const { ctx, page } = await boot(b, { dept: 'FO' }, { missing: true });
       rec('① 0074 전 단추 없음', !(await page.locator('#chatBtn').count()) && !(await vis(page, '#chatFab')), 'chatBtn ' + (await page.locator('#chatBtn').count()));
+      await ctx.close(); }
+
+    // ⑤-b 실시간이 놓친 글(50명 점검 12장): 글 21은 알림이 안 옴 → 22가 먼저 옴 → 서버 "실제 준비됨"이 오면 21도 보임 · 지운 글도 맞춰짐
+    { const { ctx, page } = await boot(b, { dept: 'FO', uid: 'u-me', name: '시험' }, { read: 14 });
+      await page.locator('#chatBtn').click(); await page.waitForTimeout(300);
+      await page.evaluate(() => { const d = { lang: null, tr: null, parse: null, photos: [], deleted_at: null, rooms: [], mention_uids: [], mention_depts: [], bld: 'common', kind: 'user', uid: 'u-hk1', name: '시험메이드', dept: 'HK', at: new Date().toISOString() };
+        window.__rows.push(Object.assign({ id: 21, body: '놓친 글 하나' }, d)); const n = Object.assign({ id: 22, body: '그다음 글' }, d); window.__rows.push(n); window.__ch2 = window.__chs.find(c => c.h.INSERT); window.__ch2.h.INSERT({ new: n }); Object.assign(window.__rows.find(r => r.id === 12), { body: '', deleted_at: d.at }); });
+      await page.waitForTimeout(300); const t1 = await page.locator('#chatFeed').innerText();
+      await page.evaluate(() => window.__ch2.sys({ extension: 'postgres_changes', status: 'ok' })); await page.waitForTimeout(500); const t2 = await page.locator('#chatFeed').innerText();
+      rec('⑤-b 놓친 글: 서버 준비됨 뒤 채워짐 · 그 사이 지운 글도 반영', !/놓친 글 하나/.test(t1) && /그다음 글/.test(t1) && /놓친 글 하나/.test(t2) && t2.indexOf('놓친 글 하나') < t2.indexOf('그다음 글') && !/1713 생수 3병/.test(t2), t2.slice(-160).replace(/\s+/g, ' '));
       await ctx.close(); }
 
     // ②~⑤ · ⑧ · ⑨ 프론트(PC)

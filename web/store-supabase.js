@@ -58,6 +58,20 @@
       }
       return out;
     }
+    // [web] 2026-12-24 모음 여러 개를 요청 하나로(전체 받기 때 모음 수만큼 나가던 요청을 1번으로, 1,000줄 넘으면 나눠 받음).
+    //   보이는 줄은 모음마다 받을 때와 같다: 서버 권한(RLS)이 줄마다 따로 판정하고, 여기서는 모음 이름으로 고르기만 한다(시험 tools/qa/sql/hub-one-read-local-test.sql).
+    //   모음 이름 순서로 오므로, 다음 모음 줄이 보이면 앞 모음은 다 받은 것 → 큰 모음을 기다리지 않고 done(모음, 목록)으로 먼저 알린다
+    async function fetchCols(cols, done) {
+      const N = 1000, got = new Set(); let now = null, list = [];
+      const end = () => { if (now != null) { got.add(now); done(now, list); } };
+      for (let from = 0; ; from += N) {
+        const { data, error } = await sb.from(T).select("col,id,data,updated_at").in("col", cols).order("col").order("id").range(from, from + N - 1);
+        if (error) throw fail(error, "불러오기");
+        data.forEach(r => { r.updated_at && seenAt(r.updated_at); if (r.col !== now) { end(); now = r.col; list = []; } list.push(row(r)); });
+        if (data.length < N) break;
+      }
+      end(); cols.forEach(c => { if (!got.has(c)) done(c, []); });
+    }
     // [web] 한 값으로 걸러 서버에서 한 번 받기(구독 없음). 실패하면 오류를 낸다(빈 목록으로 바꾸지 않는다)
     async function fetchWhere(c, field, value) {
       const out = []; const N = 1000;
@@ -117,18 +131,27 @@
     // 받기 도중에 온 알림 · 내 저장은 받기가 끝난 뒤 다시 얹는다(받은 목록이 그보다 옛것일 수 있어서)
     const put = (m, id, v) => { if (v == null) m.delete(id); else m.set(id, v); };
     function loader(t, fetch) {
-      return () => { const g = t.gen = (t.gen || 0) + 1; t.buf = [];
-        return fetch().then(list => { if (g !== t.gen) return false; const m = new Map(list.map(x => [x.id, x])); (t.buf || []).forEach(([id, v]) => put(m, id, v)); t.buf = null; t.map = m; t.ready = true; t.emit(); return true; },
+      return from => { const g = t.gen = (t.gen || 0) + 1; t.buf = [];
+        return (from || fetch()).then(list => { if (g !== t.gen) return false; const m = new Map(list.map(x => [x.id, x])); (t.buf || []).forEach(([id, v]) => put(m, id, v)); t.buf = null; t.map = m; t.ready = true; t.emit(); return true; },
           e => { if (g === t.gen) t.buf = null; throw e; }); };
     }
     const feed = (t, id, v) => { put(t.map, id, v); if (t.buf) t.buf.push([id, v]); };
     // 한 모음 받기 → 새 목록이 들어갔으면 true. 실패 처리(오류 알림 · 거르기 대신 전체 구독)는 모음마다 fail이 한다
-    const loadOne = t => t.load().then(ok => { if (ok) t.lastErr = ""; return ok; }, e => { t.fail(e); return false; });
+    const loadOne = (t, from) => t.load(from).then(ok => { if (ok) t.lastErr = ""; return ok; }, e => { t.fail(e); return false; });
+    // 모음(hubs)은 요청 하나로 받아 나눠 준다. 그 요청이 실패하면 아직 못 받은 모음만 예전처럼 하나씩(망 끊김이면 하나씩도 안 되므로 그대로 실패)
+    //   → 한 모음 때문에 나머지가 안 보이는 일이 없게
+    function loadHubs(H) {
+      const cols = Object.keys(H); if (cols.length < 2) return cols.map(c => loadOne(H[c]));
+      const res = {}, left = new Set(cols), out = cols.map(c => loadOne(H[c], new Promise((ok, no) => { res[c] = { ok, no }; })));
+      fetchCols(cols, (c, list) => { if (left.delete(c)) res[c].ok(list); }).catch(e => {
+        left.forEach(c => { if (e && e.kind === "net") res[c].no(e); else fetchAll(c).then(res[c].ok, res[c].no); }); });
+      return out;
+    }
     function loadAll(fast) {
       if (batch && mono() - batch.t0 < (fast ? RE.stable : RE.stale)) { again = true; return; }   // 받는 중 → 끝난 뒤 바뀐 줄만 한 번 더
       lastLoad = lastDelta = Date.now(); soonAt = 0; jit = 0.9 + Math.random() * 0.2;
-      const b = batch = { max: 0, t0: mono() }, L = parts();
-      Promise.all(L.map(loadOne)).then(oks => {
+      const b = batch = { max: 0, t0: mono() }, L = parts();   // parts() = 모음 먼저, 그다음 날짜로 거른 목록(순서 같음)
+      Promise.all([...loadHubs(Object.assign({}, hubs)), ...[...wheres].map(w => loadOne(w))]).then(oks => {
         if (batch !== b) return; batch = null;
         // 못 받은 모음이 옛 목록을 들고 있으면 시작점을 옮기지 않는다(그 모음의 빠진 줄은 다음 바뀐 줄 받기가 채움). 한 번도 못 받은 모음은 따로 새로 받으므로 상관없다
         if (b.max && L.every((t, i) => oks[i] || !t.ready || t.alive === false)) cur = Math.max(cur, b.max - (mono() - b.t0));   // 모음마다 읽은 순간이 달라 걸린 시간만큼 앞으로 당겨 둠

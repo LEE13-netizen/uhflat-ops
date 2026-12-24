@@ -37,13 +37,14 @@ let stepErr = {}; const err = k => { k = String(k).slice(0, 140); out.errors[k] 
 const takeErr = () => { const e = stepErr; stepErr = {}; return e; };   // 단계마다 난 오류
 const LIMIT = 7.5 * 60e3, over = () => Date.now() - T0 > LIMIT;
 const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.test(a[0])) err('system ' + a.slice(1).join(' ')); else if (!/watchWhere|GoTrueClient/.test(a[0])) warn(...a); };
+const cerr = console.error; console.error = (...a) => cerr(...a.map(v => String(v).replace(/\s+/g, ' ').slice(0, 160)));   // 서버가 돌려준 오류 화면(HTML)이 기록을 덮지 않게
 (async () => {
   const ids = CHECK ? ['anon'] : Object.keys(PINS).sort(), T = {};
-  for (const id of ids) {
-    if (CHECK) break;
-    const r = await fetch(URL + '/functions/v1/login', { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY, authorization: 'Bearer ' + KEY }, body: JSON.stringify({ login_id: id, pin: PINS[id] }) });
-    const j = await r.json(); if (r.status !== 200) throw new Error(id + ' 로그인 ' + r.status + ' ' + (j.error || ''));
-    T[id] = j;
+  if (!CHECK) {   // 계정 10개가 같은 순간에 로그인(출근 시각 흉내) — 걸린 시간도 잰다
+    const ms = await Promise.all(ids.map(async id => { const t = Date.now();
+      const r = await fetch(URL + '/functions/v1/login', { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY, authorization: 'Bearer ' + KEY }, body: JSON.stringify({ login_id: id, pin: PINS[id] }) });
+      const j = await r.json(); if (r.status !== 200) throw new Error(id + ' 로그인 ' + r.status + ' ' + (j.error || '')); T[id] = j; return Date.now() - t; }));
+    out.login = { n: ms.length, p50: pct(ms, .5), max: Math.max(...ms) }; console.log('동시 로그인', JSON.stringify(out.login));
   }
   console.log('모양', out.shape, '· 로그인', Object.keys(T).length, '계정');
   const conns = [];
@@ -67,7 +68,7 @@ const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.tes
       const fill = async () => { const { data } = await x.c.from('chat_msgs').select('id,body').gt('id', Math.max(0, x.syncId - 30)).order('id').limit(500); (data || []).forEach(m => { if (m.id > x.syncId) x.syncId = m.id; if (/^QA50 L3/.test(m.body || '') && !x.fill[m.body]) x.fill[m.body] = Date.now(); }); };
       const rt = (k, name, bind, sync, opt) => { const t = Date.now(), o = x.ch[k] = { sub: null, sys: null }; const h = OPS.rtChannel(x.c, name, bind, why => { if (why === 'sub' && o.sub == null) o.sub = Date.now() - t; if (why === 'ok' && o.sys == null) o.sys = Date.now() - t; return sync(why); }, opt);
         Object.defineProperties(o, { j: { get: () => h.joined, set: v => { h.joined = v; } }, up: { get: () => h.up, set: v => { h.up = v; } }, h: { value: h } }); };
-      rt('chat', 'chat:msgs', (c, live) => c.on('postgres_changes', { ...P, event: 'INSERT', table: 'chat_msgs' }, p => { if (live()) seen(x, p.new); }).on('postgres_changes', { ...P, event: 'UPDATE', table: 'chat_msgs' }, () => {}).on('postgres_changes', { ...P, event: '*', table: 'chat_pins' }, () => {}), fill);
+      rt('chat', 'chat:msgs', (c, live) => c.on('postgres_changes', { ...P, event: 'INSERT', table: 'chat_msgs' }, p => { if (!live || live()) seen(x, p.new); }).on('postgres_changes', { ...P, event: 'UPDATE', table: 'chat_msgs' }, () => {}).on('postgres_changes', { ...P, event: '*', table: 'chat_pins' }, () => {}), fill);
       rt('notice', 'notices', c => c.on('postgres_changes', { ...P, event: '*', table: 'notices' }, () => {}), () => null, { ok: 300e3 });
     } else {
     // 업무 채팅(web/chat.js subscribe와 같음): 구독 응답 때 "마지막 글 다음"을 한 번 읽음
@@ -131,14 +132,14 @@ const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.tes
     if (!CHECK) Object.assign(s, await burst('n' + L(out.steps.length), 20, 3));
     s.errors = takeErr(); s.at = Math.round((Date.now() - T0) / 1000); out.steps.push(s); console.log(JSON.stringify(s));
   }
-  async function reconnect() {
-    const t = Date.now();
-    if (OLD) { await Promise.all(conns.map(x => x.c.removeAllChannels())); await wait(2000); conns.forEach(x => { x.ch = {}; subOld(x); }); }
-    else { conns.forEach(x => { Object.values(x.ch).forEach(s => { s.j = s.up = false; }); try { x.c.realtime.conn.close(); } catch (e) { err('끊기 ' + e.message); } }); await wait(300); }
+  async function reconnect(M) {   // M = 앞에서부터 몇 개만 끊을지(없으면 모두)
+    const t = Date.now(), all = conns, cut = M ? all.slice(0, M) : all;
+    if (OLD) { await Promise.all(cut.map(x => x.c.removeAllChannels())); await wait(2000); cut.forEach(x => { x.ch = {}; subOld(x); }); }
+    else { cut.forEach(x => { Object.values(x.ch).forEach(s => { s.j = s.up = false; }); try { x.c.realtime.conn.close(); } catch (e) { err('끊기 ' + e.message); } }); await wait(300); }
     // 다시 붙는 동안(구독됨 ~ 실제 준비됨)에도 1초마다 글 10개 — 그 사이 온 글이 빠지는지(끝까지 못 본 글로 집계)
     const gap = CHECK ? null : (async () => { const f = conns.find(x => /qa50-0[1-3]/.test(x.id)); for (let i = 0; i < 10; i++) { const body = `QA50 L3 부하 gap${L(out.steps.length)} ${TAG} ${L(i)}`; const { error } = await f.c.rpc('chat_send', { p_parse: { kind: 'chat' }, p_body: body, p_client_id: 'qal3' + TAG + 'gap' + L(out.steps.length) + L(i) + Date.now().toString(36) }); if (error) err('gap 보내기 ' + error.message); else out.all.push({ body, n: conns.length, gap: out.steps.length }); await wait(1000); } })();
-    const rs = await Promise.all(conns.map(async x => { const j = await until(() => joined(x), 60e3), tj = Date.now() - t; const r = await until(() => ready(x), Math.max(1, 60e3 - tj)); return { j: j ? tj : null, r: r ? Date.now() - t : null }; }));
-    const s = { reconnect: conns.length, joined: rs.filter(r => r.j != null).length, ready: rs.filter(r => r.r != null).length, joinMax: pct(rs.map(r => r.j), 1), readyP95: pct(rs.map(r => r.r), .95), readyMax: pct(rs.map(r => r.r), 1) };
+    const rs = await Promise.all(cut.map(async x => { const j = await until(() => joined(x), 60e3), tj = Date.now() - t; const r = await until(() => ready(x), Math.max(1, 60e3 - tj)); return { j: j ? tj : null, r: r ? Date.now() - t : null }; }));
+    const s = { reconnect: cut.length, of: conns.length, joined: rs.filter(r => r.j != null).length, ready: rs.filter(r => r.r != null).length, joinMax: pct(rs.map(r => r.j), 1), readyP95: pct(rs.map(r => r.r), .95), readyMax: pct(rs.map(r => r.r), 1) };
     if (gap) { await gap; const g = out.all.filter(b => b.gap === out.steps.length); s.gapRaw = conns.reduce((a, x) => a + g.filter(b => x.raw[b.body]).length, 0) + '/' + g.length * conns.length; s.gapSeen = conns.reduce((a, x) => a + g.filter(b => x.raw[b.body] || x.fill[b.body]).length, 0) + '/' + g.length * conns.length; Object.assign(s, await burst('re' + L(out.steps.length), 3, 1)); }
     s.errors = takeErr(); s.at = Math.round((Date.now() - T0) / 1000); out.steps.push(s); console.log(JSON.stringify(s));
   }
@@ -146,9 +147,12 @@ const warn = console.warn; console.warn = (...a) => { if (/^realtime system/.tes
   const save = () => { if (!CHECK) fs.writeFileSync(os.tmpdir() + '/conc-l3-result-' + out.shape + '-' + T0 + '.json', JSON.stringify(out, null, 1)); };
   setTimeout(() => { out.stop = '10분 — 강제로 멈춤'; save(); console.log(out.stop, JSON.stringify(out.errors), JSON.stringify(out.sysAt)); process.exit(1); }, 590e3).unref();
   try {
-    // 순서: 기본 10 → 25 → 50 → 다시 붙기(r). L3_STEPS=25,r,50,r처럼 바꿀 수 있음(첫날 규모에서 다시 붙기를 따로 볼 때)
+    // 순서: 기본 10 → 25 → 50 → 다시 붙기(r). r30 = 앞 30개만 끊음 · q = 느린 속도. L3_STEPS=25,r,50,r30,r40처럼 바꿀 수 있음(첫날 규모에서 다시 붙기를 따로 볼 때)
     const plan = CHECK ? ['1', 'r'] : (process.env.L3_STEPS || [10, 25, 50].filter(n => n <= MAX).concat('r').join()).split(',');
-    for (const k of plan) { if (over()) { stop = '7분 30초 넘음 — ' + k + ' 앞에서 멈춤'; break; } if (k === 'r') await reconnect();
+    for (const k of plan) { if (over()) { stop = '7분 30초 넘음 — ' + k + ' 앞에서 멈춤'; break; } 
+      const p = out.steps[out.steps.length - 1];   // 앞 단계가 나쁘면 더 큰 단계로 가지 않는다(2026-12-24 시험 DB가 멈춘 일)
+      if (p && !CHECK && (p.saveErr > 0 || p.saveP95 > 5000 || (p.reconnect ? p.ready < p.reconnect : p.ready < (p.N || p.quiet)))) { stop = '앞 단계가 기준에 크게 못 미침 — ' + k + ' 앞에서 멈춤'; break; }
+      if (/^r\d*$/.test(k)) await reconnect(+k.slice(1) || 0);
       else if (k === 'q') { const s = { quiet: conns.length, everyMs: 5000, joined: conns.filter(joined).length, ready: conns.filter(ready).length }; Object.assign(s, await burst('q' + L(out.steps.length), 12, 2, 5000)); s.errors = takeErr(); s.at = Math.round((Date.now() - T0) / 1000); out.steps.push(s); console.log(JSON.stringify(s)); }   // 느린 속도(5초에 글 1개) — 실제 근무에 더 가까움
       else await step(+k); }
   } catch (e) { stop = e.message; }

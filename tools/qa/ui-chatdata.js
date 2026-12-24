@@ -43,6 +43,8 @@ OPS.SB = { from: q, async rpc(fn, a) { calls.push([fn, JSON.parse(JSON.stringify
   await D.send('생수 2병 부탁'); const s4 = last('chat_send')[1];
   await D.send('1713 마실 거 좀'); const s5 = last('chat_send')[1];
   rec('① 못 잡은 글 = 해석 없음(서버가 AI 판단) · 대화 · 호수 없음 실음 · 추가 사전 씀', s2.p_parse === null && s3.p_parse.kind === 'chat' && s4.p_parse.need === 'room' && s5.p_parse.kind === 'deliv', [JSON.stringify(s2.p_parse), s3.p_parse.kind, s4.p_parse.need, s5.p_parse.kind].join(' / '));
+  { const p = async t => { await D.send(t); return last('chat_send')[1].p_parse; }, z = [await p('4층 복도에 사람이 쓰러졌어요'), await p('1713 연기 나요'), await p('1405 누수 심해요 긴급'), await p('1713 생수 1병이랑 1207 손님이 다쳤어요')];
+    rec('① 사람 안전 종류(sos) 실음 — 호수 없는 글 · 한 건 · 여러 건, 시설 긴급은 없음(0103)', z[0] && z[0].sos === 'person' && z[1].sos === 'fire' && !(z[2] || {}).sos && z[3] && z[3].sos === 'person' && z[3].kind === 'multi', JSON.stringify(z)); }
   r = await D.send('1405 세면대 물 안 내려가요 긴급'); const ct = last('createTask');
   rec('② 하자 → 시설 업무(onceId · 긴급 · 동) → 연결', ct && ct[1].toDept === 'FM' && ct[1].onceId === 'chat-' + r.id && ct[1].priority === '긴급' && ct[1].building === 'annex' && r.made.col === 'tasks', JSON.stringify(ct && ct[1]));
   r = await D.send('1207 충전기 두고 감'); const al = last('addLost');

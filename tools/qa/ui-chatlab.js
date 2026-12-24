@@ -140,6 +140,12 @@ async function look(page) {
       const sc = await page.evaluate(src => { const bgOf = new Function('return ' + src)(); const b = document.querySelector('#ccKpiChat .chst b'), r = document.querySelector('#chatFeed .chrm'); return [b, r].map(e => ({ fg: getComputedStyle(e).color, bg: bgOf(e) })); }, bgOf.toString());
       const scr = Math.min(...sc.map(x => cr(x.fg, x.bg)));
       rec(`⑤ ${tag}: 상태 띠 숫자 · 호수 대비 4.5 이상(${scr.toFixed(2)})`, scr >= 4.5, JSON.stringify(sc));
+      // ⑥ 불출을 [일부만] · [못 함]으로 끝내면 결과 줄에 그대로 + 적은 말(2026-12-24, 전에는 일부만 = 「✓ 완료」). 다 드린 것은 지금처럼 「✓ 완료」
+      const e6 = {};
+      for (const [k, v] of [['partial', { done: { by: '시험하우스', at: 1, partial: true, note: '생수 1병만' } }], ['fail', { fail: { by: '시험하우스', at: 1, why: '재고 없음' } }], ['done', { done: { by: '시험하우스', at: 1, partial: false, note: '' } }]]) {
+        e6[k] = await page.evaluate(async ([v, st]) => { await OPS.Store.set('deliveries', 'qa-d1', Object.assign({ date: OPS.ymd(Date.now()), at: Date.now(), roomId: 'main-1713', no: '1713', items: { water: 3 }, tasks: {} }, v)); window.__state['qa-d1'] = st; await new Promise(r => setTimeout(r, 300)); await OPS.Chat.refresh(); await new Promise(r => setTimeout(r, 300)); const e = [...document.querySelectorAll('#chatFeed .chres')].find(x => x.closest('[data-mid="20"],#chm20') || /1713/.test(x.textContent)); return e ? e.className + ' | ' + e.textContent : null; }, [v, k === 'fail' ? 'fail' : 'done']);
+      }
+      rec(`⑥ ${tag}: 일부만 = 「일부 완료 — 적은 말」 · 못 함 = 까닭 · 다 드림 = ✓ 완료`, /s-fail \| .*일부 완료 — 생수 1병만/.test(e6.partial) && !/✓ 완료/.test(e6.partial) && /s-fail \| .*못 함 — 재고 없음/.test(e6.fail) && /s-done \| .*✓ 완료$/.test(String(e6.done).trim()), JSON.stringify(e6));
       rec(`  ${tag}: 화면 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ').slice(0, 200));
       await ctx.close();
     }

@@ -106,8 +106,8 @@
       if (drop.size) for (let i = rows.length - 1; i >= 0; i--) if (drop.has(rows[i])) rows.splice(i, 1); }
     const nCmp = rows.filter(r => r.status !== "LACK").length;   // 실제로 대조한 예약
     const ch = {};
-    // 2026-12-22 대표 결정 442: 같은 줄을 동으로도 나눔(계산은 그대로) — 동 = 예약표 객실(3000번대 = 신관) · 없으면 엔진 r.bld · 그래도 없으면 none(동 모름)
-    const bldOf = r => { const rm = (r.rooms || []).find(x => x !== null && x !== undefined && x !== ""); if (rm !== undefined) { const n = parseInt(String(rm).replace(/[^0-9]/g, ""), 10); if (!isNaN(n)) return n >= 3000 ? "annex" : "main"; } return r.bld === "main" || r.bld === "annex" ? r.bld : "none"; };
+    // 2026-12-22 대표 결정 442: 같은 줄을 동으로도 나눔(계산은 그대로) — 동 = 예약표 첫 칸의 객실(3000번대 = 신관) · 없으면 플랫폼 파일 상품명 · 그래도 없으면 none(동 모름)
+    const bldOf = r => { const c = (r.cells || []).length ? r.cells : (r.rooms || []).map(room => ({ d: "", room })), f = ((r.u && r.u.rows) || []).find(x => x.bld); return G.SettleBld.home(c, r.bld || (f && f.bld)) || "none"; };   // 일일 정산과 같은 함수(settle/bld.js)
     const chB = { main: {}, annex: {}, none: {} };
     rows.forEach(r => {
       const k = String(r.ch || "(채널 없음)").slice(0, 60);

@@ -8,7 +8,7 @@
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const N = () => (G.SettleCover && G.SettleCover.NAME) || {};
   const isColor = k => k === N().other;   // 칸 색(예약표)의 플랫폼과 실제 맞춰진 플랫폼이 다른 예약 — 「예약표」는 칸 색대로, 「대조한 예약표 · 차이」는 실제로 맞춘 플랫폼 줄에(진짜 차이와 서로 지우지 않게)
-  const isAdj = k => k === N().split || k === N().span || isColor(k);   // 달 · 방으로 나눠 적었지만 합계는 맞는 예약 — 차이가 아니라 「대조한 예약표」를 체크인 날(그 달)에 모아서 견준다
+  const isAdj = k => k === N().split || k === N().span || k === N().place || isColor(k);   // 달 · 방으로 나눠 적었지만 합계는 맞는 예약 — 차이가 아니라 「대조한 예약표」를 체크인 날(그 달)에 모아서 견준다
   const isLack = k => k === "대조 못 함" || k === N().miss || k === N().range || k === N().prev;
 
   // 플랫폼 줄의 「대조 못 함」을 떼어 낸다. items = [[까닭, 예약표 − 파일, 파일 금액(있으면)]]. 한 줄에 한 번만

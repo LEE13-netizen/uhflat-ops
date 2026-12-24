@@ -153,7 +153,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     <div class="row"><h2>예약표 금액 · 일자별</h2><button type="button" class="btn" id="pfBtn" aria-pressed="false" style="margin-left:auto">플랫폼별 금액 보기</button><button type="button" class="btn" id="csvDay" hidden>일자별 CSV</button><label class="sel">월 <select id="amtMon"></select></label></div>
     <p class="sub" id="amtSub"></p>
     <div class="row" style="margin-bottom:8px"><b class="num" id="amtTot"></b></div>
-    <p class="sub dm-line" id="dmLine" hidden></p><!-- 2026-12-22 결정 462: 일일 합계와 월 합계가 다른 이유 -->
+    <p class="sub dm-line" id="dmLine" hidden></p>
+    <p class="sub dm-line" id="dfLine" hidden></p><!-- 2026-12-22 결정 462: 일일 합계와 월 합계가 다른 이유 -->
     <p class="sc-flag" id="amtFlag" hidden></p>
     <p class="sub sc-cov" id="amtCov"></p>
     <table class="amt amtD" id="amtD"></table>
@@ -217,7 +218,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const ym = yms.includes(pick) ? pick : yms[yms.length - 1];
     $("amtMon").innerHTML = yms.map(m => `<option value="${m}"${m === ym ? " selected" : ""}>${m}</option>`).join("");
     syncLine();
-    const vis = st.sync.parts, SA = SettleSheet.amounts(vis, ym, BLD()), hidW = vis.filter(p => p.ym === ym && (BLD() === "all" || p.bld === BLD())).reduce((a, p) => a + (p.hidW || 0), 0);   // 결정 497: 숨긴 줄은 읽을 때 이미 뺌(sheet-mode visible)
+    const vis = SettleSheet.visible(st.sync.parts), SA = SettleSheet.amounts(vis, ym, BLD()), hidW = vis.filter(p => p.ym === ym && (BLD() === "all" || p.bld === BLD())).reduce((a, p) => a + (p.hidW || 0), 0);   // 결정 497: 숨긴 줄은 일자별 · 월 합계에서 뺌(sheet-mode visible). 플랫폼 대조는 그대로
     st.SA = SA;
     $("amtCard").hidden = false;
     $("amtSub").textContent = SettleSheet.ago(SettleSheet.fresh(st.sync, [ym], BLD()).at || st.sync.synced) + " · 시트 날짜 열과 같은 기준(연박은 금액이 적힌 칸 날짜에 전액) · 날짜를 누르면 그날 불일치가 아래로 펼쳐집니다" + (hidW ? ` · 예약표에서 숨긴 줄 ${won(hidW)}은 뺐습니다` : "");
@@ -376,6 +377,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 플랫폼 줄에 「설명 안 됨」이 남았으면(월 합계라 날짜를 모름) 판정 줄에 밝히고 끝난 것으로 보이지 않게
     st.tdiff = showP ? list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0) : null;   // C12: 판정 옆 금액 차 = 표의 차이 합과 같은 숫자
     st.rest = showP ? list.map(a => ({ ch: a.ch, P: SettleExplain.parts(a, whyOf(r, a.ch, inB)) })).filter(x => x.P && x.P.rest) : [];
+    { const X = showP && r.M === ym && st.day && st.dayF && st.dayF.s ? SettleDayMon.diffs({ day: st.day, mon: r, ym, bld: B, chKey, files: list.filter(a => a.file).map(a => a.ch), dayDiff: st.dayF.s.diff, monDiff: st.tdiff }) : null; st.df = X; $("dfLine").hidden = !X || !X.gap && !X.rest; $("dfLine").innerHTML = X ? SettleDayMon.diffLine(X) : ""; }   // 같은 화면의 두 차이(일자별 · 플랫폼별)가 왜 다른지
     drawVerdict(ym);
     ensureIss(ym);
   }
@@ -490,7 +492,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const notes = st.loaded && st.loaded.pick ? SettleFilePick.note(st.loaded.pick) : [];
     if (st.loaded) notes.push(...SettleInfile.notes(st.loaded.files));
     const lackN = []; if (r.lack.length) lackN.push("자료 부족(대조하지 못함): " + r.lack.map(g => `${g.ch} ${g.n}건 ${won(g.amt)}${g.kind === "nofile" ? "(파일 없음)" : ""}`).join(" · ") + " — " + (r.blank ? "그 달 예약표 파일을" : "그 채널 파일을") + " 함께 올리면 대조됩니다.");
-    if (r.rounds && r.rounds.length) notes.push(`총액 같음 · 나눈 달만 1~2원 ${r.rounds.length}건 — 확인할 예약에 넣지 않았습니다(${signWon(r.rounds.reduce((a, x) => a + x.v, 0))})`);
+    if (r.rounds && r.rounds.length) notes.push(`총액 같음 · 나눈 달만 1~2원 ${r.rounds.length}건 — 확인할 예약에 넣지 않았습니다`);
     if (r.totals.book && r.totals.book.formula !== null && r.totals.book.gap) notes.push(`예약표 월 집계 칸과 날짜 칸 합(+기타비용)이 ${signWon(r.totals.book.gap)} 다릅니다 — 시트 수식 확인`);
     $("notes").innerHTML = F.notes(notes) + (lackN.length ? `<details class="nt"><summary>대조 못 한 예약 ${r.lack.reduce((a, g) => a + g.n, 0)}건 — 표의 「대조 못 함」 칸과 같은 내용</summary>${lackN.map(n => `<div class="note">${esc(n)}</div>`).join("")}</details>` : "");
     $("csvBtn").hidden = !r.problems.length || !!(st.me && st.me.legacy);

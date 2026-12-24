@@ -25,7 +25,7 @@
       if (!out.parts.length) { out.err = "예약표 연동 자료가 아직 없습니다"; return out; }
       out.salt = await S.api.sheetSalt();
       if (!out.salt) { out.err = "대조 열쇠를 읽지 못했습니다"; out.parts = []; return out; }
-      out.parts = visible(out.parts); out.ok = true;   // 일일 · 월 · 대조가 모두 같은 자료를 본다
+      out.ok = true;
     } catch (e) { out.err = (e && e.message) || "연동 자료를 읽지 못했습니다"; out.parts = []; }
     return out;
   }

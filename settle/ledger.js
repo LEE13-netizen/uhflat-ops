@@ -95,7 +95,7 @@
     const acc = {};
     dates.forEach(d => Object.entries(byDate[d] || {}).forEach(([ch, e]) => {
       const a = acc[ch] || (acc[ch] = { ch, sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0, n_lack: 0 });
-      a.sheet += e.sheet || 0; a.n_lack += e.n_lack || 0; a.platform += e.platform || 0; a.n_all += e.n_all || 0; a.n_ok += e.n_ok || 0; a.n_bad += e.n_bad || 0;
+      a.sheet += e.sheet || 0; a.n_lack += e.n_lack || 0; a.n_prev = (a.n_prev || 0) + (e.n_prev || 0); a.platform += e.platform || 0; a.n_all += e.n_all || 0; a.n_ok += e.n_ok || 0; a.n_bad += e.n_bad || 0;
     }));
     const has = fileChs ? new Set(fileChs) : null;
     const list = Object.values(acc).map(a => {
@@ -113,7 +113,7 @@
   // 머리 · 플랫폼 줄 · 합계 줄(<li>) — 예약 줄은 부르는 쪽이 플랫폼 줄 뒤에 붙인다(after(row) → html). 처음에는 접혀 있고 줄을 누르면 펼침(settle/flat.js)
   //   파일을 올린 뒤(w)에는 「대조 못 함 · 대조한 예약표」 칸이 더 생긴다: 예약표 = 대조 못 함 + 대조한 예약표, 차이 = 대조한 예약표 − 플랫폼 파일
   const F = () => G.SettleFlat;
-  function stateOf(a) { return a.state === "direct" ? ["w", `직접 확인 ${a.dx}건`] : a.state === "directok" ? ["ok", `✓ 직접 확인함 ${a.dx}건`] : a.state === "rest" ? ["w", "설명 안 됨"] : a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건` + (a.n_lack ? ` · 못 함 ${a.n_lack}` : "")] : a.state === "lack" ? ["w", `대조 못 함 ${a.n_lack}건`] : STATE[a.state]; }
+  function stateOf(a) { return a.state === "direct" ? ["w", `직접 확인 ${a.dx}건`] : a.state === "directok" ? ["ok", `✓ 직접 확인함 ${a.dx}건`] : a.state === "rest" ? ["w", "설명 안 됨"] : a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건` + (a.n_lack ? ` · 못 함 ${a.n_lack}` : "")] : a.state === "lack" ? a.n_prev && a.n_prev >= a.n_lack ? ["ok", `지난달부터 묵음 ${a.n_prev}건 — 월 정산에서`] : ["w", `대조 못 함 ${a.n_lack}건`] : STATE[a.state]; }
   const stateText = a => stateOf(a)[1] + (a.gr && a.state === "bad" ? `(${F().nText(a.gr)})` : "") + (a.tag ? " · " + a.tag : "");
   const Q = `<span class="q">—</span>`, W = w => (w ? " pl-w" : "");
   function head(u, w) { return `<li class="av-grp pl-h${W(w)}" aria-hidden="true"><span>플랫폼</span><span>${u === "박" ? "박수" : "예약"}</span><span>예약표</span>${w ? "<span>대조 못 함</span><span>대조한 예약표</span>" : ""}<span>플랫폼 파일</span><span>차이</span><span>상태</span></li>`; }

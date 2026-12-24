@@ -96,7 +96,7 @@
       const is = r.issues || [];
       if (r.kind === "sheet" && (r.status === "PLAT_MISS" || r.status === "MANUAL" && !r.resNo)) {
         const pm = G.SettleJudge.prevFile({ ci: r.checkin, room: (r.rooms || []).join("·"), ch: CK(r.ch), M, from: FROM[CK(r.ch)], parts: PARTS, chKey: CK });
-        if (pm) { rows[i] = Object.assign({}, r, { status: "LACK", issues: [{ code: "LACK", lack: "prev", msg: `지난달부터 묵은 예약으로 보입니다 → ${pm}에 체크인한 예약이 든 ${r.ch} 파일을 함께 올리면 대조됩니다` }] }); prevs.push(rows[i]); }
+        if (pm) { rows[i] = Object.assign({}, r, { status: "LACK", issues: [{ code: "LACK", lack: "prev", msg: `지난달부터 묵은 예약으로 보입니다 → ${pm}에 체크인한 예약이 든 ${r.ch} 파일을 함께 올리거나 ${pm} 월 정산에서 확인합니다` }] }); prevs.push(rows[i]); }
       } else if (/^SPLIT/.test(r.status) && Math.abs(r.diff || 0) <= 2 && is.length && is.every(x => /균등 안분|기준 월 귀속과 다름/.test(x.msg || ""))) { rows[i] = Object.assign({}, r, { status: "OK", round: true }); rounds.push(rows[i]); }
     });
     const nCmp = rows.filter(r => r.status !== "LACK").length;   // 실제로 대조한 예약

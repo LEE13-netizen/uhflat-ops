@@ -33,8 +33,9 @@
   // 올린 플랫폼 파일의 달에 맞춰 예약표 자료를 더 받는다(2026-12-24): 11월 파일을 12월 말에 올리면 처음 받은 달(지난달 ~ 다음 달)에 10월이 없어
   //   1일에 이어 묵은 예약이 거짓 불일치로 나왔다. 받을 달 = 파일의 주된 달(가장 많은 달의 20% 이상) 첫 달의 앞 달 ~ 마지막 달의 다음 달. 앞 달도 함께 대조한다
   //   (달을 넘긴 예약은 파일에 총액 한 줄, 예약표에는 두 달 칸으로 나뉘어 있어 앞 달 칸이 있어야 합이 맞음)
+  const mainMonths = counts => { const mx = Math.max(0, ...Object.values(counts || {})); return Object.keys(counts || {}).sort().filter(k => counts[k] >= mx * 0.2); };
   function need(counts, have) {
-    const ks = Object.keys(counts || {}).sort(), mx = Math.max(0, ...Object.values(counts || {})), main = ks.filter(k => counts[k] >= mx * 0.2), all = []; if (!main.length) return all;
+    const main = mainMonths(counts), all = []; if (!main.length) return all;
     for (let m = ymAdd(main[0], -1); m <= ymAdd(main[main.length - 1], 1) && all.length < 14; m = ymAdd(m, 1)) all.push(m);
     return all.filter(m => !have.includes(m));
   }
@@ -125,5 +126,5 @@
     return { ym, bld, days, rows: list, misc, dayTotal, total, nights, hid };
   }
 
-  G.SettleSheet = { fetch, need, widen, ago, stamp, stampHtml, HOURS, visible, fresh, amounts, hidOf, ymAdd, kstYm, trim };
+  G.SettleSheet = { fetch, mainMonths, need, widen, ago, stamp, stampHtml, HOURS, visible, fresh, amounts, hidOf, ymAdd, kstYm, trim };
 })(typeof window !== "undefined" ? window : globalThis);

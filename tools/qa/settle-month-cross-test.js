@@ -48,6 +48,13 @@ const day = ({ w, r }, d, ch) => { const a = w.SettleLedger.rows(r.byDate, [d], 
   const a = day(y, '2026-11-05', '아고다'), x = y.r.items.filter(i => i.k === '칸 색이 다른 예약'), X = y.w.SettleDayMon.diffs({ day: y.r, mon: y.m, ym: '2026-11', bld: 'all', chKey: c => c, files: ['아고다'], dayDiff: a.diff, monDiff: y.m.totals.diff });
   ok(Math.round(a.diff) === 1 && a.state !== 'rest' && x.length === 2 && x.every(i => Math.abs(i.v) === 100001) && !X.rest, '두 방 · 메모 플랫폼이 다름: 아고다 차이 1원 · 옮긴 금액은 그 방 것만 · 설명 안 됨 0', { a, x, X }); }
 
+// 돈은 맞고 예약번호만 틀림: 같은 날 두 방 칸에 같은 번호 · 파일에는 다른 번호 두 건
+{ const go = (a, b, n) => run([[504, '2026-11-20', 1, 50000, AG, memo('1800000009')], [501, '2026-11-09', n || 1, 100000, AG, memo('1800000001')], [502, '2026-11-09', n || 1, 100000, AG, memo('1800000001')]], [file('아고다.xlsx', [['1800000009', 50000, '2026-11-20', '2026-11-21'], ['1800000001', a, '2026-11-09', '2026-11-10'], ['1800000077', b, '2026-11-09', '2026-11-10']])]);
+  const y = go(100000, 100000), p = y.r.problems, q = y.m.problems, a = day(y, '2026-11-09', '아고다'), X = y.w.SettleDayMon.diffs({ day: y.r, mon: y.m, ym: '2026-11', bld: 'all', chKey: c => c, files: ['아고다'], dayDiff: a.diff, monDiff: y.m.totals.diff });
+  ok(p.length === 1 && p[0].status === '예약번호 고치기' && p[0].roomText === '501 · 502' && /…0001 · …0077/.test(p[0].reason) && a.state !== 'rest' && y.r.status === '불일치 있음', '일일: 세 줄 대신 「예약번호 고치기」 1건 · 두 방 · 파일의 두 번호', { p, a });
+  ok(q.length === 1 && q[0].status === 'NUM' && Math.round(q[0].diff) === 0 && /501.*502/.test(q[0].why) && /…0001 · …0077/.test(q[0].why) && y.m.status === '불일치 있음' && !X.rest && !X.basV, '월: 「예약번호 고치기」 1건 · 설명 안 됨 0', { q, X });
+  const z = go(100000, 90000), k = go(100000, 100000, 2); ok(!z.r.problems.some(x => x.status === '예약번호 고치기') && !z.m.problems.some(x => x.status === 'NUM') && !k.r.problems.some(x => x.status === '예약번호 고치기') && !k.m.problems.some(x => x.status === 'NUM'), '금액이나 박수가 다르면 그대로 불일치로 둠', { z: z.m.problems, k: k.m.problems }); }
+
 // 두 차이 풀이: 일자별 표(예약 전체) − 플랫폼 표(이 달 밤) = 달을 넘기는 예약, 나머지 0
 { const y = run([[501, '2026-11-29', 4, 400000, AG, memo('1800000001')], [502, '2026-11-05', 1, 90000, AG, memo('1800000002')], [503, '2026-11-06', 1, 80000, AG, memo('1800000003')]], [file('아고다.xlsx', [['1800000001', 360000, '2026-11-29', '2026-12-03'], ['1800000002', 100000, '2026-11-05', '2026-11-06'], ['1800000003', 80000, '2026-11-06', '2026-11-07']])]);
   const dd = y.r.problems.reduce((s, p) => s + p.sheetAmount - p.platformAmount, 0), X = y.w.SettleDayMon.diffs({ day: y.r, mon: y.m, ym: '2026-11', bld: 'all', chKey: c => c, files: ['아고다'], dayDiff: dd, monDiff: y.m.totals.diff });

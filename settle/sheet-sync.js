@@ -121,9 +121,11 @@
     let dual = false, spanFail = false;
     ord.forEach(p => {
       const P = p.payload; dual = dual || !!P.dual; spanFail = spanFail || !!P.spanFail;
+      // 엔진이 메모 낱말로 모르던 플랫폼(에어비앤비, 2026-12-24): 옛 구글 스크립트가 보낸 묶음은 칸의 플랫폼이 비어 있다 → 같은 방 · 날짜 밤 줄(칸 색으로 알아낸 플랫폼)에서 채운다
+      const byNight = {}; (P.nights || []).forEach(n => { if (n[4] === "에어비앤비" && n[2] === "sold") byNight[n[1] + "|" + String(n[0]).slice(0, 10)] = n[4]; });
       (P.cells || []).forEach(c => {
         const cmt = c[7] ? textOf(c[7]) : null, rn = resOf(c[4]);
-        const x = { date: ymdDate(c[0]), room: c[1], amount: c[2], channel: c[3] || null, reservationNo: rn, guestName: null, nonOta: !!c[5], noComment: !!c[6], rawComment: cmt };
+        const x = { date: ymdDate(c[0]), room: c[1], amount: c[2], channel: c[3] || (!c[6] && byNight[c[1] + "|" + String(c[0]).slice(0, 10)]) || null, reservationNo: rn, guestName: null, nonOta: !!c[5], noComment: !!c[6], rawComment: cmt };
         sheetCells.push(x);
         if (x.channel && x.reservationNo) sheetRows.push({ date: x.date, room: x.room, amount: x.amount, channel: x.channel, reservationNo: x.reservationNo, nonOta: x.nonOta, comment: cmt });
       });

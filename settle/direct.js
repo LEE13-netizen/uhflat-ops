@@ -7,18 +7,22 @@
   "use strict";
   const OK = "직접 확인: ", NO = "직접 확인 취소: ";
   const recon = () => G.OPS.Settle.recon, esc = s => G.SettleIssues.esc(s), won = n => Math.round(n).toLocaleString("ko-KR") + "원";
-  let known = null;
-  function noMethod(ch) {
+  let known = null, withFile = new Set();
+  // 파일을 읽을 수 있지만 꼭 있어야 하는 것은 아닌 플랫폼(에어비앤비, 2026-12-24): 그 파일을 올렸으면 파일로 대조하고, 없으면 예전처럼 [직접 확인함]
+  const OPTIONAL = new Set(["에어비앤비"]);
+  const setFiles = chs => { withFile = new Set(chs || []); };
+  function noMethod(ch, files) {   // files = 올린 파일의 플랫폼(안 주면 지금 계산에 쓴 파일)
     const L = G.SettleLedger; if (!ch || L.isNonPlat(ch) || L.isNoCh(ch) || ch === "채널 미확인") return false;
+    if (OPTIONAL.has(ch)) return !(files ? files.includes(ch) : withFile.has(ch));
     if (!known) { const D = recon().CHANNEL_DEFS; known = new Set(Object.keys(D).concat(Object.values(D).map(d => d.asChannel).filter(Boolean))); }
     return !known.has(ch);
   }
   const roomTxt = r => { const n = parseInt(String(r).replace(/[^0-9]/g, ""), 10); return n >= 3000 ? "신관 " + (n - 3000) : String(r); };
   // 예약표 장부 → 직접 확인할 예약 [{ d 체크인, ch, bld, room, l4, amt 예약 전체 금액 }]. want = { from, to }(체크인 날짜) | { ym }(그 달에 묵는 예약)
-  function list(parts, want, chKey) {
+  function list(parts, want, chKey, files) {
     const g = new Map();
     (parts || []).forEach(p => (p.payload.nights || []).forEach(n => {
-      if (n[2] !== "sold") return; const ch0 = String(n[4] || "").trim(), ch = ch0 ? (chKey ? chKey(ch0) : ch0) : ""; if (!noMethod(ch)) return;
+      if (n[2] !== "sold") return; const ch0 = String(n[4] || "").trim(), ch = ch0 ? (chKey ? chKey(ch0) : ch0) : ""; if (!noMethod(ch, files)) return;
       const d = String(n[0]).slice(0, 10), ad = String(n[6] || n[0]).slice(0, 10), k = (n[8] ? "t" + n[8] : "r" + n[1]) + "|" + ad, e = g.get(k) || g.set(k, { d: ad, ch, bld: p.bld, r: new Map(), days: [], tok: n[8] || "", l4: "" }).get(k);
       const c = e.r.get(n[1]) || e.r.set(n[1], { s: 0, n: 0, all: Number(n[7]) || 1 }).get(n[1]); c.s += Number(n[3]) || 0; c.n++; e.days.push(d);
       if (e.tok && p.payload.r4 && p.payload.r4[e.tok]) e.l4 = String(p.payload.r4[e.tok]).replace(/[^A-Za-z0-9]/g, "").slice(-4);
@@ -49,14 +53,14 @@
     const out = {}, L = G.SettleLedger, B = o.bld || "all", okM = {}; if (!o.sync || !o.sync.ok) return out;
     const today = o.today || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), fresh = m => (m in okM ? okM[m] : (okM[m] = !G.SettleSheet.fresh(o.sync, [m], B).cls));
     const un = new Set(L.unsorted(o.sync.parts, d => d >= o.from && d <= o.to, B, "ci").list.map(x => x.d));
-    const days = Object.keys(o.led || {}).filter(d => { const c = Object.keys(o.led[d]); return d >= o.from && d <= o.to && d <= today && !un.has(d) && c.some(noMethod) && c.every(x => noMethod(x) || L.isNonPlat(x)) && fresh(d.slice(0, 7)); });
-    if (days.length) state(list(o.sync.parts, { from: o.from, to: o.to }, o.chKey), o.issues).filter(b => B === "all" || b.bld === B).forEach(b => { if (days.includes(b.d)) (out[b.d] = out[b.d] || []).push(b); });
+    const days = Object.keys(o.led || {}).filter(d => { const c = Object.keys(o.led[d]); return d >= o.from && d <= o.to && d <= today && !un.has(d) && c.some(x => noMethod(x, [])) && c.every(x => noMethod(x, []) || L.isNonPlat(x)) && fresh(d.slice(0, 7)); });
+    if (days.length) state(list(o.sync.parts, { from: o.from, to: o.to }, o.chKey, []), o.issues).filter(b => B === "all" || b.bld === B).forEach(b => { if (days.includes(b.d)) (out[b.d] = out[b.d] || []).push(b); });
     return out;
   }
   const flat = S => [].concat(...Object.keys(S).sort().map(d => S[d]));
   // 플랫폼 줄 상태(「파일 없음」이라고 하면 파일을 찾게 되므로 다르게 말함)
   function mark(rows, L) {
-    rows.forEach(a => { if (!noMethod(a.ch) || a.n_bad) return; const M = L ? L.filter(b => b.ch === a.ch) : [], o = open(M); a.state = !L || !M.length ? "nomethod" : o ? "direct" : "directok"; a.dx = o || M.length; });
+    rows.forEach(a => { const M = L ? L.filter(b => b.ch === a.ch) : []; if (!M.length && !noMethod(a.ch) || a.n_bad) return; const o = open(M); a.state = !L || !M.length ? "nomethod" : o ? "direct" : "directok"; a.dx = o || M.length; });
     return rows;
   }
   // 플랫폼 줄 아래 예약마다 한 줄. pre = 화면 안 자리 이름(같은 예약이 두 곳에 보여도 줄 번호가 겹치지 않게)
@@ -83,5 +87,5 @@
     })();
     return true;
   }
-  G.SettleDirect = { noMethod, list, state, solo, flat, open, sign, mark, html, click, isDirect };
+  G.SettleDirect = { setFiles, noMethod, list, state, solo, flat, open, sign, mark, html, click, isDirect };
 })(typeof window !== "undefined" ? window : globalThis);

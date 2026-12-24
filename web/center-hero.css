@@ -1,0 +1,66 @@
+/* 커맨드 센터 새 배치(web/center-hero.js) — body.heroon일 때만. 이 파일을 빼거나 MODE를 "off"로 하면 지금 화면 그대로.
+   바탕 = 검정과 회색의 중간(2026-12-24 대표 원문 "회색쪽과 중간으로 타협 가능"). 바탕을 바꾸려면 --bg 한 줄 */
+:root[data-theme=dark]:has(body.heroon){--bg:#17181A;--card:#1C1D20;--ink:#E9E9EB;--muted:#ADAEB4;--line:#34353A;--hair:#2D2E32;--soft:#26272B;--fill:#222327;--seg-on:#35363B;--rail:#17181A;--head-glass:rgb(23 24 26/.88)}
+body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355);--h-mr:light-dark(#27845A,#5BD091);
+  --h-fl:light-dark(#D9DADD,#121315);--h-is:light-dark(rgb(0 0 0/.28),rgb(0 0 0/.75));--h-sh:light-dark(rgb(0 0 0/.20),rgb(0 0 0/.60));
+  --h-wt:light-dark(#A4A6AC,#74767D);--h-wf:light-dark(#86888F,#35363A);--h-ws:light-dark(#8E9097,#4A4B51);--h-co:light-dark(#CDCED2,#1A1B1E);--h-tx:light-dark(#55565C,#94959C);--h-ed:light-dark(rgb(255 255 255/.9),rgb(255 255 255/.38));
+  --t-stay:light-dark(#FFFFFF,#484A50);--f-stay:light-dark(#B9BBC1,#2B2C30);--i-stay:light-dark(#1D1D1F,#F0F0F2);
+  --t-vac:light-dark(#EDEEF0,#2C2D31);--f-vac:light-dark(#BFC1C6,#1C1D1F);--i-vac:light-dark(#4B4C52,#C4C5CA);
+  --t-job:light-dark(#8FD0C7,#989AA2);--f-job:light-dark(#4F8F87,#55575E);--i-job:light-dark(#0A2F2B,#08080A);
+  --t-out:light-dark(#F2B5AF,#9C403A);--f-out:light-dark(#C27C75,#5E2522);--i-out:light-dark(#4E0F0C,#FFEFED);
+  --t-hot:light-dark(#BE2B24,#FF6A61);--f-hot:light-dark(#8E1F19,#BF3A33);--h-gl:light-dark(rgb(190 43 36/.28),rgb(255 106 97/.6));--i-hot:light-dark(#FFFFFF,#1C0503)}
+@media(min-width:1100px){
+  body.heroon .shell.wrap{max-width:none;padding-inline:16px}
+  body.heroon .ccwrap.ccwrap{column-gap:16px;row-gap:8px}
+  body.heroon.cc-both .ccwrap.ccwrap{grid-template-columns:clamp(360px,27vw,460px) minmax(0,1fr);grid-template-areas:"chat bar" "chat view";grid-template-rows:auto 1fr}
+  body.heroon.cc-both.cc-auto .ccwrap.ccwrap{grid-template-columns:minmax(560px,1fr) minmax(0,1.3fr)}
+  body.heroon .ccwrap>#view.view,body.heroon.cc-both .ccwrap>#view{max-height:none;overflow:visible}
+}
+.hero{position:relative;margin:0;padding:0;border:0;background:none;box-shadow:none}
+.hrhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.hrhead h2{margin:0;font-size:24px;font-weight:300;letter-spacing:-.01em;white-space:nowrap}.hrhead h2 b{font-weight:650}
+.hrhead .chips{margin:0;display:flex;gap:4px;flex-wrap:wrap}
+.hrhead .hrfl{margin-left:auto}
+.hrhead .chips button{min-height:32px;padding:0 9px;border:1px solid transparent;border-radius:9px;background:none;color:var(--muted);font-size:13px;cursor:pointer}
+.hrhead .chips button:hover{background:var(--soft)}
+.hrhead .chips button[aria-pressed=true]{border-color:var(--line);background:var(--seg-on);color:var(--ink);font-weight:600}
+.hrhead .chips em{font-style:normal;font-weight:700;color:var(--ink);margin-left:3px}
+.hrhead .chips em.hot::before{content:"";display:inline-block;width:7px;height:7px;margin-right:3px;border-radius:2px;background:var(--hot-line)}
+.hrscr{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.hrst{position:relative;margin:0 auto}
+.hrbg,.hrfg{position:absolute;inset:0;pointer-events:none}
+.hrbg text{font-size:12px;fill:var(--h-tx)}
+.hr-sh{fill:var(--h-sh)}.hr-fl{fill:var(--h-fl)}.hr-is{fill:none;stroke:var(--h-is)}.hr-wf,.hr-ws{fill:var(--h-wf)}.hr-ws{fill:var(--h-ws)}.hr-wt{fill:var(--h-wt)}.hr-co{fill:var(--h-co);stroke:var(--line)}
+.hr-e{fill:none;stroke:var(--h-ed);stroke-width:1.2}
+/* 칸: 단추 상자는 비우고 그린 면만 눌린다 */
+.hero .fpc.hr.hr.hr{position:absolute;display:block;margin:0;padding:0;min-width:0;min-height:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible;container-type:normal;opacity:1;pointer-events:none;cursor:pointer;text-align:center;--t:var(--t-stay);--f:var(--f-stay);--i:var(--i-stay);color:var(--i)}
+.hero .hrs{position:absolute;inset:0;overflow:visible;pointer-events:none}
+.hero .hrs path{pointer-events:none}.hero .hrs .hr-t,.hero .hrs .hr-f{pointer-events:auto}
+.hero .hr.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac)}.hero .hr.v-job{--t:var(--t-job);--f:var(--f-job);--i:var(--i-job)}.hero .hr.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out)}.hero .hr.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot)}
+.hero .hr.hr.hr.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac)}.hero .hr.hr.hr.v-job{--t:var(--t-job);--f:var(--f-job);--i:var(--i-job)}.hero .hr.hr.hr.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out)}.hero .hr.hr.hr.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot)}
+.hero .hr-t{fill:var(--t)}.hero .hr-f{fill:var(--f)}.hero .hr-s{fill:color-mix(in srgb,var(--f) 72%,#000)}
+.hero .hr.v-hot .hrs{filter:drop-shadow(0 0 13px var(--h-gl))}
+.hero .hr-m,.hero .hr-n{fill:none;stroke:none}.hero .hr-m{stroke-width:4;stroke-linecap:round}
+.heroon .hero .hr{--mo:var(--h-mo);--mi:var(--h-mi);--mr:var(--h-mr)}.heroon .hero .hr.v-job{--mo:#8E1F19;--mi:#5C3A02;--mr:#0E4A2A}   /* 밝은 칸(열린 업무) 위에서는 줄을 진하게 — 칸과 3:1 이상 */
+.hero .hr:not(.v-hot,.v-out).s-out .hr-m{stroke:var(--mo)}.hero .hr:not(.v-hot).s-ing .hr-m{stroke:var(--mi)}.hero .hr:not(.v-hot).s-rdy .hr-m{stroke:var(--mr)}
+.hero .hr.need .hr-n{stroke:var(--warn-line);stroke-width:2}
+.hero .hr.mine .hr-t{stroke:var(--ink);stroke-width:2}
+.hero .hr-o{fill:none;stroke:var(--line);stroke-dasharray:3 4}
+.hero .hr:hover .hr-t{filter:brightness(1.1)}
+.hero .hr:focus-visible{outline:none}.hero .hr:focus-visible .hr-t{stroke:var(--ink);stroke-width:3}
+.hero .hrl{position:absolute;transform:translate(-50%,-50%);display:block;pointer-events:none;line-height:1.2}
+.hero .hr .hrl :is(.fpn,.fpw2,.fpnm,.fpoth){display:block;max-width:100%;margin:0;color:var(--i);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.hero .hr.hr .hrl .fpn{font-size:17px;font-weight:650;letter-spacing:-.01em;line-height:1.15}.hero .hr.hr.nar .hrl .fpn{font-size:15px}
+.hero .hr.hr .hrl :is(.fpw2,.fpnm){font-size:12px;font-weight:500}.hero .hr.hr.nar .hrl .fpw2{letter-spacing:-.04em}
+.hero .hr.hr.hr .hrl .fpnm,.hero .hr.hr.hr.l1 .hrl .fpw2{display:none}   /* 성함 · 타입은 카드에서(결정 493) */
+.hero .hr.hr.v-oth .hrl .fpn{font-size:13px;font-weight:400;color:var(--h-tx)}.hero .hr.hr.v-oth .fpoth{display:none}
+.hero.hero .hr.hr.hr.hr .ccbdg.ccbdg{position:absolute;right:auto;transform:translate(-50%,-50%);min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#0C0C0D;color:#fff;font-size:12px;line-height:18px;box-shadow:0 0 0 1px rgb(255 255 255/.28);pointer-events:none}
+.hero .hr.chg .hr-t{animation:hrchg 1s ease-in-out 3}@keyframes hrchg{50%{filter:brightness(1.35)}}
+@media(prefers-reduced-motion:reduce){.hero .hr.chg .hr-t{animation:none}}
+.hrfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 16px;min-height:26px;font-size:12px;color:var(--muted)}
+.hrfoot .hrlg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;list-style:none}.hrfoot .hrlg li{display:flex;align-items:center;gap:5px}
+.hrfoot .hrlg i{box-sizing:border-box;width:14px;height:12px;border-radius:2px;background:var(--t-stay)}.hrfoot .i-hot.i-hot{background:var(--t-hot)}.hrfoot .i-out.i-out{border-bottom:3px solid var(--h-mo)}.hrfoot .i-job.i-job{background:var(--t-job)}.hrfoot .i-ing.i-ing{border-bottom:3px solid var(--h-mi)}.hrfoot .i-rdy.i-rdy{border-bottom:3px solid var(--h-mr)}.hrfoot .i-need.i-need{box-shadow:inset 0 0 0 1.5px var(--warn-line)}.hrfoot .i-oth.i-oth{background:none;border:1px dashed var(--h-tx)}
+.ccseg .herob{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-ctl);background:none;color:var(--ink);font-size:13px;cursor:pointer;white-space:nowrap}
+.ccseg .herob[aria-pressed=true]{background:var(--seg-on);font-weight:600}
+.hrtip{position:absolute;z-index:6;min-width:150px;max-width:260px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);box-shadow:0 12px 32px -8px rgb(0 0 0/.55);font-size:13px;line-height:1.45;pointer-events:none}
+.hrtip[hidden]{display:none}.hrtip b{font-size:15px}.hrtip p{margin:2px 0 0}.hrtip .nm{font-size:15px;font-weight:600}.hrtip .m{color:var(--muted)}

@@ -64,10 +64,13 @@ const measure = page => page.evaluate(async () => {
   const main = all.filter(e => !fx.some(f => f.contains(e)) && !e.closest('header,.rail,.openbar,#openbar'));
   const items = []; main.forEach(e => { if (!e.offsetParent) return; const btn = e.matches('button,a[href],input,select,textarea,summary,[role=button]'); if (btn) items.push([e, () => [e.getBoundingClientRect()]]);
     else if (!e.closest('button,a[href]')) [...e.childNodes].forEach(n => { if (n.nodeType === 3 && n.nodeValue.trim()) { const g = document.createRange(); g.selectNodeContents(n); items.push([e, () => [...g.getClientRects()]]); } }); });
-  const out = [], H = document.documentElement.scrollHeight - innerHeight, seen = new Set();
-  const spots = H < 5 ? [0] : [0, H * .33, H * .3, H * .7, H];
-  for (const y of spots) {
-    scrollTo(0, y); await wait(); const end = scrollY >= H - 2;
+  // 2026-12-25: 재는 도중 쪽이 길어지면(늦게 그려진 줄 · 아래 줄 높이) 처음 잰 높이까지만 내려가 끝이 아닌데 끝으로 보던 것 → 자리마다 높이를 다시 재고, 맨 끝은 정말 끝에 닿을 때까지 내림
+  const out = [], maxY = () => Math.max(0, document.documentElement.scrollHeight - innerHeight), seen = new Set();
+  const spots = maxY() < 5 ? [0] : [0, .33, .3, .7, 1];
+  for (const k of spots) {
+    let y = maxY() * k; scrollTo(0, y); await wait();
+    if (k === 1) for (let i = 0; i < 20 && Math.abs(maxY() - y) > 1; i++) { y = maxY(); scrollTo(0, y); await wait(); }
+    const end = scrollY >= maxY() - 2;
     for (const f of fx) { if (!vis(f) || getComputedStyle(f).pointerEvents === 'none') continue; const a = f.getBoundingClientRect(), wide = a.width >= innerWidth * .95; if (wide && (!end || a.top < innerHeight / 2)) continue;
       for (const [e, rs] of items) for (const r0 of rs()) { const r = clip(e, r0); if (r.r - r.l < 2 || r.b - r.t < 2) continue; if (Math.min(r.r, a.right) - Math.max(r.l, a.left) > 2 && Math.min(r.b, a.bottom) - Math.max(r.t, a.top) > 2) { const k = name(f) + '×' + name(e); if (!seen.has(k)) { seen.add(k); out.push(k + '@' + Math.round(y)); } } } }
   }

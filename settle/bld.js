@@ -25,6 +25,12 @@
   }
   function note(t) { G.document.querySelectorAll(".sv7-bld-note").forEach(x => { x.textContent = t || ""; }); }
   const of = room => { const n = parseInt(String(room == null ? "" : room).replace(/[^0-9]/g, ""), 10); return isNaN(n) ? "" : n >= 3000 ? "annex" : "main"; };
+  // 한 예약의 동(일일 · 월이 같이 씀, 2026-12-25 Ops 11기): 예약표에 적힌 첫 칸(이른 날짜 → 작은 호수)의 방 → 방이 없으면 플랫폼 파일 상품명의 동 → 모르면 "".
+  //   두 동에 걸치거나 묵는 중 동을 옮긴 예약도 이 동 하나로 견주고, 다른 동 칸에 적힌 몫은 차이 풀이가 옮긴다(settle/cover.js). cells = [{ d, room }]
+  function home(cells, file) {
+    const c = (cells || []).filter(x => of(x.room)).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : parseInt(String(a.room).replace(/[^0-9]/g, ""), 10) - parseInt(String(b.room).replace(/[^0-9]/g, ""), 10)));
+    return c.length ? of(c[0].room) : file === "main" || file === "annex" ? file : "";
+  }
   const keep = (b, x) => cur === "all" || (b || "none") === cur;   // 동 모름(none)은 전체에만 — 동 화면은 따로 한 줄
 
   // 기타 결제 날짜별 { all, main, annex, none } (원). pick(d) = 날짜를 넣을지
@@ -48,5 +54,5 @@
     const fb = (r.flagBy || {})[b] || { amt: 0, dup: 0 };
     return Object.assign({}, r, { items, count, flagAmt: fb.amt + fb.dup, flagBy: { main: b === "main" ? fb : { amt: 0, dup: 0 }, annex: b === "annex" ? fb : { amt: 0, dup: 0 } }, nights: (r.nightsBy && r.nightsBy[b]) != null ? r.nightsBy[b] : r.nights });
   }
-  G.SettleBld = { get: () => cur, set, mount, note, of, keep, label: b => L[b] || "", misc, pickSelf };
+  G.SettleBld = { get: () => cur, set, mount, note, of, home, keep, label: b => L[b] || "", misc, pickSelf };
 })(typeof window !== "undefined" ? window : globalThis);

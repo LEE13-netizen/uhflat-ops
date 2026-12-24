@@ -87,6 +87,13 @@ const allOk = async page => { for (let g = 0; g < 12; g++) { const b = page.loca
   rec('③-3 본관 2줄(빈 방 · 오늘 입실 방) · 방 상태 꼬리표(공실 / 입실) · [인스펙 ▶]', o.rows.length === 2 && !!X1 && o.rows.map(r => r.id).sort().join() === [X1, X2].sort().join() && o.rows.find(r => r.id === X1).chips.includes('공실') && o.rows.find(r => r.id === X2).chips.includes('입실') && o.rows.every(r => /인스펙 ▶/.test(r.t)), o.rows.map(r => r.t).join(' / '));
   rec('③-4 비판매 방(창고 · 타 운영사 등)은 세지 않음', shown.length === 1 && mf.length >= 1, `지난 인스펙 없는 빈 방 ${mf.length}개 가운데 목록에 ${shown.length}개`);
 
+  { // 2026-12-24 한 동만 맡는 키핑(결정 200): 수 · 목록 모두 그 동만, 동 칩 없음
+    const paint = async v => { await page.evaluate(async v => { if (v) { sessionStorage.setItem('ops.workB:HK', v); localStorage.setItem('opsFrameUi:staffTestHead', '1'); } else { sessionStorage.removeItem('ops.workB:HK'); localStorage.removeItem('opsFrameUi:staffTestHead'); } const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }, v); await page.waitForTimeout(600); };
+    const was = await page.evaluate(() => [Object.entries(localStorage).filter(([k]) => k.startsWith('opsFrameUi:')), Object.entries(sessionStorage)]);
+    await closeDlg(page); await paint('annex'); const c1 = await card(page); await tap(page, '[data-ipbover]'); const o1 = await over(page);
+    rec('③-5 신관 근무 키핑: 「인스펙 안 된 방 1실」 · 신관 방만 · 동 칩 없음', c1 && /인스펙 안 된 방 1실/.test(T(c1.need)) && o1.rows.length === 1 && o1.rows[0].id === Y1 && !o1.chips.length, (c1 && T(c1.need)) + ' / ' + o1.rows.map(r => r.id).join() + ' / 칩 ' + o1.chips.length);
+    await closeDlg(page); await page.evaluate(([l, ss]) => { Object.keys(localStorage).filter(k => k.startsWith('opsFrameUi:')).forEach(k => localStorage.removeItem(k)); l.forEach(([k, v]) => localStorage.setItem(k, v)); sessionStorage.clear(); ss.forEach(([k, v]) => sessionStorage.setItem(k, v)); }, was); await page.reload(); await page.waitForTimeout(900); await closeDlg(page); await go(page, 'svc'); await page.waitForTimeout(900); await tap(page, '[data-ipbover]'); }
+
   // ④ 청소 없이 인스펙만
   await page.locator(`#dlg [data-insponly="${X1}"]`).click(); await page.waitForTimeout(350);
   let dl = await page.evaluate(() => { const d = document.getElementById('dlg'), e = d.querySelector('.ipend'); return { h: (d.querySelector('h3') || {}).textContent.replace(/\s+/g, ' ').trim(), cnt: (d.querySelector('.ipc') || {}).textContent.trim(), end: e ? e.textContent.trim() : '', dis: e ? e.disabled : null, ttl: (d.querySelector('.fsttl') || {}).textContent || '' }; });

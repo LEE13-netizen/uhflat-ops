@@ -106,6 +106,7 @@
     lim: ["채팅에는 올렸지만 휴대폰 알림은 나가지 않았습니다(짧은 시간에 여러 번 보냄) — 전화하세요", "Posted to chat, but no phone alert was sent (too many in a short time) — call by phone"],
     fail: ["못 보냈습니다 — 전화하세요", "Not sent — call by phone"], again: ["다시", "Retry"] }[k][en() ? 1 : 0]);
   function btnHtml() { if (S.on === false) return ""; return `<button type="button" class="sosbtn" data-sosbtn="1" aria-haspopup="dialog">${esc(T("btn"))}</button>`; }
+  let SRC = "chatIn";   // 어느 [긴급]을 눌렀나 — 채팅 칸(chatIn) · 배치도 아래 한 줄(chLineIn). 화면에 안 보이는 다른 칸에 남은 글(다른 호수)이 함께 나가지 않게
   function pick() {
     let d = $("sospick"); if (d) d.remove();
     d = document.createElement("div"); d.id = "sospick"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", T("title"));
@@ -119,14 +120,14 @@
   }
   const cid = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   async function send(kind, id) {
-    const d = $("sospick"), pr = d && d.querySelector(".sospr"), inp = $("chatIn");
+    const d = $("sospick"), pr = d && d.querySelector(".sospr"), inp = $(SRC);
     const body = inp ? inp.value : "";
     if (pr) pr.textContent = "…";
     try {
       const q = sb().rpc("chat_sos_send", { p_kind: kind, p_body: body, p_client_id: id });
       const { data, error } = await Promise.race([q, new Promise((_, no) => setTimeout(() => no({ message: "timeout" }), 15000))]);
       if (error) throw error;
-      if (inp) { inp.value = ""; try { inp.dispatchEvent(new Event("input")); } catch (e) {} }
+      if (inp) { inp.value = ""; try { inp.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) {} }
       if (data && data.limited) {   // 한 사람 제한(0103) — 창을 닫지 않고 119 단추와 함께 "전화하세요"(Ops 11기 5)
         if (pr) pr.innerHTML = `<b class="sosfail">${esc(T("lim"))}</b>`;
         d.querySelectorAll("[data-sospk=person],[data-sospk=fire]").forEach(x => x.remove());
@@ -138,7 +139,7 @@
     }
   }
   document.addEventListener("click", e => {
-    const b = e.target.closest("[data-sosbtn]"); if (b) { e.preventDefault(); return pick(); }
+    const b = e.target.closest("[data-sosbtn]"); if (b) { e.preventDefault(); SRC = b.closest(".chline") ? "chLineIn" : "chatIn"; return pick(); }
     const k = e.target.closest("#sospick [data-sospk]");
     if (k) { const v = k.dataset.sospk; if (v === "cancel") return $("sospick").remove(); return send(v, cid()); }
     const r = e.target.closest("#sospick [data-sosretry]"); if (r) return send(r.dataset.sosretry, r.dataset.cid);   // 같은 보내기 번호(두 번 안 올라감)

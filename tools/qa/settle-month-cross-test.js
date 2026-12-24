@@ -65,6 +65,22 @@ const day = ({ w, r }, d, ch) => { const a = w.SettleLedger.rows(r.byDate, [d], 
   ok(a.rounds.length === 1 && a.rounds[0].v === 2 && !a.problems.length && a.status === '정상 완료', '④ 2원 = 반올림으로 접힘 · 정상 완료 · 1건으로 셈', a);
   ok(!b.rounds.length && b.problems.length === 1, '④ 50원은 그대로 확인', b.problems); }
 
+// ⑤ 1박으로 나눈 소수점(총액 ÷ 3박 · 7박)이 달을 넘는 예약 여러 건: 모이면 1~2원이 되어도 「설명 안 됨」 0 · 줄은 「맞음」 — 전체 · 동별 · 일자별 · 두 차이 풀이 모두(11월 실제 자료)
+{ const g = (rm, k, n, n1, T, ci, co) => { const C = [], R = []; for (let i = 0; i < k; i++) { const no = '18000' + String(rm + i).padStart(5, '0'); C.push([rm + i, ci, n1, T / n * n1, AG, memo(no)], [rm + i, '2026-12-01', n - n1, T / n * (n - n1), AG, memo(no)]); R.push([no, T, ci, co]); } return [C, R]; };
+  const [a, ra] = g(501, 5, 3, 2, 100000, '2026-11-29', '2026-12-02'), [b, rb] = g(301, 6, 7, 3, 200000, '2026-11-28', '2026-12-05'), [c, rc] = g(521, 3, 7, 5, 100000, '2026-11-26', '2026-12-03');
+  const chk = (nm, extra, rows, want) => { const s = L.sync({ main: a.concat(c, [[541, '2026-11-05', 1, 90000, AG, memo('1800000002')]], extra), annex: b, start: '2026-10-25', days: 75 }, ['2026-11', '2026-12']), f = [file('아고다.xlsx', ra.concat(rb, rc, [['1800000002', 90000, '2026-11-05', '2026-11-06']], rows))];
+    const w = L.scr(), r = w.SettleDaily.run(f, 0, s), w2 = L.scr(); w2.SettleMonth.load(f, s); const m = w2.SettleMonth.month('2026-11', 0), E = w2.SettleExplain;
+    ['all', 'main', 'annex'].forEach(B => { const inB = x => B === 'all' || x.bld === B, sheet = w2.SettleSheet.amounts(s.parts, '2026-11', B).rows.reduce((t, x) => t + x.total, 0), plat = (B === 'all' ? m.channels : m.channelsB[B]).reduce((t, x) => t + x.platform_total, 0);
+      const why = m.problems.filter(inB).map(p => [p.label, p.sheet - p.plat]).concat(m.items.filter(inB).map(x => [x.k, x.v])), row = { file: true, state: 'ok', sheet, platform: plat, diff: sheet - plat }; E.mark(row, why); const P = E.parts(row, why);
+      ok(row.state === 'ok' && P && P.diff === want[B] && P.rest === 0 && P.list.reduce((t, x) => t + Math.round(x.v), 0) === P.diff && !/설명 안 됨/.test(E.line(row, why)) && /소수점/.test(E.line(row, why)) === (want[B] % 1000 !== 0), `⑤ ${nm} · ${B}: 차이 ${want[B]}원 = 까닭 합, 설명 안 됨 0`, { row, P });
+      let dd = 0; const bad = Object.keys(r.byDate).filter(d => d < '2026-12').filter(d => { const x = w.SettleLedger.rows(B === 'all' ? r.byDate : r.byDateB[B] || {}, [d], r.fileChs).find(x => x.ch === '아고다'); if (!x) return false; const y = r.problems.filter(p => p.date === d && inB(p)).map(p => ['다름', p.sheetAmount - p.platformAmount]).concat(r.items.filter(x => x.d === d && x.ch === '아고다' && inB(x)).map(x => [x.k, x.v])); w.SettleExplain.mark(x, y); const Q = w.SettleExplain.parts(x, y); dd += x.diff; return x.state === 'rest' || (Q && Q.rest); });
+      const X = w2.SettleDayMon.diffs({ day: r, mon: m, ym: '2026-11', bld: B, chKey: c => c, files: ['아고다'], dayDiff: dd, monDiff: row.diff }); ok(!bad.length && !X.rest && X.crossV + X.basV + X.frac === X.gap && !/설명 안 됨/.test(w2.SettleDayMon.diffLine(X)), `⑤ ${nm} · ${B}: 일자별 · 두 차이 풀이도 설명 안 됨 0`, { bad, X });
+      const A = w2.SettleSheet.amounts(s.parts, '2026-11', B), Y = w2.SettleDayMon.explain(s.parts, '2026-11', B, A.total, c => c); ok(!Y.rest, `⑤ ${nm} · ${B}: 일일 합 ↔ 월 합 풀이`, Y); }); return m; };
+  const m = chk('모두 맞음', [], [], { all: -1, main: -3, annex: 2 }); ok(!m.problems.length && m.status === '정상 완료', '⑤ 불일치 0 · 정상 완료', m.status);
+  chk('진짜 차이 5,000원과 함께', [[542, '2026-11-10', 1, 95000, AG, memo('1800000003')]], [['1800000003', 90000, '2026-11-10', '2026-11-11']], { all: 4999, main: 4997, annex: 2 });
+  // 까닭 없는 차이는 소수점 까닭이 덮지 않는다
+  const E = L.scr().SettleExplain, P = E.parts({ file: true, diff: 2.3 }, [['허용차 안 차이', 1]]); ok(P.rest === 1 && P.list.length === 1, '⑤ 정말 모르는 1원은 그대로 「설명 안 됨」', P); }
+
 // 칸 색이 다른 예약(실제로는 아고다로 맞춰짐) 1건 + 파일에 없는 예약 1건: 서로 지우지 않는다
 { const y = run([[501, '2026-11-05', 1, 100000, L.COL['에어비앤비'], memo('1800000001')], [502, '2026-11-05', 1, 100000, AG, memo('1800000004')], [503, '2026-11-02', 1, 90000, AG, memo('1800000002')], [504, '2026-11-08', 1, 80000, AG, memo('1800000003')]],
     [file('아고다.xlsx', [['1800000001', 100000, '2026-11-05', '2026-11-06'], ['1800000002', 90000, '2026-11-02', '2026-11-03'], ['1800000003', 80000, '2026-11-08', '2026-11-09']])]);

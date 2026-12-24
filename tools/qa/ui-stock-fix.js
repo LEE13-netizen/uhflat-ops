@@ -120,6 +120,10 @@ const twice = (p, sel) => p.evaluate(sel => { const f = () => { const e = docume
   await page.evaluate(() => document.querySelector('[data-tab="desk"]').click()); await page.waitForTimeout(1500);
   v = await card(page); const flow = await page.evaluate(() => (document.querySelector('.deskflow') || {}).innerText || '');
   rec('⑤ 신관 부서장: 「재고」가 신관으로 열림 · 지금 할 일 · 판정 줄은 신관만(1동 남음, 본관 실사 알림 없음)', v.b === '신관' && /1동/.test(flow) && !/2동|본관/.test(flow), flow.replace(/\s+/g, ' ').slice(0, 220));
+  // ⑤-2 하우스맨: 실사는 재고 관리자 몫(391 = 가) — 할 수 없는 [실사 적기] · ① 수 적기를 시키지 않음
+  await page.evaluate(() => { OPS.Auth = { kind: 'personal', uid: 'u-hm', name: '박하우스', title: '하우스맨', dept: 'HK', role: 'staff', head: false, homeB: 'main', hbKnown: true, lead: false, owner: false, admin: false, allowed: ['HK'], lock() {} }; document.querySelector('[data-tab="desk"]').click(); }); await page.waitForTimeout(1500);
+  const hm = await page.evaluate(() => ({ t: document.getElementById('view').innerText.replace(/\s+/g, ' '), b: document.querySelectorAll('#view [data-stk="form|count"]').length }));
+  rec('⑤-2 하우스맨: [실사 적기] 단추가 없고, "수 적기"를 지금 할 일로 보이지 않음 · 누가 세는지 한 줄', hm.b === 0 && !/수 적기/.test(hm.t) && !/\[실사 적기\]로 (처음|세어)/.test(hm.t) && /키핑 부서장이/.test(hm.t), hm.t.slice(0, 200));
   await page.evaluate(() => { OPS.Auth = undefined; });
   // ⑥ 폐기 · 추가 기입 두 번
   const { page: p2, log: log2 } = await open(b, { role: 'hk', time: '2026-12-02T13:00:00+09:00' });

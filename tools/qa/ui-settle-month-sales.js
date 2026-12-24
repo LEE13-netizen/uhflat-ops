@@ -48,6 +48,11 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8765/', W = process.env.S || 
   pg = await open(pack(), 'month.html?grade=staff'); rec('프론트 일반 직원: 권한 없음(월 매출 안 보임)', await pg.evaluate(() => /권한 없음/.test(document.body.innerText) && document.querySelectorAll('.ms-t').length === 0)); await pg.context().close();
   pg = await open('null'); rec('연동 자료가 없으면 칸이 없음', await pg.evaluate(() => document.querySelector('#msCard').hidden)); await pg.context().close();
   pg = await open(pack(), '', { width: 390, height: 844 }); await shot(pg, 'month-sales-phone'); const ph = await pg.evaluate(() => ({ ov: document.documentElement.scrollWidth - innerWidth, big: [...document.querySelectorAll('.ms-t')].every(x => x.scrollWidth <= x.clientWidth + 1), sel: document.querySelector('#amtMon').getBoundingClientRect().height })); rec('휴대폰 390: 넘침 없음 · 달 고르기 44px', ph.ov <= 0 && ph.big && ph.sel >= 44, JSON.stringify(ph)); await pg.context().close();
+  // 23시 연동이 빠진 날(#884): 맨 위 기준 시각 줄(까닭 · 다음 받기 = 하루 6번 시각표)과 월 매출 칸이 겹치거나 잘리지 않음 — PC · 휴대폰
+  const late = pack().replace(/"synced_at":"[^"]+"/g, '"synced_at":"2026-12-23T11:19:00.000Z"');
+  for (const [k, vp] of [['pc', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) { pg = await open(late, '', vp); await shot(pg, 'month-sales-missed-' + k);
+    const q = await pg.evaluate(() => { const a = document.querySelector('#asOf'), m = document.querySelector('#msCard'), A = a.getBoundingClientRect(), M = m.getBoundingClientRect(); return { t: a.textContent, on: !a.hidden && A.height > 0, gap: Math.round(M.top - A.bottom), cut: a.scrollWidth - a.clientWidth, ov: document.documentElement.scrollWidth - innerWidth, tot: document.querySelector('.ms-t b').textContent }; });
+    rec('연동이 빠진 날 ' + k + ': 까닭 + 「다음 받기 11:00쯤」이 보이고 월 매출 칸과 안 겹침', q.on && /어제 23시에 새 자료가 안 들어옴/.test(q.t) && /다음 받기 11:00쯤/.test(q.t) && q.gap >= 0 && q.cut <= 1 && q.ov <= 0 && q.tot === '275,000원', JSON.stringify(q)); await pg.context().close(); }
   rec('화면 오류 없음', !log.length, log.slice(0, 2).join(' | ') || '0');
   await b.close(); const n = R.filter(x => !x).length; console.log(n ? `errors ${n}` : 'ALL PASS'); process.exit(n ? 1 : 0);
 })().catch(e => { console.log('[FAIL] 시험 중단 — ' + e.message); process.exit(1); });

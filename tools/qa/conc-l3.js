@@ -77,9 +77,9 @@ const cerr = console.error; console.error = (...a) => cerr(...a.map(v => String(
     chan(x, 'chat', { name: 'chat:msgs', pg: 1, on: c => c.on('postgres_changes', { ...P, event: 'INSERT', table: 'chat_msgs' }, p => seen(x, p.new)).on('postgres_changes', { ...P, event: 'UPDATE', table: 'chat_msgs' }, () => {}).on('postgres_changes', { ...P, event: '*', table: 'chat_pins' }, () => {}) }, () => { catchUp().catch(() => {}); });
     chan(x, 'notice', { name: 'notices', pg: 1, on: c => c.on('postgres_changes', { ...P, event: '*', table: 'notices' }, () => {}) });
     }
-    // 긴급 알림(web/sos.js, 0103): 구독 1개 + 30초마다 다시 읽기 — 2026-12-25 지금 앱 모양
+    // 긴급 알림(web/sos.js, 0103): 구독 1개 + 30초마다 다시 읽기(화면마다 연 때가 달라 흩어짐) — 2026-12-25 지금 앱 모양
     if (SOS) { chan(x, 'sos', { name: 'chat:sos', pg: 1, on: c => c.on('postgres_changes', { ...P, event: '*', table: 'chat_sos' }, () => {}) });
-      if (!x.sosIv) { x.sosIv = setInterval(() => { x.c.rpc('chat_sos_list').then(() => {}, () => {}); }, 30e3); x.sosIv.unref(); } }
+      if (!x.sosIv) { const read = () => { x.c.rpc('chat_sos_list').then(() => {}, () => {}); }; x.sosIv = setTimeout(() => { read(); x.sosIv = setInterval(read, 30e3); x.sosIv.unref(); }, Math.random() * 30e3); x.sosIv.unref(); } }
     if (!CHECK) chan(x, 'online', { name: 'ops-presence-SEOCHO', opt: { config: { presence: { key: x.id } } }, on: c => c.on('presence', { event: 'sync' }, () => {}) }, c => c.track({ at: Date.now(), key: x.id, name: x.id, dept: 'FO' }).catch(() => {}));
     if (!x.be) {
       x.be = OPS.Store.makeSupabaseBackend(x.c); x.first = {}; const t = Date.now();

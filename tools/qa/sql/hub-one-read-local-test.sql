@@ -24,19 +24,21 @@ begin
     insert into public.profiles (user_id, login_id, auth_email, name, dept_id, role, lead, must_change_pin, active) values (u, 't.' || left(u::text, 8), left(u::text, 8) || '@x', '시험' || g.n, d, g.r::public.staff_role, g.ld, false, true);
     ids := ids || u; nms := nms || g.n;
   end loop;
+  -- 공용 PIN(부서) 계정 = 직원 줄 없이 토큰의 부서만 있는 로그인(0015). 부서마다 1줄
+  foreach c in array array['FO','HK','FM','MG'] loop ids := ids || gen_random_uuid(); nms := nms || ('공용 PIN ' || c); end loop;
   insert into public.branches (id, name) values ('QAOTHER', '다른 지점') on conflict do nothing;
   foreach c in array cols loop
     for i in 1..array_length(ids, 1) loop insert into public.ops_docs (col, id, data, branch_id) values (c, 'qa1-' || i, jsonb_build_object('uid', ids[i]::text, 'date', '2030-01-16'), 'SEOCHO') on conflict do nothing; end loop;
     insert into public.ops_docs (col, id, data, branch_id) values (c, 'qa1-other', '{}', 'QAOTHER') on conflict do nothing;
   end loop;
   for i in 1..array_length(ids, 1) loop
-    perform pg_temp.who(ids[i]);
+    perform pg_temp.who(ids[i], case when nms[i] like '공용 PIN %' then jsonb_build_object('dept', right(nms[i], 2)) end);
     select coalesce(array_agg(x.col || '|' || x.id order by x.col, x.id), '{}') into one from public.ops_docs x where x.col = any (cols);
     each := '{}';
     foreach c in array cols loop select coalesce(array_agg(x.col || '|' || x.id), '{}') into part from public.ops_docs x where x.col = c; each := each || part; end loop;
     select coalesce(array_agg(v order by split_part(v, '|', 1), split_part(v, '|', 2)), '{}') into each from unnest(each) v;
     ok := (select array_agg(v order by v) from unnest(one) v) is not distinct from (select array_agg(v order by v) from unnest(each) v)
-      and coalesce(array_length(one, 1), 0) > 0 and not exists (select 1 from unnest(one) v where v like '%|qa1-other');
+      and coalesce(array_length(one, 1), 0) > 0 and (nms[i] like '공용 PIN %' or not exists (select 1 from unnest(one) v where v like '%|qa1-other'));   -- 공용 PIN 읽기 규칙(0015)에는 지점 조건이 원래 없음(지금 지점 하나)
     if not ok then fails := fails + 1; end if;
     if not (coalesce(array_length(one, 1), 0)::text = any (kinds)) then kinds := kinds || coalesce(array_length(one, 1), 0)::text; end if;
     out := out || case when ok then '[PASS] ' else '[FAIL] ' end || nms[i] || ' — 한 번에 ' || coalesce(array_length(one, 1), 0) || '줄 · 모음마다 ' || coalesce(array_length(each, 1), 0) || E'줄\n';

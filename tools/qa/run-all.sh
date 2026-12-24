@@ -84,6 +84,7 @@ say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-05
 node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
 node "$QA/webpush-test.js" "$ROOT" || FAIL=1   # 2026-12-18 웹 푸시 암호화 · VAPID(0035, supabase/functions/_shared/webpush.js)
 node "$QA/push-kind-test.js" "$ROOT" || FAIL=1   # 2026-12-24 DB가 보내는 알림 종류 · 칸을 push-send가 모두 받음(chat-deliveries 거절되던 것)
+bash "$QA/apt-cache-test.sh" || FAIL=1   # 2026-12-24 GitHub 점검 webkit 작업의 우분투 패키지 캐시(깨진 파일 버리기 · 없을 때 새로 받기)
 node "$QA/push-send-run-test.js" "$ROOT" || FAIL=1   # 2026-12-24 push-send 함수를 그대로 돌림(DB · 푸시 서버만 대역)
 say "3-3a. 업무 채팅 AI 보조(chat-ai) 순수 부분: 지어낸 호수 · 품목 버림 · 프롬프트 경계(가짜 응답)"
 node "$QA/chat-ai-test.js" "$ROOT" || FAIL=1
@@ -122,6 +123,7 @@ node "$QA/settle-same-sheet-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^
 node "$QA/settle-infile-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 node "$QA/settle-two-files-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 node "$QA/settle-direct-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+node "$QA/settle-sales-same-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 보관함 월 매출 = 월 정산 = 시트 합계(2026-12-24)
 node "$QA/settle-nov-files-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-24 실제 파일 모양(A1~A8)
 node "$QA/settle-verdict-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 T_BASE=$((SECONDS-T_BASE))
@@ -139,7 +141,7 @@ if node -e "require('playwright')" 2>/dev/null; then
   python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys
 src=open(sys.argv[1],encoding='utf-8').read(); i=src.index('<script>window.OPS_APP_SCRIPTS'); j=src.index('</body>')
-files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","web/center-hero.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/linen-ledger.js","web/laundry.js","web/stock.js","web/hk-insp.js","js/search.js","js/guest.js","js/clean-make-core.js","web/ct-make.js","js/app.js","web/presence.js","web/icons.js"]
+files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","settle/bld.js","settle/sheet-mode.js","js/sales.js","web/roommix.js","web/plan-seocho.js","web/center-hero.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/linen-ledger.js","web/laundry.js","web/stock.js","web/hk-insp.js","js/search.js","js/guest.js","js/clean-make-core.js","web/ct-make.js","js/app.js","web/presence.js","web/icons.js"]
 out=src[:i]+'<style>#gate{display:none!important}</style>\n'+"\n".join(f'<script src="{f}"></script>' for f in files)+"\n"+src[j:]
 open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">','<body>'))
 PY

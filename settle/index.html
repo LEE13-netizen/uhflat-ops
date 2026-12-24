@@ -83,7 +83,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="theme.js?v=dev"></script><!-- OPS 밝기 단추를 따름 -->
 <script src="../web/config.js?v=dev"></script>
 <script src="../web/vendor/xlsx-0.20.3.full.min.js?v=dev" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
-<script src="../js/settle/recon.js?v=dev"></script>
+<script src="../js/settle/recon.js?v=dev"></script><script src="plat-defs.js?v=dev"></script><!-- 2026-12-24 플랫폼 파일 읽는 법 더하기 -->
 <script>window.SETTLE_MENU = "daily";</script><script src="settle-store.js?v=dev"></script>
 <script src="sheet-sync.js?v=dev"></script><script src="sheet-mode.js?v=dev"></script>
 <script src="judge.js?v=dev"></script><script src="infile.js?v=dev"></script><script src="filepick.js?v=dev"></script><script src="cover.js?v=dev"></script><!-- 재검수 ③ 공통 판정 --><script src="daily.js?v=dev"></script><script src="month-calc.js?v=dev"></script>
@@ -190,7 +190,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   async function take(list) {
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    $("errs").innerHTML = ""; st.res = null; st.V = null; st.out = null; $("verdict").innerHTML = ""; $("notes").innerHTML = ""; $("save").innerHTML = ""; $("csvBtn").hidden = true; drawLedger();
+    $("errs").innerHTML = ""; SettleDirect.setFiles([]); st.res = null; st.V = null; st.out = null; $("verdict").innerHTML = ""; $("notes").innerHTML = ""; $("save").innerHTML = ""; $("csvBtn").hidden = true; drawLedger();
     st.files = [];
     $("files").innerHTML = '<li><span class="k">파일 읽는 중…</span></li>';
     try {
@@ -209,6 +209,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     try { res = SettleDaily.run(st.files, st.tol, st.sync && st.sync.ok ? st.sync : null, st.picks); } catch (e) { console.error(e); showErr(["대조 중 오류가 났습니다 — " + SettleDaily.maskLong(e.message || e) + ". 같은 파일을 na/ 야간 검수의 정산 대조로 확인해 주세요."]); return; }
     await drawFiles(res, S);
     if (res.ask) { $("errs").innerHTML = SettleFilePick.html(res.ask); steps(0, "어느 파일이 최신인지 고르기", "결과 확인"); $("errs").onclick = e => { const b = e.target.closest("button[data-pick]"); if (!b) return; $("errs").onclick = null; $("errs").innerHTML = ""; st.picks[res.ask.set] = b.dataset.pick; calc(S); }; return; }
+    if (!res.errors.length && SettleInfile.badOf(res.files).length) showErr(SettleInfile.badLines(res.files));
     if (res.errors.length) { showErr(res.errors); steps(0, "파일 다시 올리기(위 빨간 줄 확인)"); return; }
     if (res.outRange) {   // 연동 자료 밖 달(독립 검수 ①): 판정 · 특이사항 · 저장 없음, 할 일 한 줄
       st.res = null; st.V = null; st.out = res; steps(0, res.outRange.fix || "그 달 예약표 파일을 함께 올리기", "결과 확인");

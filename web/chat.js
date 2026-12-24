@@ -1244,7 +1244,7 @@
 
   // ---- 접힌 한 줄(2026-12-24 결정 493 새 배치 ②): 채팅이 없는 「현황판 크게」 · 휴대폰 [배치도]의 도면 아래 -------------
   //   새 글 수 · 가장 급한 글 하나(확인 필요 → 없으면 마지막 글) · 글 쓰는 칸 · [펼치기]. 보내기는 위 send() 그대로(새 저장 길 없음).
-  //   읽음 표시는 하지 않는다 — 한 줄만 본 것은 읽은 것이 아님. 사진 · [긴급] · 결과 고치기는 펼친 채팅에서
+  //   읽음 표시는 하지 않는다 — 한 줄만 본 것은 읽은 것이 아님. [긴급]은 채팅 칸과 같은 단추(web/sos.js, 공용 계정도). 사진 · 결과 고치기는 펼친 채팅에서
   const lineHost = () => S.line && S.line.isConnected ? S.line : null;
   const noReply = fn => { const k = S.replyTo; S.replyTo = null; try { return fn(); } finally { S.replyTo = k; } };
   const lineMent = body => { const w = new Set((body.match(/@[^\s@]+/g) || []).map(x => x.slice(1))); return S.people.filter(p => w.has(p.name)).map(p => p.user_id); };   // 고르는 창이 없어 이름이 똑같을 때만
@@ -1274,8 +1274,9 @@
   function line(host, mode) {   // host = 도면 아래 빈 칸(없으면 끔) · mode = [펼치기]가 여는 보기
     const was = S.line; S.line = host || null; if (!host || !S.on) { if (host) host.innerHTML = ""; return; }
     if (host !== was || !host.firstElementChild) {
-      host.innerHTML = `<div class="chline" role="group" aria-label="업무 대화"><button type="button" class="chlt" data-ccmode="${mode}" title="누르면 채팅을 펼쳐 이 글로"></button><div class="chlw"><div class="chlp" aria-live="polite" hidden></div>${personal()
-        ? `<input type="text" id="chLineIn" maxlength="2000" autocomplete="off" enterkeyhint="send" placeholder="바로 글 쓰기" aria-label="업무 대화 글"><button type="button" class="chsend" id="chLineSend" aria-label="보내기">${SEND}<span>보내기</span></button>` : `<span class="chlro">공용 계정은 읽기만 합니다</span>`}</div><button type="button" class="btn chlx" data-ccmode="${mode}">펼치기</button></div>`;
+      const sosB = G.OPS_SOS && G.OPS_SOS.btnHtml ? G.OPS_SOS.btnHtml() : "";
+      host.innerHTML = `<div class="chline" role="group" aria-label="업무 대화"><button type="button" class="chlt" data-ccmode="${mode}" title="누르면 채팅을 펼쳐 이 글로"></button><div class="chlw"><div class="chlp" aria-live="polite" hidden></div>${sosB}${personal()
+        ? `<input type="text" id="chLineIn" maxlength="2000" autocomplete="off" enterkeyhint="send" placeholder="바로 글 쓰기" aria-label="업무 대화 글"><button type="button" class="chsend" id="chLineSend" aria-label="보내기">${SEND}<span>보내기</span></button>` : `<span class="chlro">공용 계정은 읽기만 합니다. <span class="sosro">사람이 위험하거나 불이 나면 [긴급].</span></span>`}</div><button type="button" class="btn chlx" data-ccmode="${mode}">펼치기</button></div>`;
       const i = $("chLineIn"); if (i) i.value = S.lineTxt || "";
       refreshRefs(); refreshNeed();
     }

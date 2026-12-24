@@ -10,16 +10,22 @@
   function parts(a, items) {
     if (!a || !a.file || a.diff == null || !Math.round(a.diff)) return null;
     const by = new Map();
-    (items || []).forEach(([k, v]) => { const e = by.get(k) || { k, n: 0, v: 0 }; e.n++; e.v += Number(v) || 0; by.set(k, e); });
+    (items || []).forEach(([k, v]) => { if (a.split && G.SettleFlat.isLack(k)) return; const e = by.get(k) || { k, n: 0, v: 0 }; e.n++; e.v += Number(v) || 0; by.set(k, e); });
     const list = [...by.values()].filter(e => e.n), sum = list.reduce((s, e) => s + e.v, 0), rest = Math.round(a.diff - sum);
     return { diff: Math.round(a.diff), list, rest };
   }
   // 엔진이 맞다고 했지만 풀이가 안 되는 차이가 남은 줄은 「맞음」이라고 하지 않는다(C12)
-  function mark(a, items) { if (a.state === "ok" || a.state === "lack") { const P = parts(a, items); if (P && P.rest) a.state = "rest"; } return a; }
+  function mark(a, items) { if (G.SettleFlat) G.SettleFlat.split(a, items); if (a.state === "ok" || a.state === "lack") { const P = parts(a, items); if (P && P.rest) a.state = "rest"; } return a; }
   function line(a, items) {
-    const P = parts(a, items); if (!P) return "";
+    const P = parts(a, items), K = lackLine(a, items); if (!P) return K;
     const segs = P.list.map(e => `${esc(e.k)} ${e.n}건 ${sign(e.v)}`).concat(P.rest ? [`<b class="xp-rest">설명 안 됨 ${sign(P.rest)}</b>`] : []);
-    return `<li class="pl-xp"><span>차이 ${sign(P.diff)} = ${segs.join(" + ") || "—"}</span>${P.rest ? `<span class="sub">설명 안 됨 = 엔진이 예약 줄로 보이지 못한 차이(허용차 안 작은 차이 · 대조하지 않은 줄 등) — 아래 예약 근거 · 플랫폼 파일 확인</span>` : ""}</li>`;
+    return `<li class="pl-xp"><span>차이 ${sign(P.diff)} = ${segs.join(" + ") || "—"}</span>${P.rest ? `<span class="sub">설명 안 됨 = 엔진이 예약 줄로 보이지 못한 차이(허용차 안 작은 차이 · 대조하지 않은 줄 등) — 아래 예약 근거 · 플랫폼 파일 확인</span>` : ""}</li>` + K;
+  }
+  // 「대조 못 함」 칸의 까닭(차이에는 들어 있지 않음)
+  function lackLine(a, items) {
+    if (!a.split || !(Math.round(a.lackS) || Math.round(a.lackP))) return "";
+    const by = new Map(); items.forEach(([k, v]) => { if (!G.SettleFlat.isLack(k)) return; const e = by.get(k) || { n: 0, v: 0 }; e.n++; e.v += Number(v) || 0; by.set(k, e); });
+    return `<li class="pl-xp"><span class="sub">대조 못 함(차이에 넣지 않음): ${[...by].map(([k, e]) => `${esc(k)} ${e.n}건 ${sign(e.v)}`).join(" + ")}</span></li>`;
   }
   // 대조하지 못한 예약을 하나씩(접힘). L = [{ d, room, l4, sheet, plat, why }] (금액 null = 그쪽에 없음), head = 앞말
   function lackLi(L, head) {

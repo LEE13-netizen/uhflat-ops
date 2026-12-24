@@ -102,6 +102,7 @@
       a.file = !!(has && (has.has(a.ch) || a.platform));
       a.state = a.n_bad ? "bad" : isNonPlat(a.ch) ? "nonplat" : isNoCh(a.ch) || a.ch === "채널 미확인" ? "noch" : !has ? "wait" : !a.file ? "nofile" : a.n_lack ? "lack" : "ok";   // lack = 대조 못 한 예약이 남음(맞음 아님)
       a.diff = a.file ? a.sheet - a.platform : null;
+      a.lackS = has && !a.file ? a.sheet : 0; a.lackP = 0;   // 파일이 없는 플랫폼 = 모두 「대조 못 함」, 파일이 있으면 풀이를 붙일 때 나눔(settle/flat.js split)
       return a;
     });
     const rank = a => (a.state === "nonplat" ? 2 : a.state === "noch" ? 1 : 0);
@@ -109,26 +110,37 @@
   }
 
   const STATE = { ok: ["ok", "✓ 맞음"], wait: ["n", "파일 전"], nofile: ["n", "파일 없음"], nonplat: ["n", "대조 파일 없음"], noch: ["w", "채널 모름"], nomethod: ["n", "대조 방법 없음"] };
-  // 머리 · 플랫폼 줄 · 합계 줄(<li>) — 불일치 줄은 부르는 쪽이 플랫폼 줄 뒤에 붙인다(after(row) → html)
-  function head(u) { return `<li class="av-grp pl-h" aria-hidden="true"><span>플랫폼</span><span>${u === "박" ? "박수" : "예약"}</span><span>예약표</span><span>플랫폼 파일</span><span>차이</span><span>상태</span></li>`; }
-  function line(a, u) {
-    const s = a.state === "direct" ? ["w", `직접 확인 ${a.dx}건`] : a.state === "directok" ? ["ok", `✓ 직접 확인함 ${a.dx}건`] : a.state === "rest" ? ["w", "설명 안 됨"] : a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건` + (a.n_lack ? ` · 못 함 ${a.n_lack}` : "")] : a.state === "lack" ? ["w", `대조 못 함 ${a.n_lack}건`] : STATE[a.state];
-    const file = a.file ? won(a.platform) : `<span class="q">—</span>`;
-    const diff = a.diff == null ? `<span class="q">—</span>` : Math.round(a.diff) ? `<span class="x">${sign(a.diff)}</span>` : "0원";
+  // 머리 · 플랫폼 줄 · 합계 줄(<li>) — 예약 줄은 부르는 쪽이 플랫폼 줄 뒤에 붙인다(after(row) → html). 처음에는 접혀 있고 줄을 누르면 펼침(settle/flat.js)
+  //   파일을 올린 뒤(w)에는 「대조 못 함 · 대조한 예약표」 칸이 더 생긴다: 예약표 = 대조 못 함 + 대조한 예약표, 차이 = 대조한 예약표 − 플랫폼 파일
+  const F = () => G.SettleFlat;
+  function stateOf(a) { return a.state === "direct" ? ["w", `직접 확인 ${a.dx}건`] : a.state === "directok" ? ["ok", `✓ 직접 확인함 ${a.dx}건`] : a.state === "rest" ? ["w", "설명 안 됨"] : a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건` + (a.n_lack ? ` · 못 함 ${a.n_lack}` : "")] : a.state === "lack" ? ["w", `대조 못 함 ${a.n_lack}건`] : STATE[a.state]; }
+  const stateText = a => stateOf(a)[1] + (a.gr && a.state === "bad" ? `(${F().nText(a.gr)})` : "") + (a.tag ? " · " + a.tag : "");
+  const Q = `<span class="q">—</span>`, W = w => (w ? " pl-w" : "");
+  function head(u, w) { return `<li class="av-grp pl-h${W(w)}" aria-hidden="true"><span>플랫폼</span><span>${u === "박" ? "박수" : "예약"}</span><span>예약표</span>${w ? "<span>대조 못 함</span><span>대조한 예약표</span>" : ""}<span>플랫폼 파일</span><span>차이</span><span>상태</span></li>`; }
+  const dTxt = d => (Math.round(d) ? `<span class="x">${sign(d)}</span>` : "0원");
+  const lTxt = (l, p) => (Math.round(l) || !Math.round(p || 0) ? (Math.round(l) ? won(l) : Q) : "") + (Math.round(p || 0) ? `<span class="q pl-lp">파일 ${won(p)}</span>` : "");
+  function line(a, u, w, tg) {
+    const s = stateOf(a), file = a.file ? won(F().plat(a)) : Q, diff = a.diff == null ? Q : dTxt(a.diff);
     const c = colorOf(a.ch), sw = c ? `<i class="pl-sw" style="background:${c}" aria-hidden="true"></i>` : `<i class="pl-sw pl-sw0" aria-hidden="true"></i>`;
-    return `<li class="av-grp pl-r pl-${a.state}" data-ch="${esc(a.ch)}"${c ? ` style="--pl-c:${c}"` : ""}><span class="pc">${sw}${esc(a.ch)}</span><span class="pn">${a.n_all}${u || "건"}</span><span class="ps" data-k="예약표">${won(a.sheet)}</span><span class="pp" data-k="파일">${file}</span><span class="pd" data-k="차이">${diff}</span><span class="pst"><span class="av-dot ${s[0]}"></span>${esc(s[1])}${a.tag ? `<span class="pl-tag">${esc(a.tag)}</span>` : ""}</span></li>`;
+    const gr = a.gr && a.state === "bad" ? F().nText(a.gr) : "";
+    return `<li class="av-grp pl-r pl-${a.state}${W(w)}${tg ? " pl-has" : ""}${Math.round(a.lackS || 0) || Math.round(a.lackP || 0) ? "" : " pl-z"}" data-ch="${esc(a.ch)}"${c ? ` style="--pl-c:${c}"` : ""}><span class="pc">${sw}${tg || esc(a.ch)}</span><span class="pn">${a.n_all}${u || "건"}</span><span class="ps" data-k="예약표">${won(a.sheet)}</span>${w ? `<span class="pl" data-k="대조 못 함">${lTxt(a.lackS || 0, a.lackP)}</span><span class="pm" data-k="대조한 예약표">${a.file ? won(F().cmp(a)) : Q}</span>` : ""}<span class="pp" data-k="플랫폼 파일">${file}</span><span class="pd" data-k="차이">${diff}</span><span class="pst"><span class="av-dot ${s[0]}"></span>${esc(s[1])}${gr ? `<span class="pl-gr">${esc(gr)}</span>` : ""}${a.tag ? `<span class="pl-tag">${esc(a.tag)}</span>` : ""}</span></li>`;
   }
-  function foot(list, ids, label, u) {
-    const S = list.reduce((s, a) => s + a.sheet, 0), F = list.filter(a => a.file), P = list.reduce((s, a) => s + a.platform, 0), N = list.reduce((s, a) => s + a.n_all, 0), Dt = F.reduce((s, a) => s + (a.diff || 0), 0);   // 차이 합 = 줄마다 차이(월은 엔진이 대조한 예약 기준)
-    const i = ids || {};
-    return `<li class="av-grp pl-r pl-t"><span class="pc">${esc(label || "합계")}</span><span class="pn">${N}${u || "건"}</span><span class="ps" data-k="예약표"${i.s ? ` id="${i.s}"` : ""}>${won(S)}</span><span class="pp" data-k="파일"${i.p ? ` id="${i.p}"` : ""}>${F.length ? won(P) : '<span class="q">—</span>'}</span><span class="pd" data-k="차이">${F.length ? (Math.round(Dt) ? `<span class="x">${sign(Dt)}</span>` : "0원") : '<span class="q">—</span>'}</span><span class="pst">${F.length ? "파일 있는 플랫폼끼리" : ""}</span></li>`;
+  function foot(list, ids, label, u, w, btn) {
+    const S = F().sum(list), i = ids || {};   // 차이 합 = 줄마다 차이(대조한 것끼리)
+    return `<li class="av-grp pl-r pl-t${W(w)}"><span class="pc">${esc(label || "합계")}</span><span class="pn">${S.n}${u || "건"}</span><span class="ps" data-k="예약표"${i.s ? ` id="${i.s}"` : ""}>${won(S.sheet)}</span>${w ? `<span class="pl" data-k="대조 못 함">${lTxt(S.lack, S.lackP)}</span><span class="pm" data-k="대조한 예약표">${won(S.cmp)}</span>` : ""}<span class="pp" data-k="플랫폼 파일"${i.p ? ` id="${i.p}"` : ""}>${S.file ? won(S.plat) : Q}</span><span class="pd" data-k="차이">${S.file ? dTxt(S.diff) : Q}</span><span class="pst">${btn}${S.file && Math.round(S.non) ? `<span class="pl-gr">대조 못 함 중 ${won(S.non)}은 파일이 원래 없는 결제</span>` : ""}</span></li>`;
   }
+  // opts: ids · total(합계 이름) · unit · key(펼침을 기억할 자리) · open(처음부터 펼침)
   function html(list, after, opts) {
-    const o = opts || {};
-    return head(o.unit) + list.map(a => line(a, o.unit) + (after ? after(a) : "")).join("") + foot(list, o.ids, o.total, o.unit);
+    const o = opts || {}, key = o.key || "x", w = list.some(a => a.file); let any = false;
+    const body = list.map(a => {
+      const sub = after ? after(a) : "", op = !!sub && F().isOpen(key, a.ch, o.open || /class="pl-sub dx/.test(sub) && !a.n_bad); if (sub) any = true;   // 직접 확인할 예약은 누를 단추가 거기 있으므로 처음부터 보임
+      return line(a, o.unit, w, sub ? F().tgl(key, a.ch, op, esc(a.ch)) : "") + F().wrap(sub, a.ch, op);
+    }).join("");
+    const all = F().isOpen(key, "*", o.open);
+    return head(o.unit, w) + body + foot(list, o.ids, o.total, o.unit, w, any ? `<button type="button" class="btn" data-tga="${esc(key)}" aria-expanded="${all}">${all ? "모두 접기" : "모두 펼치기"}</button>` : "");
   }
 
   // 연동 묶음(parts)에서 시트 색을 찾아 쓴다(본관 묶음 payload.colors — Settle.gs). 없으면 기본 표 그대로
   function colorsFrom(parts) { const p = (parts || []).find(x => x.bld === "main" && x.payload && x.payload.colors); return p ? useSheetColors(p.payload.colors) : false; }
-  G.SettleLedger = { textNote, bookings, tally, unsorted, unsortedHtml, roomTxt, sheetByCheckin, rows, html, isNonPlat, isNoCh, won, sign, NONPLAT, PLAT_COLORS, colorOf, orderOf, useSheetColors, colorsFrom };
+  G.SettleLedger = { textNote, bookings, tally, unsorted, unsortedHtml, roomTxt, sheetByCheckin, rows, html, stateText, isNonPlat, isNoCh, won, sign, NONPLAT, PLAT_COLORS, colorOf, orderOf, useSheetColors, colorsFrom };
 })(typeof window !== "undefined" ? window : globalThis);

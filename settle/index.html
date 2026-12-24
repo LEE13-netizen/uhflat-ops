@@ -91,7 +91,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
 <link rel="stylesheet" href="settle-v7.css?v=dev"><script src="shell-v7.js?v=dev"></script><!-- 2026-12-22 결정 433~436: v7 머리줄 탭 · PC 왼쪽 메뉴 줄 · 판정 · KPI · 표(모양만) -->
-<script src="issues.js?v=dev"></script><!-- 2026-12-22 특이사항 되읽기 --><script src="explain.js?v=dev"></script><!-- 2026-12-22 차이 풀이 한 줄 --><script src="selfcheck.js?v=dev"></script><script src="bld.js?v=dev"></script><script src="ledger.js?v=dev"></script><script src="direct.js?v=dev"></script><script src="dayview.js?v=dev"></script><script src="daystate.js?v=dev"></script><!-- 2026-12-22 대표 지시 D: 날짜별 완료 상태 --><!-- 2026-12-22 결정 442 · 443: [전체 | 본관 | 신관] --><!-- 2026-12-21 플랫폼별 금액표 --><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
+<script src="issues.js?v=dev"></script><!-- 2026-12-22 특이사항 되읽기 --><script src="explain.js?v=dev"></script><!-- 2026-12-22 차이 풀이 한 줄 --><script src="selfcheck.js?v=dev"></script><script src="bld.js?v=dev"></script><script src="ledger.js?v=dev"></script><script src="flat.js?v=dev"></script><script src="direct.js?v=dev"></script><script src="dayview.js?v=dev"></script><script src="daystate.js?v=dev"></script><!-- 2026-12-22 대표 지시 D: 날짜별 완료 상태 --><!-- 2026-12-22 결정 442 · 443: [전체 | 본관 | 신관] --><!-- 2026-12-21 플랫폼별 금액표 --><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
 </head>
 <body>
 <header><div class="wrap top">
@@ -112,13 +112,13 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       <div><span class="av-k">계산 기준</span><span class="av-v" id="srcRule"><span class="av-dot n"></span>허용차 <span id="tolTxt">0</span>원 · 플랫폼 비교 기준 = 코드 기본값</span></div>
       <div class="av-upload"><label class="btn main" id="drop">파일 올리기<input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.csv,.xlsm"></label></div>
     </div>
-    <div class="av-more"><p class="sub" id="syncLine" aria-live="polite">예약표 연동 확인 중…</p><ul class="files" id="files"></ul></div>
+    <div class="av-more"><p class="sub" id="syncLine" aria-live="polite">예약표 연동 확인 중…</p><p class="sub f-sum" id="filesSum"></p><ul class="files" id="files"></ul></div>
     <div id="errs"></div>
   </section>
 
   <!-- 2026-12-21 대표 지시: 플랫폼별 금액표가 먼저(파일 없이도 연동 자료로) → 파일을 올리면 바로 옆 칸 → 불일치는 그 플랫폼 줄 아래로 -->
   <section class="card av-list" id="resCard" hidden>
-    <div class="av-lhead"><h2>플랫폼별 금액</h2><span class="sub" id="period"></span><span class="sp"></span><button type="button" class="btn" id="csvBtn" hidden>CSV</button></div>
+    <div class="av-lhead"><h2>플랫폼별 금액</h2><span class="sub" id="period"></span><span class="sp"></span><button type="button" class="btn" id="csvTab" hidden>표 CSV</button><button type="button" class="btn" id="csvBtn" hidden>확인할 예약 CSV</button></div>
     <div class="pl-nav">
       <button type="button" class="btn" id="dPrev" aria-label="전날">◀</button><input type="date" id="dPick" aria-label="체크인 날짜"><button type="button" class="btn" id="dNext" aria-label="다음 날">▶</button>
       <button type="button" class="btn" id="dAll" hidden>파일 기간 전체</button><span class="pl-days" id="dBad"></span>
@@ -190,7 +190,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   async function take(list) {
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    $("errs").innerHTML = ""; SettleDirect.setFiles([]); st.res = null; st.V = null; st.out = null; $("verdict").innerHTML = ""; $("notes").innerHTML = ""; $("save").innerHTML = ""; $("csvBtn").hidden = true; drawLedger();
+    $("errs").innerHTML = ""; SettleDirect.setFiles([]); st.res = null; st.V = null; st.out = null; $("verdict").innerHTML = ""; $("notes").innerHTML = ""; $("save").innerHTML = ""; $("csvBtn").hidden = true; F.reset("d"); $("filesSum").innerHTML = ""; drawLedger();
     st.files = [];
     $("files").innerHTML = '<li><span class="k">파일 읽는 중…</span></li>';
     try {
@@ -221,8 +221,10 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const again = !!st.res;   // 상태를 정해 다시 계산할 때는 보던 날 그대로
     st.res = res; reDx();
     const days = dayList(res.range);
-    if (!again || !(st.sel === "all" || days.includes(st.sel))) st.sel = days.length > 1 ? "all" : (days[0] || st.sel);
+    // 처음 열면 하루만(2026-12-24 PR 2): 보던 날(기본 어제)이 파일 기간 안이면 그날, 아니면 확인 남은 첫 날. 기간 전체는 [파일 기간 전체]
+    const jump = !(st.sel === "all" && again || days.includes(st.sel)); if (jump) st.sel = days[0] || st.sel;
     drawResult(res);
+    { const nx = jump && (st.days.find(s => s.k === "left") || st.days.find(s => s.k === "pre")), to = nx ? nx.d : jump && res.status !== "정상 완료" && days.length > 1 ? "all" : st.sel; if (to !== st.sel) { st.sel = to; drawLedger(); } }   // 남은 날을 집을 수 없는데 끝나지 않았으면 기간 전체(하루의 초록 「일치」로 끝난 것처럼 보이지 않게)
     drawSelf(res.range);
     await save(S, false);
   }
@@ -245,6 +247,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       const old = seen[i] ? ' · <span class="k">전에 올린 파일과 같음</span>' : "";
       return `<li class="${bad ? "bad" : ""}"><span class="n">${bad || f.kind === "nomethod" || f.inf && (f.inf.k || f.inf.unk.length || f.inf.noCol || f.inf.fx.length || f.inf.neg.length) ? "! " : "✓ "}${esc(f.name)}</span><span class="k">${esc(what)} · 지문 ${esc(String(f.sha256 || "").slice(0, 4))}…${esc(String(f.sha256 || "").slice(-4))}</span>${SettleInfile.html(f.inf)}${old}${f.msg ? `<span>${esc(f.msg)}</span>` : ""}</li>`;
     }).join("");
+    F.files($("files"), $("filesSum"));
     const pl = res.files.filter(f => f.kind === "platform"), badN = res.files.filter(f => f.kind === "locked" || f.kind === "bad").length;
     $("srcPlat").innerHTML = `<span class="av-dot ${badN ? "h" : pl.length && !pl.some(f => f.inf && (f.inf.k || f.inf.unk.length || f.inf.noCol || f.inf.fx.length || f.inf.neg.length)) ? "" : "w"}"></span>${pl.length ? pl.length + "개 · " + A.esc(pl.map(f => f.channel || "?").join(" · ")) : "없음"}${badN ? " · 못 읽음 " + badN : ""}`;
   }
@@ -252,7 +255,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 
   // ---------- 결과 ----------
   // 묶음 이름 · 고칠 곳 · 예약 줄 · 특이사항 양식 = settle/dayview.js(월 정산의 날짜 펼침과 같은 것)
-  const V = window.SettleDayView, kindOf = V.kindOf;
+  const V = window.SettleDayView, F = window.SettleFlat, kindOf = V.kindOf;
 
   // ---------- 예약표 자체 점검(결정 374 · 375 · 376 = 가) — 기간(없으면 어제 · 오늘) · 두 동, 평균은 그 달 기준 ----------
   const kd = n => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
@@ -308,12 +311,14 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 재검수 ③ C8 · C12: 풀이 = 불일치 예약 + 대조 못 한 예약표 예약 + 합계는 맞는데 날짜로 나뉜 차이
     const mine = x => (all || x.d === one) && (B === "all" || x.bld === B), missOf = a => (r && r.miss || []).filter(x => mine(x) && x.ch === a.ch);
     const why = a => (r ? r.problems.filter(p => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch).map(p => V.gap(p)).concat((r.items || []).filter(x => mine(x) && x.ch === a.ch).map(x => [x.k, x.v])) : []);
+    const grp = (a, ps) => { const g = F.groups(ps, { kind: ([p]) => kindOf(p)[0], gap: ([p]) => V.gap(p)[1], tol: st.tol, li: ([p, i]) => probLi(p, i, r) }); if (a) a.gr = g.n; return g.html; };
     if (r) { list.forEach(a => SettleExplain.mark(a, why(a))); SettleInfile.tag(list, r.files, chKey); }
     const dxB = alone || (r && !away ? st.dx.filter(b => inSel({ date: b.d }) && inB(b)) : null); SettleDirect.mark(list, dxB); st.dxB = dxB;
-    const after = a => { if (!r) return dxB ? SettleDirect.html(dxB, a.ch, "x", st.iss.names, st.me) : ""; const ps = r.problems.map((p, i) => [p, i]).filter(([p]) => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch); return SettleExplain.line(a, why(a)) + ps.map(([p, i]) => probLi(p, i, r)).join("") + SettleExplain.missLi(missOf(a)) + SettleDirect.html(dxB || [], a.ch, "x", st.iss.names, st.me); };   // C: 차이 풀이 한 줄이 맨 앞
+    const after = a => { if (!r) return dxB ? SettleDirect.html(dxB, a.ch, "x", st.iss.names, st.me) : ""; const ps = r.problems.map((p, i) => [p, i]).filter(([p]) => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch); return SettleExplain.line(a, why(a)) + grp(a, ps) + SettleExplain.missLi(missOf(a)) + SettleDirect.html(dxB || [], a.ch, "x", st.iss.names, st.me); };   // C: 차이 풀이 한 줄이 맨 앞
     const keep = I.snap($("probs"), r);   // 열어 둔 양식 · 적던 글 · 펼친 근거(같은 결과일 때만 되살림)
-    $("probs").innerHTML = (list.length ? L.html(list, after, { ids: r ? { s: "tSheet", p: "tPlat" } : null, total: all ? "기간 합계" : "합계" }) : `<li class="av-grp pl-empty">${esc(one)} 체크인 예약이 ${B === "all" ? "" : SettleBld.label(B) + " "}예약표에 없습니다</li>`) + noneHtml(r, dates, inSel) + ((r ? r.book : st.sync && st.sync.ok) ? L.unsortedHtml(L.unsorted(r ? r.book : st.sync.parts, d => d >= dates[0] && d <= dates[dates.length - 1], B, "ci")) : "");
+    $("probs").innerHTML = (list.length ? L.html(list, after, { ids: r ? { s: "tSheet", p: "tPlat" } : null, total: all ? "기간 합계" : "합계", key: "d" }) : `<li class="av-grp pl-empty">${esc(one)} 체크인 예약이 ${B === "all" ? "" : SettleBld.label(B) + " "}예약표에 없습니다</li>`) + noneHtml(r, dates, inSel) + ((r ? r.book : st.sync && st.sync.ok) ? L.unsortedHtml(L.unsorted(r ? r.book : st.sync.parts, d => d >= dates[0] && d <= dates[dates.length - 1], B, "ci")) : "");
     I.restore($("probs"), keep, r);
+    st.list = list; $("csvTab").hidden = !list.length || !!(st.me && st.me.legacy);
     $("period").textContent = (all ? `· ${r.range.from} ~ ${r.range.to} 체크인` : `· ${one} 체크인`) + (r ? (r.source === "sync" ? " · 예약표 = 연동 자료" : " · 예약표 = 올린 파일") + ` · 허용차 ${st.tol.toLocaleString("ko-KR")}원` : " · 예약표 = 연동 자료 · " + (alone ? "대조 방법이 없는 예약뿐인 날 — 파일 없이 끝납니다" : "플랫폼 파일을 올리면 옆 칸이 채워집니다"));
     const shownBad = r ? r.problems.filter(p => inSel(p) && (inB(p) || !p.bld)).length : 0;
     const cur = dates.map(d => st.days.find(s => s.d === d) || dayState(d));
@@ -362,7 +367,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     SettleBld.note(SettleBld.label(B) + "만 보는 중 — 전체 판정은 [전체]에서");
     if (!n && Math.abs(sheet) < 1 && Math.abs(plat) < 1) return "";
     const amt = [Math.abs(sheet) >= 1 ? "예약표 " + won(sheet) : "", Math.abs(plat) >= 1 ? "플랫폼 파일 " + won(plat) : ""].filter(Boolean).join(" · ");
-    return `<li class="av-grp pl-none"><span><b>동 모름</b> ${n}건${amt ? " · " + esc(amt) : ""}</span><span class="sub">예약표와 맞추지 못한 플랫폼 줄 · 동을 못 나눈 기타 결제 — 본관 · 신관 어느 화면에서나 보입니다</span></li>` + probs.map(([p, i]) => probLi(p, i, r)).join("");
+    return F.fold("d", "동 모름", n, probs.map(([p, i]) => probLi(p, i, r)).join(""), b => `<li class="av-grp pl-none"><span>${n ? b : "<b>동 모름</b> 0건"}${amt ? " · " + esc(amt) : ""}</span><span class="sub">예약표와 맞추지 못한 플랫폼 줄 · 동을 못 나눈 기타 결제 — 본관 · 신관 어느 화면에서나 보입니다</span></li>`);
   }
   $("dPrev").onclick = () => { st.sel = dAdd(st.sel === "all" || !st.sel ? (st.res && st.res.range ? st.res.range.from : kd(0)) : st.sel, -1); drawLedger(); };
   $("dNext").onclick = () => { st.sel = dAdd(st.sel === "all" || !st.sel ? (st.res && st.res.range ? st.res.range.to : kd(-2)) : st.sel, 1); drawLedger(); };
@@ -384,7 +389,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       : r.status === "확인 대기" && r.nCompared ? ["wait", "확인 대기", `대조한 ${nOk}건은 일치 — ${r.J.why} 때문에 정상 완료가 아닙니다`]
       : r.status === "확인 대기" && !r.noPlatform ? ["wait", "대조한 예약 0건 — 확인 대기", "맞춰 본 예약이 없어 판정하지 않았습니다" + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
       : r.status === "확인 대기" ? ["wait", "대조하지 못했습니다", "플랫폼 파일이 없어 금액을 비교하지 못했습니다 — 플랫폼 파일을 함께 올려 주세요."]
-      : ["bad", `불일치 ${r.problems.length}건`, `맞음 ${nOk}건 · 표에서 ⚠ 플랫폼 줄 아래 펼친 예약을 확인하고 [특이사항 남기기]로 기록하세요`];
+      : ["bad", `불일치 ${r.problems.length}건`, `맞음 ${nOk}건 · ⚠ 플랫폼 줄을 눌러 예약을 확인하고 [특이사항 남기기]로 기록하세요`];
     if (lineTxt) V[2] += " · " + lineTxt;
     if (r.outRows) V[2] += " · " + r.outRows.text;   // 독립 검수 ①: 범위 밖 n건은 판정 줄에
     if (r.status === "정상 완료") steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음");
@@ -396,7 +401,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     if (r.skipped.length) notes.push("대조하지 않은 예약(그 플랫폼 파일이 없거나 파일 기간 밖): " + r.skipped.map(s => `${s.channel} ${s.n}건`).join(" · ") + " — 그 플랫폼 파일을 함께 올리거나 그 날짜까지 든 파일로 다시 올리면 대조합니다.");
     if (r.outRows) notes.unshift(r.outRows.text + " — " + r.outRows.list.map(o => `${o.ch} …${o.r4} ${o.date.slice(5).replace("-", "/")}`).join(" · ") + (r.outRows.n > r.outRows.list.length ? ` 외 ${r.outRows.n - r.outRows.list.length}건` : ""));   // 정상 완료여도 보임(독립 검수 ①)
     r.notices.forEach(n => notes.push(n));
-    $("notes").innerHTML = notes.map(n => `<div class="note">${esc(n)}</div>`).join("");
+    $("notes").innerHTML = F.notes(notes);
     $("csvBtn").hidden = !r.problems.length || !!(st.me && st.me.legacy);
     drawLedger();
   }
@@ -407,19 +412,25 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("memUse").innerHTML = SettleInfile.memHtml(r ? r.files : []) + (r && r.source !== "sync" ? SettleLedger.textNote(null) : st.sync && st.sync.ok ? SettleLedger.textNote(st.sync.parts, cur.map(x => x.d.slice(0, 7))) : "");
     let whole = "", diff, label;
     if (r && V) {
-      if (B === "all" || !r.byDateB || !r.nCompared) { whole = V[1] + " · " + V[2]; if (r.nCompared) { diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = "금액 차 합(예약표 − 플랫폼)"; } }
+      if (B === "all" || !r.byDateB || !r.nCompared) { whole = V[1] + " · " + V[2]; if (r.nCompared) { diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = "대조한 것끼리 금액 차 합(예약표 − 플랫폼)"; } }
       else {
         const pb = r.problems.filter(p => p.bld === B).length, pn = r.problems.filter(p => !p.bld).length;
-        diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = `${nm} 금액 차 합(예약표 − 플랫폼)`;
+        diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = `${nm} 대조한 것끼리 금액 차 합(예약표 − 플랫폼)`;
         whole = `${nm} 불일치 ${pb ? pb + "건" : "없음"}` + (pn ? ` · 동 모름 ${pn}건은 표 아래` : "") + (st.lineTxt ? " · 파일 전체 " + st.lineTxt : "") + " · 전체 판정은 [전체]에서";
       }
-      if (one && st.days.length > 1) { whole = "올린 파일 전체: " + whole; if (diff !== undefined) { diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = `${D.md(one.d)}${nm ? " " + nm : ""} 금액 차 합(예약표 − 플랫폼)`; } }   // 하루만 볼 때는 그날 표 합계와 같은 차이
+      if (one && st.days.length > 1) { whole = "올린 파일 전체: " + whole; if (diff !== undefined) { diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = `${D.md(one.d)}${nm ? " " + nm : ""} 대조한 것끼리 금액 차 합(예약표 − 플랫폼)`; } }   // 하루만 볼 때는 그날 표 합계와 같은 차이
     }
     if (st.away) { diff = undefined; label = undefined; }   // 파일 기간 밖인 날에는 견줄 금액이 없음
     const why = one ? (st.days.length === 1 && r && r.J && r.J.k === "wait" && !st.away && r.nCompared && B === "all" ? "" : one.why.join(" · ")) : T.miss.length ? T.miss.join(" · ") : "";
-    $("verdict").innerHTML = A.verdict((k => (k === "ok" && r && (one ? !r.nCompared : r.status === "확인 대기") ? "wait" : k))(one ? D.vkind(one) : T.kind), (nm ? nm + " · " : "") + (one ? one.text : T.text), [why, whole].filter(Boolean).join(" · "), diff, label)
+    $("verdict").innerHTML = A.verdict((k => (k === "ok" && r && (one ? !r.nCompared : r.status === "확인 대기") ? "wait" : k))(one ? D.vkind(one) : T.kind), (nm ? nm + " · " : "") + (one ? one.text : T.text), [why, whole].filter(Boolean).join(" · "), diff, label, true)
+      + (one && one.k === "left" ? `<div class="ds-next">다음: <button type="button" class="btn main" data-xpbad="probs">확인할 예약 펼치기 ▶</button></div>` : "")
       + (!one && T.next ? `<div class="ds-next">다음: <button type="button" class="btn main" data-d="${T.next.d}">${D.md(T.next.d)} 확인 ▶</button></div>` : "");
   }
+  // 표 CSV = 화면의 플랫폼 표 그대로 한 장(손님 정보 없음)
+  $("csvTab").addEventListener("click", () => {
+    const d = selDates(), T = F.csvTable(st.list || [], "건", d.length > 1 ? "기간 합계" : "합계");
+    try { OPS.Csv.download({ kind: "settle-daily-table", title: "일일 정산 플랫폼별 금액", from: d[0], to: d[d.length - 1], cols: T.cols, rows: T.rows }); } catch (e) { showErr([e.message || String(e)]); }
+  });
   // CSV(보이는 칸 그대로, 예약번호 뒤 4자리 · 손님 이름 없음 · 개인 계정만 — web/csv.js)
   $("csvBtn").addEventListener("click", () => {
     const r = st.res; if (!r) return;

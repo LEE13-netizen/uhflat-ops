@@ -34,7 +34,8 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     await pg.goto(BASE + 'settle/' + page + (q || '')); await pg.waitForTimeout(1200);
     return { c, pg, log };
   };
-  const big = pg => pg.evaluate(() => ({ s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim().slice(0, 30), n: document.querySelectorAll('#probs > li:not(.av-grp):not(.pl-xp)').length, per: (document.getElementById('period') || {}).textContent || '' }));
+  const big = pg => pg.evaluate(() => { ['#dAll', '#probs [data-tga][aria-expanded=false]'].forEach(q => { const b = document.querySelector(q); if (b && !b.hidden) b.click(); }); }).then(() => pg.evaluate(() => ({   // PR 2: 처음엔 하루 · 접힘 → 기간 전체 · 모두 펼치기
+    s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim().slice(0, 30), n: document.querySelectorAll('#probs > li:not(.av-grp):not(.pl-xp)').length, per: (document.getElementById('period') || {}).textContent || '' })));
   const fakeShown = pg => pg.evaluate(F => { document.querySelectorAll('details').forEach(x => { x.open = true; }); const t = document.body.innerText; return F.filter(f => t.includes(f)).concat(/[!#$%&()*+:;<=>?@]{12,}/.test(t) ? ['기호 줄'] : []); }, D.fake);
 
   // ---- 일일 정산 ----
@@ -143,6 +144,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     rec('월: 화면에 가짜 예약번호 · 대신 메모 기호 없음', !fk.length, fk.join(',') || '없음');
     // 2026-12-22 특이사항 되읽기(월): 월에서 적은 것 + 일일에서 적은 것(다시 입력 없음)이 「날짜별 특이사항」 · 일자별 표 · 그 줄 아래에
     if (got.n > 0) {
+      await B.pg.evaluate(() => { const b = document.querySelector('#probs [data-tga][aria-expanded=false]'); if (b) b.click(); });   // PR 2: 플랫폼 줄은 처음에 접혀 있음
       await B.pg.click('#probs button[data-issue]'); await B.pg.fill('#probs form textarea', '월 정산 시험 특이사항'); await B.pg.click('#probs form button[type=submit]'); await B.pg.waitForTimeout(400);
       await B.pg.evaluate(M => { const k = 'opsSettleLocal:v1', d = JSON.parse(localStorage.getItem(k)); d.issues.push({ id: 'iDaily', kind: 'daily', occurred_on: M + '-03', period: M, room: '101', res_last4: '0001', cause: '일일 시험 특이사항', created_at: new Date().toISOString(), created_by: 'local', status: '미처리', version: 1 }); localStorage.setItem(k, JSON.stringify(d)); }, M);
       await B.pg.reload(); await B.pg.waitForTimeout(1200); await B.pg.selectOption('#amtMon', M); await B.pg.waitForTimeout(600);

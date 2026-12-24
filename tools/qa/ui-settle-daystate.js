@@ -72,7 +72,7 @@ const BASE = 'http://127.0.0.1:8765/', W = process.env.S || '.';
   rec('⑥ 휴대폰: 펼친 날도 화면 폭 안 · 단추 44px 이상', mo.sw <= mo.cw && mo.w <= mo.cw && mo.h >= 44, JSON.stringify(mo)); await shot('settle-day-open-390');
   await go('index.html?grade=detail&d=2026-11-05'); await put('__settleTake'); const da = await big(); await pg.fill('#dPick', dt); await pg.dispatchEvent('#dPick', 'change'); await pg.waitForTimeout(200); const d1 = await big();
   const only = kinds.every(k => /^daily/.test(k));
-  rec('④ 그날 일일 정산: 파일을 올리면 월에서 적은 것이 반영됨(같은 말)', /^\d+일 중 .*확인 남음/.test(da) && (only ? d1 === '✓ 특이사항 정리됨' : /정리됨|확인 남음/.test(d1)), `${da} | ${dt} ${d1}`); await shot('settle-day-daily-390');
+  rec('④ 그날 일일 정산: 파일을 올리면 월에서 적은 것이 반영됨(같은 말)', /확인 남음/.test(da) && (only ? d1 === '✓ 특이사항 정리됨' : /정리됨|확인 남음/.test(d1)), `${da} | ${dt} ${d1}`); await shot('settle-day-daily-390');
   const m4 = await pg.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   rec('⑥ 화면 오류 · 확인창 없음(일일 휴대폰 가로 밀림 없음)', !log.length && m4[0] <= m4[1], log.slice(0, 3).join(' | ') || '0');
   await b.close();

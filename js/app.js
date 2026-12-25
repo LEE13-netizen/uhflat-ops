@@ -2583,10 +2583,11 @@
         const cur = blds.find(x => x.id === known) || blds.slice().sort((x, y) => ht(y.id) - ht(x.id) || jb(y.id) - jb(x.id) || rn(y.id) - rn(x.id))[0]; if (!known) st.ccB0 = cur.id;
         const ord = b => { const L = OPS.Layout.floors(M, b).slice().sort((x, y) => +y - +x); const q = L.filter(f => !jobs(b, f)), lone = f => fpRoomsOn(M, b, f).length < 2; return L.filter(f => jobs(b, f)).concat(q.filter(f => !lone(f)), q.filter(lone)); };   // 324: 고른 동에서 할 일 있는 층이 맨 위. 할 일 없고 우리 객실이 하나뿐인 층은 맨 뒤(첫 화면이 비어 보이지 않게, 473)
         const seg = `<div class="viewsw ccbsw" role="group" aria-label="건물">${blds.map(bd => { const n = jb(bd.id), h = ht(bd.id); return `<button type="button" data-ccfloor="${esc(bd.id + "|" + (ord(bd.id)[0] || ""))}" aria-pressed="${bd.id === cur.id}">${esc(bd.name)}${h ? ` <em class="ccjn hot">긴급 ${h}</em>` : ""}${n ? ` <em class="ccjn">업무 ${n}</em>` : ""}</button>`; }).join("")}</div>`;
-        // 세로로 긴 도면(본관)은 판 너비를 다 채우면 한 층이 화면보다 길어 첫 화면에 객실이 안 보인다(결정 473) → 한 층이 화면에 들어오는 크기까지만. 단, 가장 좁은 방 53px(상태 글자 12px)보다 작아지지는 않게
-        const G1 = OPS.PlanGeo && OPS.PlanGeo[cur.name], cap = G1 && G1.rooms ? `max-width:max(${Math.ceil(53 * G1.w / Math.min(...Object.values(G1.rooms).map(g => g.w)))}px,calc((100vh - 450px)*${(G1.w / G1.h).toFixed(3)}))` : "";
-        return `<section class="card fpw ops cc cc1b">${head.replace('<ul class="cclg"', seg + '<ul class="cclg"')}<div class="opsscroll"><div class="opsgrid">${ord(cur.id).map(f => `<div class="opsr${jobs(cur.id, f) ? "" : " quiet"}" style="${cap}"><span class="opsfn num">${esc(f)}F</span>${cell(cur, f)}</div>`).join("")}</div></div></section>`;
+        // 2026-12-25 Ops: 한 동 보기는 가로는 판 너비 그대로, 세로만 낮춰 900px 화면에 네 층 이상 — 가장 낮은 방(본관 B동 · 신관 16~18)에도 호수 + 상태 두 줄이 들어가는 높이
+        C.planH = cur.name === "본관" ? 188 : 160;
+        return `<section class="card fpw ops cc cc1b">${head.replace('<ul class="cclg"', seg + '<ul class="cclg"')}<div class="opsscroll"><div class="opsgrid">${ord(cur.id).map(f => `<div class="opsr${jobs(cur.id, f) ? "" : " quiet"}${cur.name === "본관" ? " infl" : ""}"><span class="opsfn num">${esc(f)}F</span>${cell(cur, f)}</div>`).join("")}</div></div></section>`;
       }
+      C.side = blds.length > 1;   // 본관 · 신관 나란히
       const cols = `46px ${blds.map(bd => `minmax(0,${gw(bd)}fr)`).join(" ")}`;
       const rows = order.map(f => `<div class="opsr${has(f) ? "" : " quiet"}" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F</span>${blds.map(bd => cell(bd, f)).join("")}</div>`);
       return `<section class="card fpw ops cc">${head}<div class="opsscroll"><div class="opsgrid" style="min-width:${two}px">${rows.join("")}</div></div></section>`;
@@ -2610,12 +2611,25 @@
     return `<section class="card fpw ops cc"><div class="cctopb">${head.replace('<ul class="cclg"', chipsB + '<ul class="cclg"')}${chipsF}</div>${order.map(floorH).join("")}</section>`;
   }
   // 결정 498: 「현황판 크게」에 두 동이 들어가는지 = 그린 판의 실제 너비로 잼(왼쪽 메뉴 · 브라우저 확대 · 세로 막대까지 저절로 포함). 달라졌을 때만 한 번 더 그림
-  // 결정 500 = 가: 들어가도 상태 글자를 읽을 수 없으면 한 동씩 — 두 동으로 그렸을 때 우리 방의 가장 작은 상태 글자가 CC_READ보다 작은지 잼. ccBad = 작았던 판 너비(그보다 넓어지면 두 동으로 다시 그려 봄)
-  const CC_READ = 7.5;
+  // 결정 500 = 가: 들어가도 상태 글자를 읽을 수 없으면 한 동씩 — 두 동으로 그렸을 때 우리 방의 가장 좁은 칸이 CC_CELL보다 좁은지 잼. ccBad = 작았던 판 너비(그보다 넓어지면 두 동으로 다시 그려 봄)
+  //   2026-12-25: 글자 크기를 재지 않고 칸 너비로 정함 — Safari 「최소 글꼴 크기」를 켠 맥에서는 글자가 줄지 않아(늘 12px 등) "읽을 수 있음"으로 보고 두 동을 그렸고, 줄지 않은 글자가 좁은 칸에서 잘렸다(대표 화면). 43.2px = 예전 글자 7.5px과 같은 자리
+  const CC_CELL = 43.2;
   let ccOneT = false, ccBad = 0;
+  // 2026-12-25 Ops: 한 동 보기(낮은 칸)의 성함 · 타입 · 청소 단계 자리 = 호수 옆 → 상태 옆 → 칸이 높으면 아래 줄 → 그래도 안 들어가면 호수 옆에 줄여서, 40px도 없으면 뺌(결정 263 · 328). 실제 글자 너비로 재서 정함
+  function ccNames() {
+    const L = [...document.querySelectorAll("#view .fpw.cc1b .fpc.blk .fpnm")]; if (!L.length) return;
+    L.forEach(e => { e.classList.remove("nmA", "nmB", "nmC"); e.style.cssText = "display:block;position:absolute;visibility:hidden;max-width:none;overflow:visible"; });
+    const wd = e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
+    const M = L.map(e => { const c = e.parentElement, C = c.getBoundingClientRect(), n = wd(c.querySelector(".fpn")), w = c.querySelector(".fpw2"), wr = w.getBoundingClientRect(), wx = w.querySelector(".fpwx"), s = wx && parseFloat(getComputedStyle(wx).fontSize) === 0 ? wx.getBoundingClientRect() : wd(w), b = c.querySelector(".ccbdg"), B = b && b.getBoundingClientRect(), me = wd(e).width, R = C.right - 3;
+      const free = (y0, y1) => B && B.top < y1 && B.bottom > y0 ? B.left - 2 : R, top = e => e - C.top - c.clientTop, left = x => x - C.left - c.clientLeft;
+      if (n.right + 5 + me <= free(n.top, n.bottom)) return ["nmA", left(n.right + 5), top(n.top + (n.height - 13.2) / 2)];
+      if (wr.height < 16 && s.right + 4 + me + 8 <= free(wr.top, wr.bottom)) return ["nmB", left(s.right + 4), top(wr.top)];
+      return wr.bottom + 13 <= C.bottom - 3 && wr.left + Math.min(me, 40) <= free(wr.bottom, wr.bottom + 13) ? ["nmC", 0, 0] : free(n.top, n.bottom) - n.right - 5 >= 40 ? ["nmA", left(n.right + 5), top(n.top + (n.height - 13.2) / 2), free(n.top, n.bottom) - n.right - 5] : null; });   // 아주 긴 이름은 호수 옆에 들어가는 만큼(…)
+    L.forEach((e, i) => { const m = M[i]; e.style.cssText = m && m[0] !== "nmC" ? `left:${m[1].toFixed(1)}px;top:${m[2].toFixed(1)}px${m[3] ? `;max-width:${Math.floor(m[3])}px;overflow:hidden` : ""}` : ""; if (m) e.classList.add(m[0]); });
+  }
   function ccOneFit() {
     const el = $("view") && $("view").querySelector(".fpw.cc .opsscroll"); if (ccOneT || !el || !st.ccNeed || !el.clientWidth || fpPhone()) return;
-    const W = el.clientWidth, tiny = () => { const F = [...el.querySelectorAll(".fpc:not(.other) .fpw2")].filter(e => e.getClientRects().length).map(e => parseFloat(getComputedStyle(e).fontSize)); return F.length > 0 && Math.min(...F) < CC_READ; };
+    const W = el.clientWidth, tiny = () => { const F = [...el.querySelectorAll(".fpc.blk")].map(e => e.getBoundingClientRect().width).filter(Boolean); return F.length > 0 && Math.min(...F) < CC_CELL; };
     let one;
     if (st.ccOne) one = W < Math.max(st.ccNeed, ccBad) + 20;   // +20 = 두 동으로 돌아갈 때만 여유(세로 막대가 생겼다 없어지며 왔다 갔다 하지 않게)
     else { one = W < st.ccNeed; if (!one && tiny()) { one = true; ccBad = W; } }
@@ -2623,7 +2637,7 @@
     st.ccOne = one; ccOneT = true; try { render(); } finally { ccOneT = false; }
     if (!one) ccOneFit();   // 두 동으로 그려 보고 글자가 작으면 바로 다시 한 동(화면에 보이기 전)
   }
-  if (window.ResizeObserver && $("view")) new ResizeObserver(() => { if (st.tab === "center" && ccMode() === "map") ccOneFit(); }).observe($("view"));
+  if (window.ResizeObserver && $("view")) new ResizeObserver(() => { if (st.tab === "center" && ccMode() === "map") { ccOneFit(); ccNames(); } }).observe($("view"));
   // 「같이」 배치도의 처음 자리(재검수 N3): 도면은 그대로 두고, 우리 객실이 밖에 있으면 첫 객실로 옮겨 놓는다. 가로는 층마다(직원이 민 자리는 기억), 세로는 동이 바뀌거나 층 칩을 눌렀을 때만
   function ccSeat(force) {
     const V = $("view"), top = V && V.querySelector(".cctopb"); if (!top) return;
@@ -7060,7 +7074,7 @@
       const bs = S.bs, word = !bs || S.k === "ooo" ? S.w : bs.k === "free" && bs.ready === false ? "퇴실 완료" : bs.w, tg = S.k === "ooo" ? (S.arr ? "오늘 입실" : "") : S.ooo ? "판매 중지" : bs && bs.tag ? bs.tag : "";
       const sub = C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : C.hkStg ? (stg ? `<span class="fpnm fpstg">${esc(stg)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : "";
       // 커맨드 센터(C.alive, 결정 366 = 가 · 328): 같은 칸 + 건수 숫자, 흐리게 하지 않음(349)
-      return `<button type="button" class="${C.alive ? cls.replace(/ dim\b/, "") : cls} ops blk${ts.length ? " job" : ""}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span><span class="fpw2">${esc(word)}${tg ? `<em>${esc(tg)}</em>` : ""}</span>${sub}${C.alive && ts.length ? `<b class="ccbdg num" aria-hidden="true">${ts.length}</b>` : ""}</button>`;
+      return `<button type="button" class="${C.alive ? cls.replace(/ dim\b/, "") : cls} ops blk${ts.length ? " job" : ""}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span><span class="fpw2">${word === "투숙 중" ? `<span class="fpwx" data-s="투숙">${esc(word)}</span>` : esc(word)}${tg ? `<em>${esc(tg)}</em>` : ""}</span>${sub}${C.alive && ts.length ? `<b class="ccbdg num" aria-hidden="true">${ts.length}</b>` : ""}</button>`;
     }
     if (C.ops) return `<button type="button" class="${cls} ops${ts.length ? " job" : ""}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${C.typ && r.type ? `<span class="fptyv">${esc(r.type)}</span>` : oooT || (stg ? `<span class="fpstg">${esc(stg)}</span>` : "")}</button>`;   // 운영판(307 · 314 · 315 = 가): 호수 + 상태 색, [타입 보기]면 호수 + 타입, 업무 · 긴급은 테두리 색(숫자는 누르면)
     return `<button type="button" class="${cls}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="fpbdg num" aria-hidden="true">${ts.length}</b>` : ""}<span class="fpt"><i class="fpd" aria-hidden="true"></i><span>${esc(S.w || "—")}</span></span>${C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : ""}${flag ? `<span class="fpf"><b class="${hot ? "hot" : need ? "need" : ""}">${esc(flag)}</b></span>` : ""}</button>`;
@@ -7079,14 +7093,16 @@
   }
   // PC 배치도 = 실제 도면 좌표(web/plan-seocho.js PlanGeo) 그대로(2026-12-17 대표 지시 "실제 배치도와 동일하게"): 방 크기 · 위치 · 코어 · 복도를 도면대로.
   //   벽 · 복도 · 코어 = 진한 실선(SVG), 칸 = 그 자리에 놓은 같은 단추(fpCell). 이 층에 없는 라인(예: 2층 B동)은 PlanGrid 층 범위로 뺀다. 도면이 없는 동은 격자(fpGrid)로.
+  // 그릴 좌표: 본관 = A동 · B동 윗선을 맞춘 것(PlanView, 2026-12-25 대표 지시 "카드 위치 안맞는거"). 신관은 본관과 나란히 놓일 때(C.side)만 같은 높이로 내림 — 혼자면 위가 비지 않게 도면 그대로
+  const planG = (bn, side, one) => bn === "본관" || side ? OPS.PlanView && OPS.PlanView(bn, one ? 52 : 36) : OPS.PlanGeo && OPS.PlanGeo[bn];
   function fpGeoPlan(b, f, wings, C, ops) {   // ops = 운영판 모든 층(321 = 가): 판 너비 고정 · 바깥 벽 · 아래 안내 줄 없음
-    const bn = (C.M.buildings.find(x => x.id === b) || {}).name || "", G = OPS.PlanGeo && OPS.PlanGeo[bn];
+    const bn = (C.M.buildings.find(x => x.id === b) || {}).name || "", G = planG(bn, C.side, C.planH);
     if (!G || !G.rooms) return "";
     const on = k => !wings.length || wings.some(w => w.rooms[k] || (+k >= w.from && +k <= w.to));
     const keys = Object.keys(G.rooms).filter(on); if (!keys.length) return "";
     const pc = (v, t) => (v / t * 100).toFixed(3) + "%";
     const pos = g => `position:absolute;left:${pc(g.x, G.w)};top:${pc(g.y, G.h)};width:${pc(g.w, G.w)};height:${pc(g.h, G.h)}`;
-    const feats = (G.features || []).filter(x => x.type !== "label" || !/동$/.test(x.label) || wings.some(w => w.name === x.label));
+    const feats = (G.features || []).filter(x => x.type !== "label" || !/동$/.test(x.label) || wings.some(w => w.name === x.label)).filter(x => bn !== "본관" || x.x >= 200 || keys.some(k => +k >= 15));   // B동이 없는 층(2층)에는 B동 계단 · 벽도 그리지 않음
     const svg = `<svg class="fpwall" viewBox="0 0 ${G.w} ${G.h}" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;top:0;left:0;width:100%;height:100%">
       ${feats.filter(x => x.type === "corridor").map(x => `<rect class="cor" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join("")}
       ${keys.map(k => { const g = G.rooms[k]; return `<rect class="rm" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}"/>`; }).join("")}
@@ -7097,9 +7113,9 @@
     const minW = ops ? (C.cellMin ? Math.ceil(C.cellMin * G.w / Math.max(1, Math.min(...keys.map(k => G.rooms[k].w)))) : 0) : 760;   // PC 판 너비(약 1100)에 맞춰 줄여 그림 — 옆으로 밀지 않게. 아주 좁은 창에서만 옆으로 밂
     // 2026-12-18 대표 화면(Mac Safari): 칸이 판 밖(화면 전체)으로 쏟아짐 — 칸 위치의 기준(position:relative)을 CSS 파일(ui-a.css .fpgeo)에만 두면
     //   그 규칙이 안 먹는 경우(옛 CSS가 남은 브라우저 등) 칸이 화면 전체 기준으로 그려진다. 틀이 스스로 서도록 기준(relative) · 높이(너비 비율 padding — aspect-ratio가 없는 옛 Safari도)를 칸과 같은 inline에 둔다(시험 ui-fp-box)
-    return `<div class="fpgeo" style="position:relative;width:100%;min-width:${minW}px"><i aria-hidden="true" style="display:block;padding-top:${(G.h / G.w * 100).toFixed(3)}%"></i>${svg}${cor}${lab}${keys.map(k => { const h = fpCell(b, f, k, pos(G.rooms[k]), C); return !ops && G.rooms[k].w * 1100 / G.w < 64 ? h.replace('class="fpc', 'class="fpc nar') : h; }).join("")}</div>${ops ? "" : `<p class="fpgeon">도면 = 대표 층 모양(층마다 다른 곳은 대표 층 자료가 오면 맞춤)</p>`}`;
+    return `<div class="fpgeo" style="position:relative;width:100%;min-width:${minW}px"><i aria-hidden="true" style="display:block;${C.planH ? `height:${C.planH}px` : `padding-top:${(G.h / G.w * 100).toFixed(3)}%`}"></i>${svg}${cor}${lab}${keys.map(k => { const h = fpCell(b, f, k, pos(G.rooms[k]), C); return !ops && G.rooms[k].w * 1100 / G.w < 64 ? h.replace('class="fpc', 'class="fpc nar') : h; }).join("")}</div>${ops ? "" : `<p class="fpgeon">도면 = 대표 층 모양(층마다 다른 곳은 대표 층 자료가 오면 맞춤)</p>`}`;
   }
-  // 운영판 바깥 벽(321 = 가): 본관은 A동(01~14) · B동(15~18) 두 덩어리, 그 밖은 한 덩어리. 좌표는 PlanGeo 그대로(plan-seocho.js는 고치지 않음)
+  // 운영판 바깥 벽(321 = 가): 본관은 A동(01~14) · B동(15~18) 두 덩어리, 그 밖은 한 덩어리. 좌표는 PlanView(PlanGeo에서 윗선만 맞춘 것)
   function opsWalls(bn, G, keys, feats) {
     const nl = feats.filter(x => x.type !== "label");
     const grp = bn === "본관" ? [keys.filter(k => +k <= 14).map(k => G.rooms[k]).concat(nl.filter(x => x.x > 200)), keys.filter(k => +k >= 15).map(k => G.rooms[k]).concat(nl.filter(x => x.type === "core" && x.x < 200))] : [keys.map(k => G.rooms[k]).concat(nl)];
@@ -7186,6 +7202,7 @@
     const wOf = bd => { const G = OPS.PlanGeo && OPS.PlanGeo[bd.name]; return G ? G.w : 1100; };
     // 328 = 가(블록식 칸): 도면 1칸 단위 = 최소 0.62px — 가장 좁은 우리 방(본관 02 · 03 = 80)도 약 50px, 상태 글자는 낱말 단위로 줄바꿈. 대표 화면(창 약 1840px)은 옆으로 밀지 않음. 좁은 창은 옆으로 밀어 봄(321 = 가), 대가 = 한 화면 층 수가 줄어듦
     const stack = fpStack() && blds.length > 1;   // 좁은 창 · 두 동: 층마다 본관 · 신관을 위아래로(층 순서는 PC와 같음)
+    C.side = blds.length > 1 && !stack;   // 본관 · 신관 나란히
     const cell = (bd, f) => { const b = bd.id; if (!OPS.Layout.floors(M, b).includes(f)) return `<div class="opsc"></div>`; const wings = fpWings(M, b, f);
       return `<div class="opsc">${fpGeoPlan(b, f, wings, C, true) || `<div class="fpwings">${wings.map(w => `<div>${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(b, f, w, C, false)}</div>`).join("")}</div>`}${fpStray(M, b, f, wings, C)}</div>`; };
     const cols = stack ? "46px minmax(0,1fr)" : `46px ${blds.map(bd => `minmax(0,${wOf(bd)}fr)`).join(" ")}`, minW = Math.round(stack ? Math.max(...blds.map(wOf)) * 0.62 + 60 : blds.reduce((a, bd) => a + wOf(bd) * 0.62, 46 + 14 * (blds.length - 1)));
@@ -10888,7 +10905,7 @@
     if (rqFocus && $(rqFocus)) { const i = $(rqFocus); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     if (st.tab === "board" && st.bMode === "plan" && !st.bf) initPlan();
     if (st.tab === "board" && st.bMode === "fp") fpTopWatch(); else if (!(cc && document.body.classList.contains("heroon"))) fpSheetClose();   // 새 배치(휴대폰)도 성함 카드를 쓴다 — 다른 직원의 일로 다시 그려도 보던 카드는 그대로
-    if (cc && !bGate) { ccSeat(); ccOneFit(); } else st.ccSeatB = "";
+    if (cc && !bGate) { ccSeat(); ccOneFit(); ccNames(); } else st.ccSeatB = "";
     if ($("dlg").open && st.openId) openTask(st.openId, true);
     else if ($("dlg").open && st.openRoomId) openRoom(st.openRoomId, true);
     if (st.prefill && st.tab === "work" && ($("fRoom") || $("dqNo"))) {

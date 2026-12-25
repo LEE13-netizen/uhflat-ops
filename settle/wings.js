@@ -21,7 +21,7 @@
     const list = [], out = { w: null, errors: [], info: [] };
     files.forEach(f => { let k = CACHE && CACHE.get(f.bytes); if (!k) { k = G.SettleDb.kindOf(f.bytes); if (CACHE) CACHE.set(f.bytes, k); }
       if (k.kind !== "wings") { out.errors.push(f.name + ": " + (k.msg || "윙스 파일을 읽지 못했습니다")); out.info.push({ rows: 0, bad: true }); return; }
-      const d = k.w.rows.map(r => r.ci).sort(); out.info.push({ rows: k.w.rows.length, from: d[0], to: d[d.length - 1] }); list.push({ name: f.name, w: k.w }); });
+      const d = k.w.rows.map(r => r.ci).sort(); out.info.push({ rows: k.w.rows.length, cxl: k.w.rows.filter(r => gone(X().wState(r.status))).length, from: d[0], to: d[d.length - 1] }); list.push({ name: f.name, w: k.w }); });
     if (!list.length || out.errors.length) return out;
     const m = G.SettleDb.mergeWings(list); if (m.clash.length) { out.errors.push(`윙스 파일끼리 같은 예약의 내용이 다릅니다(${m.clash.length}건, 예: ${(m.clash[0].dong === "annex" ? "신관 " : "") + m.clash[0].no}호 ${md(m.clash[0].ci)} ${m.clash[0].what}) — 가장 최근 윙스 파일만 올려 주세요`); return out; }
     out.w = m.w; return out;
@@ -31,34 +31,57 @@
   function use(o) { S = o && o.w ? { w: o.w, sync: o.sync || null, C: null } : null; return S; }
   const on = () => !!S;
 
+  // 번호로 윙스 줄 찾기: ① 비교 번호(OTA번호 · 윙스 번호) ② 없으면 OTA번호의 토막(스테이션 = 뒤 5자리, 웹베즈 = 긴 글 안쪽 번호) — 토막은 짧아 우연히 같을 수 있으므로 입실일도 같고 한 예약뿐일 때만
+  const runs = v => (String(v || "").match(/\d{5,}/g) || []), put = (M, k, w) => { const a = M.get(k) || M.set(k, []).get(k); if (!a.includes(w)) a.push(w); };
+  const keysOf = w => [...new Set(X().resKeysOf(w).concat(norm(w.resNo), norm(w.ota)))].filter(Boolean);
+  function finder(W) {
+    const M = new Map(), D = new Map(); W.forEach(w => { keysOf(w).forEach(k => put(M, k, w)); runs(w.ota).forEach(k => put(D, k, w)); });
+    return (ks, ci) => { const o = []; ks.forEach(k => (M.get(k) || []).forEach(w => { if (!o.includes(w)) o.push(w); })); if (o.length || !ci) return o.length ? o : null;
+      for (const k of ks) for (const q of [k].concat(runs(k))) { const a = (D.get(q) || []).filter(w => w.ci === ci); if (a.length && new Set(a.map(w => norm(w.ota))).size === 1) return a; } return null; };
+  }
+  // 윙스가 한 예약을 여러 줄로 나눈 것(같은 번호 · 이어지는 날짜) → 한 줄. 같은 방끼리 먼저, 그다음 방을 옮긴 것. 겹치는 줄(두 방)은 그대로
+  function joinW(W) {
+    const by = new Map(), out = []; W.forEach(w => { const k = norm(w.ota) || norm(w.resNo); if (gone(w.st) || X().multiRoom(w)) { out.push(w); return; } put(by, k, Object.assign({}, w, { rooms: [w.dong + "-" + +w.room] })); });
+    by.forEach(L => { const chain = same => { L.sort((a, b) => (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0)); for (let i = 0; i < L.length; i++) for (let j; (j = L.findIndex(q => q !== L[i] && q.ci === L[i].co && (!same || q.rooms[0] === L[i].rooms[0]))) >= 0;) { const q = L[j]; L[i].co = q.co; L[i].rooms = [...new Set(L[i].rooms.concat(q.rooms))]; L.splice(j, 1); if (j < i) i--; } }; chain(true); chain(false); out.push(...L); });
+    return out;
+  }
+  // 예약표에서 묵는 중 방을 옮긴 예약: 같은 번호의 칸이 다른 방에 바로 이어짐(금액은 첫 방, 다음 방은 0원) → 한 숙박
+  function joinB(B) {
+    const T = new Map(); B.filter(b => !b.head && b.tok).forEach(b => put(T, b.tok, b)); B.forEach(b => { b.rooms = [b.room]; b.end = b.end || b.co; });
+    T.forEach(L => { if (L.length < 2) return; L.sort((a, b) => (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0)); L.forEach(a => { if (a.head) return; for (let q; (q = L.find(x => x !== a && !x.head && x.ci === a.end && x.ci > a.ci));) { a.end = q.end; if (q.open) a.open = q.open; a.rooms = [...new Set(a.rooms.concat(q.rooms))]; q.head = a.ci; } }); });
+  }
+
   // 예약표 숙박(달을 걸친 칸은 이음) + 윙스 줄을 이어 둔다. 예약번호는 윙스 번호와 같은 것만 안다(연동 자료는 뒤섞은 값이라)
   function ctx(E) {
     if (S.C) return S.C;
-    const R = X(), W = S.w.rows, parts = S.sync ? S.sync.parts : G.SettleCover.partsOf(E), SS = G.SettleSync, B = R.sheetBookings(parts), byTok = new Map(), keyW = new Map();
+    const R = X(), raw = S.w.rows, parts = S.sync ? S.sync.parts : G.SettleCover.partsOf(E), SS = G.SettleSync, B = R.sheetBookings(parts), byTok = new Map(); joinB(B);
     let tokOf = k => k, r4 = {}, memo = null;
     if (S.sync) { const mac = SS.hmacFn(S.sync.salt), rm = {}; parts.forEach(p => { Object.assign(rm, (p.payload || {}).rmap || {}); Object.assign(r4, (p.payload || {}).r4 || {}); }); tokOf = k => rm[SS.tk(mac, "R", k)] || ""; memo = R.memoIndex(parts, S.sync.salt, SS); }
     else { const M = new Map(); (E.state().sheetCells || []).forEach(c => { const n = Number(c.room), k = n >= 3000 ? "annex-" + +String(n).slice(1) : "main-" + n; (M.get(k) || M.set(k, []).get(k)).push({ d: iso(c.date), t: "" + (c.rawComment || "") }); });
       memo = (room, from, to, keys) => (M.get(room) || []).some(c => c.d >= from && c.d < to && (c.t.match(/[A-Za-z0-9][A-Za-z0-9-]{4,}/g) || []).some(x => keys.includes(norm(x)))); }
-    if (G.SettleDbRecon) W.forEach(w => { w.st = R.wState(w.status); });
-    // 줄마다 비교 번호(OTA번호, 없으면 윙스 번호) — 같은 번호의 줄은 한 예약
-    R.compare(W, [], {});   // markShared(공통 조각 빼기)를 여기서 한 번
-    W.forEach(w => [...new Set(R.resKeysOf(w).concat(norm(w.resNo), norm(w.ota)))].filter(Boolean).forEach(k => { (keyW.get(k) || keyW.set(k, []).get(k)).push(w); const t = tokOf(k); if (t && !byTok.has(t)) byTok.set(t, R.resKeysOf(w)[0] || k); }));
+    raw.forEach(w => { w.st = R.wState(w.status); });
+    R.compare(raw, [], {});   // markShared(여러 예약에 공통인 조각 빼기)를 여기서 한 번
+    const W = joinW(raw), find = finder(W), weak = new Map();
+    // 예약표 메모의 뒤섞은 번호 → 윙스 번호. 토막(weak)은 입실일이 같을 때만
+    W.forEach(w => { const k0 = R.resKeysOf(w)[0] || norm(w.resNo); keysOf(w).forEach(k => { const t = tokOf(k); if (t && !byTok.has(t)) byTok.set(t, k0); }); const g = String(w.ota || "").split(/[-_\s/]+/).filter(Boolean), jn = g.map((x, n) => norm(g.slice(0, n + 1).join(""))).filter(k => k.length >= 8); [...new Set(runs(w.ota).concat(jn))].forEach(k => { const t = tokOf(k); if (t) put(weak, t, w); }); });
+    const near = b => { const a = (weak.get(b.tok) || []).filter(w => w.ci === b.ci); return a.length && new Set(a.map(w => norm(w.ota))).size === 1 ? R.resKeysOf(a[0])[0] || norm(a[0].resNo) : ""; };
     const at = new Map(B.map(b => [b.room + "|" + b.ci, b]));
-    B.forEach(b => { b.key = b.tok ? byTok.get(b.tok) || (S.sync ? "" : b.tok) : ""; b.r4 = b.key ? b.key.slice(-4) : r4[b.tok] || ""; });
+    B.forEach(b => { b.key = b.tok ? byTok.get(b.tok) || near(b) || (S.sync ? "" : b.tok) : ""; b.r4 = b.key ? b.key.slice(-4) : r4[b.tok] || ""; });
     // 목록 = 숙박마다 한 줄. 번호 없이 이어진 칸(nono)은 끝까지 이은 날짜를 함께 보아 「틀림」이 아니라 「확인 못 함」이 되게
-    const L = B.filter(b => !b.head && (b.tok || b.amt)).map(b => { let e = b.end || b.co; if (b.alt) e = b.alt.co; else if (b.open === "nono") for (let i = 0; i < 40; i++) { const q = at.get(b.room + "|" + e); if (!q || q.tok && b.tok && q.tok !== b.tok) break; e = q.end || q.co; } return { room: b.room, ci: b.ci, out: e, state: "stay", platform: "", resLast4: b.r4, resKey: b.key }; });
+    const L = B.filter(b => !b.head && (b.tok || b.amt)).map(b => { let e = b.end || b.co; if (b.alt) e = b.alt.co; else if (b.open === "nono") for (let i = 0; i < 40; i++) { const q = at.get(b.room + "|" + e); if (!q || q.tok && b.tok && q.tok !== b.tok) break; e = q.end || q.co; } return { room: b.room, rooms: b.rooms, tok: b.tok, ci: b.ci, out: e, state: "stay", platform: "", resLast4: b.r4, resKey: b.key }; });
     const mon = new Set(); parts.forEach(p => { if ((p.payload && p.payload.nights || []).length) mon.add(String(p.ym || p.payload.ym).slice(0, 7)); });
-    const ds = W.map(w => w.ci).sort();
-    return (S.C = { W, B, L, keyW, memo, mon, lo: ds[0], hi: ds[ds.length - 1] });
+    const ds = raw.map(w => w.ci).sort();
+    return (S.C = { nX: raw.filter(w => gone(w.st)).length, W, B, L, find, rev: new Map(), parts, memo, mon, lo: ds[0], hi: ds[ds.length - 1] });
   }
   const roomKey = r => { const n = Number(r); return n >= 3000 ? "annex-" + +String(n).slice(1) : "main-" + n; };
+  const rTxt = k => (/^annex/.test(k) ? "신관 " : "") + k.split("-")[1];
   // 한 예약의 윙스 줄 → { st, ci, co, n, rooms, rows } — 살아 있는 줄이 있으면 그것만
   function wSum(rows) {
     if (!rows || !rows.length) return null; const live = rows.filter(w => !gone(w.st)), L = live.length ? live : rows, ci = L.map(w => w.ci).sort()[0], co = L.map(w => w.co).sort().pop();
-    return { st: live.length ? "live" : L.some(w => w.st === "noshow") ? "noshow" : "cancel", ci, co, n: nn(ci, co), rooms: [...new Set(L.map(w => (X().multiRoom(w) ? "배정 전" : (w.dong === "annex" ? "신관 " : "") + +w.room)))], rows: L };
+    return { st: live.length ? "live" : L.some(w => w.st === "noshow") ? "noshow" : "cancel", ci, co, n: nn(ci, co), rooms: [...new Set([].concat(...L.map(w => (X().multiRoom(w) ? ["배정 전"] : (w.rooms || [w.dong + "-" + +w.room]).map(rTxt)))))], rows: L };
   }
   const nos = (E, r) => [...new Set([r.resNo, r.resNoFull].concat(r.altIds || []).filter(v => v !== null && v !== undefined && v !== "").map(E.normKey).filter(Boolean))];
-  const wOf = (C, ks) => { const o = []; ks.forEach(k => (C.keyW.get(k) || []).forEach(w => { if (!o.includes(w)) o.push(w); })); return wSum(o); };
+  const wOf = (C, ks, ci) => wSum(C.find(ks, ci));
   function each(E, fn) { (E.state().platformFilesData || []).forEach(e => { if (!e.needsPassword) (e.rows || []).forEach(r => { if (!r.__dupOf) fn(r, e.channelType); }); }); }
 
   // 엔진을 돌리기 직전(plat-defs.js가 요율을 정한 뒤 부름): 조기 퇴실이면 플랫폼 줄의 퇴실일을 실제 퇴실일로. 금액이 다르면 바꾸지 않고 「환불 확인」으로만 적어 둔다
@@ -66,12 +89,12 @@
     if (!S) return; const C = ctx(E), by = new Map(); C.refund = C.refund || new Map();
     each(E, (r, ch) => { if (r.cancelled || !r.checkin || !r.checkout || r.amount === null || r.amount === undefined || r.early) return; const k = ch + "|" + E.normKey(r.resNo); (by.get(k) || by.set(k, []).get(k)).push(r); });
     by.forEach(rows => {
-      const ks = [...new Set([].concat(...rows.map(r => nos(E, r))))], w = wOf(C, ks); if (!w || w.st !== "live") return;
-      const pci = rows.map(r => iso(r.checkin)).sort()[0], pco = rows.map(r => iso(r.checkout)).sort().pop(); if (w.ci !== pci || w.co >= pco) return;
+      const ks = [...new Set([].concat(...rows.map(r => nos(E, r))))], pci = rows.map(r => iso(r.checkin)).sort()[0], w = wOf(C, ks, pci); if (!w || w.st !== "live") return;
+      const pco = rows.map(r => iso(r.checkout)).sort().pop(); if (w.ci !== pci || w.co >= pco) return;
       // 예약표 숙박: 메모 번호가 같은 것, 없으면 윙스와 같은 방 · 입실일(그 칸에 다른 번호가 없을 때만)
-      let s = C.B.filter(b => !b.head && b.key && ks.concat(w.rows.map(x => norm(x.resNo))).includes(b.key)); if (!s.length) s = C.B.filter(b => !b.head && !b.tok && w.rows.some(x => b.room === (x.dong === "annex" ? "annex-" : "main-") + +x.room && b.ci === x.ci));
+      let s = C.B.filter(b => !b.head && b.key && ks.concat(...w.rows.map(keysOf)).includes(b.key)); if (!s.length) s = C.B.filter(b => !b.head && !b.tok && w.rows.some(x => b.room === (x.dong === "annex" ? "annex-" : "main-") + +x.room && b.ci === x.ci));
       if (!s.length || s.some(b => b.ci !== pci || (b.end || b.co) !== w.co)) return;
-      const amt = (E.state().sheetCells || []).reduce((a, c) => { const d = iso(c.date), k = roomKey(c.room); return a + (s.some(b => b.room === k && d >= b.ci && d < w.co) ? Number(c.amount) || 0 : 0); }, 0), p = rows.reduce((a, r) => a + (Number(r.amount) || 0), 0), d = amt - p;
+      const amt = (E.state().sheetCells || []).reduce((a, c) => { const d = iso(c.date), k = roomKey(c.room); return a + (s.some(b => b.rooms.includes(k) && d >= b.ci && d < w.co) ? Number(c.amount) || 0 : 0); }, 0), p = rows.reduce((a, r) => a + (Number(r.amount) || 0), 0), d = amt - p;
       if (Math.abs(d) <= Math.max(0.5, tol || 0, Math.abs(rows.reduce((a, r) => a + (r.snap || 0), 0)))) rows.forEach(r => { r.early = { co: iso(r.checkout), n: nn(iso(r.checkin), iso(r.checkout)) }; r.checkout = w.co; r.nights = w.n; });
       else if (d < 0) ks.forEach(k => C.refund.set(k, { sheet: amt, plat: p, w, pn: nn(pci, pco) }));
     });
@@ -81,14 +104,14 @@
   // 일일 대조 결과(out)에 윙스를 얹는다. o = { rg, tol, chKey, resShown, roomText }
   function day(E, out, o) {
     if (!S || !o.rg) return; const C = ctx(E), R = X(), rg = o.rg, inR = d => d >= rg.from && d <= rg.to, seen = d => d >= C.lo && d <= C.hi, K = c => E.findChannelDef(c) || c;
-    const WG = out.wings = { n: C.W.length, from: C.lo, to: C.hi, early: [], by: {}, noSee: 0, unk: [], lost: (S.w.ota && S.w.ota.lost || []).length, odd: C.W.filter(w => !R.wKnown(w.status) && inR(w.ci)).length, noOta: !(S.w.ota && S.w.ota.has), add: 0 };
+    const WG = out.wings = { n: S.w.rows.length, from: C.lo, to: C.hi, early: [], by: {}, noSee: 0, unk: [], lost: (S.w.ota && S.w.ota.lost || []).filter(x => !gone(R.wState(x.status))).length, cxlIn: C.nX, cxl: C.nX + (S.w.ota && S.w.ota.lost || []).filter(x => gone(R.wState(x.status))).length, odd: C.W.filter(w => !R.wKnown(w.status) && inR(w.ci)).length, noOta: !(S.w.ota && S.w.ota.has), add: 0 };
     const P = out.problems, chOf = new Map(), live = new Map(), dead = new Map();
     each(E, (r, ch) => { if (!r.checkin) return; const d = iso(r.checkin), ks = nos(E, r), k = K(ch); ks.forEach(x => { chOf.set(x, k); (r.cancelled ? dead : live).set(x, r); }); if (r.cancelled || !inR(d)) return;
-      const t = WG.by[d] || (WG.by[d] = {}), e = t[k] || (t[k] = { n: 0, hit: 0, no: 0 }), w = wOf(C, ks); e.n++; if (w) e.hit++; else if (!seen(d)) { e.no++; WG.noSee++; }
+      const t = WG.by[d] || (WG.by[d] = {}), e = t[k] || (t[k] = { n: 0, hit: 0, no: 0 }), w = wOf(C, ks, d); e.n++; if (w) { e.hit++; w.rows.forEach(x => keysOf(x).forEach(y => { if (!C.rev.has(y)) C.rev.set(y, ks[0]); })); } else if (!seen(d)) { e.no++; WG.noSee++; }
       if (r.early) WG.early.push({ d, ch: k, resNo: o.resShown(r.resNo), room: w ? w.rooms.join(" · ") : "", pn: r.early.n, co: r.early.co, n: nn(d, iso(r.checkout)), out: iso(r.checkout), amount: Number(r.amount) || 0 }); });
     const keyP = p => norm(p.resNo), roomsOf = t => String(t || "").split(/\s*[·,]\s*/).filter(Boolean), sameRoom = (p, t) => roomsOf(p.roomText).some(x => roomsOf(t).includes(x));
     const note = (p, t) => { p.reason = (p.reason ? p.reason + " · " : "") + t; };
-    P.forEach(p => { const k = keyP(p), w = k ? wOf(C, [k]) : null, f = C.refund && C.refund.get(k); if (!w && !f) return; p.w = w;
+    P.forEach(p => { const k = keyP(p), w = k ? wOf(C, live.has(k) ? nos(E, live.get(k)) : [k], p.date) : null, f = C.refund && C.refund.get(k); if (!w && !f) return; p.w = w;
       if (f) { p.status = "환불 확인"; p.wname = true; p.soft = false; p.fix = `플랫폼 환불 내역 확인(예약표 ${f.w.n}박 · 플랫폼 ${f.pn}박)`; note(p, `예약표와 윙스는 ${md(f.w.co)} 퇴실로 같고 플랫폼만 ${f.pn}박, 예약표 금액이 적음`); return; }
       if (p.status === "취소건" && w.st === "live") note(p, "윙스에도 예약이 살아 있음(" + wTxt(w) + ")"); });
 
@@ -98,8 +121,15 @@
     const chB = new Map(); (S.sync ? S.sync.parts : out.book || []).forEach(p => (p.payload.nights || []).forEach(n => { const k = (p.bld === "annex" ? "annex-" + +String(n[1]).slice(1) : "main-" + +n[1]) + "|" + iso(n[6] || n[0]); if (n[4] && !chB.has(k)) chB.set(k, String(n[4])); }));
     cmp.unk.filter(u => inR(u.ci)).forEach(u => WG.unk.push(u));
     cmp.probs.forEach(p => {
-      if (!inR(p.ci) || !C.mon.has(p.ci.slice(0, 7))) return; const w = p.wi >= 0 ? C.W[p.wi] : null, L = p.li >= 0 ? C.L[p.li] : null, ks = [...new Set((w ? R.resKeysOf(w).concat(norm(w.resNo)) : []).concat(L && L.resKey ? [L.resKey] : []))].filter(Boolean), pk = ks.find(k => live.has(k) || dead.has(k)) || "";
-      const ws = w ? wOf(C, ks) || wSum([w]) : null, sn = L ? nn(L.ci, L.out) : null, pr = pk && live.get(pk), pn = pr ? (pr.early ? pr.early.n : pr.checkout ? nn(iso(pr.checkin), iso(pr.checkout)) : null) : null;
+      if (!inR(p.ci) || !C.mon.has(p.ci.slice(0, 7))) return; const w = p.wi >= 0 ? C.W[p.wi] : null, L = p.li >= 0 ? C.L[p.li] : null, ks = [...new Set((w ? R.resKeysOf(w).concat(norm(w.resNo)) : []).concat(L && L.resKey ? [L.resKey] : []))].filter(Boolean); ks.slice().forEach(k => { const v = C.rev.get(k); if (v && !ks.includes(v)) ks.push(v); }); const pk = ks.find(k => live.has(k) || dead.has(k)) || "";
+      const ws = w ? wOf(C, ks, w.ci) || wSum([w]) : null, sn = L ? nn(L.ci, L.out) : null, pr = pk && live.get(pk), pn = pr ? (pr.early ? pr.early.n : pr.checkout ? nn(iso(pr.checkin), iso(pr.checkout)) : null) : null;
+      // 방을 옮긴 예약: 윙스 객실이 옮긴 방 가운데 하나면 맞음(윙스는 마지막 방 한 줄로 적기도 한다)
+      if (w && L && !R.multiRoom(w)) { const wr = w.rooms || [w.dong + "-" + +w.room]; if (L.rooms.length > 1 || wr.length > 1) { p.lines = p.lines.filter(x => x.f !== "호수" || !wr.some(k => L.rooms.includes(k))); if (!p.lines.length) return; } }
+      // 「윙스에 없음」이라고 하기 전에: 번호로 파일 전체를 다시 찾고, 윙스 파일보다 먼저 들어온 손님인지 본다
+      if (L && !w) { const lk = [C.rev.get(L.resKey), L.resKey].filter(Boolean), f = lk.length ? wOf(C, lk, L.ci) : null, pp = lk.map(k => live.get(k)).find(Boolean), q0 = { ci: L.ci, room: (/^annex/.test(L.room) ? "3" + L.room.split("-")[1].padStart(3, "0") : L.room.split("-")[1]), ch: K(chB.get(L.room + "|" + L.ci) || ""), M: L.ci.slice(0, 7), parts: C.parts, chKey: K };
+        if (pp && iso(pp.checkin) < C.lo || L.ci.slice(8) === "01" && G.SettleJudge.prevFile && G.SettleJudge.prevFile(q0)) { WG.noSee++; return; }
+        if (f && f.st === "live") { if (f.ci === L.ci && f.co === L.out) return; const hit = P.some(q => !q.wings && lk.includes(keyP(q))); if (!hit && !f.used) push({ date: L.ci, room: rTxt(L.room), roomText: rTxt(L.room), bld: /^annex/.test(L.room) ? "annex" : "main", channel: chOf.get(lk[0]) || chB.get(L.room + "|" + L.ci) || "", chKey: chOf.get(lk[0]) || K(chB.get(L.room + "|" + L.ci) || "") || "채널 미확인", resNo: lk[0], w: f, status: "윙스 날짜 다름", fix: `날짜 확인: 예약표 ${md(L.ci)}~${md(L.out)} · 윙스 ${md(f.ci)}~${md(f.co)}`, reason: wTxt(f) }); return; }
+        if (f) { push({ date: L.ci, room: rTxt(L.room), roomText: rTxt(L.room), bld: /^annex/.test(L.room) ? "annex" : "main", channel: chOf.get(lk[0]) || "", chKey: chOf.get(lk[0]) || K(chB.get(L.room + "|" + L.ci) || "") || "채널 미확인", resNo: lk[0], w: f, status: "취소 확인", soft: false, fix: "윙스 취소가 맞는지 확인 → 맞으면 예약표 고치기", reason: "윙스는 취소, 예약표에는 예약이 남아 있음" }); return; } }
       const say = p.lines.map(x => `${x.f ? x.f + " " : ""}예약표 ${x.s} · 윙스 ${x.w}`).join(", "), hit = P.filter(q => !q.wings).find(q => (keyP(q) && ks.includes(keyP(q))) || (q.date === p.ci && sameRoom(q, p.room.replace(/호$/, ""))));
       const st = p.lines.find(x => x.f === "상태"), stay = p.lines.find(x => x.f === "박수" || x.f === "퇴실일");
       if (hit) { hit.w = hit.w || ws; if (hit.wname) return;
@@ -115,7 +145,7 @@
       else { const x = p.lines[0], nm = stay || x.f === "입실일" ? "윙스 날짜 다름" : x.f === "호수" ? "윙스 객실 다름" : /예약번호|겹침/.test(x.f) ? "윙스 번호 다름" : "윙스 내용 다름"; push(Object.assign(base, { status: nm, fix: pr && stay && sn === pn ? `윙스 퇴실일 ${md(ws.co)} → ${md(L.out)}` : `${x.f} 확인: 예약표 ${x.s} · 윙스 ${x.w}`, reason: say })); }
     });
     // 플랫폼은 취소, 예약표에는 없는데 윙스만 살아 있음(돈이 잘못 잡힐 수 있음)
-    const did = new Set(); dead.forEach((r, k) => { if (live.has(k)) return; const d = iso(r.checkin), w = wOf(C, [k]); if (!inR(d) || !w || w.st !== "live") return; const n = E.normKey(r.resNo); if (did.has(n)) return; did.add(n);
+    const did = new Set(); dead.forEach((r, k) => { if (live.has(k)) return; const d = iso(r.checkin), w = wOf(C, nos(E, r), d); if (!inR(d) || !w || w.st !== "live") return; const n = E.normKey(r.resNo); if (did.has(n)) return; did.add(n);
       const q = P.find(x => norm(x.resNo) === n || nos(E, r).includes(norm(x.resNo))); if (q) { if (q.wings) { q.status = "취소 확인"; q.soft = false; q.fix = "플랫폼 취소 · 위약금 확인 → 윙스 취소"; q.reason = "플랫폼은 취소, " + q.reason; } return; }
       const rm = w.rooms.join(" · "); push({ status: "취소 확인", soft: false, date: d, room: rm, roomText: rm, bld: w.rows[0].dong === "annex" ? "annex" : "main", channel: chOf.get(k), chKey: chOf.get(k), resNo: o.resShown(r.resNo), w, fix: "플랫폼 취소 · 위약금 확인 → 윙스 취소", reason: "플랫폼은 취소, " + wTxt(w) + " — 살아 있음" }); });
     // 세 자료 값(펼친 줄 · 근거) — 예약표 숙박은 메모 번호 또는 같은 방 · 입실일로, 플랫폼은 파일의 원래 박수
@@ -148,7 +178,7 @@
   const csvCols = g => (g ? [["s3", "숙박(예약표)", p => (p.three ? sTxt(p.three.s) : "")], ["p3", "숙박(플랫폼)", p => (p.three ? tp(p) : "")], ["w3", "숙박(윙스)", p => (p.three ? tw(p, wOff(p, g)) : "")]].map(([k, h, v]) => ({ k, h, v })) : []);
   const csvEarly = (g, inn) => (g ? g.early.filter(inn || (() => true)).map(e => ({ status: "조기 퇴실(정상)", label: "조기 퇴실(정상)", wname: true, soft: true, fix: "없음", date: e.d, checkin: e.d, checkout: e.out, roomText: e.room, rooms: e.room.replace(/신관 /g, "3").replace(/ /g, ""), channel: e.ch, ch: e.ch, resNo: e.resNo, sheetAmount: e.amount, platformAmount: e.amount, diff: 0, sheet: null, plat: null, three: { s: { ci: e.d, co: e.out, n: e.n }, p: { ci: e.d, co: e.co, n: e.pn }, w: { ci: e.d, co: e.out, n: e.n, st: "live" } } })) : []);
   // 기준 줄의 「윙스 파일」 칸
-  function srcHtml(files) { const F = (files || []).filter(f => f.kind === "wings"), W = F.map(f => f.w).filter(w => w && !w.bad); if (!F.length) return `<span class="av-dot n"></span>없음(선택)`; if (!W.length) return `<span class="av-dot h"></span>못 읽음`; return `<span class="av-dot"></span>${W.reduce((a, w) => a + w.rows, 0)}줄 · 입실 ${md(W.map(w => w.from).sort()[0])}~${md(W.map(w => w.to).sort().pop())}`; }
+  function srcHtml(files) { const F = (files || []).filter(f => f.kind === "wings"), W = F.map(f => f.w).filter(w => w && !w.bad); if (!F.length) return `<span class="av-dot n"></span>없음(선택)`; if (!W.length) return `<span class="av-dot h"></span>못 읽음`; return `<span class="av-dot"></span>${W.reduce((a, w) => a + w.rows - (w.cxl || 0), 0)}줄 · 입실 ${md(W.map(w => w.from).sort()[0])}~${md(W.map(w => w.to).sort().pop())}`; }
   // 윙스와 나머지를 따로 바꾼다(윙스를 나중에 올려도 플랫폼 파일이 남고, 플랫폼 파일을 다시 올려도 윙스가 남음). 공용 PIN 계정은 윙스를 올리지 못함(「DB 명단」과 같음)
   function mix(old, add, me) {
     const kind = f => f.kd || (f.kd = locked(f) ? "lock" : G.SettleDaily.isSheet(f.bytes) ? "sheet" : is(f.bytes) ? "wings" : "plat"), err = []; let L = add;
@@ -168,5 +198,5 @@
         catch (e) { m.textContent = e && e.message === "WRONG_PASSWORD" ? "비밀번호가 틀렸습니다. 다시 넣어 주세요." : "풀지 못했습니다 — 인터넷 연결과 파일을 확인해 주세요."; } };
       el.querySelector("button").onclick = go; inp.addEventListener("keyup", e => { if (e.key === "Enter") go(); }); });
   }
-  G.SettleWings = { rowTxt, evRows, chTxt, moreHtml, csvCols, csvEarly, srcHtml, mix, askPw, is, read, use, on, before, day, month, wTxt };
+  G.SettleWings = { finder, rowTxt, evRows, chTxt, moreHtml, csvCols, csvEarly, srcHtml, mix, askPw, is, read, use, on, before, day, month, wTxt };
 })(typeof window !== "undefined" ? window : globalThis);

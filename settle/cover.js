@@ -39,7 +39,7 @@
     // 합계가 맞는 예약: 날짜 · 동 · 플랫폼마다 예약표 − 파일이 0이 아니면 까닭을 붙인다(표에는 차이로 보이므로)
     B.forEach(b => { if (b.res && b.hit === "ok") { const g = byRes.get(b.res) || byRes.set(b.res, { s: 0, p: 0, e: new Map() }).get(b.res), k = b.ad + "|" + b.bld + "|" + b.ch; g.s += b.a; g.e.set(k, (g.e.get(k) || 0) + b.a); } });
     (o.plat || []).forEach(x => { const g = byRes.get((x.res || []).find(r => r && byRes.has(r))); if (!g) return; const k = x.d + "|" + (x.bld || "") + "|" + x.ch; g.p += x.a; g.e.set(k, (g.e.get(k) || 0) - x.a); });
-    byRes.forEach(g => { if (!g.p || Math.abs(g.s - g.p) > Math.max(1, o.tol || 0)) return; const e = [...g.e].filter(([, v]) => Math.abs(v) >= 1); g.e.forEach((v, k) => { const [d, bld, ch] = k.split("|"); if (Math.abs(v) < 1 && Math.abs(v) >= EPS && inR(d)) items.push({ d, bld, ch, k: N.frac, v }); }); const chs = new Set(e.map(([k]) => k.split("|")[2]));
+    byRes.forEach((g, res) => { if (!g.p || Math.abs(g.s - g.p) > Math.max(1, o.tol || 0, (o.snaps && o.snaps.get(res)) || 0)) return; const e = [...g.e].filter(([, v]) => Math.abs(v) >= 1); g.e.forEach((v, k) => { const [d, bld, ch] = k.split("|"); if (Math.abs(v) < 1 && Math.abs(v) >= EPS && inR(d)) items.push({ d, bld, ch, k: N.frac, v }); }); const chs = new Set(e.map(([k]) => k.split("|")[2]));
       e.forEach(([k, v]) => { const [d, bld, ch] = k.split("|"); if (inR(d)) items.push({ d, bld, ch, k: e.length < 2 ? N.tol : chs.size > 1 ? N.other : N.split, v }); }); });
     // 불일치가 있는 예약(2026-12-25): 표는 칸마다 그 날짜 · 그 동에, 불일치 줄과 파일 금액은 예약의 동 하나에 나온다 → (표 − 불일치 줄)의 합이 0이면 돈은 이미 다 설명됐고 자리만 다른 것이므로 옮긴다.
     //   합이 0이 아니면 손대지 않는다(「설명 안 됨」으로 남음)

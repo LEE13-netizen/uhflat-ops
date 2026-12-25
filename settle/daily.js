@@ -5,7 +5,7 @@
    - 화면 · 저장과 떨어진 계산이라 시험(tools/qa/ui-settle-daily.js)에서 na/ 원본과 숫자를 대조한다. */
 (function (G) {
   "use strict";
-  const ENGINE_VER = "recon-20261206";        // 엔진 원본 판(na/ 2026-12-06). 엔진 기준을 바꾸면(대표 결정 2-1) 올린다
+  const ENGINE_VER = "recon-20261206+fee-20261225";        // 엔진 원본 판(na/ 2026-12-06). 엔진 기준을 바꾸면(대표 결정 2-1) 올린다
   const R = () => G.OPS.Settle.recon;
   const YEAR_SHEET = /^\d{4}(\([^)]*\))?$/;
 
@@ -128,7 +128,7 @@
       info.channel = a.entry.channel; info.rows = a.entry.rows;
       info.inf = G.SettleInfile ? G.SettleInfile.check(E, e, picks && picks.say) : null;   // 재검수 ③ C4: 받은 줄 · 읽은 줄 · 못 읽은 줄
       if (info.inf && info.inf.noAmt) { bad("금액 칸(" + info.inf.noAmt + ")을 찾지 못했습니다 — 플랫폼에서 받은 원본 파일로 다시 올려 주세요"); return; }   // C20
-      info.total = (e && e.rows || []).reduce((s, r) => s + (r.cancelled ? 0 : (num(r.amount) || 0)), 0);
+      info.total = (e && e.rows || []).reduce((s, r) => s + (r.cancelled ? 0 : (num(r.amount) || 0)), 0); if (e && e.channelType === "익스피디아") info.ent = e;
     });
     // A7(2026-12-24): 못 읽은 파일만 빼고 계속 — 뺀 파일이 있으면 판정은 「정상 완료」가 될 수 없다(lines.badF)
     { const ok = plats.filter(x => x[1].kind === "platform"); if (plats.length && !ok.length) { out.errors.push(...plats.map(x => x[1].name + ": " + x[1].msg)); return out; } plats.length = 0; plats.push(...ok); }
@@ -145,6 +145,7 @@
     if (G.SettleInfile) out.notices.push(...G.SettleInfile.notes(out.files));
     if (out.pick) out.notices.push(...G.SettleFilePick.note(out.pick));
     const d = E.runDay(opts);
+    out.files.forEach(f => { if (f.ent) { f.total = f.ent.rows.reduce((s, r) => s + (r.cancelled ? 0 : num(r.amount) || 0), 0); delete f.ent; } });   // 익스피디아 요율은 대조할 때 정해진다(결정 517)
     if (d.alerts.length) out.notices.push(...d.alerts.map(a => maskLong(shown(a))));
     if (d.notice) out.notices.push(shown(d.notice));
     const rg = d.reconAutoRange ? { from: d.reconAutoRange.from, to: d.reconAutoRange.to } : null;
@@ -189,8 +190,7 @@
       else { if (otherM(dk, en, row)) out.lines.out++; else out.lines.no++; if (dk) out.lines.days[dk] = (out.lines.days[dk] || 0) + 1; } }); });
 
     // 4) 채널별 합계 — na/ buildChannelDateAgg(취소건 제외 · 자동 기간 안)와 같은 방식.
-    //   플랫폼 금액(2026-12-22 독립 검수 ③ = 가, Ops 11기): 엔진 reconPlatformSource는 파일 금액(수수료율 반영)만 담아, 부킹 · 익스피디아를 메모 「결제 − 계좌이체」(실제 수수료)로
-    //   판정한 줄(cmCompare, 「일치」)도 표 차이가 수수료 차만큼 남았다 → na/ 원래 합계(recon.js platTotal)처럼 줄에 __netSB(메모 지불금)가 있으면 그 값, 없으면 파일 금액.
+    //   플랫폼 금액 = 줄 금액(부킹 · 익스피디아는 실제 요율, 결정 517). 요율을 못 정한 부킹 줄(예약일 없음)만 예전처럼 엔진이 메모 「결제 − 계좌이체」로 판정하고 그 값(__netSB)을 남긴다
     //   걸러 내는 줄은 reconPlatformSource와 같다(취소 · 금액 없음 · 겹친 파일 줄 · 예약표 기간 밖)
     const platEach = (fn, anyDay) => E.state().platformFilesData.forEach(en => { if (en.needsPassword || !en.byResNo || !en.rows) return; const sr = String(en.sheetRangeTxt || "").split(" ~ "); (en.rows || []).forEach(row => {
       if (row.cancelled || row.amount === null || row.amount === undefined || row.__dupOf || outSet.has(row)) return;
@@ -272,7 +272,7 @@
       out.book = book;
       const fc = out.files.filter(f => f.kind === "platform" && f.channel).map(f => keyOf(f.channel)), pl = [];
       platEach((row, dk, k, a) => pl.push({ res: [row.resNo, row.resNoFull].filter(Boolean).map(E.normKey), d: dk, ch: k, a, bld: platB(row) }), true);
-      const C = G.SettleCover.daily({ parts: book, recon, rg, chKey: c => E.findChannelDef(c) || c, gapCh: keyOf, resBld, kindOf, prev: G.SettleJudge && G.SettleJudge.prevFile ? b => { const q = { ci: b.ad, room: b.rooms[0], ch: b.ch, M: b.ad.slice(0, 7), parts: book, chKey: c => E.findChannelDef(c) || c }; return !!G.SettleJudge.prevFile(q) && !!q.sure; } : null, plat: pl, fileChs: fc, tol: tolerance || 0, normKey: E.normKey });
+      const C = G.SettleCover.daily({ parts: book, recon, rg, chKey: c => E.findChannelDef(c) || c, gapCh: keyOf, resBld, kindOf, prev: G.SettleJudge && G.SettleJudge.prevFile ? b => { const q = { ci: b.ad, room: b.rooms[0], ch: b.ch, M: b.ad.slice(0, 7), parts: book, chKey: c => E.findChannelDef(c) || c }; return !!G.SettleJudge.prevFile(q) && !!q.sure; } : null, plat: pl, fileChs: fc, tol: tolerance || 0, snaps: G.SettlePlatDefs ? G.SettlePlatDefs.snaps() : null, normKey: E.normKey });
       out.miss = C.miss; out.items = C.items;
       const M = (e, b) => G.SettleCover.merge(e, C.led[b], C.miss.filter(x => b === "all" || x.bld === b), fc, C.prv.filter(x => b === "all" || x.bld === b));
       const all = M(byDate, "all"); Object.keys(byDate).forEach(d => delete byDate[d]); Object.assign(byDate, all); BD.main = M(BD.main, "main"); BD.annex = M(BD.annex, "annex");
@@ -290,11 +290,13 @@
     out.totals = { sheet: T.sheet, platform: T.platform, diff: T.sheet - noFile - T.platform };
 
     // 5) 불일치 목록(대상 · 금액 · 차액 · 이유) — 예약번호는 화면에서만, 저장할 때는 뒤 4자리
+    const PD = G.SettlePlatDefs, why = r => { const t = r.note ? r.note + (r.basis ? " — " + r.basis : "") : (r.basis || r.status); if (!PD) return t; const n = r.status === "값불일치" && r.resNo ? PD.rateNote(r.channel, r.resNo, tolerance) : ""; return (n ? n + " — " : "") + PD.tidy(t); };
+    out.rates = PD ? PD.rateSum(x => { const k = fmtD(x.checkin ? E.excelSerialToDate(x.checkin) : null); return inRange(k, rg) && !outSet.has(x); }) : null;
     out.problems = bad.map(r => ({
       status: r.status, date: fmtD(r.date), room: r.room == null ? "" : String(r.room), roomText: roomText(r.room), bld: resBld(r),
       channel: r.channel || "", chKey: r.__key || "", resNo: resShown(r.resNo || ""), sheetAmount: num(r.sheetAmount), platformAmount: num(r.platformAmount),
       diff: num(r.diff) !== null ? num(r.diff) : (num(r.sheetAmount) !== null && num(r.platformAmount) !== null ? num(r.sheetAmount) - num(r.platformAmount) : null),   // 한쪽 금액이 없으면 차액을 지어내지 않는다(이유 글에 설명)
-      reason: shown(r.note ? r.note + (r.basis ? " — " + r.basis : "") : (r.basis || r.status))
+      reason: shown(why(r))
     })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     out.skipped = Object.keys(skip).sort().filter(c => !(G.SettleDirect && G.SettleDirect.noMethod(E.findChannelDef(c) || c))).map(c => ({ channel: c, n: skip[c] }));
     // 재검수 ③: 대조한 예약이 0건이면 절대 「정상 완료」가 아니다

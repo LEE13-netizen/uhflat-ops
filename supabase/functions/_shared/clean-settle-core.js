@@ -5,8 +5,8 @@
   "use strict";
   const YMD = /^\d{4}-\d{2}-\d{2}$/, YM = /^\d{4}-(0[1-9]|1[0-2])$/, ROOM = /^\d{3,4}$/, ISO = /^\d{4}-\d{2}-\d{2}T[\d:.]{5,15}Z$/, ID = /^[A-Za-z0-9_-]{8,100}$/;
   const TYPES = { main: ["A", "B-1", "B", "C", "D"], annex: ["FS", "FT", "ST", "SD"] }, KINDS = ["청소", "전체", "재실"];
-  const WHY = ["", "neg", "time", "noshow", "x", "add", "part", "nokind", "omit"];
-  const ISS = ["dup", "nokind", "other", "ready", "notype", "skip", "skipdone", "xdone", "delivery", "timeval", "omit"];
+  const WHY = ["", "neg", "time", "noshow", "x", "add", "part", "nokind", "omit", "canc", "clnx", "noin", "cut", "stay", "dlv"];
+  const ISS = ["dup", "nokind", "other", "ready", "notype", "skip", "skipdone", "xdone", "delivery", "timeval", "omit", "canc", "clnx", "noin", "cut", "stay", "dlv"];
   const CODES = ["tab", "header", "gperm"];   // 읽지 못한 까닭(옛 자료는 그대로 두고 표시만)
   class Bad extends Error { constructor(m) { super(m); this.code = "shape"; } }
   const need = (c, m) => { if (!c) throw new Bad(m); };
@@ -28,7 +28,7 @@
     p.list.forEach(x => {
       need(Array.isArray(x) && x.length === 9, "방 줄");
       need(typeof x[0] === "string" && ROOM.test(x[0]) && (x[1] === "" || TYPES[b].includes(x[1])) && (x[2] === "" || x[2] === "정비X" || KINDS.includes(x[2])), "방 줄 이름");
-      need([0, 1, 2].includes(x[3]) && WHY.includes(x[4]) && [0, 1].includes(x[5]) && [0, 1].includes(x[6]) && int(x[7], 0, 99) && int(x[8], 1, 3000), "방 줄 판정");
+      need([0, 1, 2].includes(x[3]) && WHY.includes(x[4]) && [0, 1].includes(x[5]) && int(x[6], 0, 9) && int(x[7], 0, 99) && int(x[8], 1, 3000), "방 줄 판정");
     });
     need(Array.isArray(p.iss) && p.iss.length <= 3000 && p.iss.every(x => Array.isArray(x) && x.length === 3 && ISS.includes(x[0]) && typeof x[1] === "string" && ROOM.test(x[1]) && int(x[2], 1, 3000)), "확인 목록");
     need(p.tab && typeof p.tab === "object" && !Array.isArray(p.tab), "정산 탭");

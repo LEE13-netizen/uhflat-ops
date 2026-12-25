@@ -192,9 +192,12 @@
     if (b !== "main" && delivOn(book, b)) { const sdv = sd["배달"] || 0, dv = delivery(book, day, b); if (sdv !== dv) cells.push({ t: null, k: "배달", tool: dv, sheet: sdv }); }
     return { cells, over };
   }
+  // 완료 칸 글(누락 · 청소취소 …) 때문에 뺀 방 수: 정산 탭과 다른 칸의 까닭으로 보인다. [인정]한 방은 빠짐
+  const isOm = x => x.status === "skip" && CT().OMITS.some(o => o.why === x.reason);
+  function omitted(book, day, b, t, k) { return (((book.days[day] || {})[b] || {}).list || []).filter(x => x.type === t && x.kind === k && isOm(x) && finalStatus(book, day, b, x) === "skip").length; }
   // 확인 필요(na/와 같은 묶음: 배달 후보 · 정비 미실시 설명은 따로)
   function needs(book, day) {
-    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !((x.code === "nodeliv" || x.code === "reread") && (!delivOn(book, b) || ![undefined, null, ""].includes((book.delivery[day] || {})[b]))) && !((x.code === "skipdone" || x.code === "omit") && book.ovr[rkey(day, b, x.room)])).map(x => Object.assign({ b }, x)).concat(((book.gaps || {})[day] || {})[b] ? [Object.assign({ b, code: "norecb", room: "", row: "" }, book.gaps[day][b])] : []));
+    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !((x.code === "nodeliv" || x.code === "reread") && (!delivOn(book, b) || ![undefined, null, ""].includes((book.delivery[day] || {})[b]))) && !((x.code === "skipdone" || CT().OMITS.some(o => o.code === x.code)) && book.ovr[rkey(day, b, x.room)]) && !(x.code === "dlv" && ![undefined, null, ""].includes((book.delivery[day] || {})[b]))).map(x => Object.assign({ b }, x)).concat(((book.gaps || {})[day] || {})[b] ? [Object.assign({ b, code: "norecb", room: "", row: "" }, book.gaps[day][b])] : []));
   }
   // 확인 필요 "실 · 건" 수: 묶은 줄(호수 여러 개)은 방 수만큼 센다
   const needCount = list => (list || []).reduce((a, x) => a + (x.n || 1), 0);
@@ -316,9 +319,10 @@
   //   R = settle_clean_read(달): { list: { days, dup, checked_at } | null, rows: [{ date, bld, payload, src_modified, code }] }. 판정은 구글 안에서 같은 엔진(clean.js 사본)이 이미 했다 — 여기서는 코드를 말로 바꿀 뿐 다시 판정하지 않는다
   //   메모 글은 오지 않는다. 준비완료(결정 455)는 0원 · 확인 필요 아님. 배달 칸이 없는 청소표는 OPS 더티룸 표시(결정 43 · 49 · 231)를 쓴다(opsDirty)
   const SH_TYPE = { FS: "Family Suite", FT: "Family Twin", ST: "Standard Twin", SD: "Studio Double" };
-  const SH_WHY = { neg: "청소 안 함 표현", time: "시간 기입 없음", noshow: "노쇼", x: "정비X 표기", add: "추가건 표시(시간 없음)", part: "일부 공간만 청소 제외", nokind: "청소유형 없음", omit: "완료 칸 「누락」" };
+  const CT = () => G.OPS.Settle.cleanTab, OM = k => Object.fromEntries(CT().OMITS.map(x => [x.code, x[k]]));   // 완료 칸 글로 뺀 방(결정 515 · 518) — 낱말은 js/settle/clean-tab.js 한 곳
+  const SH_WHY = { neg: "청소 안 함 표현", time: "시간 기입 없음", noshow: "노쇼", x: "정비X 표기", add: "추가건 표시(시간 없음)", part: "일부 공간만 청소 제외", nokind: "청소유형 없음", ...OM("why") };
   const SH_ISS = { dup: "같은 호수가 두 번 나옵니다", nokind: "청소유형 비어 있음 — 집계 제외", other: "정산 탭에 없는 청소유형 — 집계 제외", notype: "객실구분을 정산 줄에 연결하지 못함 — 집계 제외", skip: "정비 미실시 — 단가 제외", delivery: "메모에 이불 · 침구 전달 표기 — 배달 후보",
-    omit: "완료 칸이 「누락」 — 청구에서 뺌(결정 515). 실제로 정비했으면 판정 상세에서 인정", skipdone: "완료 표시가 있는데 시간 기입이 없어 제외됨 — 실제로 정비했다면 판정 상세에서 인정하거나 청소표에 시간을 적어 주세요", xdone: "청소 칸은 정비X인데 완료 칸에 완료 — 어느 쪽이 맞는지 확인" };
+    ...OM("text"), skipdone: "완료 표시가 있는데 시간 기입이 없어 제외됨 — 실제로 정비했다면 판정 상세에서 인정하거나 청소표에 시간을 적어 주세요", xdone: "청소 칸은 정비X인데 완료 칸에 완료 — 어느 쪽이 맞는지 확인" };
   const SH_CODE = { tab: "청소표 탭을 찾지 못함", header: "청소표 머리글(12행)이 달라짐", gperm: "청소표를 읽을 권한 없음", shrink: "청소표 줄이 갑자기 절반 아래로 줄어 옛 자료를 그대로 둠" };
   function fromSheet(book, R, ym, days, opsDirty, today) {
     const list = R && R.list, has = new Set((list && list.days) || []), dup = new Set((list && list.dup) || []), by = {}; ((R && R.rows) || []).forEach(r => { by[r.date + "|" + r.bld] = r; });
@@ -327,7 +331,7 @@
       const r = by[day + "|" + b], P = r && r.payload, gap = t => { (book.gaps[day] = book.gaps[day] || {})[b] = { text: t }; };
       if (dup.has(day) && !P) return gap("같은 이름의 청소표 파일이 2개라 읽지 않음 — 하나만 남기면 다음에 저절로 읽습니다");
       if (!P) return gap(r && r.code ? SH_CODE[r.code] + " — 청소표를 확인해 주세요" : !list ? "청소표를 아직 확인하지 않음" : has.has(day) ? "청소표를 아직 읽지 않음 — 다음 확인 때 저절로 들어옵니다" : "청소표 파일 없음");
-      const L = P.list.map(x => ({ room: x[0], type: SH_TYPE[x[1]] || x[1] || null, kind: x[2], status: x[3] === 1 ? "count" : x[3] === 0 ? "skip" : "none", reason: SH_WHY[x[4]] || "", review: !!x[5], opt: "", done: !!x[6], memo: false, deliv: x[7], row: x[8] }));
+      const L = P.list.map(x => ({ room: x[0], type: SH_TYPE[x[1]] || x[1] || null, kind: x[2], status: x[3] === 1 ? "count" : x[3] === 0 ? "skip" : "none", reason: SH_WHY[x[4]] || "", review: !!x[5], opt: "", done: x[6] === 1, mark: x[6] > 1 ? x[6] : 0, memo: false, deliv: x[7], row: x[8] }));
       const issues = P.iss.filter(x => x[0] !== "ready" && x[0] !== "timeval").map(x => ({ code: x[0], room: x[1], row: x[2], text: SH_ISS[x[0]] || x[0] }));
       P.iss.filter(x => x[0] === "ready").forEach(x => L.push({ room: x[1], row: x[2], type: "", kind: "", status: "skip", reason: "준비완료 · 청구 없음", review: false, opt: "", done: true, memo: false, deliv: 0, ready: true }));
       const add = (code, text) => issues.push({ code, room: "", row: "", text });
@@ -351,6 +355,7 @@
     ((R && R.rows) || []).forEach(x => { const P = x.payload; if (P && P.v >= 2 && P.odd && (!tab || x.date >= tab.day)) P.odd.forEach(d => { if (!(book.settle && book.settle.days[x.bld][d])) odd[d + x.bld] = 1; }); });
     // 배달(2026-12-23 Ops 판단): 「정산」 탭에 사람이 적은 수. 그 날 탭이 비어 있으면 0으로 정하지 않고 「배달 안 적힘」 — OPS 더티룸 표시는 참고로만 보이고 더하지 않는다.
     //   청소표에 배달 칸이 있으면 그 칸이 먼저, 직접 입력은 늘 맨 앞(delivery)
+    //   완료 칸 글로 뺀 방(518)은 사람이 탭에 세었을 수 있다 — 그 몫(om)을 배달로 지어내지 않고 ◆로 남긴다
     //   본관은 사람이 배달을 따로 적지 않고 D 재실에 합쳐 적는다(결정 49) → 탭 D 재실 − 방별로 센 D 재실 = 계산한 값(추정 delivEst). 탭이 더 적으면 셈할 수 없음(delivNeg) → ◆ 다름
     days.forEach(day => BL.forEach(b => {
       const r = (book.days[day] || {})[b]; if (!r) return;
@@ -363,7 +368,7 @@
       if (!t && oldTab && (!tab || oldTab > tab.day)) { r.delivWait = true; return add("reread", "정산 탭을 다시 읽는 중 — 배달은 아직 넣지 않았고 정산 탭과의 비교도 쉼" + ref); }
       if (t) {
         r.delivSrc = "tab";
-        if (b === "main" && !t["배달"]) { r.delivEst = { tab: t["D|재실"] || 0, rooms: r.counts.D.재실 }; r.delivSum = r.delivEst.tab - r.delivEst.rooms; } else r.delivSum = t["배달"] || 0;
+        if (b === "main" && !t["배달"]) { r.delivEst = { tab: t["D|재실"] || 0, rooms: r.counts.D.재실, om: r.list.filter(x => x.type === DV_TYPE && x.kind === "재실" && isOm(x)).length }; r.delivSum = r.delivEst.tab - r.delivEst.rooms; if (r.delivSum > 0) r.delivSum = Math.max(0, r.delivSum - r.delivEst.om); } else r.delivSum = t["배달"] || 0;
         if (r.delivSum < 0) { r.delivSum = 0; r.delivNeg = true; return add("delivdiff", `배달을 셀 수 없음 — 정산 탭 D 재실이 방별보다 ${r.delivEst.rooms - r.delivEst.tab} 적음(탭 ${r.delivEst.tab} · 방별 ${r.delivEst.rooms})${ref}`); }
         r.hasDelivCol = true; if (r.dirty && r.dirty !== r.delivSum) add("delivdiff", `배달: 정산 탭 ${r.delivSum}${r.delivEst ? "(추정)" : ""}${ref} — 정산 탭 값으로 계산`);
       } else if (day !== today) add("nodeliv", `배달 안 적힘 — 정산 탭의 이 날짜가 비어 있음${ref}. 있으면 「실제」 칸에 넣기(없으면 0)`);
@@ -383,5 +388,5 @@
     return out;
   }
 
-  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

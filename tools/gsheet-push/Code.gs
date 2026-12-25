@@ -372,7 +372,7 @@ function cleanSettleDry(ym) {
     var c = csCount_(p), n = 0, diff = 0; Object.keys(c).forEach(function (k) { n += c[k]; });
     var ex = T && T.extra, why = [], dv = 0, filled = T && Object.keys(T).some(function (k) { return k !== 'extra'; });
     if (filled) {
-      if (b === 'main' && !T['배달']) { dv = (T['D|재실'] || 0) - (c['D|재실'] || 0); if (dv >= 0) c['D|재실'] = (c['D|재실'] || 0) + dv; else sum.neg++; } else dv = T['배달'] || 0;   // 본관은 사람이 배달을 D 재실에 합쳐 적음
+      if (b === 'main' && !T['배달']) { dv = (T['D|재실'] || 0) - (c['D|재실'] || 0); if (dv > 0) dv = Math.max(0, dv - p.list.filter(function (x) { return x[1] === 'D' && x[2] === '재실' && x[3] === 0 && ['omit', 'canc', 'clnx', 'noin', 'cut', 'stay', 'dlv'].indexOf(x[4]) >= 0; }).length); if (dv >= 0) c['D|재실'] = (c['D|재실'] || 0) + dv; else sum.neg++; } else dv = T['배달'] || 0;   // 본관은 사람이 배달을 D 재실에 합쳐 적음
       var K = {}; Object.keys(c).concat(Object.keys(T)).forEach(function (k) { if (k !== '배달' && k !== 'extra') K[k] = 1; });
       Object.keys(K).sort().forEach(function (k) { var d1 = (c[k] || 0) - (T[k] || 0), z = S[b + ' ' + k] = S[b + ' ' + k] || { ok: 0, no: 0, more: 0, less: 0 }; if (d1) { z.no++; if (d1 > 0) z.more += d1; else z.less -= d1; } else z.ok++; if (d1) { diff++; why.push(k + ' ' + (c[k] || 0) + '→' + (T[k] || 0)); } });
     }

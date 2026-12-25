@@ -69,6 +69,8 @@ const BASE = process.env.QA_BASE || 'http://127.0.0.1:8765/';
   rec('⑫ 다 적힌 날: 「완료 안 적힘」 · 「완료인데 뺀 방」 줄 없음', !/완료 안 적힘|완료인데 뺀 방/.test(ok.day), '');
   r = await run("R.rows.forEach(x => { if (x.date === D && x.bld === 'main') { const L = x.payload.list; L[0][6] = 0; L[1][6] = 0; L[11][4] = 'neg'; L[11][6] = 1; } });");
   rec('⑫ 완료 글자 없이 센 방 · 완료인데 뺀 방을 호수 · 까닭과 함께 보임 — 금액 · 판정은 그대로', /완료 안 적힘 2실[^호]*호수 보기1201호 · 1202호/.test(r.day) && /완료인데 뺀 방 1실[^호]*호수 보기1302호 청소 안 함 표현/.test(r.day) && r.amt === ok.amt && r.v === ok.v && r.needs === ok.needs, JSON.stringify([r.v, r.needs, r.day.slice(-900)]));
+  r = await run("R.rows.forEach(x => { if (x.date === D && x.bld === 'main') { const L = x.payload.list; L[0][3] = 0; L[0][4] = 'canc'; L[0][6] = 9; x.payload.iss.push(['canc', '1201', 13]); L[1][6] = 2; L[2][6] = 9; } });");
+  rec('⑬ 완료 칸 글로 뺀 방(518): 확인 필요에 호수 · 글, 정산 탭과 다른 칸에 까닭, 다른 글은 호수 · 글로', /1201호[^]*완료 칸 「청소취소」/.test(r.needs) && /정산 탭 10 · 완료 칸 글 때문에 뺌 1실/.test(r.day) && /완료 대신 다른 글 2실[^호]*호수 보기1202호 확인 · 1203호 그 밖의 글/.test(r.day) && r.amt < ok.amt && !/정상 완료/.test(r.v), JSON.stringify([r.v, r.needs, r.day.slice(-900)]));
   r = await run("R.rows.forEach(x => { if (x.date === D && x.bld === 'main') x.payload.list[0][2] = '새종류'; });");
   rec('⑨ 모르는 종류가 와도 말없이 빼지 않고 확인 필요', /세지 못함/.test(r.needs) && !/정상 완료/.test(r.v), r.needs);
   rec('지난 달 고르기: 9월까지 거슬러 볼 수 있게 6달', r.months === 6, r.months);

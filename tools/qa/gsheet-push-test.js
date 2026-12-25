@@ -12,7 +12,7 @@ let fail = 0; const ok = (c, m, x) => { if (!c && x) console.log("       " + x);
 const NOW0 = Date.parse('2026-12-09T10:00:00+09:00');
 function world(opt) {
   opt = opt || {};
-  const props = { CS_QUEUE: '' }, cache = {}, log = [], triggers = [];   // CS_QUEUE 비움 = 청소 정산 처음 채우기 끝난 상태(그 시험은 clean-settle-test.js)
+  const props = { CS_QUEUE: '', CS_QVER: 'c2' }, cache = {}, log = [], triggers = [];   // CS_QUEUE 비움 = 청소 정산 처음 채우기 끝난 상태(그 시험은 clean-settle-test.js)
   const W = {
     props, cache, log, triggers, ops: [], google: [], now: NOW0,
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
@@ -222,7 +222,7 @@ ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.prop
   w1.settleYear(); ok(puts(w1).length === p1.length && /그대로 2/.test(w1.props.SETTLE_YEAR_LAST), '다시 누르면 바뀐 묶음만(바뀐 것 없으면 0개)');
   w1.props.SETTLE_TARGETS = 'staging,prod'; w1.settleYear(); const p2 = puts(w1).slice(p1.length); ok(p2.length === p1.length && p2.every(o => /vtlzett/.test(o.url)), '보낼 곳이 늘면 새 곳에만 보냄');
   // 느릴 때: 멈췄다가 1시간 트리거가 이어서
-  const w2 = world({ st: true, stFrom: '2026-01-01', stDays: 365, stSlow: 20000 }); w2.props.SYNC_SECRET = 's3cret'; w2.props.CS_QUEUE = ''; w2.now = Y; w2.settleYear();
+  const w2 = world({ st: true, stFrom: '2026-01-01', stDays: 365, stSlow: 20000 }); w2.props.SYNC_SECRET = 's3cret'; w2.props.CS_QUEUE = ''; w2.props.CS_QVER = 'c2'; w2.now = Y; w2.settleYear();
   const n1 = puts(w2).length, l1 = w2.props.SETTLE_YEAR_LAST; w2.now = Date.parse('2026-12-24T10:30:00+09:00'); w2.syncSettle(); w2.now = Date.parse('2026-12-24T12:30:00+09:00'); w2.syncSettle(); w2.now = Date.parse('2026-12-24T13:30:00+09:00'); w2.syncSettle();
   const c = puts(w2).map(o => o.b.part.ym + o.b.part.bld); ok(n1 > 0 && /남은 달 .*저절로 이어서/.test(l1) && /모두 끝/.test(w2.props.SETTLE_YEAR_LAST) && new Set(c).size === c.length && new Set(c.map(x => x.slice(0, 7))).size === 10, '6분 전에 멈춤 → 1시간 트리거가 이어서 끝냄 · 같은 묶음 두 번 없음', l1 + ' // ' + w2.props.SETTLE_YEAR_LAST);
   const n2 = w2.google.length; w2.now = Date.parse('2026-12-24T15:30:00+09:00'); w2.syncSettle(); ok(w2.google.length === n2, '다 끝난 뒤에는 트리거가 아무것도 하지 않음');

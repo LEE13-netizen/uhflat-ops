@@ -66,7 +66,10 @@
 
   function readFile(book, wb, fileName) {
     scrub(wb);
-    const E = CL(), r = E.readWorkbook(wb), msgs = [], warn = [];
+    const E = CL(), tn = wb.SheetNames.find(n => /^정산$/.test(String(n).trim()) && wb.Sheets[n]), pk = tn ? G.OPS.Settle.cleanTab.pick(wb.Sheets[tn], E, G.XLSX) : null;   // 같은 날짜 표가 두 벌인 정산 탭: 나눈 표 하나만(js/settle/clean-tab.js)
+    if (pk) wb.Sheets[tn] = pk.ws;
+    const r = E.readWorkbook(wb), msgs = [], warn = [];
+    if (pk && (pk.odd.main.length || pk.odd.annex.length)) warn.push(`정산 탭 모양 확인: 청소 · 전체 · 재실을 나눈 표를 하나로 정하지 못한 날 ${new Set(pk.odd.main.concat(pk.odd.annex)).size}일은 정산 탭 숫자를 읽지 않았습니다`);
     let lastDay = null;
     const fm = String(fileName).match(/(?:^|\D)(0[1-9]|1[0-2])([0-3]\d)(?=\D|$)/);
     const yr = ((r.main && r.main.date) || (r.annex && r.annex.date) || "").slice(0, 4);
@@ -144,7 +147,7 @@
   function delivWhy(book, day) {
     const w = [...new Set(BL.filter(b => ((book.days[day] || {})[b])).map(b => {
       if (!delivOn(book, b)) return "꺼짐"; const m = (book.delivery[day] || {})[b], d = book.days[day][b];
-      return m !== undefined && m !== null && m !== "" ? "직접 입력" : d.src === "ops" ? "더티룸 표시" : d.delivNeg ? "◆ 다름" : d.delivSrc === "tab" ? (d.delivEst ? "정산 탭에서 계산(추정)" : "정산 탭") : d.hasDelivCol ? "청소표 배달 칸" : "미입력"; }))];
+      return m !== undefined && m !== null && m !== "" ? "직접 입력" : d.src === "ops" ? "더티룸 표시" : d.delivWait ? "다시 읽는 중" : d.delivNeg ? "◆ 다름" : d.delivSrc === "tab" ? (d.delivEst ? "정산 탭에서 계산(추정)" : "정산 탭") : d.hasDelivCol ? "청소표 배달 칸" : "미입력"; }))];
     const on = w.filter(x => x !== "꺼짐"); return on.length ? on.join(" + ") : w.length ? "배달 정산 꺼짐" : "기록 없음";
   }
   function finalStatus(book, day, b, x) { const o = book.ovr[rkey(day, b, x.room)]; if (o) return o; return x.status === "noshow" ? "skip" : x.status; }
@@ -190,7 +193,7 @@
   }
   // 확인 필요(na/와 같은 묶음: 배달 후보 · 정비 미실시 설명은 따로)
   function needs(book, day) {
-    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !(x.code === "nodeliv" && (!delivOn(book, b) || ![undefined, null, ""].includes((book.delivery[day] || {})[b]))) && !(x.code === "skipdone" && book.ovr[rkey(day, b, x.room)])).map(x => Object.assign({ b }, x)).concat(((book.gaps || {})[day] || {})[b] ? [Object.assign({ b, code: "norecb", room: "", row: "" }, book.gaps[day][b])] : []));
+    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !((x.code === "nodeliv" || x.code === "reread") && (!delivOn(book, b) || ![undefined, null, ""].includes((book.delivery[day] || {})[b]))) && !(x.code === "skipdone" && book.ovr[rkey(day, b, x.room)])).map(x => Object.assign({ b }, x)).concat(((book.gaps || {})[day] || {})[b] ? [Object.assign({ b, code: "norecb", room: "", row: "" }, book.gaps[day][b])] : []));
   }
   // 확인 필요 "실 · 건" 수: 묶은 줄(호수 여러 개)은 방 수만큼 센다
   const needCount = list => (list || []).reduce((a, x) => a + (x.n || 1), 0);
@@ -318,7 +321,7 @@
   const SH_CODE = { tab: "청소표 탭을 찾지 못함", header: "청소표 머리글(12행)이 달라짐", gperm: "청소표를 읽을 권한 없음", shrink: "청소표 줄이 갑자기 절반 아래로 줄어 옛 자료를 그대로 둠" };
   function fromSheet(book, R, ym, days, opsDirty, today) {
     const list = R && R.list, has = new Set((list && list.days) || []), dup = new Set((list && list.dup) || []), by = {}; ((R && R.rows) || []).forEach(r => { by[r.date + "|" + r.bld] = r; });
-    book.gaps = {}; book.src = {}; let tab = null;
+    book.gaps = {}; book.src = {}; let tab = null, oldTab = "";
     days.forEach(day => BL.forEach(b => {
       const r = by[day + "|" + b], P = r && r.payload, gap = t => { (book.gaps[day] = book.gaps[day] || {})[b] = { text: t }; };
       if (dup.has(day) && !P) return gap("같은 이름의 청소표 파일이 2개라 읽지 않음 — 하나만 남기면 다음에 저절로 읽습니다");
@@ -336,11 +339,15 @@
       L.forEach(x => { if (x.type && KINDS.includes(x.kind) && x.status === "count") rec.counts[x.type][x.kind]++; else if (x.status === "count") issues.push({ code: "other", room: x.room, row: x.row, text: "모르는 종류 · 객실구분이라 세지 못함" }); });
       (book.days[day] = book.days[day] || {})[b] = rec;
       if (!book.src[day] || book.src[day] < r.src_modified) book.src[day] = r.src_modified;
+      // 판 1 자료의 탭 값은 쓰지 않는다: 같은 날짜 표 두 벌을 더한 값일 수 있다(2026-12-25). 고쳐 계산하지 않고 다시 읽을 때까지 「다시 읽는 중」
+      if (!(P.v >= 2)) { if (day > oldTab) oldTab = day; return; }
       const last = Object.keys(P.tab || {}).sort().pop(); if (last && (!tab || last > tab.last || (last === tab.last && day > tab.day))) tab = { last, day };
     }));
     // 정산 탭: 가장 최근까지 적힌 파일의 것(파일 올리기 readFile과 같은 기준). 금액 · 단가는 오지 않아 검산 카드는 없음
-    book.settle = null; const extra = [];
-    if (tab) { const T = { main: {}, annex: {} }; BL.forEach(b => { const P = (by[tab.day + "|" + b] || {}).payload; Object.entries((P && P.tab) || {}).forEach(([d, o]) => { const m = Object.entries(o).filter(([k]) => k !== "extra"); if (o.extra) extra.push([d, b]); if (m.length) T[b][d] = Object.fromEntries(m.map(([k, v]) => { const [t, kd] = k.split("|"); return [kd ? (SH_TYPE[t] || t) + "|" + kd : t, v]; })); }); }); book.settle = { days: T, prices: { main: {}, annex: {} }, sheetAmount: {}, sheetCounts: { main: [], annex: [] }, file: tab.day.slice(5, 7) + tab.day.slice(8) + " 청소표", auto: true }; }
+    book.settle = null; const extra = [], odd = {};
+    if (tab) { const T = { main: {}, annex: {} }; BL.forEach(b => { const P = (by[tab.day + "|" + b] || {}).payload; if (P && !(P.v >= 2)) return; Object.entries((P && P.tab) || {}).forEach(([d, o]) => { const m = Object.entries(o).filter(([k]) => k !== "extra"); if (o.extra) extra.push([d, b]); if (m.length) T[b][d] = Object.fromEntries(m.map(([k, v]) => { const [t, kd] = k.split("|"); return [kd ? (SH_TYPE[t] || t) + "|" + kd : t, v]; })); }); }); book.settle = { days: T, prices: { main: {}, annex: {} }, sheetAmount: {}, sheetCounts: { main: [], annex: [] }, file: tab.day.slice(5, 7) + tab.day.slice(8) + " 청소표", auto: true }; }
+    // 어느 표인지 정하지 못한 날짜(판 2 odd): 고른 파일이나 그보다 새 파일이 그렇게 말하고, 고른 탭에도 값이 없는 날만
+    ((R && R.rows) || []).forEach(x => { const P = x.payload; if (P && P.v >= 2 && P.odd && (!tab || x.date >= tab.day)) P.odd.forEach(d => { if (!(book.settle && book.settle.days[x.bld][d])) odd[d + x.bld] = 1; }); });
     // 배달(2026-12-23 Ops 판단): 「정산」 탭에 사람이 적은 수. 그 날 탭이 비어 있으면 0으로 정하지 않고 「배달 안 적힘」 — OPS 더티룸 표시는 참고로만 보이고 더하지 않는다.
     //   청소표에 배달 칸이 있으면 그 칸이 먼저, 직접 입력은 늘 맨 앞(delivery)
     //   본관은 사람이 배달을 따로 적지 않고 D 재실에 합쳐 적는다(결정 49) → 탭 D 재실 − 방별로 센 D 재실 = 계산한 값(추정 delivEst). 탭이 더 적으면 셈할 수 없음(delivNeg) → ◆ 다름
@@ -348,8 +355,11 @@
       const r = (book.days[day] || {})[b]; if (!r) return;
       const add = (code, text) => r.issues.push({ code, room: "", row: "", text }), t = book.settle && book.settle.days[b][day];
       if (extra.some(x => x[0] === day && x[1] === b)) add("extra", "정산 탭의 「나이트」 · 「청소 차감」 줄에 값이 있음 — 계산에 안 들어간 줄(결정 484)");
+      if (odd[day + b]) add("tabshape", "정산 탭 모양 확인 — 청소 · 전체 · 재실을 나눈 표를 하나로 정하지 못해 이 날짜의 탭 숫자를 읽지 않음" + (r.delivSrc === "col" ? "" : ". 배달이 있으면 「실제」 칸에 넣기(없으면 0)"));
       if (r.delivSrc === "col") return;
       const ref = r.dirty ? ` · OPS 더티룸 표시 ${r.dirty}(참고)` : "";
+      if (odd[day + b]) return;
+      if (!t && oldTab && (!tab || oldTab > tab.day)) { r.delivWait = true; return add("reread", "정산 탭을 다시 읽는 중 — 배달은 아직 넣지 않았고 정산 탭과의 비교도 쉼" + ref); }
       if (t) {
         r.delivSrc = "tab";
         if (b === "main" && !t["배달"]) { r.delivEst = { tab: t["D|재실"] || 0, rooms: r.counts.D.재실 }; r.delivSum = r.delivEst.tab - r.delivEst.rooms; } else r.delivSum = t["배달"] || 0;

@@ -22,8 +22,8 @@
     return { ym: b.ym, days: b.days, dup: b.dup };
   }
   function checkPart(p, b, date) {
-    keys(p, ["v", "rows", "dcol", "dsum", "dm", "list", "iss", "tab"], "묶음");
-    need(p.v === 1 && int(p.rows, 0, 1500) && [0, 1].includes(p.dcol) && int(p.dsum, 0, 9999) && [0, 1].includes(p.dm), "묶음 숫자");
+    keys(p, ["v", "rows", "dcol", "dsum", "dm", "list", "iss", "tab", "odd"], "묶음");
+    need([1, 2].includes(p.v) && int(p.rows, 0, 1500) && [0, 1].includes(p.dcol) && int(p.dsum, 0, 9999) && [0, 1].includes(p.dm), "묶음 숫자");
     need(Array.isArray(p.list) && p.list.length <= 1500, "방 목록");
     p.list.forEach(x => {
       need(Array.isArray(x) && x.length === 9, "방 줄");
@@ -37,6 +37,8 @@
       const D = p.tab[d]; need(D && typeof D === "object" && !Array.isArray(D), "정산 탭 줄");
       Object.keys(D).forEach(k => { const [t, kd, z] = k.split("|"); need(z === undefined && (k === "배달" || (k === "extra" && D[k] <= 9) || (TYPES[b].includes(t) && KINDS.includes(kd))) && int(D[k], 1, 999), "정산 탭 줄"); });
     });
+    // 판 2(2026-12-25): 정산 탭에서 나눈 표 하나만 읽은 값. odd = 어느 표인지 정하지 못해 읽지 않은 날짜(그 달)
+    if (p.odd !== undefined) need(p.v === 2 && Array.isArray(p.odd) && p.odd.length <= 31 && p.odd.every(d => realDay(d) && d.slice(0, 7) === date.slice(0, 7) && !p.tab[d]), "정산 탭 모양");
     const n = f => p.list.filter(f).length;
     return { payload: p, rows: p.rows, counted: n(x => x[3] === 1), skipped: n(x => x[3] === 0), deliv: p.dsum, checks: p.iss.filter(x => !["ready", "skip", "delivery", "timeval"].includes(x[0])).length };
   }

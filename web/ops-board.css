@@ -50,7 +50,7 @@
 /* 칸이 낮을 때(좁은 창 · 확대 · 다른 브라우저): 줄 수를 줄여 넘침 0 — 꼬리표 · 성함 먼저 숨김, 더 낮으면 상태 글자도(색 · 읽어 주는 글 · 객실 창에는 그대로) */
 .fpw.ops .fpgeo .fpc.ops.blk{container-type:size}
 @container (max-height:60px){.fpw.ops .fpgeo .fpc.ops.blk .fpw2 em,.fpw.ops .fpgeo .fpc.ops.blk .fpnm{display:none}}
-@container (max-height:46px){.fpw.ops .fpgeo .fpc.ops.blk .fpw2{white-space:nowrap}}   /* 낮은 칸은 모두 넓어(폭 54px 이상) 한 줄에 다 들어감 — 점 세 개로 자르지 않음(2026-12-25). 46~60px 칸은 상태 글자가 낱말 단위로 두 줄("기록 / 없음"), 그보다 낮으면 한 줄 — 2026-12-18 GitHub 조각 5/5: 38x50 칸 "기록 없음" 한 줄 잘림 */
+@container (max-height:46px){.fpw.ops .fpgeo .fpc.ops.blk .fpw2{white-space:nowrap;font-size:min(11px,18cqw)}}   /* 낮은 칸은 한 줄 — 가장 긴 상태 글(네 글자 + 띄어쓰기)이 칸 너비에 들어가는 크기 — 점 세 개로 자르지 않음(2026-12-25). 46~60px 칸은 상태 글자가 낱말 단위로 두 줄("기록 / 없음"), 그보다 낮으면 한 줄 — 2026-12-18 GitHub 조각 5/5: 38x50 칸 "기록 없음" 한 줄 잘림 */
 @container (max-height:34px){.fpw.ops .fpgeo .fpc.ops.blk .fpw2{display:none}}
 /* 2026-12-19 대표 결정 341 = 가: 키핑 부서장 · 하우스맨 운영판 칸 = 호수 + 상태 색 + 청소 단계(성함 자리, 성함은 0028대로 없음). 휴대폰 펼친 층은 호수 아래 작은 글자 */
 .fpw.ops .fpc.ops:not(.blk) .fpstg{display:block;max-width:100%;font-size:10px;line-height:1.15;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -71,7 +71,7 @@ html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpn{font-size:14px;line-height:1.1}h
 html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk.s-ooo .fpw2,html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk.ooot .fpw2 em{white-space:normal}   /* 「판매 중지」도 12px — 좁은 방은 낱말에서 줄을 바꿈(칸 밖으로 넘치지 않게) */
 /* 2026-12-25 대표 지시 "카드 위치 안맞는거" — 맥 Safari 「최소 글꼴 크기」(글자가 12px 아래로 안 줄어듦)에서도 같은 규칙:
    ① 「투숙 중」은 칸 안쪽이 40px 이하면 「투숙」(읽어 주는 글은 그대로), 넓으면 「투숙 중」 — 한국어 화면만 ② 업무 수 동그라미는 호수 옆에 자리가 있을 때만(안쪽 56px 이상) 오른쪽 위, 좁은 칸은 오른쪽 아래(좁은 칸은 모두 세로로 길어 아래가 빔) */
-@container (max-width:40px){html:not([lang=en]) .fpw.ops .fpgeo .fpc.ops.blk .fpwx{font-size:0}html:not([lang=en]) .fpw.ops .fpgeo .fpc.ops.blk .fpwx::before{content:attr(data-s);font-size:11px}}
+@container (max-width:40px){html:not([lang=en]) .fpw.ops .fpgeo .fpc.ops.blk .fpwx{font-size:0}html:not([lang=en]) .fpw.ops .fpgeo .fpc.ops.blk .fpwx::before{content:attr(data-s);font-size:min(11px,30cqw)}}
 html[lang=en] .fpw.ops .fpgeo .fpc.ops.blk .fpw2{font-size:min(11px,20cqw);overflow-wrap:anywhere}
 html .fpw.cc .fpgeo .fpc.ops.blk .ccbdg.ccbdg{top:auto;bottom:3px;right:3px}
 @container (min-width:56px){html .fpw.cc .fpgeo .fpc.ops.blk .ccbdg.ccbdg{top:2px;bottom:auto;right:2px}}

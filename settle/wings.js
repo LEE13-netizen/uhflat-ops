@@ -45,8 +45,9 @@
     by.forEach(L => { const chain = same => { L.sort((a, b) => (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0)); for (let i = 0; i < L.length; i++) for (let j; (j = L.findIndex(q => q !== L[i] && q.ci === L[i].co && (!same || q.rooms[0] === L[i].rooms[0]))) >= 0;) { const q = L[j]; L[i].co = q.co; L[i].rooms = [...new Set(L[i].rooms.concat(q.rooms))]; L.splice(j, 1); if (j < i) i--; } }; chain(true); chain(false); out.push(...L); });
     // 번호 꼴이 달라도(짧은 번호 · 긴 번호) 6자리 넘는 토막이 같고 같은 방에서 이어지면 한 예약
     const live = w => !gone(w.st) && !X().multiRoom(w) && w.ota, six = w => runs(w.ota).filter(k => k.length >= 6 && !(w.otaSkip && w.otaSkip.has(k)));
-    for (let i = 0; i < out.length; i++) { const a = out[i]; if (!live(a)) continue; for (let j; (j = out.findIndex(b => b !== a && live(b) && b.ci === a.co && b.rooms[0] === a.rooms[a.rooms.length - 1] && six(b).some(k => six(a).includes(k)))) >= 0;) { a.co = out[j].co; a.also = (a.also || []).concat(out[j]); out.splice(j, 1); if (j < i) i--; } }
-    return out;
+    const byCi = new Map(), used = new Set(); out.filter(live).forEach(w => put(byCi, w.ci, w));
+    out.slice().sort((a, b) => (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0)).forEach(a => { if (used.has(a) || !live(a)) return; for (let q; (q = (byCi.get(a.co) || []).find(b => b !== a && !used.has(b) && b.rooms[0] === a.rooms[a.rooms.length - 1] && six(b).some(k => six(a).includes(k))));) { a.co = q.co; a.also = (a.also || []).concat(q); used.add(q); } });
+    return out.filter(w => !used.has(w));
   }
   // 예약표에서 묵는 중 방을 옮긴 예약: 같은 번호의 칸이 다른 방에 바로 이어짐(금액은 첫 방, 다음 방은 0원) → 한 숙박
   function joinB(B) {

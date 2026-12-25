@@ -401,7 +401,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     if (r.status === "정상 완료") steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음");
     else if (r.open && r.base === "정상 완료") steps(1, "파일 올림", `직접 확인 ${r.open}건 — 표에서 [직접 확인함]`, "정상 완료");
     else if (r.status === "확인 대기") steps(r.nCompared ? 1 : 0, ...(r.nCompared ? ["파일 올림"] : []), r.noPlatform ? "플랫폼 파일을 함께 다시 올리기" : r.J.fix, "결과 확인");   // 다음 할 일도 같은 판정(settle/judge.js)에서
-    else steps(2, "파일 올림", `${r.problems.length}건 확인`, "줄마다 [특이사항 남기기]로 원인 · 조치 적기");
+    else steps(2, "파일 올림", `고칠 예약 ${r.problems.length}건 확인`, "줄마다 [특이사항 남기기]로 원인 · 조치 적기");
     st.V = V;
     const notes = [];
     const fold = []; if (r.skipped.length) fold.push("대조하지 않은 예약(그 플랫폼 파일이 없거나 파일 기간 밖): " + r.skipped.map(s => `${s.channel} ${s.n}건`).join(" · ") + " — 그 플랫폼 파일을 함께 올리거나 그 날짜까지 든 파일로 다시 올리면 대조합니다.");

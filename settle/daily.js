@@ -126,7 +126,11 @@
     if (sheets.length > 1) { out.errors.push("예약표 파일이 " + sheets.length + "개입니다 — 가장 최근 예약표 1개만 올려 주세요."); return out; }
     if (!plats.length && out.files.some(f => f.kind === "bad" || f.kind === "locked")) { out.errors.push(...out.files.filter(f => f.kind === "bad" || f.kind === "locked").map(f => f.name + ": " + f.msg)); return out; }
     if (!plats.length && out.files.some(f => f.kind === "nomethod")) { out.errors.push("대조할 수 있는 플랫폼 파일이 없습니다 — 에어비앤비는 대조 방법이 없습니다. 다른 플랫폼 파일을 함께 올려 주세요."); return out; }
-    if (WR && !plats.length) { out.errors.push("윙스 파일은 읽었습니다 — 플랫폼 정산 파일을 올리면 예약표 · 플랫폼 · 윙스를 한 번에 검수합니다."); return out; }
+    if (WR && !plats.length) {   // 윙스만: 예약표와만 맞춰 본다(판정 · 저장 없음). 결과는 out.wonly
+      if (!useSync) { const [sf, si] = sheets[0], ls = E.loadSheet(sf.bytes, sf.name); if (!ls.rows && !ls.cells) { si.kind = "bad"; si.msg = ls.status || "예약표를 읽지 못했습니다"; out.errors.push(si.name + ": " + si.msg); return out; } si.rows = E.state().sheetRows.length; }
+      E.clearPlatforms(); out.wonly = G.SettleWings.alone(E, { w: WR.w, sync: useSync ? sync : null }); G.SettleWings.use(null);
+      out.wonlyM = {}; WR.w.rows.forEach(w => { const m = String(w.ci || "").slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) out.wonlyM[m] = (out.wonlyM[m] || 0) + 1; });
+      if (!out.wonly) out.errors.push("윙스 파일에 읽을 예약이 없습니다 — 윙스 「전체 고객 목록」인지 확인해 주세요."); return out; }
     if (useSync && !plats.length) { out.errors.push("플랫폼 파일이 없습니다 — 예약표는 연동 자료로 읽으니 플랫폼 정산 파일만 올려 주세요."); return out; }
 
     // 1) 예약표 읽기(원본 콜백 그대로) — 연동 자료면 플랫폼 파일을 먼저 읽은 뒤 넣는다(3)
@@ -339,7 +343,7 @@
   const l4 = no => String(no || "").replace(/[^A-Za-z0-9]/g, "").slice(-4), pk = p => ({ d: p.date, room: p.roomText, l4: l4(p.resNo) });
   // 일일 대조 + 월 대조(같은 파일)의 불일치를 합쳐 한 판정으로(N7 · N8). 월 경계 나눔은 월 정산에서만 본다(예약 전체 금액은 맞음)
   function run(files, tolerance, sync, picks) {
-    const r = core(files, tolerance, sync, picks); if (r.errors.length || r.ask || r.outRange || !G.SettleJudge.verdict) return r;
+    const r = core(files, tolerance, sync, picks); if (r.errors.length || r.ask || r.outRange || r.wonly || !G.SettleJudge.verdict) return r;
     if (!r.range) { r.J = G.SettleJudge.verdict({ problems: r.problems.length, compared: r.nCompared, lines: r.lines, miss: r.miss.length }); r.status = r.J.status; return r; }
     const M = G.SettleMonth && G.SettleMonth.raw ? G.SettleMonth.raw(files, tolerance, sync, picks, [r.range.from, r.range.to]) : [];
     M.filter(p => !p.boundary && !/^(SPLIT|SPLIT_ERR)$/.test(p.status) && !/그 기준으로는 맞음/.test(p.why) && inRange(p.checkin, r.range)).forEach(p => {

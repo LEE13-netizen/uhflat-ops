@@ -47,7 +47,7 @@
     if (sheets.length > 1) out.errors.push("예약표 파일이 " + sheets.length + "개입니다 — 가장 최근 예약표 1개만 올려 주세요.");
     if (!plats.length && out.files.some(f => f.kind === "bad" || f.kind === "locked")) out.errors.push(...out.files.filter(f => f.kind === "bad" || f.kind === "locked").map(f => f.name + ": " + f.msg));
     else if (!plats.length && out.files.some(f => f.kind === "nomethod")) out.errors.push("대조할 수 있는 플랫폼 파일이 없습니다 — 에어비앤비는 대조 방법이 없습니다. 다른 플랫폼 파일을 함께 올려 주세요.");
-    else if (WR && !plats.length && !out.errors.length) out.errors.push("윙스 파일은 읽었습니다 — 플랫폼 정산 파일을 올리면 예약표 · 플랫폼 · 윙스를 한 번에 검수합니다.");
+    else if (WR && !plats.length && !out.errors.length) out.errors.push("윙스 파일은 읽었습니다 — 그 달 플랫폼 정산 파일도 올려 주세요. 윙스와 예약표만 볼 때는 「일일 정산」에 올립니다.");
     else if (!plats.length && !out.errors.length) out.errors.push("플랫폼 예약 파일이 없습니다 — 아고다 · 야놀자 등 채널 예약 목록을 함께 올려 주세요.");
     if (out.errors.length) return out;
     out.source = useSync ? "sync" : "file";

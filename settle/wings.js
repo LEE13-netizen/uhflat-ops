@@ -179,6 +179,23 @@
     // 하나라도 남으면 「정상 완료」가 아님
     WG.more = [WG.lost ? { t: `윙스에서 못 읽은 줄 ${WG.lost}건`, fix: "윙스에서 그 줄의 날짜 · 객실 확인하기" } : null, WG.odd ? { t: `윙스 상태 글자를 모르는 예약 ${WG.odd}건`, fix: "윙스 상태 확인하기" } : null, WG.unk.length ? { t: `칸이 나뉜 예약 ${WG.unk.length}건의 박수를 확인 못 함`, fix: WG.unk[0].fix } : null].filter(Boolean);
   }
+  // 플랫폼 파일 없이 윙스만(2026-12-25 Ops 11기): 예약표 ↔ 윙스만 본다. 돈 · 조기 퇴실은 플랫폼 파일이 있어야 알므로 「정상 완료」가 될 수 없고 저장하지 않는다
+  //   → { from, to, list:[{ d, room, bld, st, r4, s, w, fix, side }], seen(맞춰 본 윙스 예약), out(예약표 자료가 없는 달의 윙스 예약), unk, more }. side = 고칠 곳(sheet · wings · ask)
+  function alone(E, o) {
+    S = o; const C = ctx(E), T = { problems: [], channels: [] }; if (!C.lo) return null; day(E, T, { rg: { from: C.lo, to: C.hi }, resShown: x => x });
+    const W = C.W.filter(w => !gone(w.st)), inM = w => C.mon.has(w.ci.slice(0, 7)), g = T.wings;
+    const list = T.problems.map(p => ({ d: p.date, room: p.roomText, bld: p.bld, st: p.status, r4: l4(p.resNo), s: sTxt(p.three.s), w: tw(p), fix: p.fix, side: !p.soft ? "ask" : /^윙스에만 있음|번호 없는 연장/.test(p.status) ? "sheet" : "wings" }));
+    return { from: C.lo, to: C.hi, list, seen: W.filter(inM).length, out: W.filter(w => !inM(w)).length, unk: g.unk, more: g.more };
+  }
+  // 윙스만 올렸을 때의 칸. inn = 그 동 줄만
+  function aloneHtml(a, bld) {
+    if (!a) return ""; const inB = x => bld === "all" || !x.bld || x.bld === bld, L = a.list.filter(inB), U = a.unk.filter(u => bld === "all" || (bld === "annex") === /신관/.test(u.room)), n = k => L.filter(x => x.side === k).length;
+    const left = [a.out ? `예약표 자료가 없는 달의 윙스 예약 ${a.out}건은 못 봄` : "", ...a.more.map(m => m.t)].filter(Boolean), ok = !L.length && !left.length && a.seen > 0;
+    const big = L.length ? `고칠 것 ${L.length}건 · 플랫폼 대조 전` : ok ? "윙스와는 맞음 · 플랫폼 대조 전" : a.seen ? "윙스와 다른 줄은 없음 · 못 본 것 있음 · 플랫폼 대조 전" : "윙스와 맞춰 본 예약 없음 · 플랫폼 대조 전";
+    const sub = [n("ask") ? `확인할 취소 ${n("ask")}건` : "", n("wings") ? `윙스 고칠 것 ${n("wings")}건` : "", n("sheet") ? `예약표 고칠 것 ${n("sheet")}건` : "", ...left].filter(Boolean).join(" · ");
+    const li = x => `<li><span>${esc(md(x.d))} · ${esc(x.room || "객실 없음")} · <b>${esc(x.st)}</b> ${esc(x.r4)}</span><br>예약표 ${esc(x.s)} ↔ 윙스 ${esc(x.w)}<br>고칠 곳 <b>${esc(x.fix)}</b></li>`;
+    return `<h2>윙스 ↔ 예약표</h2><p class="sub">입실 ${md(a.from)}~${md(a.to)}</p><div class="verdict wait" role="status">${esc(big)}${sub ? `<small>${esc(sub)}</small>` : ""}</div><div class="w-more"><ul>${L.slice().sort((x, y) => (x.side === "ask" ? 0 : 1) - (y.side === "ask" ? 0 : 1)).map(li).join("")}</ul></div>` + moreHtml({ early: [], unk: U }, () => true) + '<p class="sub">금액과 조기 퇴실은 플랫폼 파일을 올리면 함께 봅니다. 이 결과는 저장하지 않습니다.</p>';
+  }
   // 월 대조 줄에 일일에서 붙인 이름을 옮긴다(같은 예약)
   function month(list, dayList) { (dayList || []).filter(q => !q.wings).forEach(q => { const k = norm(q.resNo).slice(-4), p = k && list.find(x => norm(x.resNo).slice(-4) === k && x.checkin === q.date); if (!p) return; p.three = q.three; if (q.wname) { p.wname = true; p.label = q.status; p.soft = q.soft; p.fix = q.fix; if (!/윙스/.test(p.why)) p.why += (p.why ? " · " : "") + q.reason; } }); }
   // ---------- 화면(일일 · 월이 같은 것을 씀) ----------
@@ -221,5 +238,5 @@
         catch (e) { m.textContent = e && e.message === "WRONG_PASSWORD" ? "비밀번호가 틀렸습니다. 다시 넣어 주세요." : "풀지 못했습니다 — 인터넷 연결과 파일을 확인해 주세요."; } };
       el.querySelector("button").onclick = go; inp.addEventListener("keyup", e => { if (e.key === "Enter") go(); }); });
   }
-  G.SettleWings = { finder, rowTxt, evRows, chTxt, moreHtml, csvCols, csvEarly, srcHtml, mix, askPw, is, read, use, on, before, day, month, wTxt };
+  G.SettleWings = { alone, aloneHtml, finder, rowTxt, evRows, chTxt, moreHtml, csvCols, csvEarly, srcHtml, mix, askPw, is, read, use, on, before, day, month, wTxt };
 })(typeof window !== "undefined" ? window : globalThis);

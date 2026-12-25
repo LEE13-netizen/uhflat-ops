@@ -104,6 +104,12 @@
         if (!Y.length || !J.paired(Object.values(by), [Number(r.P) || 0].concat(Y.map(y => Number(y.P) || 0)))) return; Y.forEach(y => drop.add(y));
         const C = (r.C_M || 0) + Y.reduce((s, y) => s + (y.C_M || 0), 0); rows[i] = Object.assign({}, r, { status: "NUM", C_M: C, diff: (r.S_M || 0) - C, issues: [{ code: "NUM", msg: J.numWhy(r.rooms.map(rmT), d4(r), Y.map(d4)) }] }); });
       if (drop.size) for (let i = rows.length - 1; i >= 0; i--) if (drop.has(rows[i])) rows.splice(i, 1); }
+    // ④ 취소하고 다시 잡은 예약: 한 칸에 취소된 번호가 남음(일일 fixCells와 같은 규칙) → 두 줄 대신 번호만 고칠 한 줄
+    { const l = x => "…" + String(B ? B.disp(x || "") : x || "").replace(/[^A-Za-z0-9]/g, "").slice(-4), nr = x => String(E.normRoom ? E.normRoom(x) : x);
+      rows.slice().forEach(c => { if (c.kind !== "unit" || !c.cancelled || c.status !== "CANCEL" || !(c.cells || []).length || !(c.Stot > 0)) return; const rm = nr(c.cells[0].room);
+        const y = rows.find(q => q !== c && q.kind === "unit" && !q.cancelled && q.ch === c.ch && q.checkin && q.checkout && c.cells.concat(q.cells || []).every(x => nr(x.room) === rm && x.d >= q.checkin && x.d < q.checkout) && Math.abs((q.Stot || 0) + c.Stot - q.P) <= Math.max(0.5, tol || 0)); if (!y) return;
+        const S = (y.S_M || 0) + (c.S_M || 0), at = c.cells.map(x => +x.d.slice(5, 7) + "/" + +x.d.slice(8)).join(" · "), f = `메모 번호 ${l(c.resNo)} → ${l(y.resNo)}(${at} 칸)`;
+        rows[rows.indexOf(y)] = Object.assign({}, y, { status: "NUM", rooms: [...new Set((y.rooms || []).concat(c.rooms || []))], cells: (y.cells || []).concat(c.cells), S_M: S, Stot: y.P, diff: S - (y.C_M || 0), fixTxt: f, issues: [{ code: "NUM", msg: `돈은 맞고 예약번호만 다릅니다 — 취소하고 다시 잡은 예약입니다. ${at} 칸 메모에 취소된 번호가 남아 있습니다 → ${f}` }] }); rows.splice(rows.indexOf(c), 1); }); }
     const nCmp = rows.filter(r => r.status !== "LACK").length;   // 실제로 대조한 예약
     const ch = {};
     // 2026-12-22 대표 결정 442: 같은 줄을 동으로도 나눔(계산은 그대로) — 동 = 예약표 첫 칸의 객실(3000번대 = 신관) · 없으면 플랫폼 파일 상품명 · 그래도 없으면 none(동 모름)

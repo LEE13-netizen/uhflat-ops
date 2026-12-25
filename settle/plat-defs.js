@@ -129,17 +129,22 @@
     const by = new Map(); E.state().platformFilesData.forEach(e => { if (e.channelType !== EX && e.channelType !== BK || e.needsPassword) return; (e.rows || []).forEach(r => { if (r.cancelled || r.__dupOf || !has(r.rawAmount)) return; const k = e.channelType + "|" + E.normKey(r.resNo); (by.get(k) || by.set(k, { ch: e.channelType, rows: [] }).get(k)).rows.push(r); }); });
     return [...by.values()];
   }
+  // 예약표에서 번호로 못 찾은 예약(메모 번호가 틀리거나 없음): 체크인 날 같은 플랫폼 칸 가운데 금액이 가장 가까운 것과의 차이(max 안에서만, 없으면 0). 번호가 다른 확정 예약의 것인 칸은 뺀다
+  function lone(ch, r, max) {
+    const own = new Set(); groups().forEach(g => g.ch === ch && g.rows.forEach(x => nos(x).forEach(k => own.add(k))));
+    const L = (E.state().sheetCells || []).filter(c => r.checkin && isoD(c.date) === r.checkin && E.findChannelDef(c.channel) === ch && Number(c.amount) && !(c.reservationNo && own.has(E.normKey(c.reservationNo)))).map(c => Number(c.amount) - r.amount).filter(d => Math.abs(d) <= max).sort((a, b) => Math.abs(a) - Math.abs(b)); return L.length ? L[0] : 0;
+  }
   function expediaRate(tol) {
     index();
     // 부킹은 요율이 정확해 엔진의 요율 허용 폭(0.02%)을 쓰지 않는다(feeDerived none = 0원). 1원은 직원이 끝수를 올렸는지 내렸는지뿐이라 예약표 쪽 끝수를 따르고, 그 수를 센다(rateSum ends)
-    groups().filter(g => g.ch === BK && g.rows.every(r => has(r.rate))).forEach(({ rows }) => { rows.forEach(r => { r.amount = net(r.rawAmount, r.rate); r.snap = 0; }); const C = cellsFor(rows), p = sum(rows, r => r.amount), d = [C.own, C.more].map(L => (L.length ? sum(L, c => c.amount) - p : NaN)).find(v => Math.abs(v) === 1); if (d) { rows[0].amount += d; rows[0].snap = d; } });
+    groups().filter(g => g.ch === BK && g.rows.every(r => has(r.rate))).forEach(({ rows }) => { rows.forEach(r => { r.amount = net(r.rawAmount, r.rate); r.snap = 0; }); const C = cellsFor(rows), p = sum(rows, r => r.amount), d = [C.own, C.more].map(L => (L.length ? sum(L, c => c.amount) - p : NaN)).find(v => Math.abs(v) === 1); if (d) { rows[0].amount += d; rows[0].snap = d; } else if (!C.own.length) rows.forEach(r => { const v = lone(BK, r, 1); if (Math.abs(v) === 1) { r.amount += v; r.snap = v; } }); });
     groups().filter(g => g.ch === EX).forEach(({ rows }) => {
       const C = cellsFor(rows), at = p => r => net(r.rawAmount, p), P = RATES[EX];
       let pct = P.find(p => near(C.own, rows, at(p), tol) || near(C.more, rows, at(p), tol));
       if (pct === undefined && C.own.length > 1) pct = P.find(p => C.own.some(c => rows.some(r => near([c], [r], at(p), tol))));   // 두 방에 같은 번호 등 — 칸 하나와 줄 하나
       if (pct === undefined && !C.own.length) { const L = (E.state().sheetCells || []).filter(c => E.findChannelDef(c.channel) === EX && rows.some(r => r.checkin && isoD(c.date) === r.checkin)); pct = P.find(p => L.some(c => rows.some(r => near([c], [r], at(p), tol)))); }   // 예약표에 번호가 없거나 다름 — 체크인 날 같은 플랫폼 칸
       rows.forEach(r => { put(r, pct === undefined ? P[0] : pct); r.snap = 0; });
-      if (pct !== undefined && C.own.length) { const p = sum(rows, r => r.amount), d = [C.own, C.more].map(L => sum(L, c => c.amount) - p).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; if (Math.abs(d) <= eps(rows, C.more.length, tol)) rows[0].snap = d; }
+      if (pct !== undefined && C.own.length) { const p = sum(rows, r => r.amount), d = [C.own, C.more].map(L => sum(L, c => c.amount) - p).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; if (Math.abs(d) <= eps(rows, C.more.length, tol)) rows[0].snap = d; } else if (pct !== undefined) rows.forEach(r => { r.snap = lone(EX, r, eps([r], 1, tol)); });
     });
   }
   // 요율로 정한 예약은 메모 「결제 − 계좌이체」보다 요율을 먼저 본다(Ops 11기 답 3): 일일 대조에 넘기는 메모 사본에서만 그 낱말을 못 읽게 한다. 예약표 칸(sheetCells)의 메모는 그대로라 아래 rateNote가 읽는다

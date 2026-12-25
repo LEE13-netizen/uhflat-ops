@@ -22,6 +22,11 @@ all('예약표에만 있음', run([[501, '2026-11-05', 1, 50000, AG, memo('18000
 // 취소된 예약이 두 달 칸으로 남음 = 한 줄
 { const y = run([[501, '2026-11-29', 2, 100000, AG, memo('1800005678')], [501, '2026-12-01', 2, 90000, AG, memo('1800005678')], G], [['1800005678', 190000, '2026-11-29', '2026-12-03', '취소'], H]), P = y.r.problems; ok(P.length === 1 && !P[0].soft && P[0].sheetAmount === 190000 && /2칸 합: 11\/29 100,000원 \+ 12\/01 90,000원/.test(P[0].reason), '취소된 예약 두 칸 → 한 줄 · 빨강: ' + show(P) + ' ' + (P[0] || {}).reason);
   const R = y.w.SettleDaily.daysOf(y.r); ok(!R.some(s => s.rest.length), '한 줄로 합쳐도 「설명 안 됨」이 생기지 않음: ' + JSON.stringify(R.filter(s => s.rest.length).map(s => [s.d, s.rest]))); }
+// 취소하고 다시 잡은 예약 — 한 칸에 취소된 번호가 남음
+{ const F = [['1800006901', 190000, '2026-11-29', '2026-12-03', '취소'], ['1800002634', 190000, '2026-11-29', '2026-12-03'], H];
+  [['둘째 칸', '1800002634', '1800006901', '12/1'], ['첫 칸', '1800006901', '1800002634', '11/29'], ['두 칸 모두', '1800006901', '1800006901', '11/29 · 12/1']].forEach(([n, a, b, at]) => { const y = run([[501, '2026-11-29', 2, 100000, AG, memo(a)], [501, '2026-12-01', 2, 90000, AG, memo(b)], G], F), w = `메모 번호 …6901 → …2634(${at} 칸)`;
+    ok(y.r.problems.length === 1 && y.m.problems.length === 1 && [y.r.problems[0], y.m.problems[0]].every(p => p.soft && p.fix === w) && !y.w.SettleDaily.daysOf(y.r).some(s => s.rest.length), `취소 뒤 다시 잡음 · 옛 번호가 ${n}에: 일일 ${show(y.r.problems)} / 월 ${show(y.m.problems)}`); });
+  const z = run([[501, '2026-11-29', 2, 100000, AG, memo('1800002634')], [501, '2026-12-01', 2, 80000, AG, memo('1800006901')], G], F); ok(z.r.problems.some(p => !p.soft) && z.m.problems.some(p => !p.soft), '합이 다르면 빨강: ' + show(z.r.problems) + ' / ' + show(z.m.problems)); }
 // 날짜 상태 · 판정 말
 { const y = run([[501, '2026-11-05', 1, 50000, AG, memo('1800001234') + '\nX Y'], G], [A, H]), D = y.w.SettleDayState, s = D.of({ d: '2026-11-05', r: y.r, bld: 'all', issues: [], direct: [] }); ok(s.k === 'left' && s.soft && D.vkind(s) === 'wait' && D.sum([s]).kind === 'wait' && s.text === '금액은 맞음 · 고칠 것 1건' && y.w.SettleJudge.tally(y.r.problems).text === '금액은 맞음 · 예약표 고칠 것 1건', '표기만 남은 날: 막지만 주황 — ' + s.text);
   const z = run([[501, '2026-11-05', 1, 60000, AG, memo('1800005678')], G], [A, H]), t = D.of({ d: '2026-11-05', r: z.r, bld: 'all', issues: [], direct: [] }); ok(!t.soft && D.vkind(t) === 'bad', '돈이 다른 날은 빨강'); }

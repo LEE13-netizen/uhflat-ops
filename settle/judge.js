@@ -52,6 +52,7 @@
     const n = String(r.note || ""), t = String(r.basis || ""), s = r.sheetAmount, p = r.platformAmount, D = d => +String(d).slice(5, 7) + "/" + +String(d).slice(8, 10);
     if (/^(취소건|시트미기재|플랫폼미확인|값불일치)$/.test(r.status) || /중복|취소|불일치|분할 의심/.test(n)) return null;
     if (r.status !== "일치" && !(has(s) && has(p) && Math.abs(Number(s) - Number(p)) < 1)) return null;   // 「일치」 = 엔진이 예약 전체 금액이 맞다고 한 줄
+    if (r.__fix && Math.abs(Number(s) - Number(p)) < 1) return { fix: r.__fix };
     if (r.status === "예약번호 고치기") return { fix: `메모 번호 ${tail(l4, r.resNo)} → ${tail(l4, (r.__res || []).join(","))}(한 칸만)` };
     if (r.errKind === "예약번호 오기입" && has(r.sheetResNo)) return { fix: `메모 번호 ${tail(l4, r.sheetResNo)} → ${tail(l4, r.resNo)}` };
     if (r.errKind === "예약번호 누락") return { fix: `메모에 예약번호 ${tail(l4, r.resNo)} 적기` };
@@ -63,7 +64,7 @@
   }
   //   월: r = 엔진 줄. 두 달로 나눈 금액만 다르고 합은 맞는 예약도 여기
   function softMonth(r, l4) {
-    if (r.status === "NUM") return { fix: "" };
+    if (r.status === "NUM") return { fix: r.fixTxt || "" };
     if (r.kind !== "unit" || r.cancelled || !/^(INFO|MANUAL|SPLIT|SPLIT_ERR|ZERO)$/.test(r.status) || !has(r.Stot) || !has(r.P) || Math.abs(r.Stot - r.P) > (r.tolU || 0) + 0.5) return null;
     if (/^SPLIT/.test(r.status)) return { fix: "달마다 나눈 금액만 확인" };
     const sp = r.u && r.u.secondPass, T = (r.issues || []).map(i => String(i.msg || "")).join("\n"); let m;

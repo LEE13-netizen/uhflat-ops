@@ -32,6 +32,8 @@
   }
   // 아는 상태 글자인가(취소 · 노쇼 · 정상). 아니면 화면이 "모르는 상태"로 알리고 체크인으로 단정하지 않는다
   const wKnown = t => wState(t) !== "live" || /^(rr|rs|r|ci|i|in|co|o|out|du|ok|예약|예약완료|예약확정|확정|재실|투숙|투숙중|입실|체크인|퇴실|체크아웃|check[\s-]?in|check[\s-]?out|reserved|confirmed)$/i.test(String(t || "").trim());
+  // 「확인 못 함」(예약표에서 칸이 나뉜 예약) — 까닭마다 직원이 할 일
+  const UNK_FIX = { unread: "예약표 다음 달 칸을 눈으로 확인(다음 달 자료가 OPS에 없음)", nono: "예약표에서 나뉜 칸마다 메모에 같은 예약번호 적기", numck: "예약표 1일 칸 메모의 예약번호를 윙스 번호로 고치기(다른 예약이면 그 칸 확인)" };
   const W_TXT = { live: "예약", cancel: "취소", noshow: "노쇼" };
   const L_TXT = { future: "예정", stay: "투숙", out: "퇴실", noshow: "노쇼", gone: "예약표에서 사라짐" };
   const wGone = s => s === "cancel" || s === "noshow";
@@ -91,17 +93,32 @@
   function addOta(rows, wb, X) {
     const m = otaMap(wb, X); let n = 0;
     (rows || []).forEach(w => { w.ota = m.map.get(norm(w.resNo)) || ""; if (w.ota) n++; w.noSts = m.sts === false; if (m.rawRoom && multiRoom(w)) w.roomRaw = m.rawRoom.get(norm(w.resNo) + "|" + w.wingsRoom) || w.wingsRoom; });
+    markShared(rows);
     return { has: m.has, n, rows: (rows || []).length, total: m.total == null ? (rows || []).length : m.total, lost: m.lost || [] };
   }
   // OTA번호 → 맞출 열쇠들(전체 + 6자리 넘는 조각 — 윙스 접미번호 "-1" 등은 버림, 옛 야간 검수 na/와 같은 규칙)
-  const otaKeys = v => { const f = norm(v); if (!f) return []; const parts = String(v).split(/[-_\s/]+/).map(norm).filter(p => p.length >= 6 && p !== f); return parts.concat([f]); };
+//   2026-12-25(Ops 11기 실제 파일 대조): 「번호-번호-호텔코드」 꼴(웹베즈)은 마지막 조각이 모든 예약에 같다 → 열쇠로 쓰지 않는다(다른 손님과 짝이 됨).
+  //     세 조각 이상이면 마지막 조각, 그 밖에는 파일 안에서 번호가 다른 예약들이 같이 가진 조각(skip, markShared)을 뺀다. 뺀 줄은 이어 붙인 전체도 끝자리가 같아 열쇠에서 뺀다
+  const segs = v => String(v || "").split(/[-_\s/]+/).map(norm).filter(Boolean);
+  const otaKeys = (v, skip) => {
+    const f = norm(v); if (!f) return [];
+    const S = segs(v), all = S.filter(p => p.length >= 6 && p !== f), cut = S.length >= 3 ? S[S.length - 1] : "";
+    const keep = all.filter((p, i) => !(skip && skip.has(p)) && !(cut && p === cut && all.indexOf(p) > 0));
+    return keep.length && (cut || keep.length < all.length) ? keep : (keep.length ? keep : all).concat([f]);
+  };
+  // 줄마다 .otaSkip = 여러 예약이 같이 가진 조각. 맨 앞 번호가 서로 다른 예약에 함께 나오고 자기 맨 앞 번호가 아닌 조각만(한 예약의 방 번호 "-1" · "-2"는 앞 번호가 같아 그대로)
+  function markShared(rows) {
+    const by = new Map(), P = (rows || []).filter(w => w && w.ota).map(w => { const p = segs(w.ota).filter(x => x.length >= 6), first = p.find(x => /\d/.test(x)) || p[0]; return { w, p, first }; });
+    P.forEach(({ p, first }) => p.forEach(x => { if (!by.has(x)) by.set(x, new Set()); by.get(x).add(first); }));
+    P.forEach(({ w, p, first }) => { const s = p.filter(x => x !== first && by.get(x).size > 1); if (s.length) w.otaSkip = new Set([...(w.otaSkip || []), ...s]); });
+  }
   // 한 윙스 줄의 비교 번호 = OTA번호(있으면) · 없으면 윙스 자체 번호. 16칸 짝 · 오늘 입실 대조도 이것 하나를 쓴다(원칙 4)
-  const resKeysOf = w => { const ks = w && w.ota ? otaKeys(w.ota) : []; return ks.length ? ks : (w && norm(w.resNo) ? [norm(w.resNo)] : []); };
+  const resKeysOf = w => { const ks = w && w.ota ? otaKeys(w.ota, w.otaSkip) : []; return ks.length ? ks : (w && norm(w.resNo) ? [norm(w.resNo)] : []); };
   const resShow = w => w && w.ota ? String(w.ota).trim() : w && w.resNo ? "윙스 " + String(w.resNo).trim() : "";
 
   // 목록 줄 { room, ci, out, nights, platform, state, sheetPos, resLast4, resKey?, name?, src } · WINGS 줄(sdb readWings) { resNo, status, dong, room, wingsRoom, name, ci, co, partner }
   function compare(wings, list, opts) {
-    opts = opts || {};
+    opts = opts || {}; markShared(wings);
     // 2026-12-21(대표 지적 "807 윙스보니. 있고 시트도있는데 왜뜰까", Ops 11기 전달): WINGS 객실 칸에 방이 여러 개("3307, 3507")거나 배정 전이면
     //   sdb readWings가 숫자를 이어 붙여 "33073507"처럼 읽는다(sdb.js는 원본 그대로라 여기서 막음) → 호수 꼴(3~4자리)이 아니면 호수로 쓰지 않는다(결정 284 문구 "윙스 배정 전")
     const W = (wings || []).map((w, i) => { const no = String(+w.room || w.room || ""), bad = !/^\d{3,4}$/.test(no);
@@ -116,6 +133,18 @@
     const SH = new Map(); (opts.sheet || []).forEach(b => SH.set(b.room + "|" + b.ci, b));
     const shOn = !!(opts.sheet && opts.sheet.length), inSh = ci => shOn && (!opts.sheetFrom || ci >= opts.sheetFrom) && (!opts.sheetTo || ci <= opts.sheetTo);
     const shOf = (dong, no, ci) => SH.get((dong || "main") + "-" + no + "|" + ci) || (!dong ? SH.get("annex-" + no + "|" + ci) : null);
+    // 달을 걸친 예약(2026-12-25): 예약표 칸 기준 박수를 윙스와 맞춘다 → "same" | "diff" | "unread"(이어질 달 자료 없음) | "nono"(다음 달 칸에 번호가 없어 이을 수 없음)
+    //   윙스도 두 줄로 나눠 적었으면(같은 방 · 같은 번호 · 이어지는 날짜) 끝까지 이어서 본다
+    const wEnd = w => { let co = w.co; for (let i = 0; i < 24; i++) { const n = W.find(x => !x.bad && !wGone(x.st) && x.no === w.no && x.dong === w.dong && x.ci === co && x.k4s.some(k => w.k4s.includes(k))); if (!n || n.co <= co) break; co = n.co; } return co; };
+    const spanOf = (w, l, s) => {
+      const end = s.end || s.co;
+      if (w.co === end) return s.open === "unread" && !lGone(l.st) && l.co > end ? "unread" : "same";
+      // 1일 칸의 번호만 다름(취소 뒤 다시 예약해 옛 번호가 남은 칸): 윙스 · 목록 퇴실이 모두 뒤 칸 끝과 같고 1일에 따로 든 윙스 예약이 없으면 박수는 맞고 번호만 확인. 그 칸 메모에 윙스 번호가 있으면 같은 예약
+      if (s.alt && w.co === s.alt.co && l.co === w.co && !W.some(x => !x.bad && !wGone(x.st) && x.no === w.no && x.dong === w.dong && x.ci === s.alt.ci)) return memoAt(w, s.room, s.alt.ci, s.alt.co) ? "same" : "numck";
+      if (w.co > end) return s.open === "unread" ? "unread" : s.open === "nono" && l.co === w.co ? "nono" : "diff";   // 번호가 없어 못 잇는데 목록 퇴실은 윙스와 같음 = 맞음도 틀림도 아님. 목록도 다르면 그대로 틀림
+      return end !== s.co && wEnd(w) === end ? "same" : "diff";
+    };
+    const unk = [];   // 「확인 못 함」 줄
     let quiet = 0;   // 거른 거짓 경고 수(화면 한 줄 안내용)
     // ① 동 · 객실 · 입실일
     const byRC = new Map();
@@ -123,11 +152,14 @@
     const rest = [];
     // 같은 방 · 동에서 WINGS 예약 기간을 덮는 살아 있는 예약표 줄 — 예약표 연동은 같은 손님 연박을 한 줄로 합친다(808 · 1406 · 1609, 2026-12-21 운영 확인)
     //   2026-12-22 이중점검 #10: 양쪽 번호가 있고(윙스 OTA번호 · 목록 번호) 다르면 같은 예약이 아니다 → 덮음으로 보지 않고 「같은 방 겹침」(overlap)으로 남김
-    const numDiff = (w, l) => !!(w.byOta && l.k4 && !same(w, l));
+    //   2026-12-25: 예약표 메모에 윙스 자체 번호를 적은 예약도 있다(익스피디아 일부) → 목록 번호가 그 줄의 자체 번호 · OTA번호 전체와 같으면 같은 예약
+    const ownNo = (w, l) => { const k = norm(l.g.resKey); return k ? k === norm(w.w.resNo) || k === norm(w.w.ota) : !!l.k4 && l.k4 === key4(w.w.resNo); };
+    const numDiff = (w, l) => !!(w.byOta && l.k4 && !same(w, l) && !ownNo(w, l));
     const coverAll = w => w.bad ? [] : L.filter(l => !lGone(l.st) && l.no === w.no && (!l.dong || !w.dong || l.dong === w.dong) && l.ci <= w.ci && w.co <= l.co && l.ci !== w.ci);
     const overlap = [];
     //   연장을 새 예약번호로 받은 손님(예약표는 한 줄로 이어 적고 메모에 두 번호, 윙스는 두 예약) = 덮음 — 그 방 그 기간 예약표 칸 메모에 윙스 번호가 있으면(opts.memoHas, Ops 11기 2026-12-22)
-    const inMemo = (w, l) => !!(opts.memoHas && opts.memoHas((l.dong || w.dong || "main") + "-" + w.no, l.ci, l.co, resKeysOf(w.w)));
+    const memoAt = (w, room, from, to) => !!(opts.memoHas && opts.memoHas(room, from, to, [...new Set(resKeysOf(w.w).concat(w.w.ota ? [norm(w.w.ota)] : []))]));
+    const inMemo = (w, l) => memoAt(w, (l.dong || w.dong || "main") + "-" + w.no, l.ci, l.co);
     const cover = w => { const all = coverAll(w), ok = all.find(l => !numDiff(w, l) || inMemo(w, l)); if (!ok && all.length) overlap.push([w, all[0]]); return ok || null; };
     const covered = [];
     W.forEach(w => {
@@ -157,19 +189,22 @@
       if (same(w, l)) stat[w.byOta ? "ota" : "wings"]++; else stat.room++;
       const lines = [];
       if (l.ci !== w.ci) lines.push({ f: "입실일", s: md(l.ci), w: md(w.ci), kind: 1 });
-      const sc = l.ci === w.ci && !w.bad && inSh(w.ci) ? shOf(w.dong, w.no, w.ci) : null, lco = sc ? sc.co : l.co;   // 예약표 칸이 있으면 그 칸의 퇴실(목록은 연박을 합쳐 길 수 있음)
+      const sb = !w.bad && inSh(w.ci) ? shOf(w.dong, w.no, w.ci) : null, sj = sb ? spanOf(w, l, sb) : "", un = sj === "unread" || sj === "nono" || sj === "numck";   // 그 방 · 입실일의 예약표 칸(달을 걸치면 이은 것)
+      const sc = l.ci === w.ci ? sb : null, lco = sc ? sc.end || sc.co : l.co;   // 예약표 칸이 있으면 그 칸의 퇴실(목록은 연박을 합쳐 길 수 있음)
       const ln = nights(l.ci, lco), wn = nights(w.ci, w.co);
-      if (ln !== wn) lines.push({ f: "박수", s: ln + "박", w: wn + "박", kind: 1 });
+      if (un && !wGone(w.st)) unk.push({ why: sj, room: roomTxt(w.dong, w.no), ci: w.ci, wNo: wShow(w), s: nights(sb.ci, sb.end || sb.co), w: wn, text: sj === "numck" ? `${md(sb.alt.ci)} 칸 메모의 예약번호가 윙스와 다름(박수 ${wn}박은 맞음)` : `칸이 나뉜 예약 박수 확인 못 함(예약표 ${nights(sb.ci, sb.end || sb.co)}박까지 · 윙스 ${wn}박)`, fix: UNK_FIX[sj], wi: w.i, li: l.i });
+      if (sc && (sj === "same" || un)) { /* 박수 맞음(이은 칸) · 확인 못 함은 틀린 줄로 세지 않음 */ }
+      else if (ln !== wn) lines.push({ f: "박수", s: ln + "박", w: wn + "박", kind: 1 });
       else if (lco !== w.co) lines.push({ f: "퇴실일", s: md(lco), w: md(w.co), kind: 1 });
       if (!w.bad && (l.no !== w.no || (l.dong && w.dong && l.dong !== w.dong))) lines.push({ f: "호수", s: roomTxt(l.dong || w.dong, l.no), w: roomTxt(w.dong, w.no), kind: 2 });
       if (wGone(w.st) !== lGone(l.st)) lines.push({ f: "상태", s: L_TXT[l.st] || l.st, w: W_TXT[w.st], kind: 3 });
       if (l.ch && w.ch && l.ch !== w.ch) lines.push({ f: "플랫폼", s: l.g.platform, w: w.w.partner, kind: 4 });
       // 2026-12-22 이중점검 #9: 같은 방 · 입실일이라도 양쪽 번호가 있고(윙스 OTA번호 · 목록 번호) 다르면 「예약번호 다름」 — 윙스 자체 번호만 있는 줄은 보지 않음(OTA번호와 꼴이 달라 거짓 경고)
-      if (numDiff(w, l)) lines.push({ f: "예약번호", s: lNo(l), w: wShow(w), kind: 5 });
+      //   그 방 · 그 기간 예약표 칸 메모에 윙스 번호가 있으면(맨 앞이 아닌 줄에 적힘 — 웹베즈) 다름이 아님(2026-12-25)
+      if (numDiff(w, l) && !memoAt(w, (l.dong || w.dong || "main") + "-" + l.no, w.ci, w.co)) lines.push({ f: "예약번호", s: lNo(l), w: wShow(w), kind: 5 });
       // 예약표 칸에 WINGS와 같은 방 · 입실일 · 퇴실일 예약이 따로 있으면 날짜 · 박수 · 사라짐 차이는 목록 쪽 모양 차이(연박 합침 · 늦은 반영)
-      if (!lines.length) { if (sc && l.co !== sc.co) quiet++; return; }   // 목록만 연박을 합쳐 길었던 줄 = 거른 것으로 셈
-      const sb = !w.bad && inSh(w.ci) ? shOf(w.dong, w.no, w.ci) : null;
-      if (sb && sb.co === w.co) { const n0 = lines.length; for (let j = lines.length - 1; j >= 0; j--) if (lines[j].kind === 1 || (lines[j].kind === 3 && !wGone(w.st))) lines.splice(j, 1); if (n0 !== lines.length && !lines.length) quiet++; }
+      if (!lines.length) { if (sc && !un && l.co !== lco) quiet++; return; }   // 목록만 연박을 합쳐 길었던 줄 = 거른 것으로 셈
+      if (sb && (sj === "same" || un)) { const n0 = lines.length; for (let j = lines.length - 1; j >= 0; j--) if (lines[j].kind === 1 || (lines[j].kind === 3 && !wGone(w.st))) lines.splice(j, 1); if (n0 !== lines.length && !lines.length && !un) quiet++; }
       if (!lines.length) return;
       probs.push({ kind: Math.min(...lines.map(x => x.kind)), room: w.bad ? roomTxt(l.dong, l.no) : roomTxt(w.dong, w.no), ci: w.ci, last4: w.k4 || l.k4, wNo: wShow(w), lNo: lNo(l), numSame: same(w, l), lines, fix: fixOf(l),
         id: ["p", w.dong, w.no, w.ci, w.k4].join("|"), wi: w.i, li: l.i, roomId: l.g.room });
@@ -180,7 +215,9 @@
       lines: [{ f: "", s: "OPS 손님 목록에 없음", w: "WINGS 있음" }], fix: w.bad ? "윙스 객실 배정 · 예약표 확인" : "예약표에 있으면 그 칸 메모에 이름 · 예약번호 적기(없으면 예약표에 적기)", id: ["w", w.dong, w.no, w.ci, w.k4].join("|"), wi: w.i, li: -1, roomId: "" }));
     // 예약표엔 있는데 WINGS에 없음 — WINGS 파일 입실일 범위 안 · 예약표에서 사라짐 · 노쇼가 아닌 줄만
     const ws = W.map(w => w.ci).sort(), lo = ws[0], hi = ws[ws.length - 1];
-    if (lo) L.filter(l => !usedL.has(l.i) && !lGone(l.st) && l.ci >= lo && l.ci <= hi).forEach(l => probs.push({ kind: 0, room: roomTxt(l.dong, l.no), ci: l.ci, last4: l.k4, wNo: "", lNo: lNo(l),
+    //   달을 걸친 예약의 뒤쪽 칸이 목록에 따로 있는 줄은, 앞 칸과 짝 맞은 윙스 예약이 그 기간을 덮으면 같은 예약(2026-12-25)
+    const tail = l => { const x = inSh(l.ci) ? shOf(l.dong, l.no, l.ci) : null; return !!(x && x.head && W.some(w => !w.bad && !wGone(w.st) && w.no === l.no && (!l.dong || w.dong === l.dong) && w.ci === x.head && w.co >= l.co)); };
+    if (lo) L.filter(l => !usedL.has(l.i) && !lGone(l.st) && l.ci >= lo && l.ci <= hi && !tail(l)).forEach(l => probs.push({ kind: 0, room: roomTxt(l.dong, l.no), ci: l.ci, last4: l.k4, wNo: "", lNo: lNo(l),
       lines: [{ f: "", s: "예약표 있음", w: "WINGS 없음" }], fix: "확인 필요(WINGS 반영 · 취소 여부)", id: ["l", l.dong, l.no, l.ci, l.k4].join("|"), wi: -1, li: l.i, roomId: l.g.room }));
 
     // 같은 방 겹침(#10): 목록의 긴 연박 줄 안에 번호가 다른 윙스 예약 — 같은 방에 두 예약이 겹침 또는 예약표 배정 · 번호 잘못
@@ -190,7 +227,7 @@
     probs.sort((a, b) => a.kind - b.kind || (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0) || (a.room < b.room ? -1 : 1));
     const counts = KIND.map((name, k) => ({ name, n: probs.filter(p => p.kind === k).length })).filter(x => x.n);
     const wLive = W.filter(w => !wGone(w.st)).length;
-    return { probs, counts, nW: W.length, nWLive: wLive, nCovered: covered.length, nQuiet: quiet, sheetUsed: shOn, nL: L.filter(l => !lGone(l.st) && lo && l.ci >= lo && l.ci <= hi).length, nPairs: pairs.length, stat, nOtaRows: W.filter(w => w.byOta).length, from: lo || "", to: hi || "" };
+    return { probs, unk, counts, nW: W.length, nWLive: wLive, nCovered: covered.length, nQuiet: quiet, sheetUsed: shOn, nL: L.filter(l => !lGone(l.st) && lo && l.ci >= lo && l.ci <= hi).length, nPairs: pairs.length, stat, nOtaRows: W.filter(w => w.byOta).length, from: lo || "", to: hi || "" };
   }
 
   // 서버 guest_recon은 한 번에 입실일 62일까지 → 나눠 부른다. 앞뒤 7일은 ② 맞추기(날짜 바뀜)용
@@ -204,17 +241,42 @@
   // 2026-12-21(대표 "내가 몰땐 오류가 그 이상으로 잡힌거 같아서", Ops 11기 전달): OPS 손님 목록은 예약표를 그대로 옮긴 것이 아니다
   //   (오늘 + 7일까지만 · 메모에 손님 정보가 있는 칸만 · 같은 손님 연박은 한 줄). 그래서 예약표 칸을 하나씩 옮긴 정산 연동 자료(settle_sheet_month nights, 0072)로
   //   "예약표에 정말 있나 · 날짜가 정말 다른가"를 한 번 더 본다. 손님 값은 없다(방 · 입실일 · 박수만).
-  //   parts = [{ym, bld, payload}] → [{ room:"main-807", ci, co }]
+  //   2026-12-25 달을 걸친 예약(Ops 11기 전달 대표 지적): 예약표는 달이 바뀌면 한 예약을 두 칸(두 달 탭)으로 나눠 적는다 → 말일에 끝난 칸과 다음 달 1일에 시작하는 같은 방 칸이
+  //   **같은 예약번호(뒤섞은 값)**면 한 예약으로 잇는다(end = 이은 퇴실, 뒤쪽 칸 head = 맨 앞 칸 입실). 번호가 없거나 다르면 잇지 않는다. 같은 달 안에서 나눠 적은 칸도 같은 번호면 같은 규칙.
+  //   open = 이어지는지 알 수 없음: "unread"(다음 달 자료 없음) · "nono"(바로 이어지는 칸이 있는데 어느 한쪽 번호가 없음)
+  //   parts = [{ym, bld, payload}] → [{ room:"main-807", ci, co, tok, end, open?, head?, alt? }] · alt = 1일에 이어지지만 번호가 다른 칸(잇지 않음)
   function sheetBookings(parts) {
-    const by = new Map();
+    const by = new Map(), read = new Set();
     (parts || []).forEach(p => (p.payload && p.payload.nights || []).forEach(n => {
       if (n[2] !== "sold" && n[2] !== "comp") return;   // 2026-12-22 이중점검 #11: 유상 · 무상 칸만 예약 — 하드블럭(hb) · 고장(ooo, 객실보수) 칸은 예약으로 세지 않음
       const raw = String(n[1] || ""), annex = p.bld === "annex", no = annex ? String(+raw.slice(1)) : String(+raw);
       const ci = String(n[6] || n[0]).slice(0, 10), nn = Math.max(1, +n[7] || 1), k = (annex ? "annex-" : "main-") + no + "|" + ci;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(ci) || !/^\d{3,4}$/.test(no)) return;
-      if (!by.has(k)) by.set(k, { room: (annex ? "annex-" : "main-") + no, ci, co: addDays(ci, nn) });
+      read.add((annex ? "annex" : "main") + "|" + String(n[0]).slice(0, 7));   // 예약 칸이 하나라도 있는 달만 읽은 것으로 봄(빈 묶음 = 못 읽음)
+      if (!by.has(k)) by.set(k, { room: (annex ? "annex-" : "main-") + no, ci, co: addDays(ci, nn), tok: String(n[8] || ""), amt: +n[3] || 0 });
     }));
-    return [...by.values()];
+    const all = [...by.values()].sort((a, b) => (a.ci < b.ci ? 1 : a.ci > b.ci ? -1 : 0));   // 늦은 칸부터 — 앞 칸이 뒤에서 이미 이은 끝을 물려받음
+    all.forEach(s => {
+      s.end = s.co; const mon = s.co.slice(8) === "01", n = by.get(s.room + "|" + s.co);   // mon = 달 끝에서 나뉨
+      if (!n) { if (mon && !read.has(s.room.split("-")[0] + "|" + s.co.slice(0, 7))) s.open = "unread"; return; }
+      if (!s.tok || !n.tok) { if (mon || (!s.amt && !n.amt)) s.open = "nono"; return; }   // 달 안에서는 금액 없이 글자로 하루씩 적은 칸만(금액 있는 칸은 칸 하나 = 예약 하나)
+      if (s.tok === n.tok) { s.end = n.end; if (n.open) s.open = n.open; if (n.alt) s.alt = n.alt; n.prev = s; }
+      else if (mon) s.alt = { ci: n.ci, co: n.end };
+    });
+    all.forEach(s => { let h = s; while (h.prev) h = h.prev; if (h !== s) s.head = h.ci; });
+    all.forEach(s => { delete s.prev; });
+    return all.reverse();
+  }
+  // 예약표 칸을 읽을 달: base = 윙스 입실 달 전부, more = 달을 걸친 예약을 이으려고 더 읽을 달(가장 늦은 퇴실 달까지). 합쳐 max달까지
+  function monthsFor(wings, max) {
+    max = max || 14;
+    const ci = (wings || []).map(w => w.ci).sort(), last = (wings || []).filter(w => !wGone(wState(w.status))).map(w => w.co).sort().pop() || "";
+    const next = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7), base = [], more = [];
+    if (!ci.length) return { base, more };
+    let m = ci[0].slice(0, 7); const to = ci[ci.length - 1].slice(0, 7);
+    for (; m <= to && base.length < max; m = next(m)) base.push(m);
+    if (m > to) for (; m <= last.slice(0, 7) && base.length + more.length < max; m = next(m)) more.push(m);
+    return { base, more };
   }
   // 예약표 칸 메모 안 예약번호 찾기(정산 연동 자료 · 열쇠 salt — 원문 없이 같은 열쇠로 뒤섞은 값끼리 비교, settle/sheet-sync.js와 같은 꼴)
   //   parts = [{ym, bld, payload}], SS = SettleSync → memoHas("main-808", 칸 시작일, 끝(제외), [번호 norm…]) — 그 방 그 기간 칸의 메모 낱말 · 칸 번호 중 하나라도 같으면 true
@@ -239,5 +301,5 @@
     };
   }
   const kindName = k => KIND[k];
-  G.SettleDbRecon = { compare, memoIndex, otaMap, addOta, otaKeys, resKeysOf, resShow, chunks, sheetBookings, kindName, wState, wKnown, multiRoom, chan, splitRoom, roomTxt, md, W_TXT, L_TXT, BN };
+  G.SettleDbRecon = { compare, memoIndex, otaMap, addOta, otaKeys, resKeysOf, resShow, chunks, sheetBookings, monthsFor, kindName, wState, wKnown, multiRoom, chan, splitRoom, roomTxt, md, UNK_FIX, W_TXT, L_TXT, BN };
 })(typeof window !== "undefined" ? window : globalThis);

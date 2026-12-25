@@ -126,6 +126,23 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   await put(await mk([WROWS[4]]), 'wings-ok.xlsx'); await pg.waitForTimeout(800);
   const v6 = await pg.evaluate(() => document.getElementById('rcVerdict').innerText.replace(/\s+/g, ' '));
   rec('모두 맞으면 ✓ 정상 완료 한 줄', /정상 완료/.test(v6) && /윙스 1건 · 예약표 1건 모두 맞음/.test(v6), v6);
+  // 2026-12-25 달을 걸친 예약: 예약표 두 칸(12월 6박 + 1월 2박, 같은 번호) = 윙스 8박. 화면이 다음 달 자료까지 읽어야 이어진다
+  { const cell = (no, ci, n, tok) => Array.from({ length: n }, (_, i) => [new Date(Date.parse(ci + 'T00:00:00Z') + i * 864e5).toISOString().slice(0, 10), no, 'sold', 1, '아고다', 0, ci, n, tok]);
+    const bun = nights => [{ bld: 'main', synced_at: '2026-12-25T00:00:00Z', payload: { nights } }], dec = bun(cell(801, '2026-12-26', 6, 'n1'));
+    const L2 = Object.assign({}, LIST, { rows: [Object.assign({}, LIST.rows[3], { ci: '2026-12-26', out: '2027-01-03' })] });
+    const one = await mk([['RS', RES[4], '801', NAME[0], '2026-12-26', '2027-01-03', 8, 'A', 90000, '2026-11-20', '(서초) 아고다', 'KOR']]);
+    const go = async months => { await pg.evaluate(([L, m]) => { localStorage.setItem('opsSettleLocal:guestList', JSON.stringify(L)); localStorage.setItem('opsSettleLocal:sheetSync', JSON.stringify({ months: m })); }, [L2, months]);
+      await put(one, 'wings-span.xlsx'); await pg.waitForTimeout(800);
+      return pg.evaluate(() => ({ v: document.getElementById('rcVerdict').innerText.replace(/\s+/g, ' '), n: document.querySelectorAll('.rcl > li').length, d: document.getElementById('dBody').innerText.replace(/\s+/g, ' '), u: (document.getElementById('rcUnk') || {}).textContent || '', s: document.getElementById('steps').textContent.replace(/\s+/g, ' ') })); };
+    const a = await go({ '2026-12': dec, '2027-01': bun(cell(801, '2027-01-01', 2, 'n1')) });
+    rec('달을 걸친 예약(같은 번호) = 다음 달까지 읽어 이음 → 정상 완료 · 날짜별 줄에도 박수 표시 없음', /정상 완료/.test(a.v) && !a.n && /801호/.test(a.d) && !/박수/.test(a.d) && !a.u, JSON.stringify(a).slice(0, 260));
+    const c = await go({ '2026-12': dec, '2027-01': bun(cell(801, '2027-01-01', 1, 'n1')) });
+    rec('달을 걸쳤는데 정말 1박 다르면 그대로 뜸', /틀린 줄 1건/.test(c.v) && /정상 완료/.test(c.v) === false, c.v.slice(0, 120));
+    const u = await go({ '2026-12': dec });
+    rec('다음 달 자료가 없으면 「확인 못 함」 — 틀린 줄도 정상 완료도 아님 · 날짜별 줄 · 다음 할 일에도 보임', !/정상 완료|틀린 줄/.test(u.v) && /확인 못 함/.test(u.v) && !u.n && /박수 확인 못 함/.test(u.d) && /801호/.test(u.u) && /할 일/.test(u.u) && /확인 못 함/.test(u.s), JSON.stringify(u).slice(0, 420));
+    const nk = await go({ '2026-12': dec, '2027-01': bun(cell(801, '2027-01-01', 2, 'n2')) });
+    rec('1일 칸 번호만 다르면 노란 확인 줄(번호 확인) — 박수 틀림도 정상 완료도 아님', !/정상 완료|틀린 줄|박수 확인 못 함/.test(nk.v) && /1일 칸 예약번호 확인 1건/.test(nk.v) && /1\/1 칸 메모의 예약번호가 윙스와 다름/.test(nk.d) && /1\/1 칸 메모/.test(nk.u) && /1일 칸 예약번호 확인/.test(nk.s), JSON.stringify(nk).slice(0, 500));
+    await pg.evaluate(L => { localStorage.removeItem('opsSettleLocal:sheetSync'); localStorage.setItem('opsSettleLocal:guestList', JSON.stringify(L)); }, LIST); }
   // 휴대폰 폭
   await put(wings); await pg.waitForTimeout(800);
   await pg.setViewportSize({ width: 360, height: 800 }); await pg.waitForTimeout(300);

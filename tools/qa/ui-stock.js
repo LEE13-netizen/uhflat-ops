@@ -111,6 +111,25 @@ const V = page => page.evaluate(() => {
   rec('⑥-8 실사 알림: 본관 20일 지남 · 안 센 품목 1개 · 신관 아직 없음(7일 기준) · 폐기 장부는 20일 전까지 필요하면 45일 그대로', /본관 린넨 실사 안 센 품목 1개 · 20일 지남/.test(K.stale[0]) && /신관 린넨 실사 아직 없음/.test(K.stale[1]) && K.need === 45 && /7일마다/.test(K.t), K.stale.join(' / '));
   rec('⑥-9 비율의 분모를 글로 밝힘', /폐기율 = 이 기간 폐기 ÷ 이 기간 투입/.test(K.t) && /괄호 = 차이 ÷ 그때 장부/.test(K.t), '');
 
+  // ⑧ (0104 · 결정 505) 시트 11품목: 이름 · 순서 · 청소 기록 8품목을 묶은 투입 · 회수(이불 커버 = S+Q 합 한 번, 패드 · 이불솜 = —, 0으로 안 보임) · 시트 붙여 넣기 · 저장 뒤 확인
+  const N11 = [['dcs', '이불 커버 S', 10], ['dcq', '이불 커버 Q', 20], ['mcs', '매트 커버 S', 30], ['mcq', '매트 커버 Q', 40], ['pds', '패드 S', 50], ['pdq', '패드 Q', 60], ['pc', '베개피', 70], ['large', '바스 타올', 80], ['small', '페이스 타올', 90], ['dfs', '이불솜 S', 100], ['dfq', '이불솜 Q', 105]];
+  const E = await page.evaluate(N11 => {
+    const T = OPS.Stock, S = T.S, d = n => OPS.ymd(Date.now() + n * 864e5), keep = Object.assign({}, S);
+    const items = N11.map(([id, name, sort]) => ({ id, name, cat: 'linen', unit: '장', sort, on: true })).concat([['mq', '매트리스 커버 퀸(침대)'], ['dc', '이불 커버']].map(([id, name]) => ({ id, name, cat: 'linen', unit: '장', on: false })), [{ id: 'water', name: '생수', cat: 'supply', unit: '병', on: true }]);
+    Object.assign(S, { on: true, busy: true, at: Date.now(), b: 'annex', view: 'd', off: 0, cat: 'all', from: d(-1), to: d(0), form: null, msg: '', err: '', items, base: [], moves: [{ id: 1, b: 'annex', item: 'dc', kind: 'in', qty: 3, at: new Date().toISOString(), by: '가부장', src: 'hand' }], recent: [],
+      loss: { days: [{ d: d(-1), b: 'annex', item: 'pdq', flow: 'discard', qty: 2 }, { d: d(-1), b: 'annex', item: 'dc', flow: 'discard', qty: 1 }], start: [{ b: 'annex', item: 'pdq', qty: 100 }], now: N11.map(([id], i) => ({ b: 'annex', item: id, qty: 100 + i })) } });
+    const ctx = { snaps: [{ kind: 'auto', date: d(-1), hk: { bb: { annex: { ln: { large: 50, small: 40, mq: 7, tq: 3, ms: 4, ts: 2, pc: 20, dc: 9 }, rc: { large: 48, small: 40, mq: 6, tq: 3, ms: 4, ts: 2, pc: 20, dc: 8 } } } } }], deliv: [], lgOk: [], lgFull: false, live: null };
+    const c = T.calc(ctx), R = Object.fromEntries(c.rows.map(r => [r.id, r])), box = document.createElement('div'); box.innerHTML = T.card(Object.assign({ render() {} }, ctx));
+    const tr = id => { const r = box.querySelector(`[data-stkrow="${id}"]`); return [...r.cells].map(x => x.textContent.replace(/\s+/g, ' ').trim()); };
+    const o = { names: [...box.querySelectorAll('[data-stkrow]')].map(r => r.cells[0].textContent.replace(/장/g, '').trim()), q: [R.mcq.ln, R.mcq.rc, R.mcs.ln], sum: [c.sum.ln, c.sum.rc, c.sum.dis, c.sum.matt], dcs: tr('dcs'), dcq: tr('dcq'), pds: tr('pds'), mcq: tr('mcq'), t: box.textContent.replace(/\s+/g, ' ') };
+    const sheet = T.readSheet('품목\t구매\t현재 장부재고\n' + N11.map(([, n], i) => `${n}\t0\t${200 + i}`).join('\n'), items.filter(x => x.on && x.cat === 'linen')); o.sheet = [sheet.ok, Object.keys(sheet.vals).length, sheet.vals.dcs, sheet.vals.dfq];
+    Object.keys(S).forEach(k => { if (!(k in keep)) delete S[k]; }); Object.assign(S, keep, { loss: keep.loss || null }); return o; }, N11);
+  rec('⑧-1 시트와 같은 11품목 이름 · 순서', E.names.join('|') === N11.map(x => x[1]).join('|'), E.names.join('|'));
+  rec('⑧-2 매트 커버 Q 투입 = 침대 7 + 토퍼 3 · 회수 9 · S 6 · 합계 = 품목 합 + 이불 커버 9(한 번만)', E.q.join() === '10,9,6' && E.sum[0] === 50 + 40 + 10 + 6 + 20 + 9 && E.sum[1] === 48 + 40 + 9 + 6 + 20 + 8, JSON.stringify([E.q, E.sum]));
+  rec('⑧-3 이불 커버: S 줄에 "9 S+Q 합 · 8 S+Q 합 · +1"을 두 줄 묶어 한 번 · Q 줄은 그 칸 없음 · 패드는 "—"(0 아님)', /^9 S\+Q 합$/.test(E.dcs[5]) && /^8 S\+Q 합$/.test(E.dcs[6]) && /^\+1 S\+Q 합$/.test(E.dcs[7]) && E.dcq.length === E.dcs.length - 3 && E.pds.slice(5, 8).join() === '—,—,—' && E.mcq[5] === '10', JSON.stringify([E.dcs, E.dcq, E.pds]));
+  rec('⑧-4 끈 옛 품목: 지난 줄 이름 그대로("이불 커버") · 옛 이름 폐기 1은 합계에만(2 + 1)', E.sum[2] === 3 && E.sum[3] === 1 && /입고 이불 커버 3/.test(E.t) && /옛 품목 이름으로 적힌 폐기 1장/.test(E.t), E.sum.join());
+  rec('⑧-5 시트 11줄 붙여 넣기 = 11품목 모두 이름으로 맞춤', E.sheet.join() === 'true,11,200,210', E.sheet.join());
+
   // ⑦ (0096) 서버 합계가 있으면: 총재고 = 서버 값 · 로스율 = (폐기 + 분실) ÷ 기간 시작 재고 · 오염률 = 오염 ÷ 회수 — 폐기 장부를 못 보는 계정도 같음
   const W = await page.evaluate(() => {
     const T = OPS.Stock, S = T.S, d = n => OPS.ymd(Date.now() + n * 864e5), keep = Object.assign({}, S), it = (id, name) => ({ id, name, cat: 'linen', unit: '장', on: true });

@@ -93,9 +93,16 @@
       large: ["바스 ?타월", "바스 ?수건", "큰 ?수건", "바스", "bath ?towels?"], small: ["페이스 ?타월", "페이스 ?수건", "작은 ?수건", "페이스", "face ?towels?"],
       mq: ["(매트리스 ?)?커버 ?퀸(?! ?토퍼)", "퀸 ?(침대 ?)?커버"], tq: ["퀸 ?토퍼 ?커버", "토퍼 ?커버 ?퀸", "커버 ?퀸 ?토퍼"],
       ms: ["(매트리스 ?)?커버 ?싱글(?! ?토퍼)", "싱글 ?(침대 ?)?커버"], ts: ["싱글 ?토퍼 ?커버", "토퍼 ?커버 ?싱글", "커버 ?싱글 ?토퍼"],
-      pc: ["베개 ?커버", "pillow ?cases?"], dc: ["이불 ?커버", "duvet ?covers?"],
-      water: ["생수", "water"], roll: ["롤 ?휴지", "두루마리", "화장지", "toilet ?paper"], tissue: ["각 ?티슈", "티슈"], pillow: ["베개(?! ?커버)"], blanket: ["이불(?! ?커버)", "담요"],
+      pc: ["베개 ?커버", "베개 ?피", "pillow ?cases?"], dc: ["이불 ?커버", "duvet ?covers?"],
+      water: ["생수", "water"], roll: ["롤 ?휴지", "두루마리", "화장지", "toilet ?paper"], tissue: ["각 ?티슈", "티슈"], pillow: ["베개(?! ?(?:커버|피))"], blanket: ["이불(?! ?(?:커버|솜))", "담요"],
       topper: ["토퍼(?! ?커버)"], detergent: ["세제"], bag: ["쓰레기 ?봉투", "봉투"], hanger: ["옷걸이"], iron: ["다리미"]
+    },
+    // 재고 11품목(대표 결정 505, DB 규칙 0104) — 서버 품목표에 새 줄이 있을 때(ctx.stockIds)만 씀. 이불 커버에 S · Q가 없으면 짐작하지 않음
+    stockItems11: {
+      dcs: ["이불 ?커버 ?\\(?(?:s|싱글)(?![a-z])\\)?", "(?:s|싱글) ?이불 ?커버"], dcq: ["이불 ?커버 ?\\(?(?:q|퀸)(?![a-z])\\)?", "(?:q|퀸) ?이불 ?커버"],
+      mcs: ["매(?:트|트리스) ?커버 ?\\(?(?:s|싱글)(?![a-z])\\)?", "(?:s|싱글) ?매(?:트|트리스) ?커버"], mcq: ["매(?:트|트리스) ?커버 ?\\(?(?:q|퀸)(?![a-z])\\)?", "(?:q|퀸) ?매(?:트|트리스) ?커버"],
+      pds: ["패드 ?\\(?(?:s|싱글)(?![a-z])\\)?", "(?:s|싱글) ?패드"], pdq: ["패드 ?\\(?(?:q|퀸)(?![a-z])\\)?", "(?:q|퀸) ?패드"],
+      dfs: ["(?:이불 ?)?솜 ?\\(?(?:s|싱글)(?![a-z])\\)?", "(?:s|싱글) ?(?:이불 ?)?솜"], dfq: ["(?:이불 ?)?솜 ?\\(?(?:q|퀸)(?![a-z])\\)?", "(?:q|퀸) ?(?:이불 ?)?솜"]
     },
     stockTowel: ["수건", "타월", "towels?"],   // 묻는 글에서 "수건" = 바스 · 페이스 두 품목
     // 호수 뒤에 오면 호수가 아닌 단위(시각 · 수량 · 가격 · 층 등)
@@ -412,9 +419,11 @@
     Object.keys(DICT.stockItems).forEach(id => DICT.stockItems[id].forEach(p => pats.push([id, p])));
     (ctx.stockItems || []).forEach(x => { if (x && x.id && x.name) pats.push([x.id, esc(lower(x.name))]); });
     pats.sort((a, b) => b[1].length - a[1].length);
+    const on11 = (ctx.stockIds || []).includes("mcq"), MAP = on11 ? { mq: "mcq", tq: "mcq", ms: "mcs", ts: "mcs" } : {};   // 침대 · 토퍼 커버 = 매트 커버 한 품목
+    if (on11) pats.unshift(...[].concat(...Object.keys(DICT.stockItems11).map(id => DICT.stockItems11[id].map(p => [id, p]))));
     const L = [];
     pats.forEach(([id, p]) => { const re = new RegExp(p, "gi"); let m; while ((m = re.exec(t))) { if (!m[0].length) { re.lastIndex++; continue; }
-      if (L.some(x => m.index < x.end && m.index + m[0].length > x.at)) continue; L.push({ id, at: m.index, end: m.index + m[0].length }); } });
+      if (L.some(x => m.index < x.end && m.index + m[0].length > x.at)) continue; L.push({ id: MAP[id] || id, at: m.index, end: m.index + m[0].length }); } });
     return L.sort((a, b) => a.at - b.at);
   }
   // 재고 글이면 결과, 아니면 null. ctx.replyTo = 답장한 글의 해석(묻는 글이면 그 품목 순서로 짝짓기)
@@ -422,13 +431,14 @@
     const ask0 = ctx.replyTo && ctx.replyTo.kind === "stock" && ctx.replyTo.ask ? ctx.replyTo : null;
     if (!any(t, DICT.stock) && !ask0) return null;
     let its = stockItemsIn(t, ctx);
+    const on11 = (ctx.stockIds || []).includes("mcq");
     const nums = stockNums(t).filter(n => !its.some(i => n.at < i.end && n.end > i.at));
     const towel = DICT.stockTowel.some(p => new RegExp(p, "i").test(t)) && !its.some(i => i.id === "large" || i.id === "small");
     const bb = textBld(t, "") || "", b = bb || ctx.bld || ctx.home || "";
     const out = lines => Object.assign({ kind: "stock", b: b === "main" || b === "annex" ? b : "", lines }, b === "main" || b === "annex" ? {} : { need: "bld" });
     if (!nums.length) {   // 묻는 글: 재고 낱말 + 물음 낱말, 수 없음
       if (!any(t, DICT.stock) || !any(t, DICT.stockAsk)) return null;
-      const ids = its.map(i => i.id).concat(towel ? ["large", "small"] : []).filter((x, i, a) => a.indexOf(x) === i);
+      const ids = [].concat(...its.map(i => (i.id === "dc" && on11 ? ["dcs", "dcq"] : [i.id]))).concat(towel ? ["large", "small"] : []).filter((x, i, a) => a.indexOf(x) === i);
       return { kind: "stock", ask: true, b: b === "main" || b === "annex" ? b : "", lines: ids.slice(0, 12).map(id => ({ id })) };
     }
     let lines = [], need = "";
@@ -440,6 +450,7 @@
         if (!n) n = nums.filter(x => !used.has(x) && x.end <= it.at).pop();
         if (n) { used.add(n); lines.push(Object.assign({ id: it.id, qty: n.n }, n.unit ? { unit: n.unit } : {})); }
       });
+      if (on11) { lines = lines.filter((l, i) => { const f = lines.findIndex(x => x.id === l.id); if (f === i) return true; lines[f].qty += l.qty; return false; }); if (lines.some(l => l.id === "dc")) need = "check"; }   // 침대 + 토퍼 커버를 함께 쓰면 더함 · 이불 커버 S/Q 모름 = 사람이 고름
       if (towel) need = "check";
     } else if (ask0 && ask0.lines && ask0.lines.length) {   // 답장: 묻는 글의 품목 순서로
       if (nums.length !== ask0.lines.length) need = "check";

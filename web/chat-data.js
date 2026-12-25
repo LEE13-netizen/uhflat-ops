@@ -132,7 +132,7 @@
       const items = OPS.Desk ? OPS.Desk.ITEMS.concat(OPS.Desk.TASKS) : [];
       const a = A();
       const ctx = { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra,
-        stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), now: D.hm(opt && opt.at), today: D.ymd(opt && opt.at), replyTo: opt && opt.replyTo || null, noStock: !(D.stockItems || []).length };   // 0092 전(재고 품목 표 없음)이면 재고로 읽지 않음 — 지금과 같음
+        stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), stockIds: (D.stockItems || []).map(x => x.id), now: D.hm(opt && opt.at), today: D.ymd(opt && opt.at), replyTo: opt && opt.replyTo || null, noStock: !(D.stockItems || []).length };   // 0092 전(재고 품목 표 없음)이면 재고로 읽지 않음 — 지금과 같음
       return D.noSup(P.parseMany ? P.parseMany(text, ctx) : P.parse(text, ctx));   // 호수가 둘 이상이면 건마다 나눔(결정 350 = 가) — 하나면 parse와 같음
     },
 

@@ -29,7 +29,7 @@
     B.forEach(b => { if (!b.hit && b.tok && tokHit.has(b.tok)) { b.hit = tokHit.get(b.tok); if (!b.res) b.res = tokRes.get(b.tok); } });   // 같은 예약의 이어진 칸(2차 합산)
     B.forEach(b => { if (b.ech && L.isNoCh(b.ch)) b.ch = b.ech; });   // 장부가 채널을 못 읽은 칸만 엔진이 맞춘 플랫폼 줄로 옮긴다(합계는 그대로)
     B.forEach(b => { if (!b.hit && b.a && o.prev && b.ad.slice(8) === "01" && inR(b.ad) && files.has(b.ch) && o.prev(b)) { b.hit = "skip"; b.prv = true; b.nores = true; } });   // 번호 없는 칸도 지난달부터 묵은 예약이면 불일치 · 못 함이 아님
-    const miss = B.filter(b => inR(b.ad) && b.a && !b.hit && files.has(b.ch) && !L.isNonPlat(b.ch) && !L.isNoCh(b.ch)).map(b => ({ d: b.ad, bld: b.bld, ch: b.ch, room: b.rooms[0], n: b.rooms.length, amt: b.a, why: b.tok ? "엔진이 대조하지 못한 칸" : "예약표 메모에 예약번호가 없습니다 → 메모에 플랫폼 · 예약번호를 적으면 다음 반영 때 대조됩니다" }));
+    const miss = B.filter(b => inR(b.ad) && b.a && !b.hit && files.has(b.ch) && !L.isNonPlat(b.ch) && !L.isNoCh(b.ch)).map(b => ({ d: b.ad, bld: b.bld, ch: b.ch, room: b.rooms[0], n: b.rooms.length, amt: b.a, why: b.tok ? "대조하지 못한 칸" : "예약표 메모에 예약번호가 없습니다 → 메모에 플랫폼 · 예약번호를 적으면 다음 반영 때 대조됩니다" }));
     const items = miss.map(m => ({ d: m.d, bld: m.bld, ch: m.ch, k: N.miss, v: m.amt }));
     B.forEach(b => { if (b.hit === "skip" && b.a && inR(b.ad) && files.has(b.ch) && !L.isNoCh(b.ch)) items.push({ d: b.ad, bld: b.bld, ch: b.ch, k: b.prv ? N.prev : N.range, v: b.a }); });   // N8: 그 플랫폼 파일 기간 밖 — 월과 같은 말로 풀이
     const old = [];
@@ -76,7 +76,7 @@
     const two = (e, ch, r, own) => { if (e.bld === r.bldOf || !own) return; add(e.bld, ch, N.place, own); add(r.bldOf, ch, N.place, -own); };
     const miss = [], moves = [], noch = [];
     g.forEach(e => { const hit = cells.get(e.k);
-      if (!hit) { if (e.a && L.isNoCh(e.ch)) noch.push({ d: e.ad, bld: e.bld, room: e.room, amt: e.a }); if (e.a && files.has(e.ch) && !L.isNonPlat(e.ch) && !L.isNoCh(e.ch)) { miss.push({ d: e.ad, bld: e.bld, ch: e.ch, room: e.room, n: 1, amt: e.a, why: e.tok ? "엔진이 대조하지 못한 칸" : "예약표 메모에 예약번호가 없습니다 → 메모에 플랫폼 · 예약번호를 적으면 다음 반영 때 대조됩니다" }); add(e.bld, e.ch, N.miss, e.a); } return; }
+      if (!hit) { if (e.a && L.isNoCh(e.ch)) noch.push({ d: e.ad, bld: e.bld, room: e.room, amt: e.a }); if (e.a && files.has(e.ch) && !L.isNonPlat(e.ch) && !L.isNoCh(e.ch)) { miss.push({ d: e.ad, bld: e.bld, ch: e.ch, room: e.room, n: 1, amt: e.a, why: e.tok ? "대조하지 못한 칸" : "예약표 메모에 예약번호가 없습니다 → 메모에 플랫폼 · 예약번호를 적으면 다음 반영 때 대조됩니다" }); add(e.bld, e.ch, N.miss, e.a); } return; }
       const rc = o.chKey(hit.r.ch || ""), own = inM(hit.c.d) ? Number(hit.c.amt) || 0 : 0;
       if (rc && L.isNoCh(e.ch)) { moves.push({ bld: e.bld, from: e.ch, to: rc, v: e.a, n: e.n }); add(e.bld, rc, N.span, e.a - own); two(e, rc, hit.r, own); return; }   // 장부가 채널을 못 읽은 칸 → 엔진이 맞춘 플랫폼 줄
       add(e.bld, e.ch, N.span, e.a - own);

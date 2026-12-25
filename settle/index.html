@@ -110,7 +110,6 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       <div><span class="av-k">예약표</span><span class="av-v" id="srcSheet"><span class="av-dot n"></span>확인 중…</span></div>
       <div><span class="av-k">플랫폼 파일</span><span class="av-v" id="srcPlat"><span class="av-dot n"></span>아직 없음</span></div>
       <div><span class="av-k">대조 범위</span><span class="av-v" id="srcRange"><span class="av-dot n"></span>파일에서 자동</span></div>
-      <div><span class="av-k">계산 기준</span><span class="av-v" id="srcRule"><span class="av-dot n"></span>허용차 <span id="tolTxt">0</span>원</span></div>
       <div class="av-upload"><label class="btn main" id="drop">파일 올리기<input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.csv,.xlsm"></label></div>
     </div>
     <div class="av-more"><p class="sub" id="syncLine" aria-live="polite">예약표 연동 확인 중…</p><p class="sub f-sum" id="filesSum"></p><ul class="files" id="files"></ul></div>
@@ -130,7 +129,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     <div class="is-box" id="issBox" hidden></div><!-- 2026-12-22 이 날 적은 특이사항(표 줄과 맞지 않은 것 · 파일을 올리기 전) -->
     <div class="av-okline" id="okline" hidden><b>✓ 이 날짜 · 플랫폼 파일 범위에서 틀린 줄이 없습니다</b>파일이 없는 플랫폼은 「파일 없음」 — 그 플랫폼 파일을 올리면 다시 계산합니다</div>
     <div class="save" id="save"></div>
-    <div class="av-foot"><span>금액 = 그날 체크인한 예약의 예약표 금액(숙박 전체) · 예약번호는 뒤 4자리만 · 손님 이름 · 연락처 없음</span><span class="sp"></span><span>같은 파일 묶음은 다시 저장하지 않음(지문)</span></div>
+    <p class="av-foot" id="est25" hidden></p>
+    <details class="av-foot av-how"><summary>계산 기준</summary><p id="srcRule">허용차 <span id="tolTxt">0</span>원</p><p>금액 = 그날 체크인한 예약의 숙박 전체 금액</p><p id="lineAll"></p><p>예약번호는 뒤 4자리만 보이고 손님 이름 · 연락처는 없습니다 · 같은 파일은 다시 저장하지 않습니다</p></details>
   </section>
   <!-- 1단계 예약표 자체 점검(결정 374 = 가) — 맨 아래 접힌 한 줄(2026-12-21 대표 지시: "전부 안 맞는다"로 보이지 않게). 처음엔 어제 · 오늘, 파일을 올리면 그 기간 -->
   <section class="card av-list" id="scCard" hidden>
@@ -177,6 +177,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("syncLine").textContent = y && F.cls ? "! " + F.text : y ? "✓ " + SettleSheet.ago(F.at || st.sync.synced) + " — 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"
       : "! 예약표 연동 자료를 쓸 수 없습니다(" + ((st.sync && st.sync.err) || "확인 중") + ") — 예약표 파일을 플랫폼 파일과 함께 올려 주세요";
     $("syncLine").className = "sub" + (y && !F.cls ? "" : " warnTxt");
+    $("syncLine").hidden = !!(y && !F.cls);   // 520: 정상이면 맨 위 기준 시각과 같은 말이라 숨김
     asOf(y ? F.at || st.sync.synced : 0, selDates());
     $("srcSheet").innerHTML = y ? `<span class="av-dot ${F.cls}"></span>연동 · ${A.esc(F.miss.length ? F.miss.join(" · ") + " 자료 없음" : F.old.length ? F.old.join(" · ") + " 반영" : SettleSheet.ago(F.at || st.sync.synced))}` : `<span class="av-dot w"></span>연동 없음 — 파일 함께`;
   }
@@ -195,7 +196,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   async function take(list) {
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    $("errs").innerHTML = ""; SettleDirect.setFiles([]); st.res = null; st.V = null; st.out = null; $("verdict").innerHTML = ""; $("notes").innerHTML = ""; $("save").innerHTML = ""; $("csvBtn").hidden = true; F.reset("d"); $("filesSum").innerHTML = ""; drawLedger();
+    $("errs").innerHTML = ""; SettleDirect.setFiles([]); st.res = null; st.V = null; st.out = null; $("verdict").innerHTML = ""; $("est25").hidden = true; $("notes").innerHTML = ""; $("save").innerHTML = ""; $("csvBtn").hidden = true; F.reset("d"); $("filesSum").innerHTML = ""; drawLedger();
     st.files = [];
     $("files").innerHTML = '<li><span class="k">파일 읽는 중…</span></li>';
     try {
@@ -325,7 +326,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("probs").innerHTML = (list.length ? L.html(list, after, { ids: r ? { s: "tSheet", p: "tPlat" } : null, total: all ? "기간 합계" : "합계", key: "d" }) : `<li class="av-grp pl-empty">${esc(one)} 체크인 예약이 ${B === "all" ? "" : SettleBld.label(B) + " "}예약표에 없습니다</li>`) + noneHtml(r, dates, inSel) + ((r ? r.book : st.sync && st.sync.ok) ? L.unsortedHtml(L.unsorted(r ? r.book : st.sync.parts, d => d >= dates[0] && d <= dates[dates.length - 1], B, "ci")) : "");
     I.restore($("probs"), keep, r);
     st.list = list; $("csvTab").hidden = !list.length || !!(st.me && st.me.legacy);
-    $("period").textContent = (all ? `· ${r.range.from} ~ ${r.range.to} 체크인` : `· ${one} 체크인`) + (r ? (r.source === "sync" ? " · 예약표 = 연동 자료" : " · 예약표 = 올린 파일") + ` · 허용차 ${st.tol.toLocaleString("ko-KR")}원` : " · 예약표 = 연동 자료 · " + (alone ? "대조 방법이 없는 예약뿐인 날 — 파일 없이 끝납니다" : "플랫폼 파일을 올리면 옆 칸이 채워집니다"));
+    $("period").textContent = (all ? `· ${r.range.from} ~ ${r.range.to} 체크인` : `· ${one} 체크인`) + (r ? "" : " · " + (alone ? "대조 방법이 없는 예약뿐인 날 — 파일 없이 끝납니다" : "플랫폼 파일을 올리면 옆 칸이 채워집니다"));
     const shownBad = r ? r.problems.filter(p => inSel(p) && (inB(p) || !p.bld)).length : 0;
     const cur = dates.map(d => st.days.find(s => s.d === d) || dayState(d));
     $("okline").hidden = !r || r.status === "확인 대기" || !!shownBad || !!(r && r.open) || !cur.every(s => s.k === "ok" || s.k === "none");   // 대조하지 않은 날 · 설명 안 됨이 남은 날에는 「틀린 줄이 없습니다」를 보이지 않음
@@ -385,7 +386,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   function drawResult(r) {
     const nAll = r.channels.reduce((s, c) => s + c.n_all, 0), nOk = r.channels.reduce((s, c) => s + c.n_ok, 0);
     $("srcRange").innerHTML = r.range ? `<span class="av-dot"></span>${A.esc(r.range.from)} ~ ${A.esc(r.range.to)}` : `<span class="av-dot w"></span>플랫폼 파일 없음`;
-    $("srcRule").innerHTML = `<span class="av-dot"></span>허용차 <span id="tolTxt">${st.tol.toLocaleString("ko-KR")}</span>원 · ${A.esc(SettlePlatDefs.rateText(r.rates))} · 엔진 ${A.esc(r.engine_ver || "")}`;
+    { const t = SettlePlatDefs.est25(r.rates); $("est25").textContent = t; $("est25").hidden = !t; }
+    $("srcRule").innerHTML = `허용차 <span id="tolTxt">${st.tol.toLocaleString("ko-KR")}</span>원 · ${A.esc(SettlePlatDefs.rateText(r.rates))} · 계산 판 ${A.esc(r.engine_ver || "")}`;
     // 판정 한 줄(기간 전체)
     const skipN = r.skipped.reduce((s, x) => s + x.n, 0);
     const LN = r.lines, lineTxt = SettleJudge.text(LN);   // 재검수 ③: 대조하지 못한 파일 줄을 늘 밝힘
@@ -395,8 +397,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       : r.status === "확인 대기" && r.nCompared ? ["wait", "확인 대기", `대조한 ${nOk}건은 일치 — ${r.J.why} 때문에 정상 완료가 아닙니다`]
       : r.status === "확인 대기" && !r.noPlatform ? ["wait", "대조한 예약 0건 — 확인 대기", "맞춰 본 예약이 없어 판정하지 않았습니다" + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
       : r.status === "확인 대기" ? ["wait", "대조하지 못했습니다", "플랫폼 파일이 없어 금액을 비교하지 못했습니다 — 플랫폼 파일을 함께 올려 주세요."]
-      : [SettleJudge.tally(r.problems).hard ? "bad" : "wait", SettleJudge.tally(r.problems).text, `맞음 ${nOk}건 · ⚠ 플랫폼 줄을 눌러 예약을 확인하고 [특이사항 남기기]로 기록하세요`];
-    if (lineTxt) V[2] += " · " + lineTxt;
+      : [SettleJudge.tally(r.problems).hard ? "bad" : "wait", SettleJudge.tally(r.problems).text, `맞음 ${nOk}건`];
+    $("lineAll").textContent = lineTxt; if (lineTxt && !SettleJudge.clean(LN)) V[2] += " · " + lineTxt;   // 520: 모두 읽고 대조했으면 접기 안에만
     if (r.outRows) V[2] += " · " + r.outRows.text;   // 독립 검수 ①: 범위 밖 n건은 판정 줄에
     if (r.status === "정상 완료") steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음");
     else if (r.open && r.base === "정상 완료") steps(1, "파일 올림", `직접 확인 ${r.open}건 — 표에서 [직접 확인함]`, "정상 완료");

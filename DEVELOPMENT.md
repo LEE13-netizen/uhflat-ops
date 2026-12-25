@@ -21,7 +21,7 @@
 | `web/auth.js` | 로그인 화면(개인 아이디 + PIN), 가입 신청, 첫 로그인 PIN 변경, 잠금, 자동 로그아웃 |
 | `web/space-intro.js` | 로그인 화면의 우주 공간 그림 · 인트로(장식만, 로그인 동작과 분리 — `docs/로그인-우주인트로.md`) |
 | `web/header.js`, `web/presence.js`, `web/feedback.js` | 머리글, 접속 중 표시, 의견 보내기 |
-| `web/roommix.js`, `web/plan-seocho.js` | 룸 믹스(건물 전체 운영 현황) 올리기, 서초 층 배치도 |
+| `web/roommix.js`, `web/plan-seocho.js` | 룸 믹스(건물 전체 운영 현황) 올리기, 서초 층 배치도(PC 배치도는 `PlanView` = 세 건물 윗선을 맞춘 좌표, 나머지는 원래 도면 `PlanGeo`. 칸 글자는 글자 크기를 재지 말고 칸 너비로 판단 — Safari 「최소 글꼴 크기」, 시험 `ui-board-align`) |
 | `web/staff.js` | 직원·권한 창, 일반 설정, 감사 로그 |
 | `web/push.js`, `sw.js`, `manifest.webmanifest` | 잠금 화면 알림(웹 푸시, DB 규칙 0035 · 서버 함수 `push-send` · 암호화 `supabase/functions/_shared/webpush.js`). 서비스 워커는 화면 파일을 저장하지 않는다(알림만) |
 | `web/sos.js`, `web/sos.css` | 긴급 알림 띠(대표 결정 485, DB 규칙 0103 `chat_sos`) — 사람 위험 · 화재 글이면 모든 화면 맨 위 빨간 띠 · [확인했습니다] · [상황 끝] · [잘못 울림] · [다시 알리기]. 서버 판정 `private.chat_sos_kind`와 화면 `js/chatparse.js` sos는 `tools/qa/chat-sos-same-test.js`로 맞춘다 |

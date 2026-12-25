@@ -50,6 +50,24 @@
     }
   };
 
+  /* [web] 2026-12-25 대표 지시 "카드 위치 안맞는거": PC 배치도(운영판 · 「같이」 · 「현황판 크게」)는 세 건물의 윗선을 맞춰 그린다 — 건물을 통째로 위아래로만 옮김(방 순서 · 크기 · 계단 · 복도 그대로).
+     PlanGeo는 새 배치(web/center-hero.js) · 휴대폰 작은 그림 · 예전 보기가 함께 쓰므로 고치지 않는다. TOP = 맨 위 방의 y(그 위 31 = 동 이름 자리, 바깥벽 선은 방보다 5 위) */
+  const TOP = 36, memo = {};
+  const lift = (g, dy) => Object.assign({}, g, { y: g.y + dy });
+  OPS.PlanView = bn => {
+    const G = OPS.PlanGeo[bn]; if (!G || memo[bn]) return memo[bn] || G;
+    const one = [{ keys: Object.keys(G.rooms), x: [0, G.w] }];   // 한 건물
+    const grp = bn === "본관" ? [{ name: "B동", keys: Object.keys(G.rooms).filter(k => +k >= 15), x: [0, 200] }, { name: "A동", keys: Object.keys(G.rooms).filter(k => +k <= 14), x: [200, G.w] }] : one;
+    const rooms = {}, features = []; let h = 0;
+    grp.forEach(p => {
+      const R0 = p.keys.map(k => G.rooms[k]), dy = TOP - Math.min(...R0.map(g => g.y)), x0 = Math.min(...R0.map(g => g.x));
+      p.keys.forEach(k => { rooms[k] = lift(G.rooms[k], dy); });
+      G.features.filter(f => f.x >= p.x[0] && f.x < p.x[1]).forEach(f => features.push(f.type === "label" ? { type: "label", x: x0, y: 0, w: 130, h: 22, label: f.label } : lift(f, dy)));   // 동 이름 = 바깥벽 왼쪽 위, 같은 높이 · 같은 간격
+      h = Math.max(h, ...p.keys.map(k => rooms[k].y + rooms[k].h));
+    });
+    return (memo[bn] = { w: G.w, h: h + 10, rooms, features });
+  };
+
   /* [web] 2026-12-17 현황판 배치도(시안 v3.1, 대표 결정 262~267 · "v3.1로 진행"): 칸 자리만(대피도에서 옮긴 순서 · 행). 손님 · 운영사 값 없음.
      wings = 한 동 안의 건물(끝 두 자리 범위 · 층 범위). rooms 키 = 끝 두 자리 → [열, 행, 열 폭]. core = [열, 행, 폭, 높이, 글자], cor = [열, 행, 폭](복도).
      층마다 다르면 floors: { "7": { 동 이름: { …같은 모양… } } } 로 그 층만 덮어쓴다 — 층별 차이는 이 한 곳에서. */

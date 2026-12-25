@@ -305,7 +305,7 @@
     // 5) 불일치 목록(대상 · 금액 · 차액 · 이유) — 예약번호는 화면에서만, 저장할 때는 뒤 4자리
     const PD = G.SettlePlatDefs, why = r => { const t = r.note ? r.note + (r.basis ? " — " + r.basis : "") : (r.basis || r.status); if (!PD) return t; const n = r.status === "값불일치" && r.resNo ? PD.rateNote(r.channel, r.resNo, tolerance) : ""; return (n ? n + " — " : "") + PD.tidy(t); };
     out.rates = PD ? PD.rateSum(x => { const k = fmtD(x.checkin ? E.excelSerialToDate(x.checkin) : null); return inRange(k, rg) && !outSet.has(x); }) : null;
-    const s4 = x => resShown(x || "").replace(/[^A-Za-z0-9]/g, "").slice(-4), sf = r => (G.SettleJudge && G.SettleJudge.softDay ? G.SettleJudge.softDay(r, s4) : null);
+    const s4 = x => s4.full(x).slice(-4); s4.full = x => String(resShown(x || "")).replace(/[^A-Za-z0-9]/g, ""); const sf = r => (G.SettleJudge && G.SettleJudge.softDay ? G.SettleJudge.softDay(r, s4) : null);
     out.problems = bad.map(r => ({ rno: r.errKind === "예약번호 오기입",
       status: r.status, date: fmtD(r.date), room: r.room == null ? "" : String(r.room), roomText: roomText(r.room), bld: resBld(r),
       channel: r.channel || "", chKey: r.__key || "", resNo: resShown(r.resNo || ""), sheetAmount: num(r.sheetAmount), platformAmount: num(r.platformAmount),

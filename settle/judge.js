@@ -48,13 +48,19 @@
   // 돈은 맞고 예약표 글자만 고칠 예약(2026-12-25 Ops 11기: 빨강은 돈이 다르거나 한쪽에만 있는 것만, 이런 줄은 주황). 정산을 막는 것은 같다 → { fix: 고칠 것 한마디 } 또는 null
   //   일일: r = 엔진 줄, l4(번호) = 뒤 4자리
   const has = v => v !== null && v !== undefined && v !== "", tail = (l4, v) => String(v || "").split(/\s*,\s*/).filter(Boolean).map(x => "…" + l4(x)).join(" · ");
+  // 두 번호를 나란히: 뒤 4자리가 같으면 다른 자리가 보일 때까지(6~8자리). 연동 자료의 다른 번호는 뒤 4자리만 알므로 그렇게 적는다
+  function pair(l4, a, b) {
+    const f = l4.full || l4, x = String(f(a) || ""), y = String(f(b) || ""); if (/,/.test(String(a)) || /,/.test(String(b)) || !x || !y || x.slice(-4) !== y.slice(-4)) return tail(l4, a) + " → " + tail(l4, b);
+    for (let n = 6; n <= 8; n++) if (x.length >= n && y.length >= n && x.slice(-n) !== y.slice(-n)) return `…${x.slice(-n)} → …${y.slice(-n)}`;
+    return `…${x.slice(-4)} → …${y.length > 4 ? y.slice(-8) : y}(뒤 4자리는 같고 앞자리가 다름)`;
+  }
   function softDay(r, l4) {
     const n = String(r.note || ""), t = String(r.basis || ""), s = r.sheetAmount, p = r.platformAmount, D = d => +String(d).slice(5, 7) + "/" + +String(d).slice(8, 10);
     if (/^(취소건|시트미기재|플랫폼미확인|값불일치)$/.test(r.status) || /중복|취소|불일치|분할 의심/.test(n)) return null;
     if (r.status !== "일치" && !(has(s) && has(p) && Math.abs(Number(s) - Number(p)) < 1)) return null;   // 「일치」 = 엔진이 예약 전체 금액이 맞다고 한 줄
     if (r.__fix && Math.abs(Number(s) - Number(p)) < 1) return { fix: r.__fix };
     if (r.status === "예약번호 고치기") return { fix: `메모 번호 ${tail(l4, r.resNo)} → ${tail(l4, (r.__res || []).join(","))}(한 칸만)` };
-    if (r.errKind === "예약번호 오기입" && has(r.sheetResNo)) return { fix: `메모 번호 ${tail(l4, r.sheetResNo)} → ${tail(l4, r.resNo)}` };
+    if (r.errKind === "예약번호 오기입" && has(r.sheetResNo)) return { fix: `메모 번호 ${pair(l4, r.sheetResNo, r.resNo)}` };
     if (r.errKind === "예약번호 누락") return { fix: `메모에 예약번호 ${tail(l4, r.resNo)} 적기` };
     let m = /시트엔 플랫폼이 "([^"]+)"/.exec(t); if (r.errKind && m) return { fix: `메모 플랫폼 ${m[1]} → ${r.channel}` };
     if (/플랫폼명/.test(r.errKind || "")) return { fix: `메모에 플랫폼 ${r.channel} 적기` };
@@ -68,7 +74,7 @@
     if (r.kind !== "unit" || r.cancelled || !/^(INFO|MANUAL|SPLIT|SPLIT_ERR|ZERO)$/.test(r.status) || !has(r.Stot) || !has(r.P) || Math.abs(r.Stot - r.P) > (r.tolU || 0) + 0.5) return null;
     if (/^SPLIT/.test(r.status)) return { fix: "달마다 나눈 금액만 확인" };
     const sp = r.u && r.u.secondPass, T = (r.issues || []).map(i => String(i.msg || "")).join("\n"); let m;
-    if (sp && sp.kind === "diff" && sp.sheetRes) return { fix: `메모 번호 ${tail(l4, sp.sheetRes)} → ${tail(l4, r.resNo)}` };
+    if (sp && sp.kind === "diff" && sp.sheetRes) return { fix: `메모 번호 ${pair(l4, sp.sheetRes, r.resNo)}` };
     if (sp && sp.kind === "weak") return { fix: `메모에 예약번호 ${tail(l4, r.resNo)} 적기` };
     if ((m = /시트 채널 표기 "([^"]+)" ↔ 플랫폼 파일 "([^"]+)"/.exec(T))) return { fix: `메모 플랫폼 ${m[1]} → ${m[2]}` };
     if ((m = /체크인 날짜 불일치 — 시트 (\S+) ↔ 플랫폼 (\S+)/.exec(T))) return { fix: `체크인 확인: 예약표 ${m[1].slice(5).replace("-", "/")} · 파일 ${m[2].slice(5).replace("-", "/")}` };

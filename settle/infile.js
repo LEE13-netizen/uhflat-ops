@@ -8,7 +8,7 @@
   // 상태 글자(C3): 엔진은 플랫폼마다 정해 둔 취소 낱말만 안다. 영어 Cancelled · Canceled는 어느 플랫폼이든 취소로 고치고, 아는 정상 낱말도 취소 낱말도 아니면 「모르는 상태」로 알린다(뜻을 짐작하지 않음)
   // N1 · F4(재검수 ③ 2차): 정상으로 보는 것은 글자 전체가 아는 정상 말일 때만(빈칸 · 밑줄 · 붙임표 · 대소문자는 무시, 「확정 / 결제완료」는 나눠서 모두 맞아야 함). 모르는 말은 짐작하지 않고 한 번 묻는다([취소 아님] 1번)
   const GOOD = new RegExp("^(" + ["(예약)?확정(완료|됨)?", "(확정|변경)된예약|확인함", "(예약|결제|입금|정산|이용|사용|투숙|숙박|체크인|체크아웃|입실|퇴실|방문|판매|구매|승인|변경|수정)완료(됨)?", "(예약|변경|수정|완료)됨", "예약|예약확인(됨|완료)?|확정예약|(이용|투숙|방문|숙박|입실|체크인)예정|변경|지급완료|신규(예약)?|정상(예약)?|완료|승인|체크인|체크아웃|입실|퇴실|투숙|노쇼|(투숙|이용|숙박)중",
-    "(booking|reservation)?(confirmed|completed?|accepted|approved|modified|amended|changed)", "confirmed(booking|reservation)", "ok|new|active|booked|reserved|guaranteed|(fully)?paid|charged|stayed|staying|inhouse|departed|arrived|success(ful)?|reconciled|settled|payathotel|hotelcollect|prepaid|check(ed)?(in|out)|noshow"].join("|") + ")$");
+    "(booking|reservation)?(confirmed|completed?|accepted|approved|modified|amended|changed)", "confirmed(booking|reservation)|(pre|post|in)stay", "ok|new|active|booked|reserved|guaranteed|(fully)?paid|charged|stayed|staying|inhouse|departed|arrived|success(ful)?|reconciled|settled|payathotel|hotelcollect|prepaid|check(ed)?(in|out)|noshow"].join("|") + ")$");
   const FREE = /^(무료취소(가능)?|freecancell?ation|instant|카드|현금|계좌이체)$/;   // 「확정 (무료취소)」 · 「Confirmed (Instant)」 · 「결제완료 (카드)」의 덧붙는 말(이것만 있으면 정상이 아님) — 엔진은 「취소」 글자만 보고 취소로 읽는다
   const EMPTY = "(빈칸)", MIX = "확정 줄과 취소 줄이 함께 ";
   const fine = s => { const P = String(s).toLowerCase().split(/[\/·,|+&()[\]]|\s[-–]\s/).map(x => x.replace(/[\s_\-.]/g, "")).filter(Boolean); return P.some(x => GOOD.test(x)) && P.every(x => GOOD.test(x) || FREE.test(x)); };
@@ -32,7 +32,7 @@
   const FXT = /\$|€|£|¥|￥|\b(USD|EUR|JPY|CNY|RMB|GBP|HKD|TWD|SGD|THB|AUD|CAD|VND|PHP|MYR|IDR)\b/i;   // 원화가 아닌 돈 글자(C21) — 엔진은 숫자만 읽어 「USD 75.50」을 75.5원으로 계산한다
   // E = OPS.Settle.recon, e = platformFilesData 항목 → { got, read, unread:[{ row, why }], other(다른 지점), sheets:[{ name, n }] }
   function check(E, e, say) {   // say = 사람이 정한 상태 글자 { "아고다|승인 대기": { v: "ok" | "cxl", who, at } } — 이번에 올린 파일에만
-    const out = { got: 0, read: 0, unread: [], other: 0, sheets: [], unk: [], noCol: "", noAmt: "", fx: [], neg: [], fee: { n: 0, sum: 0, rows: [] }, dec: [], ch: e && e.channelType || "" };
+    const out = { got: 0, read: 0, unread: [], other: 0, sheets: [], st: {}, unk: [], noCol: "", noAmt: "", fx: [], neg: [], fee: { n: 0, sum: 0, rows: [] }, dec: [], ch: e && e.channelType || "" };
     if (!e || e.needsPassword || !e.wb || !e.headers) return out;
     const X = G.XLSX, name = E.detectChannel(e.headers) || e.ciChannel, def = E.CHANNEL_DEFS[name]; if (!def) return out;
     const rn = r => (e.srcRow && e.srcRow[r]) || r + 1;   // 에어비앤비는 표를 다시 짜서 넣으므로 원래 줄 번호로(plat-defs.js)
@@ -71,6 +71,7 @@
       const dt = def.checkinParser ? def.checkinParser(d) : E.excelSerialToDate(d), y = dt && dt.getUTCFullYear ? dt.getUTCFullYear() : 0;
       if (!cancelled && !(y >= 2015 && y <= 2100)) out.unread.push({ row: rn(r), why: d === null ? "체크인 날짜가 비어 있음" : `체크인 날짜 「${short(d)}」를 읽지 못함(2026-12-11 꼴로)` });
       else out.read++;
+      if (sx !== null) out.st[whole(sx).slice(0, 40)] = (out.st[whole(sx).slice(0, 40)] || 0) + 1;
       const s = sx; if (s !== null && !W && !cancelled && (s === EMPTY || !fine(s))) out.unk.push({ row: rn(r), t: whole(s), d: y ? dt.toISOString().slice(0, 10) : "" });
     }
     // F3: 한 파일에 같은 번호가 확정 줄과 취소 줄로 함께 있으면 엔진은 줄 순서에 따라 다르게 본다 → 사람이 정한다(취소 아님 = 취소 줄을 빼고 계산, 취소 = 모두 취소)

@@ -291,7 +291,7 @@
         <td><label class="ipck"><input type="checkbox" data-inspf="off.${esc(x.id)}"${x.off ? " checked" : ""}> 안 씀</label></td></tr>`; }).join("");
     const table = c.items.length ? `<div class="lntw"><table class="lnt ipt"><thead><tr><th scope="col">항목 · 여기부터 구역</th><th scope="col">문제일 때 가는 곳</th><th scope="col">언제</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
     return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>
-      <p class="sub hint">룸메이드가 청소를 마칠 때 이 항목을 하나씩 O · X로 확인합니다. X를 누른 시설 항목은 바로 시설 업무가 됩니다. 고치는 사람: SYSTEM OWNER(항목 고정, 결정 216).</p>
+      <p class="sub hint">룸메이드가 청소를 마칠 때 이 항목을 하나씩 O · X로 확인합니다. X를 누른 시설 항목은 바로 시설 업무가 됩니다. 고치는 사람: SYSTEM OWNER</p>
       ${state}${dirty ? `<p class="lnwarn" role="status">검토 전 — [항목 저장]을 눌러야 적용됩니다.${ck.ok ? "" : " " + esc(ck.why) + "."}</p>` : ""}
       ${table}
       <label class="f"><span>체크리스트 붙여 넣기(한 줄 = 한 항목)</span><textarea id="inspPaste" rows="3" autocomplete="off" placeholder="엑셀의 점검 내역 칸을 복사해 붙여 넣습니다"></textarea></label>

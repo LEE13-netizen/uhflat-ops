@@ -127,7 +127,7 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     await closeDlg(page);
     // 다른 종류로 가면 부서 칩이 없다(다른 보관함은 그대로)
     await page.locator('#view [data-ak="repair"]').click(); await page.waitForTimeout(300); a = await arch(page);
-    rec('③-11 다른 종류(수리)는 그대로: 부서 칩 없음 · "끝난 기록만" 안내 · 진행 중 업무 없음', !a.depts.length && /끝난 기록만/.test(a.hint) && !a.rows.some(r => /옷장 문 수리/.test(r.t)) && a.rows.some(r => /세면대 물샘/.test(r.t)), a.hint.slice(0, 40) + ` · ${a.rows.length}줄`);
+    rec('③-11 다른 종류(수리)는 그대로: 부서 칩 없음 · 진행 중인 것 → 처리 대기 안내 · 진행 중 업무 없음', !a.depts.length && /진행 중인 것 → 처리 대기/.test(a.hint) && !a.rows.some(r => /옷장 문 수리/.test(r.t)) && a.rows.some(r => /세면대 물샘/.test(r.t)), a.hint.slice(0, 40) + ` · ${a.rows.length}줄`);
     // 업무 검색 "사진" → 보관함 「📷 사진」
     const sr = await page.evaluate(() => { const S = window.OPS.Search, f = q => S.find(q).map(e => e.id); return { a: f('사진')[0], b: f('photos')[0], c: f('분실물').includes('arch-photo'), d: f('고장 신고').includes('arch-photo'), to: (S.byId('arch-photo') || {}).to }; });
     rec('③-12 업무 검색 "사진" · "photos" → 보관함 「📷 사진」 · "분실물" · "고장 신고" 검색 결과에는 끼어들지 않음', sr.a === 'arch-photo' && sr.b === 'arch-photo' && !sr.c && !sr.d && !!sr.to && sr.to.tab === 'rooms' && sr.to.ak === 'photo', JSON.stringify(sr));

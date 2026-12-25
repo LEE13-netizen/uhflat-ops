@@ -35,7 +35,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     return { c, pg, log };
   };
   const big = pg => pg.evaluate(() => { ['#dAll', '#probs [data-tga][aria-expanded=false]'].forEach(q => { const b = document.querySelector(q); if (b && !b.hidden) b.click(); }); }).then(() => pg.evaluate(() => ({   // PR 2: 처음엔 하루 · 접힘 → 기간 전체 · 모두 펼치기
-    s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim().slice(0, 30), n: document.querySelectorAll('#probs > li:not(.av-grp):not(.pl-xp)').length, per: (document.getElementById('period') || {}).textContent || '' })));
+    s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim().slice(0, 30), n: document.querySelectorAll('#probs > li:not(.av-grp):not(.pl-xp)').length, per: (document.getElementById('asOf') || {}).textContent || '' })));
   const fakeShown = pg => pg.evaluate(F => { document.querySelectorAll('details').forEach(x => { x.open = true; }); const t = document.body.innerText; return F.filter(f => t.includes(f)).concat(/[!#$%&()*+:;<=>?@]{12,}/.test(t) ? ['기호 줄'] : []); }, D.fake);
 
   // ---- 일일 정산 ----
@@ -51,7 +51,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     await B.pg.evaluate(async fs2 => { await window.__settleTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files(D.plats));
     await B.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
     const got = await big(B.pg);
-    rec('일일: 플랫폼 파일만 올려도 결과 — 예약표 + 플랫폼 파일 방식과 큰 숫자 · 판정 · 불일치 수가 같음', want.n > 0 && got.s === want.s && got.p === want.p && got.d === want.d && got.v === want.v && got.n === want.n && /연동 자료/.test(got.per) && /올린 파일/.test(want.per),
+    rec('일일: 플랫폼 파일만 올려도 결과 — 예약표 + 플랫폼 파일 방식과 큰 숫자 · 판정 · 불일치 수가 같음', want.n > 0 && got.s === want.s && got.p === want.p && got.d === want.d && got.v === want.v && got.n === want.n && /^예약표 .*기준/.test(got.per) && /올린 예약표 파일 기준/.test(want.per),
       `${got.s} / ${got.p} / ${got.d} · ${got.n}건 (파일 방식 ${want.s} / ${want.p} / ${want.d} · ${want.n}건)`);
     // 2026-12-22 독립 검수 ①(2차): 연동 자료에 마지막 달이 없으면 그 달 체크인 줄만 「범위 밖 n건」 — 판정 줄 · 알림에 한 줄, 나머지는 대조(모두 밖인 경우는 settle-sync-test)
     { const ks = Object.keys(months).sort(), m2 = {}; ks.slice(0, -1).forEach(k => { m2[k] = months[k]; });   // 마지막 달을 뺀 연동 자료(화면이 읽는 달 안)

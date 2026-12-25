@@ -77,7 +77,7 @@
     const dx = so && !hold ? so : cover && o.direct ? o.direct.filter(b => b.d === d && inB(b)) : [], dxOpen = dx.filter(b => b.s.k !== "ok");
     const bad = all.length + extra.length, left = leftD.length + leftM.length + rest.length + dxOpen.length, why = [];
     [...new Set(dx.map(b => b.ch))].forEach(c => { const a = dx.filter(b => b.ch === c), k = a.filter(b => b.s.k !== "ok").length; why.push(k ? `${c} 직접 확인 ${k}건 남음` : `${c} 직접 확인함 ${a.length}건`); });
-    if (bad) why.push(`불일치 ${bad}건 중 특이사항 적음 ${bad - leftD.length - leftM.length}건`);
+    if (bad) { const w = bad - leftD.length - leftM.length; if (w) why.push(`불일치 ${bad}건 중 특이사항 적음 ${w}건`); };
     rest.forEach(x => why.push(`${x.ch} 설명 안 됨 ${X.sign(x.v)}`));
     [...new Set(miss)].forEach(t => why.push(t)); if (pv) why.push(`지난달부터 묵은 예약 ${pv}건 — 월 정산에서 확인`);
     const k = left ? "left" : (!cover && !(so && !hold)) || miss.length ? "pre" : bad || dx.length ? "done" : n ? "ok" : "none";

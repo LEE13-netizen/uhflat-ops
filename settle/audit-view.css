@@ -264,4 +264,8 @@ details.nt{margin:0;padding:0 14px 8px}details.nt summary{color:var(--warn)}
 .w3{display:block;overflow-wrap:anywhere}.pl-r .pl-w3{font-weight:400}
 .w-more ul{list-style:none;margin:0;padding:4px 0 0}.w-more li{padding:6px 0;border-top:1px solid var(--line);font-size:var(--fs-sub);overflow-wrap:anywhere}details.nt.w-more summary{color:var(--ink);min-height:44px;display:flex;align-items:center}
 .pwbox{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.pwbox input{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--card);color:var(--ink);max-width:100%}
-@media (min-width:761px){.av-src:has(#srcWings){grid-template-columns:repeat(5,minmax(0,1fr)) auto}}
+
+/* 2026-12-25 대표 결정 520(화면 글 줄이기): 계산 방법은 「계산 기준」 접기 하나에만 */
+@media (min-width:761px){.av-src:has(#srcPlat){grid-template-columns:repeat(3,minmax(0,1fr)) auto}}
+.av-how summary::before{content:"▸";margin-right:6px}.av-how[open] summary::before{content:"▾"}.av-how{display:block;padding:0 14px 6px}.av-how summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}.av-how p{margin:0 0 6px;overflow-wrap:anywhere}.av-how p:empty{display:none}
+@media (min-width:761px){.av-src:has(#srcWings){grid-template-columns:repeat(4,minmax(0,1fr)) auto}}

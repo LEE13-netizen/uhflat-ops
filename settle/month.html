@@ -132,7 +132,6 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       <div><span class="av-k">플랫폼 파일</span><span class="av-v" id="srcPlat"><span class="av-dot n"></span>아직 없음</span></div>
       <div><span class="av-k">윙스 파일</span><span class="av-v" id="srcWings"><span class="av-dot n"></span>없음(선택)</span></div>
       <div><span class="av-k">대조 월</span><span class="av-v" id="srcRange"><span class="av-dot n"></span>파일 체크인 달에서 자동</span></div>
-      <div><span class="av-k">계산 기준</span><span class="av-v" id="srcRule"><span class="av-dot n"></span>허용차 <span id="tolTxt">0</span>원</span></div>
       <div class="av-upload"><label class="btn main" id="drop">파일 올리기<input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.csv,.xlsm"></label></div>
     </div>
     <div class="av-more"><p class="sub" id="syncLine" aria-live="polite">예약표 연동 확인 중…</p><p class="sub f-sum" id="filesSum"></p><ul class="files" id="files"></ul><div id="wPw"></div></div>
@@ -144,13 +143,14 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     <div class="av-lhead"><h2>플랫폼별 월 합계</h2><span class="sub" id="period"></span><span class="sp"></span><label class="sel" id="monWrap" hidden>파일 달 <select id="monSel"></select></label><button type="button" class="btn" id="csvTab" hidden>표 CSV</button><button type="button" class="btn" id="csvBtn" hidden>확인할 예약 CSV</button></div>
     <div id="verdict"></div><div id="memUse"></div>
     <div id="dayBox" hidden></div><!-- 일자 표가 없을 때(예약표 파일 방식 · 다른 달 체크인) 그날 펼침 자리 -->
-    <p class="sub pl-cmp" id="cmpLine" hidden>엔진 합계(그 달 귀속<span id="cmpB"></span>) — 예약표 <b id="tSheet">0</b> · 플랫폼 <b id="tPlat">0</b> · 차이 <b id="tCmp">0</b><span id="cmpR"></span></p>
+    <p class="sub pl-cmp" id="cmpLine" hidden>대조한 예약 합계(그 달 몫<span id="cmpB"></span>) — 예약표 <b id="tSheet">0</b> · 플랫폼 <b id="tPlat">0</b> · 차이 <b id="tCmp">0</b><span id="cmpR"></span></p>
     <div id="notes"></div>
     <ul class="probs pl" id="probs"></ul>
     <div id="wMore"></div>
     <div class="av-okline" id="okline" hidden><b>✓ 그 달 플랫폼 파일 범위에서 확인할 예약이 없습니다</b>파일이 없는 플랫폼은 「파일 없음」 — 그 파일을 올리면 다시 계산합니다</div>
     <div class="save" id="save"></div>
-    <div class="av-foot"><span>예약표 = 그 달 밤(투숙일) 금액 · 플랫폼 파일 = 엔진이 계산한 그 달 귀속 금액 · 차이 = 예약표 − 플랫폼 파일 · 예약번호는 뒤 4자리만</span><span class="sp"></span><span>같은 파일 묶음은 다시 저장하지 않음(지문)</span></div>
+    <p class="av-foot" id="est25" hidden></p>
+    <details class="av-foot av-how"><summary>계산 기준</summary><p id="srcRule">허용차 <span id="tolTxt">0</span>원</p><p>플랫폼 파일 = 그 달에 묵은 밤만큼의 금액 · 차이 = 예약표 − 플랫폼 파일 · 월 대조는 예약 · 달을 넘긴 예약 · 합계 세 가지가 모두 맞아야 정상입니다</p><p>일자별 금액 = 시트 날짜 열과 같음(연박은 금액이 적힌 칸 날짜에 전액)</p><p id="lineAll"></p><p>예약번호는 뒤 4자리만 보이고 손님 이름 · 연락처는 없습니다 · 같은 파일은 다시 저장하지 않습니다</p></details>
   </section>
   <!-- 2026-12-21 대표 지시("세로 표로 진행"): 일자별 금액(날짜 줄, 맨 아래 월 합계, 날짜 → 그날 일일 정산) -->
   <section class="card" id="amtCard" hidden>
@@ -209,6 +209,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("syncLine").textContent = y && F.cls ? "! " + F.text : y ? "✓ " + SettleSheet.ago(F.at || st.sync.synced) + " — 그 달 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"
       : "! 예약표 연동 자료를 쓸 수 없습니다(" + ((st.sync && st.sync.err) || "확인 중") + ") — 예약표 파일을 플랫폼 파일과 함께 올려 주세요";
     $("syncLine").className = "sub" + (y && !F.cls ? "" : " warnTxt");
+    $("syncLine").hidden = !!(y && !F.cls);   // 520: 정상이면 맨 위 기준 시각과 같은 말이라 숨김
     asOf(y ? F.at || st.sync.synced : 0, $("amtMon").value || SettleSheet.kstYm());
     $("srcSheet").innerHTML = y ? `<span class="av-dot ${F.cls}"></span>연동 · ${A.esc(F.miss.length ? F.miss.join(" · ") + " 자료 없음" : F.old.length ? F.old.join(" · ") + " 반영" : SettleSheet.ago(F.at || st.sync.synced))}` : `<span class="av-dot w"></span>연동 없음 — 파일 함께`;
   }
@@ -236,10 +237,10 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const more = $("msMore"); if (more) st.msOpen = more.open;   // 펼침은 다시 그리기 직전에 읽는다 — toggle 알림은 늦게 와서 그 사이 다시 그리면 닫혔다
     $("msCard").hidden = false; $("msH").textContent = `${+ym.slice(5, 7)}월 매출${BLD() === "all" ? "" : " · " + SettleBld.label(BLD())}`; $("msBody").innerHTML = (st.noYm || "") + SettleMonthSales.html(st.sync.parts, ym, BLD(), { prev: prevOf(ym), open: st.msOpen }); $("amtYm").textContent = ym;
     $("amtCard").hidden = false;
-    $("amtSub").textContent = SettleSheet.ago(SettleSheet.fresh(st.sync, [ym], BLD()).at || st.sync.synced) + " · 시트 날짜 열과 같은 기준(연박은 금액이 적힌 칸 날짜에 전액) · 날짜를 누르면 그날 불일치가 아래로 펼쳐집니다" + (hidW ? ` · 예약표에서 숨긴 줄 ${won(hidW)}은 뺐습니다` : "");
+    $("amtSub").textContent = SettleSheet.ago(SettleSheet.fresh(st.sync, [ym], BLD()).at || st.sync.synced) + " · 날짜를 누르면 그날 고칠 예약이 펼쳐집니다" + (hidW ? ` · 예약표에서 숨긴 줄 ${won(hidW)}은 뺐습니다` : "");
     const dayL = SettleLedger.sheetByCheckin(vis, ym + "-01", ym + "-31", chKey, BLD()), dayT = d => Object.values(dayL[d] || {}).reduce((a, e) => a + (e.sheet || 0), 0), dayS = SA.days.reduce((a, d) => a + dayT(d), 0);
     $("amtTot").innerHTML = `월 합계 ${won(dayS)} · ${SA.nights.toLocaleString("ko-KR")}박` + (st.asOf ? ` <span class="asof-s${st.asOf.old ? " w" : ""}">예약표 ${st.asOf.at} 기준</span>` : "");
-    { const X = SettleDayMon.explain(vis, ym, BLD(), SA.total, chKey); st.dm = X; $("dmLine").hidden = !X; $("dmLine").innerHTML = SettleDayMon.line(X); }   // 결정 462
+    { const X = SettleDayMon.explain(vis, ym, BLD(), SA.total, chKey); st.dm = X; $("dmLine").hidden = !X || !X.diff && !X.rest; $("dmLine").innerHTML = SettleDayMon.line(X); }   // 결정 462
     drawSelf(ym, SA);
     // 날짜마다: 완료 상태(D — 그날 체크인 예약) + 자체 점검 줄(그 밤)
     const flag = {};
@@ -387,7 +388,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("wMore").innerHTML = showP ? SettleWings.moreHtml(r.wings, x => (x.d || "").slice(0, 7) === r.M && (B === "all" || !x.room || (B === "annex") === /신관/.test(x.room))) : "";
     I.restore($("probs"), keep, r);
     st.list = list; st.unit = SA ? "박" : "건"; $("csvTab").hidden = !list.length || !!(st.me && st.me.legacy);
-    $("period").textContent = `· ${ym}` + (B !== "all" ? " · " + SettleBld.label(B) : "") + (r && r.M !== ym ? ` · 올린 파일은 ${r.M} 달` : "") + (r ? ` · 허용차 ${st.tol.toLocaleString("ko-KR")}원 · 예약표 = ${st.loaded && st.loaded.source === "sync" ? "연동 자료" : "올린 파일"}` : " · 그 달 플랫폼 파일을 올리면 옆 칸이 채워집니다");
+    $("period").textContent = `· ${ym}` + (B !== "all" ? " · " + SettleBld.label(B) : "") + (r && r.M !== ym ? ` · 올린 파일은 ${r.M} 달` : "") + (r ? "" : " · 그 달 플랫폼 파일을 올리면 옆 칸이 채워집니다");
     // 재검수 ③: 대조한 예약이 있고, 자료 부족이 「파일 없음」뿐이고, 합계 검산도 맞을 때만 — 대조하지 못한 것을 「확인할 예약 없음」으로 보이지 않게
     $("okline").hidden = !(showP && !r.J.wait.length && !r.problems.filter(p => inB(p) || !p.bld).length && chs.some(c => c.n_ok) && !SettleInfile.why(r.lines).length && !r.open && !r.miss.filter(inB).length && r.lack.every(g => g.kind === "nofile") && r.s3.identityOk && r.s3.bookOk !== false);
     // 플랫폼 줄에 「설명 안 됨」이 남았으면(월 합계라 날짜를 모름) 판정 줄에 밝히고 끝난 것으로 보이지 않게
@@ -432,7 +433,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   async function take(list) {
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    $("errs").innerHTML = ""; SettleDirect.setFiles([]); st.res = null; st.day = null; st.open = null; $("verdict").innerHTML = ""; $("notes").innerHTML = ""; $("cmpLine").hidden = true; $("save").innerHTML = ""; $("csvBtn").hidden = true; F.reset("m"); F.reset("day"); $("filesSum").innerHTML = ""; drawLedger(); $("files").innerHTML = '<li><span class="k">파일 읽는 중…</span></li>';
+    $("errs").innerHTML = ""; SettleDirect.setFiles([]); st.res = null; st.day = null; st.open = null; $("verdict").innerHTML = ""; $("est25").hidden = true; $("notes").innerHTML = ""; $("cmpLine").hidden = true; $("save").innerHTML = ""; $("csvBtn").hidden = true; F.reset("m"); F.reset("day"); $("filesSum").innerHTML = ""; drawLedger(); $("files").innerHTML = '<li><span class="k">파일 읽는 중…</span></li>';
     const was = st.files; st.files = [];
     try { for (const f of list) { const buf = await f.arrayBuffer(); st.files.push({ name: f.name, bytes: new Uint8Array(buf), sha256: await SettleStore.sha256(buf), at: f.lastModified || 0 }); } }
     catch (e) { showErr(["파일을 읽지 못했습니다 — " + (e.message || e)]); return; }
@@ -496,14 +497,15 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   function draw(r) {
     $("resCard").hidden = false;
     const src = st.loaded && st.loaded.source === "sync" ? "연동 자료" : "올린 파일";
-    $("period").textContent = `· ${r.M} · 허용차 ${st.tol.toLocaleString("ko-KR")}원 · 대조 예약 ${r.nCmp}건 · 예약표 = ${src}`;
+    $("period").textContent = `· ${r.M} · 대조 예약 ${r.nCmp}건`;
     $("srcRange").innerHTML = `<span class="av-dot"></span>${A.esc(r.M)} · 체크인 기준`;
-    $("srcRule").innerHTML = `<span class="av-dot"></span>허용차 <span id="tolTxt">${st.tol.toLocaleString("ko-KR")}</span>원 · ${A.esc(SettlePlatDefs.rateText(r.rates))} · 엔진 ${A.esc(r.engine_ver || "")}`;
+    { const t = SettlePlatDefs.est25(r.rates); $("est25").textContent = t; $("est25").hidden = !t; }
+    $("srcRule").innerHTML = `허용차 <span id="tolTxt">${st.tol.toLocaleString("ko-KR")}</span>원 · ${A.esc(SettlePlatDefs.rateText(r.rates))} · 계산 판 ${A.esc(r.engine_ver || "")}`;
     const ok = r.verdict === "ok";
     if (ok) steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음(결과는 저장됨)");
     else steps(1, "파일 올림", r.problems.length ? `확인할 예약 ${r.problems.length}건 보기` : "노란 줄(확인 필요) 읽기", r.problems.length ? "예약표를 고친 뒤 파일 다시 올리기" : r.J.wait.length ? r.J.fix : `직접 확인 ${r.open}건 — 표에서 [직접 확인함]`);   // 다음 할 일도 같은 판정(settle/judge.js)에서
     // ② 판정
-    const why = [r.open ? `대조 방법이 없는 예약 직접 확인 ${r.open}건 남음` : "", r.J.why, r.s1 ? "" : "예약 단위 차이가 있습니다"].filter(Boolean).join(" · ");
+    const why = [r.open ? `대조 방법이 없는 예약 직접 확인 ${r.open}건 남음` : "", r.problems.length ? r.J.wait.map(x => x.t).filter(t => !/합계 차액|합계 역검산/.test(t)).join(" · ") : r.J.why].filter(Boolean).join(" · ");
     st.why = why;
     // 대조한 예약 합계(엔진, 그 달 귀속) — 표의 「예약표」 칸은 그 달 밤 금액 전체라 다를 수 있음
     const notes = st.loaded && st.loaded.pick ? SettleFilePick.note(st.loaded.pick) : [];
@@ -534,8 +536,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       { const cd = cs ? cs.reduce((a, c) => a + c.diff, 0) : r.totals.diff, ul = r.lacks.filter(x => x.unit && (B === "all" || x.bld === B)).reduce((a, x) => a + (x.sheet || 0) - (x.plat || 0), 0), x = st.tdiff == null ? 0 : Math.round(st.tdiff - (cd - ul)); $("cmpLine").hidden = Math.abs(x) < 1; $("tCmp").textContent = signWon(cd); /* 표의 차이 합 = 엔진 차이(대조 못 한 파일 줄 빼고)이면 이 줄은 필요 없음 */ $("cmpR").textContent = x ? ` · 표의 차이 합과 ${signWon(x)} 맞지 않습니다 — 플랫폼 줄의 「설명 안 됨」을 확인해 주세요` : ""; }
       if (!cs) {
         if (r.nCmp) { diff = st.tdiff == null ? r.totals.diff : st.tdiff; label = "대조한 것끼리 금액 차 합(예약표 − 플랫폼)"; }   // 대조 0건이면 「차이 0원」이라고 하지 않음
-        sub = r.verdict === "ok" ? `월 대조 정상 완료 · 대조 예약 ${r.nCmp}건${st.dx.length ? ` · 직접 확인함 ${st.dx.length}건` : ""} · 판정 3단계(예약 · 월 경계 · 합계) 모두 통과` : "월 대조 " + (r.problems.length ? "확인할 예약 " + r.problems.length + "건(" + SettleJudge.tally(r.problems).text + ")" : "확인 필요") + (st.why ? " · " + st.why : "");
-        { const t = SettleJudge.text(r.lines, "예약"), ln = r.lacks.filter(x => !x.unit).length; sub += (t ? " · " + t : "") + (ln ? ` · 예약표에만 있어 대조 못 함 ${ln}건` : ""); }
+        sub = r.verdict === "ok" ? `월 대조 정상 완료 · 대조 예약 ${r.nCmp}건${st.dx.length ? ` · 직접 확인함 ${st.dx.length}건` : ""}` : "월 대조 " + (r.problems.length ? "확인할 예약 " + r.problems.length + "건(" + SettleJudge.tally(r.problems).text + ")" : "확인 필요") + (st.why ? " · " + st.why : "");
+        { const t = SettleJudge.text(r.lines, "예약"), ln = r.lacks.filter(x => !x.unit).length; $("lineAll").textContent = t; sub += (t && !SettleJudge.clean(r.lines) ? " · " + t : "") + (ln ? ` · 예약표에만 있어 대조 못 함 ${ln}건` : ""); }
         if (kind === "ok" && (r.open || !r.nCmp || !r.s3.identityOk || r.s3.bookOk === false || !r.s3.lackOk || r.J.wait.length)) kind = "wait";   // 날짜는 다 끝났어도 합계 역검산 · 월 집계 칸 · 자료 부족이 남음
       } else {
         const pb = r.problems.filter(p => p.bld === B).length, pn = r.problems.filter(p => !p.bld).length;
@@ -561,8 +563,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const src = st.loaded && st.loaded.source === "sync" ? "연동 자료" : "올린 파일";
     const w3 = r.wings ? SettleWings.rowTxt(p, r.wings) : "", ev = A.evidence(["칸", "예약표", "플랫폼 파일", "차이"].concat(w3 ? ["윙스"] : []), [
       ["예약번호 뒤 4자리", A.last4(p.resNo), A.last4(p.resNo), ""], ["객실", roomTxt(p.rooms) || "—", "", ""], ["체크인 ~ 체크아웃", (p.checkin || "—") + (p.checkout ? " ~ " + p.checkout : ""), "", ""],
-      [r.M + " 귀속 금액", p.wings && !p.sheet && !p.plat ? "—" : won(p.sheet), p.wings && !p.sheet && !p.plat ? "—" : won(p.plat), p.diff ? signWon(p.diff) : ""], ["판정", p.label + (p.boundary ? " · 월 경계" : ""), "", ""]].concat(w3 ? SettleWings.evRows(p, r.wings) : []).map(x => (w3 ? x.concat(["", ""]).slice(0, 5) : x)),
-      "예약표 " + src + " · " + (p.ch || "채널 없음") + " 파일" + (p.why ? " · 엔진 근거: " + p.why : ""));
+      [+r.M.slice(5) + "월 몫 금액", p.wings && !p.sheet && !p.plat ? "—" : won(p.sheet), p.wings && !p.sheet && !p.plat ? "—" : won(p.plat), p.diff ? signWon(p.diff) : ""], ["판정", p.label + (p.boundary ? " · 월 경계" : ""), "", ""]].concat(w3 ? SettleWings.evRows(p, r.wings) : []).map(x => (w3 ? x.concat(["", ""]).slice(0, 5) : x)),
+      "예약표 " + src + " · " + (p.ch || "채널 없음") + " 파일" + (p.why ? " · 까닭: " + p.why : ""));
     return `<li data-i="${id}" class="pl-sub${p.soft ? " soft" : ""}">
         <div class="av-row"><span class="c c1">└ ${esc((p.checkin || "—").slice(5).replace("-", "/"))} · ${esc(roomTxt(p.rooms) || "—")}</span><span class="c c2">${esc(kindOf(p)[0])}${p.boundary ? " · 월 경계" : ""}</span><span class="c c3">${esc(A.last4(p.resNo))}</span>
           <span class="c why">${p.wings && !p.sheet && !p.plat && w3 ? "" : `예약표 ${won(p.sheet)} ↔ 파일 ${won(p.plat)}`}${w3}</span><span class="c r">${p.diff ? `<span class="x">${signWon(p.diff)}</span>` : "0"}</span><span class="c fix">고칠 곳 <b>${esc(p.fix || kindOf(p)[1])}</b></span></div>
@@ -612,7 +614,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       for (const f of L.files.filter(f => f.kind !== "nomethod")) await S.api.putFile({ kind: f.kind === "sheet" ? "sheet" : f.kind === "wings" ? "sdb" : "platform", sha256: f.sha256, name: f.name, rows: f.rows, total: null });
       await S.api.putRun({ kind: "month", period: r.M, files_key: key, engine_ver: r.engine_ver, status: r.status },
         r.channels.map(c => ({ channel: c.channel, sheet_total: Math.round(c.sheet_total), platform_total: Math.round(c.platform_total), diff: Math.round(c.diff), n_all: c.n_all, n_ok: c.n_ok, n_mismatch: c.n_mismatch, n_missing: c.n_missing, n_dup: c.n_dup })));
-      box.innerHTML = '<span class="saved">✓ 결과 저장됨(파일 지문 · 채널별 합계만)</span>';
+      box.innerHTML = '<span class="saved">✓ 결과 저장됨</span>';
     } catch (e) { box.innerHTML = `<span class="failed">! ${esc(e.message)}</span><button type="button" class="btn" id="retry">다시 보내기</button>`; $("retry").onclick = async () => save(await SettleStore.ready(), true); }
   }
   window.__settleMonthTake = take;

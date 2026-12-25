@@ -178,6 +178,8 @@
   // 끝수만 다르다고 본 예약의 크기(번호 → 원) — 차이 풀이(settle/cover.js)가 「설명 안 됨」 대신 「허용차 안 차이」로 적는다
   const snaps = () => { const m = new Map(); groups().forEach(g => { const d = Math.abs(sum(g.rows, r => r.snap || 0)); if (d) g.rows.forEach(r => nos(r).forEach(k => m.set(k, d))); }); return m; };
   //   ends = 끝수가 다른데 맞다고 본 예약(부킹 1원, 익스는 엔진의 요율 허용 폭) — 숨은 허용이 없게 늘 센다. endV = 크기의 합
+  // 화면에 늘 보이는 한 줄: 25%는 파일에 적힌 값이 아니라 예약표에 맞춰 고른 추정(원칙 8). 없으면 빈칸
+  const est25 = o => (o && o.n25 ? `익스피디아 ${o.n25}건은 수수료 ${RATES[EX][1]}%로 맞춘 추정입니다` : "");
   const rateText = o => { const b = RATES[BK], l = b[b.length - 1]; return `수수료 부킹 ${l.pct}%(${+l.from.slice(5, 7)}/${+l.from.slice(8)} 예약부터) · ${b[b.length - 2].pct}%(그 전), 익스피디아 ${RATES[EX].join("% · ")}%` + (o ? ` · 익스 ${RATES[EX][1]}% 예약 ${o.n25}건 ${Math.round(o.v25).toLocaleString("ko-KR")}원` + ` · 끝수만 달라 맞다고 본 예약 ${o.ends}건 합 ${Math.round(o.endV).toLocaleString("ko-KR")}원` + (o.noRate ? ` · 예약일 없는 부킹 ${o.noRate}줄은 파일 수수료로` : "") : ""); };
 
   // 엔진의 예약번호 찾기는 에어비앤비 코드(HM…)를 모른다 → 메모에 올린 파일의 코드가 실제로 적혀 있으면 그 번호로(없는 번호를 지어내지 않음). 예약표 파일 · 연동 자료 모두
@@ -203,5 +205,5 @@
   const day0 = E.runDay, mon0 = E.runMonth;
   E.runDay = o => { const L = (o && o.sheetRows) || E.state().sheetRows; airCells(L); expediaCells(L); expediaRate(o && o.tolerance); return day0(Object.assign({}, o, { sheetRows: rateFirst(L) })); };
   E.runMonth = (M, tol) => { airCells(null); expediaCells(null); expediaRate(tol); return mon0(M, tol); };
-  G.SettlePlatDefs = { isAirbnb, airbnb, RATES, rateNote, rateSum, snaps, rateText, tidy, sign };
+  G.SettlePlatDefs = { isAirbnb, airbnb, RATES, rateNote, rateSum, snaps, est25, rateText, tidy, sign };
 })(typeof window !== "undefined" ? window : globalThis);

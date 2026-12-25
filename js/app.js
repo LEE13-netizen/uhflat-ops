@@ -2615,6 +2615,18 @@
   //   2026-12-25: 글자 크기를 재지 않고 칸 너비로 정함 — Safari 「최소 글꼴 크기」를 켠 맥에서는 글자가 줄지 않아(늘 12px 등) "읽을 수 있음"으로 보고 두 동을 그렸고, 줄지 않은 글자가 좁은 칸에서 잘렸다(대표 화면). 43.2px = 예전 글자 7.5px과 같은 자리
   const CC_CELL = 43.2;
   let ccOneT = false, ccBad = 0;
+  // 2026-12-25 Ops: 한 동 보기(낮은 칸)의 성함 · 타입 · 청소 단계 자리 = 호수 옆 → 상태 옆 → 칸이 높으면 아래 줄 → 그래도 안 들어가면 호수 옆에 줄여서, 40px도 없으면 뺌(결정 263 · 328). 실제 글자 너비로 재서 정함
+  function ccNames() {
+    const L = [...document.querySelectorAll("#view .fpw.cc1b .fpc.blk .fpnm")]; if (!L.length) return;
+    L.forEach(e => { e.classList.remove("nmA", "nmB", "nmC"); e.style.cssText = "display:block;position:absolute;visibility:hidden;max-width:none;overflow:visible"; });
+    const wd = e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
+    const M = L.map(e => { const c = e.parentElement, C = c.getBoundingClientRect(), n = wd(c.querySelector(".fpn")), w = c.querySelector(".fpw2"), wr = w.getBoundingClientRect(), wx = w.querySelector(".fpwx"), s = wx && parseFloat(getComputedStyle(wx).fontSize) === 0 ? wx.getBoundingClientRect() : wd(w), b = c.querySelector(".ccbdg"), B = b && b.getBoundingClientRect(), me = wd(e).width, R = C.right - 3;
+      const free = (y0, y1) => B && B.top < y1 && B.bottom > y0 ? B.left - 2 : R, top = e => e - C.top - c.clientTop, left = x => x - C.left - c.clientLeft;
+      if (n.right + 5 + me <= free(n.top, n.bottom)) return ["nmA", left(n.right + 5), top(n.top + (n.height - 13.2) / 2)];
+      if (wr.height < 16 && s.right + 4 + me + 8 <= free(wr.top, wr.bottom)) return ["nmB", left(s.right + 4), top(wr.top)];
+      return wr.bottom + 13 <= C.bottom - 3 && wr.left + Math.min(me, 40) <= free(wr.bottom, wr.bottom + 13) ? ["nmC", 0, 0] : free(n.top, n.bottom) - n.right - 5 >= 40 ? ["nmA", left(n.right + 5), top(n.top + (n.height - 13.2) / 2), free(n.top, n.bottom) - n.right - 5] : null; });   // 아주 긴 이름은 호수 옆에 들어가는 만큼(…)
+    L.forEach((e, i) => { const m = M[i]; e.style.cssText = m && m[0] !== "nmC" ? `left:${m[1].toFixed(1)}px;top:${m[2].toFixed(1)}px${m[3] ? `;max-width:${Math.floor(m[3])}px;overflow:hidden` : ""}` : ""; if (m) e.classList.add(m[0]); });
+  }
   function ccOneFit() {
     const el = $("view") && $("view").querySelector(".fpw.cc .opsscroll"); if (ccOneT || !el || !st.ccNeed || !el.clientWidth || fpPhone()) return;
     const W = el.clientWidth, tiny = () => { const F = [...el.querySelectorAll(".fpc.blk")].map(e => e.getBoundingClientRect().width).filter(Boolean); return F.length > 0 && Math.min(...F) < CC_CELL; };
@@ -2625,7 +2637,7 @@
     st.ccOne = one; ccOneT = true; try { render(); } finally { ccOneT = false; }
     if (!one) ccOneFit();   // 두 동으로 그려 보고 글자가 작으면 바로 다시 한 동(화면에 보이기 전)
   }
-  if (window.ResizeObserver && $("view")) new ResizeObserver(() => { if (st.tab === "center" && ccMode() === "map") ccOneFit(); }).observe($("view"));
+  if (window.ResizeObserver && $("view")) new ResizeObserver(() => { if (st.tab === "center" && ccMode() === "map") { ccOneFit(); ccNames(); } }).observe($("view"));
   // 「같이」 배치도의 처음 자리(재검수 N3): 도면은 그대로 두고, 우리 객실이 밖에 있으면 첫 객실로 옮겨 놓는다. 가로는 층마다(직원이 민 자리는 기억), 세로는 동이 바뀌거나 층 칩을 눌렀을 때만
   function ccSeat(force) {
     const V = $("view"), top = V && V.querySelector(".cctopb"); if (!top) return;
@@ -10893,7 +10905,7 @@
     if (rqFocus && $(rqFocus)) { const i = $(rqFocus); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     if (st.tab === "board" && st.bMode === "plan" && !st.bf) initPlan();
     if (st.tab === "board" && st.bMode === "fp") fpTopWatch(); else if (!(cc && document.body.classList.contains("heroon"))) fpSheetClose();   // 새 배치(휴대폰)도 성함 카드를 쓴다 — 다른 직원의 일로 다시 그려도 보던 카드는 그대로
-    if (cc && !bGate) { ccSeat(); ccOneFit(); } else st.ccSeatB = "";
+    if (cc && !bGate) { ccSeat(); ccOneFit(); ccNames(); } else st.ccSeatB = "";
     if ($("dlg").open && st.openId) openTask(st.openId, true);
     else if ($("dlg").open && st.openRoomId) openRoom(st.openRoomId, true);
     if (st.prefill && st.tab === "work" && ($("fRoom") || $("dqNo"))) {

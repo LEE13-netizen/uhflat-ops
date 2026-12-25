@@ -4973,7 +4973,7 @@ function csSheet_(cols, headRow, dates, body) {
   return { ws: ws, timeval: timeval };
 }
 var CS_TYPE = { 'Family Suite': 'FS', 'Family Twin': 'FT', 'Standard Twin': 'ST', 'Studio Double': 'SD' };
-var CS_WHY = { '': '', '청소 안 함 표현': 'neg', '시간 기입 없음': 'time', '노쇼': 'noshow', '정비X 표기': 'x', '추가건 표시(시간 없음)': 'add', '일부 공간만 청소 제외': 'part', '청소유형 없음': 'nokind' };
+var CS_WHY = { '': '', '청소 안 함 표현': 'neg', '시간 기입 없음': 'time', '노쇼': 'noshow', '정비X 표기': 'x', '추가건 표시(시간 없음)': 'add', '일부 공간만 청소 제외': 'part', '청소유형 없음': 'nokind', '완료 칸 「누락」': 'omit' };
 // 엔진 결과(한 동) → 보낼 줄. 엔진의 안내 글 · 메모 · 모르는 종류의 글자는 넣지 않고 코드만
 function csPack_(d, day, timeval) {
   var iss = d.issues.map(function (x) { var code = x.code === 'other' && /^"준비\s*완료"/.test(x.text) ? 'ready' : x.code; return [code, x.room, x.row]; });
@@ -5027,7 +5027,7 @@ function csRead_(props, get, day) {
   if (H.tabs.tab) { try { tab = csTab_(CL, got.tab, day.slice(0, 7)); } catch (e) { tab = { main: {}, annex: {}, odd: {} }; } }
   ['main', 'annex'].forEach(function (b) {
     if (out.codes[b]) return;
-    var S = csSheet_(cols[b], got[b + '.h'][0], got[b + '.d'], body[b]), d = CL.parseCleanSheet(S.ws, b);
+    var S = csSheet_(cols[b], got[b + '.h'][0], got[b + '.d'], body[b]), d = CL.omit(S.ws, CL.parseCleanSheet(S.ws, b));
     if (d.error) { out.codes[b] = 'header'; return; }
     out.parts[b] = csPack_(d, day, S.timeval); out.parts[b].tab = tab[b]; if ((tab.odd[b] || []).length) out.parts[b].odd = tab.odd[b];
   });
@@ -5628,7 +5628,7 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.clean = CL;
 })(typeof window !== "undefined" ? window : globalThis);
 // ==== 청소 엔진 사본 끝
 // ==== 청소 정산 탭 고르기 사본 시작 — 자동 생성(tools/deploy/gsheet-settle-build.js), 손으로 고치지 않는다. 원본 js/settle/clean-tab.js
-/* 청소 「정산」 탭에서 읽을 표 고르기 — 엔진(js/settle/clean.js parseSettleSheet)에 넘기기 전에 부른다.
+/* 청소 정산 엔진 앞뒤에 붙이는 규칙 두 가지: ① 「정산」 탭에서 읽을 표 고르기(pick) ② 완료 칸 「누락」(omit, 아래). ① — 엔진(js/settle/clean.js parseSettleSheet)에 넘기기 전에 부른다.
    왜(2026-12-25): 엔진은 날짜 줄 아래에 같은 이름의 줄이 있으면 모두 더한다. 실제 탭(10 · 11 · 12월)에는 같은 날짜 표가 두 벌 있다 —
      위 = 청소 · 전체 · 재실을 나눈 표, 아래 = 전체를 청소에 합친 청구용 표. 둘을 더해 건수 · 배달이 두 배가 됐다.
    규칙: 줄 이름에 청소 · 전체 · 재실이 다 있는 표(나눈 표)만 읽는다. 자리(위 · 아래)로 고르지 않는다.
@@ -5674,8 +5674,23 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.clean = CL;
     });
     return { ws: out, odd };
   }
-  G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.cleanTab = { pick };
+  // 완료 칸이 「누락」인 방(대표 결정 515 = 가, 2026-12-25): 건수 · 금액에서 빼고 「확인 필요」로. 엔진이 센 방만 바꾼다(이미 뺀 방은 그대로)
+  //   「누락」으로 시작하면(앞뒤 공백 · "누락 확인"처럼 뒤에 붙은 글 포함) 누락, "완료"가 함께 있으면 아님. 다른 글자(미퇴실 · 연장 · 빈칸 등)는 예전 그대로 센다
+  const OMIT = "완료 칸 「누락」", isOmit = v => /^누락/.test(String(v === null || v === undefined ? "" : v).trim()) && !/완료/.test(String(v));
+  function omit(ws, d, XLSX) {
+    if (!d || !d.list || !ws || !ws["!ref"]) return d;
+    const U = XLSX.utils, R = U.decode_range(ws["!ref"]), at = (r, c) => { const x = ws[U.encode_cell({ r, c })]; return x ? x.v : ""; }; let k = -1;
+    for (let r = 0; r <= Math.min(R.e.r, 40) && k < 0; r++) { const h = {}; for (let c = 0; c <= Math.min(R.e.c, 40); c++) h[String(at(r, c) || "").trim()] = c; if ("호수" in h && "객실구분" in h && "청소" in h) k = h["청소"]; }
+    if (k < 0) return d;
+    d.list.forEach(x => {
+      if (x.status !== "count" || !isOmit(at(x.row - 1, k + 2))) return;
+      x.status = "skip"; x.reason = OMIT; x.review = false; d.counts[x.type][x.kind]--; d.skipped[x.type][x.kind]++;
+      d.issues.push({ code: "omit", room: x.room, row: x.row, type: x.type, kind: x.kind, text: "완료 칸이 「누락」 — 청구에서 뺌(결정 515). 실제로 정비했으면 판정 상세에서 인정" });
+    });
+    return d;
+  }
+  G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.cleanTab = { pick, omit, OMIT };
 })(typeof window !== "undefined" ? window : globalThis);
 // ==== 청소 정산 탭 고르기 사본 끝
-  return Object.assign({ pickTab: function (ws) { return window.OPS.Settle.cleanTab.pick(ws, window.OPS.Settle.clean, XLSX); } }, window.OPS.Settle.clean);
+  return Object.assign({ pickTab: function (ws) { return window.OPS.Settle.cleanTab.pick(ws, window.OPS.Settle.clean, XLSX); }, omit: function (ws, d) { return window.OPS.Settle.cleanTab.omit(ws, d, XLSX); } }, window.OPS.Settle.clean);
 }

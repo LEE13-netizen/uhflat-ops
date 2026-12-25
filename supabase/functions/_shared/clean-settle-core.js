@@ -5,8 +5,8 @@
   "use strict";
   const YMD = /^\d{4}-\d{2}-\d{2}$/, YM = /^\d{4}-(0[1-9]|1[0-2])$/, ROOM = /^\d{3,4}$/, ISO = /^\d{4}-\d{2}-\d{2}T[\d:.]{5,15}Z$/, ID = /^[A-Za-z0-9_-]{8,100}$/;
   const TYPES = { main: ["A", "B-1", "B", "C", "D"], annex: ["FS", "FT", "ST", "SD"] }, KINDS = ["청소", "전체", "재실"];
-  const WHY = ["", "neg", "time", "noshow", "x", "add", "part", "nokind"];
-  const ISS = ["dup", "nokind", "other", "ready", "notype", "skip", "skipdone", "xdone", "delivery", "timeval"];
+  const WHY = ["", "neg", "time", "noshow", "x", "add", "part", "nokind", "omit"];
+  const ISS = ["dup", "nokind", "other", "ready", "notype", "skip", "skipdone", "xdone", "delivery", "timeval", "omit"];
   const CODES = ["tab", "header", "gperm"];   // 읽지 못한 까닭(옛 자료는 그대로 두고 표시만)
   class Bad extends Error { constructor(m) { super(m); this.code = "shape"; } }
   const need = (c, m) => { if (!c) throw new Bad(m); };

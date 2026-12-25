@@ -68,7 +68,8 @@
     scrub(wb);
     const E = CL(), tn = wb.SheetNames.find(n => /^정산$/.test(String(n).trim()) && wb.Sheets[n]), pk = tn ? G.OPS.Settle.cleanTab.pick(wb.Sheets[tn], E, G.XLSX) : null;   // 같은 날짜 표가 두 벌인 정산 탭: 나눈 표 하나만(js/settle/clean-tab.js)
     if (pk) wb.Sheets[tn] = pk.ws;
-    const r = E.readWorkbook(wb), msgs = [], warn = [];
+    const r = E.readWorkbook(wb); BL.forEach(b => { const n = wb.SheetNames.find(x => new RegExp("^청소표\\s*\\(\\s*" + (b === "main" ? "본관" : "신관") + "\\s*\\)$").test(String(x).trim())); if (n) G.OPS.Settle.cleanTab.omit(wb.Sheets[n], r[b], G.XLSX); });   // 완료 칸 「누락」(결정 515)
+    const msgs = [], warn = [];
     if (pk && (pk.odd.main.length || pk.odd.annex.length)) warn.push(`정산 탭 모양 확인: 청소 · 전체 · 재실을 나눈 표를 하나로 정하지 못한 날 ${new Set(pk.odd.main.concat(pk.odd.annex)).size}일은 정산 탭 숫자를 읽지 않았습니다`);
     let lastDay = null;
     const fm = String(fileName).match(/(?:^|\D)(0[1-9]|1[0-2])([0-3]\d)(?=\D|$)/);
@@ -193,7 +194,7 @@
   }
   // 확인 필요(na/와 같은 묶음: 배달 후보 · 정비 미실시 설명은 따로)
   function needs(book, day) {
-    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !((x.code === "nodeliv" || x.code === "reread") && (!delivOn(book, b) || ![undefined, null, ""].includes((book.delivery[day] || {})[b]))) && !(x.code === "skipdone" && book.ovr[rkey(day, b, x.room)])).map(x => Object.assign({ b }, x)).concat(((book.gaps || {})[day] || {})[b] ? [Object.assign({ b, code: "norecb", room: "", row: "" }, book.gaps[day][b])] : []));
+    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !((x.code === "nodeliv" || x.code === "reread") && (!delivOn(book, b) || ![undefined, null, ""].includes((book.delivery[day] || {})[b]))) && !((x.code === "skipdone" || x.code === "omit") && book.ovr[rkey(day, b, x.room)])).map(x => Object.assign({ b }, x)).concat(((book.gaps || {})[day] || {})[b] ? [Object.assign({ b, code: "norecb", room: "", row: "" }, book.gaps[day][b])] : []));
   }
   // 확인 필요 "실 · 건" 수: 묶은 줄(호수 여러 개)은 방 수만큼 센다
   const needCount = list => (list || []).reduce((a, x) => a + (x.n || 1), 0);
@@ -315,9 +316,9 @@
   //   R = settle_clean_read(달): { list: { days, dup, checked_at } | null, rows: [{ date, bld, payload, src_modified, code }] }. 판정은 구글 안에서 같은 엔진(clean.js 사본)이 이미 했다 — 여기서는 코드를 말로 바꿀 뿐 다시 판정하지 않는다
   //   메모 글은 오지 않는다. 준비완료(결정 455)는 0원 · 확인 필요 아님. 배달 칸이 없는 청소표는 OPS 더티룸 표시(결정 43 · 49 · 231)를 쓴다(opsDirty)
   const SH_TYPE = { FS: "Family Suite", FT: "Family Twin", ST: "Standard Twin", SD: "Studio Double" };
-  const SH_WHY = { neg: "청소 안 함 표현", time: "시간 기입 없음", noshow: "노쇼", x: "정비X 표기", add: "추가건 표시(시간 없음)", part: "일부 공간만 청소 제외", nokind: "청소유형 없음" };
+  const SH_WHY = { neg: "청소 안 함 표현", time: "시간 기입 없음", noshow: "노쇼", x: "정비X 표기", add: "추가건 표시(시간 없음)", part: "일부 공간만 청소 제외", nokind: "청소유형 없음", omit: "완료 칸 「누락」" };
   const SH_ISS = { dup: "같은 호수가 두 번 나옵니다", nokind: "청소유형 비어 있음 — 집계 제외", other: "정산 탭에 없는 청소유형 — 집계 제외", notype: "객실구분을 정산 줄에 연결하지 못함 — 집계 제외", skip: "정비 미실시 — 단가 제외", delivery: "메모에 이불 · 침구 전달 표기 — 배달 후보",
-    skipdone: "완료 표시가 있는데 시간 기입이 없어 제외됨 — 실제로 정비했다면 판정 상세에서 인정하거나 청소표에 시간을 적어 주세요", xdone: "청소 칸은 정비X인데 완료 칸에 완료 — 어느 쪽이 맞는지 확인" };
+    omit: "완료 칸이 「누락」 — 청구에서 뺌(결정 515). 실제로 정비했으면 판정 상세에서 인정", skipdone: "완료 표시가 있는데 시간 기입이 없어 제외됨 — 실제로 정비했다면 판정 상세에서 인정하거나 청소표에 시간을 적어 주세요", xdone: "청소 칸은 정비X인데 완료 칸에 완료 — 어느 쪽이 맞는지 확인" };
   const SH_CODE = { tab: "청소표 탭을 찾지 못함", header: "청소표 머리글(12행)이 달라짐", gperm: "청소표를 읽을 권한 없음", shrink: "청소표 줄이 갑자기 절반 아래로 줄어 옛 자료를 그대로 둠" };
   function fromSheet(book, R, ym, days, opsDirty, today) {
     const list = R && R.list, has = new Set((list && list.days) || []), dup = new Set((list && list.dup) || []), by = {}; ((R && R.rows) || []).forEach(r => { by[r.date + "|" + r.bld] = r; });

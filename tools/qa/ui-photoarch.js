@@ -96,7 +96,7 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     const op = a.rows.find(r => /옷장 문 수리/.test(r.t)), lr = a.rows.find(r => /파란 우산/.test(r.t)), fr = a.rows.find(r => /창문 잠금 고장/.test(r.t));
     rec('③-3 줄: 무엇(완료 사진 · 분실물 · 고장 신고) · 상태(진행 중이면 그 상태) · 누가 · [📷 사진 보기]', !!op && /완료 사진 옷장 문 수리/.test(op.t) && /완료 대기/.test(op.t) && /최시설/.test(op.t) && op.btn === 't:topen001-1' && !!lr && /분실물 파란 우산/.test(lr.t) && /박하나/.test(lr.t) && lr.btn === 'l:lphoto0001', `${op && op.t} / ${lr && lr.t}`);
     rec('⑤ 고장 신고 사진은 볼 권한이 없으면 "📷 사진 있음"만(단추 없음)', !!fr && /고장 신고 창문 잠금 고장/.test(fr.t) && fr.span && !fr.btn, fr ? fr.t : '줄 없음');
-    rec('③-4 안내: 진행 중인 업무도 나온다 · 1년 뒤 지워진다 · 지운 사진 · 1년 지난 사진 · 사진 없는 기록은 없음', /진행 중인 업무 포함/.test(a.hint) && /1년/.test(a.hint) && /사진 보관함/.test(a.h2) && !a.rows.some(r => /오래된 수리|지운 사진 장갑|옛 기록 모자|사진 없는 수리/.test(r.t)), a.h2.replace(/\s+/g, ' ') + ' · ' + a.hint.slice(0, 60));
+    rec('③-4 안내: 진행 중인 업무도 나온다 · 1년 뒤 지워진다 · 지운 사진 · 1년 지난 사진 · 사진 없는 기록은 없음', /진행 중인 업무 사진 포함/.test(a.hint) && /1년/.test(a.hint) && /사진 보관함/.test(a.h2) && !a.rows.some(r => /오래된 수리|지운 사진 장갑|옛 기록 모자|사진 없는 수리/.test(r.t)), a.h2.replace(/\s+/g, ' ') + ' · ' + a.hint.slice(0, 60));
     // 부서 · 기간 · 호수
     rec('③-5 부서 칩: 모든 부서 · 프론트 · 키핑 · 시설(「📷 사진」에서만)', a.depts.join(' | ') === '모든 부서* | 프론트 | 키핑 | 시설', a.depts.join(' | '));
     await page.locator('#view [data-apd="HK"]').click(); await page.waitForTimeout(250); a = await arch(page);

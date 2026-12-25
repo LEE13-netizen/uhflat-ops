@@ -28,6 +28,8 @@ const over = page => page.evaluate(() => { const t = document.getElementById('op
       await goTab(page, 'work'); const t = await page.evaluate(() => document.getElementById('view').innerText);
       rec(`${w} 처리 대기: 뺀 설명문 0 · 「지금 할 일 ▶」 · [시작] · 이름은 그대로`, !GONE.test(t) && /지금 할 일 ▶/.test(t) && ['내가 처리할 것', '새로 옴', '진행 중', '완료 확인 대기', '다른 부서에 맡기기', '시작', '보관함'].every(x => t.includes(x)), (GONE.exec(t) || [''])[0]);
       if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${w}-work.png` });
+      await goTab(page, 'svc'); const c2 = await page.evaluate(() => { const T = document.querySelector('#ctCard table.ct'), r = [...T.querySelectorAll('tr[data-ctrow]')].filter(e => /퇴실 청소/.test(e.textContent)); return { head: [...T.querySelectorAll('th')].slice(0, 5).map(e => e.textContent.trim()).join(), n: r.length, day: r.filter(e => e.querySelector('.ctday').textContent.trim()).length, inn: r.filter(e => /당일 입실/.test(e.closest('tbody').textContent)).length, pre: r.filter(e => /퇴실 전/.test(e.textContent)).length }; });
+      rec(`${w} 청소표: 「당일」 칸은 있고 글자는 비움(「퇴실 청소」와 같은 말) · 「당일 입실」 · 「퇴실 전」은 남음`, /^당일,/.test(c2.head) && c2.n > 5 && c2.day === 0 && c2.inn > 0 && c2.pre > 0, JSON.stringify(c2));
       const er = log.filter(x => /pageerror/.test(x)); rec(`${w} 화면 오류 0`, !er.length, er[0]); await ctx.close();
     }
     { // 키핑이 "못 함"으로 돌려보낸 불출: 위 설명문을 뺀 대신 그 줄에

@@ -134,7 +134,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     await B.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
     await B.pg.selectOption('#monSel', M).catch(() => {}); await B.pg.waitForTimeout(500);
     const got = await big(B.pg);
-    rec('월: 플랫폼 파일만 올려도 결과 — 예약표 + 플랫폼 파일 방식과 큰 숫자 · 판정 · 확인할 예약 수가 같음(' + M + ')', got.s === want.s && got.p === want.p && got.d === want.d && got.v === want.v && got.n === want.n && /연동 자료/.test(got.per),
+    rec('월: 플랫폼 파일만 올려도 결과 — 예약표 + 플랫폼 파일 방식과 큰 숫자 · 판정 · 확인할 예약 수가 같음(' + M + ')', got.s === want.s && got.p === want.p && got.d === want.d && got.v === want.v && got.n === want.n && /^예약표 .*기준/.test(got.per),
       `${got.s} / ${got.p} / ${got.d} · ${got.n}건 (파일 방식 ${want.s} / ${want.p} / ${want.d} · ${want.n}건)`);
     const xm = await B.pg.evaluate(() => { const num = t => { const m = String(t).match(/([+−-]?)([\d,]+)원/); return m ? (m[1] === '−' || m[1] === '-' ? -1 : 1) * +m[2].replace(/,/g, '') : 0; };
       const out = []; document.querySelectorAll('#probs > li.pl-r:not(.pl-t)').forEach(r => { const d = r.querySelector('.pd .x'); if (!d) return; const n = r.nextElementSibling, ok = !!n && n.classList.contains('pl-xp');

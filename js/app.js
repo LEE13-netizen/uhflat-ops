@@ -2583,9 +2583,9 @@
         const cur = blds.find(x => x.id === known) || blds.slice().sort((x, y) => ht(y.id) - ht(x.id) || jb(y.id) - jb(x.id) || rn(y.id) - rn(x.id))[0]; if (!known) st.ccB0 = cur.id;
         const ord = b => { const L = OPS.Layout.floors(M, b).slice().sort((x, y) => +y - +x); const q = L.filter(f => !jobs(b, f)), lone = f => fpRoomsOn(M, b, f).length < 2; return L.filter(f => jobs(b, f)).concat(q.filter(f => !lone(f)), q.filter(lone)); };   // 324: 고른 동에서 할 일 있는 층이 맨 위. 할 일 없고 우리 객실이 하나뿐인 층은 맨 뒤(첫 화면이 비어 보이지 않게, 473)
         const seg = `<div class="viewsw ccbsw" role="group" aria-label="건물">${blds.map(bd => { const n = jb(bd.id), h = ht(bd.id); return `<button type="button" data-ccfloor="${esc(bd.id + "|" + (ord(bd.id)[0] || ""))}" aria-pressed="${bd.id === cur.id}">${esc(bd.name)}${h ? ` <em class="ccjn hot">긴급 ${h}</em>` : ""}${n ? ` <em class="ccjn">업무 ${n}</em>` : ""}</button>`; }).join("")}</div>`;
-        // 세로로 긴 도면(본관)은 판 너비를 다 채우면 한 층이 화면보다 길어 첫 화면에 객실이 안 보인다(결정 473) → 한 층이 화면에 들어오는 크기까지만. 단, 가장 좁은 방 53px(상태 글자 12px)보다 작아지지는 않게
-        const G1 = planG(cur.name), cap = G1 && G1.rooms ? `max-width:max(${Math.ceil(53 * G1.w / Math.min(...Object.values(G1.rooms).map(g => g.w)))}px,calc((100vh - 450px)*${(G1.w / G1.h).toFixed(3)}))` : "";
-        return `<section class="card fpw ops cc cc1b">${head.replace('<ul class="cclg"', seg + '<ul class="cclg"')}<div class="opsscroll"><div class="opsgrid">${ord(cur.id).map(f => `<div class="opsr${jobs(cur.id, f) ? "" : " quiet"}" style="${cap}"><span class="opsfn num">${esc(f)}F</span>${cell(cur, f)}</div>`).join("")}</div></div></section>`;
+        // 2026-12-25 Ops: 한 동 보기는 가로는 판 너비 그대로, 세로만 낮춰 900px 화면에 네 층 이상 — 가장 낮은 방(본관 B동 · 신관 16~18)에도 호수 + 상태 두 줄이 들어가는 높이
+        C.planH = cur.name === "본관" ? 188 : 160;
+        return `<section class="card fpw ops cc cc1b">${head.replace('<ul class="cclg"', seg + '<ul class="cclg"')}<div class="opsscroll"><div class="opsgrid">${ord(cur.id).map(f => `<div class="opsr${jobs(cur.id, f) ? "" : " quiet"}${cur.name === "본관" ? " infl" : ""}"><span class="opsfn num">${esc(f)}F</span>${cell(cur, f)}</div>`).join("")}</div></div></section>`;
       }
       C.side = blds.length > 1;   // 본관 · 신관 나란히
       const cols = `46px ${blds.map(bd => `minmax(0,${gw(bd)}fr)`).join(" ")}`;
@@ -7082,9 +7082,9 @@
   // PC 배치도 = 실제 도면 좌표(web/plan-seocho.js PlanGeo) 그대로(2026-12-17 대표 지시 "실제 배치도와 동일하게"): 방 크기 · 위치 · 코어 · 복도를 도면대로.
   //   벽 · 복도 · 코어 = 진한 실선(SVG), 칸 = 그 자리에 놓은 같은 단추(fpCell). 이 층에 없는 라인(예: 2층 B동)은 PlanGrid 층 범위로 뺀다. 도면이 없는 동은 격자(fpGrid)로.
   // 그릴 좌표: 본관 = A동 · B동 윗선을 맞춘 것(PlanView, 2026-12-25 대표 지시 "카드 위치 안맞는거"). 신관은 본관과 나란히 놓일 때(C.side)만 같은 높이로 내림 — 혼자면 위가 비지 않게 도면 그대로
-  const planG = (bn, side) => bn === "본관" || side ? OPS.PlanView && OPS.PlanView(bn) : OPS.PlanGeo && OPS.PlanGeo[bn];
+  const planG = (bn, side, one) => bn === "본관" || side ? OPS.PlanView && OPS.PlanView(bn, one ? 52 : 36) : OPS.PlanGeo && OPS.PlanGeo[bn];
   function fpGeoPlan(b, f, wings, C, ops) {   // ops = 운영판 모든 층(321 = 가): 판 너비 고정 · 바깥 벽 · 아래 안내 줄 없음
-    const bn = (C.M.buildings.find(x => x.id === b) || {}).name || "", G = planG(bn, C.side);
+    const bn = (C.M.buildings.find(x => x.id === b) || {}).name || "", G = planG(bn, C.side, C.planH);
     if (!G || !G.rooms) return "";
     const on = k => !wings.length || wings.some(w => w.rooms[k] || (+k >= w.from && +k <= w.to));
     const keys = Object.keys(G.rooms).filter(on); if (!keys.length) return "";
@@ -7101,7 +7101,7 @@
     const minW = ops ? (C.cellMin ? Math.ceil(C.cellMin * G.w / Math.max(1, Math.min(...keys.map(k => G.rooms[k].w)))) : 0) : 760;   // PC 판 너비(약 1100)에 맞춰 줄여 그림 — 옆으로 밀지 않게. 아주 좁은 창에서만 옆으로 밂
     // 2026-12-18 대표 화면(Mac Safari): 칸이 판 밖(화면 전체)으로 쏟아짐 — 칸 위치의 기준(position:relative)을 CSS 파일(ui-a.css .fpgeo)에만 두면
     //   그 규칙이 안 먹는 경우(옛 CSS가 남은 브라우저 등) 칸이 화면 전체 기준으로 그려진다. 틀이 스스로 서도록 기준(relative) · 높이(너비 비율 padding — aspect-ratio가 없는 옛 Safari도)를 칸과 같은 inline에 둔다(시험 ui-fp-box)
-    return `<div class="fpgeo" style="position:relative;width:100%;min-width:${minW}px"><i aria-hidden="true" style="display:block;padding-top:${(G.h / G.w * 100).toFixed(3)}%"></i>${svg}${cor}${lab}${keys.map(k => { const h = fpCell(b, f, k, pos(G.rooms[k]), C); return !ops && G.rooms[k].w * 1100 / G.w < 64 ? h.replace('class="fpc', 'class="fpc nar') : h; }).join("")}</div>${ops ? "" : `<p class="fpgeon">도면 = 대표 층 모양(층마다 다른 곳은 대표 층 자료가 오면 맞춤)</p>`}`;
+    return `<div class="fpgeo" style="position:relative;width:100%;min-width:${minW}px"><i aria-hidden="true" style="display:block;${C.planH ? `height:${C.planH}px` : `padding-top:${(G.h / G.w * 100).toFixed(3)}%`}"></i>${svg}${cor}${lab}${keys.map(k => { const h = fpCell(b, f, k, pos(G.rooms[k]), C); return !ops && G.rooms[k].w * 1100 / G.w < 64 ? h.replace('class="fpc', 'class="fpc nar') : h; }).join("")}</div>${ops ? "" : `<p class="fpgeon">도면 = 대표 층 모양(층마다 다른 곳은 대표 층 자료가 오면 맞춤)</p>`}`;
   }
   // 운영판 바깥 벽(321 = 가): 본관은 A동(01~14) · B동(15~18) 두 덩어리, 그 밖은 한 덩어리. 좌표는 PlanView(PlanGeo에서 윗선만 맞춘 것)
   function opsWalls(bn, G, keys, feats) {

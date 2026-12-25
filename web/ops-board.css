@@ -33,8 +33,8 @@
 /* 2026-12-18 대표 결정 328 = 가: PC 운영판 칸 = 블록처럼 — 바탕 상태 색(투숙 중 청록 · 퇴실 빨강 · 공실 흰색) + 호수 + 상태 글자 + 성함. 글자는 칸 너비에 맞춰 줄어듦(cqw, 넘침 0) */
 .fpw.ops .fpgeo .fpc.ops.blk{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:1px;padding:3px;text-align:left;overflow:hidden;background:color-mix(in srgb,var(--sc) 22%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sc) 60%,var(--ink) 10%)}
 .fpw.ops .fpgeo .fpc.ops.blk.s-vac,.fpw.ops .fpgeo .fpc.ops.blk.s-none{background:var(--card);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 40%,transparent)}
-.fpw.ops .fpgeo .fpc.ops.blk .fpn{font-size:min(13px,36cqw);font-weight:700;line-height:1.15}
-.fpw.ops .fpgeo .fpc.ops.blk .fpw2{display:block;max-width:100%;font-size:min(11px,30cqw);font-weight:600;line-height:1.2;white-space:normal;word-break:keep-all;color:var(--ink)}
+.fpw.ops .fpgeo .fpc.ops.blk .fpn{font-size:11px;font-size:min(13px,36cqw);font-weight:700;line-height:1.15}
+.fpw.ops .fpgeo .fpc.ops.blk .fpw2{display:block;max-width:100%;font-size:10px;font-size:min(11px,30cqw);font-weight:600;line-height:1.2;white-space:normal;word-break:keep-all;color:var(--ink)}
 .fpw.ops .fpgeo .fpc.ops.blk.s-out .fpw2{color:var(--hot)}
 .fpw.ops .fpgeo .fpc.ops.blk .fpw2 em{display:block;font-style:normal;font-weight:500;color:var(--muted)}
 .fpw.ops .fpgeo .fpc.ops.blk .fpnm{display:block;max-width:100%;font-size:min(11px,22cqw);line-height:1.2;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -64,10 +64,10 @@
 .fpw.ops .fpc.ops.s-rdy:not(.job):not(.need):not(.hot),.fpw.ops .fpgeo .fpc.ops.blk.s-rdy:not(.job):not(.need):not(.hot){box-shadow:inset 0 0 0 2px var(--sc)}
 .fpw.ops .fpgeo .fpc.ops.blk.s-rdy .fpw2{color:var(--ok)}   /* 흰 바탕 위만 초록 글자(대비 4.5 이상) — 초록 바탕 칸(s-cin)은 글자 검정 그대로 */
 /* 2026-12-24 결정 498 = 가: 「현황판 크게」에 두 동이 안 들어가는 창 = 한 동씩 판 너비에 맞게. 층 이름은 도면 위로(왼쪽 46px도 도면이 씀) · 글자 12px 이상 */
-.fpw.ops.cc1b .opsr{display:block;margin-bottom:14px}.fpw.ops.cc1b .opsfn{display:block;text-align:left;padding:0 0 4px;font-size:15px;color:var(--ink)}
+.fpw.ops.cc1b .opsr{display:block;position:relative;margin-bottom:6px}.fpw.ops.cc1b .opsfn{display:block;text-align:left;padding:0 0 2px;font-size:15px;line-height:18px;color:var(--ink)}.fpw.ops.cc1b .infl .opsfn{position:absolute;top:-2px;left:0;padding:0;z-index:1}   /* 본관: 층 이름은 동 이름 줄 왼쪽 빈자리에(줄을 따로 쓰지 않음) */
 .fpw.ops.cc1b .ccbsw .ccjn{font-style:normal;font-size:12px;color:var(--muted)}.fpw.ops.cc1b .ccbsw .ccjn.hot{color:var(--hot);font-weight:700}
-html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk{padding:2px 3px}
-html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpn{font-size:14px;line-height:1.1}html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2,html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2 em,html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpnm{font-size:12px;line-height:1.15;letter-spacing:-.02em}
+html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk{padding:1px 3px;gap:0}
+html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpn{font-size:13px;line-height:1.05}html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2,html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2 em,html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpnm{font-size:12px;line-height:1.1;letter-spacing:-.02em}
 html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk.s-ooo .fpw2,html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk.ooot .fpw2 em{white-space:normal}   /* 「판매 중지」도 12px — 좁은 방은 낱말에서 줄을 바꿈(칸 밖으로 넘치지 않게) */
 /* 2026-12-25 대표 지시 "카드 위치 안맞는거" — 맥 Safari 「최소 글꼴 크기」(글자가 12px 아래로 안 줄어듦)에서도 같은 규칙:
    ① 「투숙 중」은 칸 안쪽이 40px 이하면 「투숙」(읽어 주는 글은 그대로), 넓으면 「투숙 중」 — 한국어 화면만 ② 업무 수 동그라미는 호수 옆에 자리가 있을 때만(안쪽 56px 이상) 오른쪽 위, 좁은 칸은 오른쪽 아래(좁은 칸은 모두 세로로 길어 아래가 빔) */
@@ -75,3 +75,16 @@ html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk.s-ooo .fpw2,html .fpw.ops.ops.cc1b .f
 html[lang=en] .fpw.ops .fpgeo .fpc.ops.blk .fpw2{font-size:min(11px,20cqw);overflow-wrap:anywhere}
 html .fpw.cc .fpgeo .fpc.ops.blk .ccbdg.ccbdg{top:auto;bottom:3px;right:3px}
 @container (min-width:56px){html .fpw.cc .fpgeo .fpc.ops.blk .ccbdg.ccbdg{top:2px;bottom:auto;right:2px}}
+/* 넓고 낮은 칸(B동 등)은 세 번째 줄(성함)까지 들어감 — 꼬리표만 숨김 */
+@container (min-width:56px) and (min-height:46px) and (max-height:60px){.fpw.ops .fpgeo .fpc.ops.blk .fpnm{display:block}}
+/* 한 동 보기(낮은 칸): 「공실 · 입실 대기」 한 줄(좁으면 낱말에서 줄 바꿈), 성함은 세 번째 줄 자리가 있을 때만 */
+html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2 em{display:inline}.fpw.ops.cc1b .fpw2 em::before{content:" ·\00a0"}
+@container (max-height:41px){html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpnm{display:none}}
+@container (min-height:41px){html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpnm{display:block}html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2{white-space:normal}html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2:has(em)~.fpnm{display:none}}
+@container (max-height:41px) and (max-width:92px){html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2 em{display:none}}
+@container (max-height:41px) and (max-width:54px){html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.ops.blk .fpw2{font-size:10px;white-space:nowrap}}
+html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .fpw2{display:block}
+html .fpw.cc.cc1b .fpgeo .fpc.ops.blk .ccbdg.ccbdg{height:14px;line-height:14px;min-width:14px;padding:0 3px}   /* 호수 줄 높이 안에 — 아래 상태 줄을 가리지 않게 */
+@container (min-width:56px){html .fpw.cc.cc1b .fpgeo .fpc.ops.blk .ccbdg.ccbdg{top:1px;right:1px}}
+@container (max-width:56px) and (max-height:66px){html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk.s-ooo .fpw2 em{display:none}}   /* 좁고 낮은 칸의 「판매 중지」는 꼬리표까지 네 줄이 돼 넘침 — 꼬리표는 읽어 주는 글 · 객실 창에 */
+@container (min-width:62px){.fpw.ops.cc1b .fpw2 em{white-space:nowrap}}   /* 「공실」 다음에서 줄을 바꿈("입실 / 대기"로 끊지 않게) */

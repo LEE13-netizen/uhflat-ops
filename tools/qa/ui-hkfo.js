@@ -36,7 +36,7 @@ const room = async (page, id) => {
   await page.evaluate(id => { const x = document.createElement('button'); x.dataset.svc = 'kindfull'; x.dataset.id = id; x.id = 'qaForce'; x.textContent = 'x'; document.body.appendChild(x); }, stay);
   await page.locator('#qaForce').click(); await page.waitForTimeout(500);
   const after = JSON.stringify((await col(page, 'roomSvc'))[D + '__' + stay] || null);
-  const msg = await page.evaluate(() => ['opsToast', 'alert'].map(i => (document.getElementById(i) || {}).textContent || '').join(' ').replace(/\s+/g, ' '));
+  const msg = await page.evaluate(() => (() => { /* 결정 520: 안내는 알림 풍선 한 곳에만 — 글이 있는지가 아니라 화면 안에서 가려지지 않고 보이는지를 본다 */ const out = []; const t = document.getElementById('opsToast'), a = document.getElementById('alert'); if (t && /\bon\b/.test(t.className)) { const r = t.getBoundingClientRect(), c = getComputedStyle(t), x = r.left + r.width / 2, y = r.top + r.height / 2, pe = t.style.pointerEvents; t.style.pointerEvents = 'auto'; const h = document.elementFromPoint(x, y); t.style.pointerEvents = pe; if (r.width > 40 && r.height > 14 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && c.visibility !== 'hidden' && +c.opacity > .5 && h && t.contains(h)) out.push(t.textContent); } if (a && a.offsetParent) { const r = a.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) out.push(a.textContent); } return out.join(' '); })().replace(/\s+/g, ' '));
   rec('키핑이 청소 종류 동작을 억지로 눌러도 저장 안 함 + 안내', before === after && /프론트가 정합니다/.test(msg), `기록 ${before === after ? '그대로' : '바뀜(오류)'} · "${msg.slice(0, 60)}"`);
   rec('키핑 화면 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
   await ctx.close();

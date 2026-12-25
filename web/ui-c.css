@@ -566,3 +566,8 @@ header .mark[data-home]:focus-visible{outline:3px solid var(--accent);outline-of
 /* 시트 표 붙여 넣기(결정 505 · 507) */
 .stkcard .stkform textarea{width:100%;box-sizing:border-box;min-height:52px;font-size:16px}
 .stkcard .stkpst ul{margin:6px 0;padding-left:18px}
+/* [web] 2026-12-25 린넨 기준표 — 객실별 예외 */
+.lnts th .lnrt{display:block;font-weight:400;font-size:12px;color:var(--muted);white-space:normal;max-width:220px}
+.lnradd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.lnradd input,.lnradd select,.lnradd .btn,.lnts [data-lnrsdel]{min-height:44px}
+.lnradd input{width:96px}

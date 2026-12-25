@@ -14,6 +14,7 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [g('main-801'
   const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   await ctx.route(/cdn\.jsdelivr\.net\/npm\/(xlsx|node-forge)@/, r => { const f = W + (/xlsx/.test(r.request().url()) ? '/node_modules/xlsx/dist/xlsx.full.min.js' : '/node_modules/node-forge/dist/forge.min.js'); return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
+  await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { const d = document.getElementById('cmpOld'); if (d) d.open = true; }));   // 결정 519: 예전 대조는 접혀 있음 — 이 시험은 펼친 상태
   const pg = await ctx.newPage(), log = []; pg.on('pageerror', e => log.push(e.message)); pg.on('dialog', d => { log.push('dialog'); d.dismiss(); });
   const fresh = async () => { await pg.goto(BASE + 'settle/db.html?grade=detail'); await pg.waitForFunction(() => window.__settleDbTake && window.SettleStore); await pg.evaluate(L => { localStorage.clear(); localStorage.setItem('opsSettleLocal:guestList', JSON.stringify(L)); }, LIST); };
   // files = [[이름, 줄들 | null(엑셀이지만 윙스 아님), 머리글에서 뺄 칸]]

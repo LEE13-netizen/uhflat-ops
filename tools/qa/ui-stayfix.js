@@ -142,7 +142,7 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   await p.locator('#dlgBody [data-svc="co"][data-id="main-1215"]').first().click(); await p.waitForTimeout(600);
   const co = await p.evaluate(() => !!(JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')['2026-12-02__main-1215'] || {}).co);
   await p.evaluate(() => { const e = document.querySelector('#dlgBody .askbox [data-stayfix="stay"]'); if (e) e.click(); }); await p.waitForTimeout(500);
-  const al = await p.evaluate(() => (document.getElementById('alert') || {}).textContent || '');
+  const al = await p.evaluate(() => ['opsToast', 'alert'].map(i => (document.getElementById(i) || {}).textContent || '').join(' '));
   rec('F4 퇴실 완료를 누른 뒤에는 확정을 바꾸지 못함(이유 안내)', co && (await doc())['fix:main-1215'].v === 'out' && /바꿀 수 없습니다/.test(al), `퇴실 완료 ${co} · ${al.slice(0, 60)}`);
 
   // ---------- B. 칸 글자: 요청 시간은 판에 없음(「청소 · 재실」 표로) · 당일 입실 방 입실 가능 ----------

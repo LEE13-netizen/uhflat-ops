@@ -61,7 +61,7 @@ const WRITE_SEL = '[data-svc],[data-ctmemo],[data-ctmemoform],[data-asgopen],[da
     await p.evaluate(([act, id]) => { const x = document.createElement('button'); x.type = 'button'; x.dataset.svc = act; x.dataset.id = id; document.getElementById('view').appendChild(x); x.click(); }, [act, rid]); await p.waitForTimeout(250);
     forced.push(act);
   }
-  const msg = await p.evaluate(() => (document.getElementById('alert') || {}).textContent || '');
+  const msg = await p.evaluate(() => ['opsToast', 'alert'].map(i => (document.getElementById(i) || {}).textContent || '').join(' '));   // 결정 520: 누른 뒤 안내는 알림 풍선 한 곳에만
   // 메모 칸에서 엔터(제출)
   await p.evaluate(id => { const f = document.createElement('form'); f.id = 'ctmf'; f.dataset.ctmemoform = id; f.innerHTML = '<input id="ctmi" value="시험 메모 지난 날짜"><button type="submit">저장</button>'; document.getElementById('view').appendChild(f); f.requestSubmit(); }, rid); await p.waitForTimeout(400);
   // 담당 고르기 · 연박 확정 · 배정 화면 열기 · 여러 실 요청

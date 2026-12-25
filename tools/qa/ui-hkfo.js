@@ -36,7 +36,7 @@ const room = async (page, id) => {
   await page.evaluate(id => { const x = document.createElement('button'); x.dataset.svc = 'kindfull'; x.dataset.id = id; x.id = 'qaForce'; x.textContent = 'x'; document.body.appendChild(x); }, stay);
   await page.locator('#qaForce').click(); await page.waitForTimeout(500);
   const after = JSON.stringify((await col(page, 'roomSvc'))[D + '__' + stay] || null);
-  const msg = await page.evaluate(() => ((document.getElementById('alert') || {}).textContent || '').replace(/\s+/g, ' '));
+  const msg = await page.evaluate(() => ['opsToast', 'alert'].map(i => (document.getElementById(i) || {}).textContent || '').join(' ').replace(/\s+/g, ' '));
   rec('키핑이 청소 종류 동작을 억지로 눌러도 저장 안 함 + 안내', before === after && /프론트가 정합니다/.test(msg), `기록 ${before === after ? '그대로' : '바뀜(오류)'} · "${msg.slice(0, 60)}"`);
   rec('키핑 화면 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
   await ctx.close();

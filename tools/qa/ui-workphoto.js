@@ -148,9 +148,9 @@ const seedTasks = (page, titles, rid) => page.evaluate(async ([titles, rid]) => 
     // ---- ⑥ 분실물 등록
     await go(page, 'rooms'); await page.click('#view [data-ak="lost"]'); await page.waitForTimeout(500);   // 2026-12-17 분실물은 보관함 「분실물」 한 곳
     const no = rid.split('-')[1];
-    const form = await page.evaluate(() => ({ chk: !!document.getElementById('lPhoto'), inp: !!document.getElementById('lPhotoIn'), hint: (document.querySelector('#lForm') || {}).parentElement ? document.querySelector('#lForm').parentElement.querySelector('.hint').textContent : '' }));
+    const form = await page.evaluate(() => ({ chk: !!document.getElementById('lPhoto'), inp: !!document.getElementById('lPhotoIn'), pick: (document.querySelector('#lForm') || {}).textContent || '', hint: (document.querySelector('#lostCard .hint') || {}).textContent || '' }));
     const lNote = await page.evaluate(() => { const e = document.querySelector('#lForm .fsphn'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
-    rec('⑥-1 분실물 등록 칸: 「사진 있음」 체크 대신 사진 1장(선택) · "신분증 · 카드 앞면은 찍지 마세요" 한 줄', !form.chk && form.inp && /사진 1장을 붙일 수 있습니다/.test(form.hint) && /신분증 · 카드 앞면은 찍지 마세요/.test(lNote) && /손님 얼굴/.test(lNote), lNote.slice(0, 110));
+    rec('⑥-1 분실물 등록 칸: 「사진 있음」 체크 대신 사진 1장(선택) · "신분증 · 카드 앞면은 찍지 마세요" 한 줄', !form.chk && form.inp && /사진[^.]{0,12}선택/.test(form.pick.replace(/\s+/g, ' ')) && /고객 이름은 적지 않습니다/.test(form.hint) && /신분증 · 카드 앞면은 찍지 마세요/.test(lNote) && /손님 얼굴/.test(lNote), lNote.slice(0, 110));
     const fill = async item => { if (await page.locator('#lqB').count()) await page.selectOption('#lqB', 'main'); await page.fill('#lqNo', no); await page.fill('#lItem', item); };
     await fill('시험 우산'); await page.click('#lForm button[type=submit]'); await page.waitForTimeout(800);
     let L = (await col(page, 'lostFound')).find(x => x.item === '시험 우산'); f = await fake(page);

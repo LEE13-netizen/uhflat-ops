@@ -79,14 +79,25 @@
       W.resNoCols = [sup ? "Supplier Ref" : "Confirmation"]; W.altResNoCols = W.altIdCols = [sup ? "Confirmation" : "Supplier Ref"];
       if (W.resNoCols[0] !== was) { E.parsePlatformFile(e); out.entry.rows = e.rows.length; }
     }
+    if (sciNo(e, bytes)) { out.alerts.push(SCI); return out; }
     readExtra(e); bookingRate(e);
     return out;
   };
 
+  // 엑셀로 열었다 저장한 CSV는 긴 예약번호가 「2.02611E+13」처럼 바뀌어 서로 다른 예약이 같은 번호가 된다(2026-12-25 11월 실제 파일) → 한 줄이라도 있으면 그 파일은 맞추지 않는다. 모든 플랫폼 공통
+  //   엑셀 파일(xlsx · xls)의 숫자 칸은 값이 온전하므로(보이는 글자만 줄어듦) 글자로 적힌 칸만 본다
+  const SCI = "이 파일은 엑셀로 열었다 저장해 예약번호가 지워졌습니다 — 사이트에서 다시 받아 바로 올려 주세요";
+  function sciNo(e, bytes) {
+    const def = D[E.detectChannel(e.headers || [])] || D[e.channelType], bin = bytes[0] === 0x50 && bytes[1] === 0x4B || bytes[0] === 0xD0 && bytes[1] === 0xCF; if (!def || !e.idx) return false;
+    const ws = e.wb.Sheets[e.wb.SheetNames[0]], cols = def.resNoCols.map(c => e.idx[c]).filter(c => c !== undefined);
+    for (let r = e.headerRow + 1, z = G.XLSX.utils.decode_range(ws["!ref"]).e.r; r <= z; r++) for (const c of cols) { const x = ws[G.XLSX.utils.encode_cell({ r, c })]; if (x && /^\s*\d+(\.\d+)?E\+?\d+\s*$/i.test(String(x.t === "n" ? (bin ? "" : x.w) : x.v))) return true; }
+    return false;
+  }
+
   // ---- 실제 수수료 요율(대표 결정 517 = 가) — 요율이 바뀌면 여기 한 줄만 더한다 ----
   //   부킹: 파일의 「예약 날짜」로 정함(파일 「수수료율」 칸은 늘 18이라 쓰지 않음). 날짜를 못 읽으면 짐작하지 않고 예전처럼 파일 수수료 그대로
   //   익스피디아: 가르는 칸이 없음 → 예약표 금액과 맞는 요율(앞 것 먼저). 둘 다 아니면 앞 것 기준의 차이로 남긴다
-  const BK = "부킹닷컴", EX = "익스피디아", RATES = { [BK]: [{ from: "", pct: 20.5 }, { from: "2026-11-01", pct: 19.7 }], [EX]: [18, 25] };
+  const BK = "부킹닷컴", EX = "익스피디아", RATES = { [BK]: [{ from: "", pct: 20.5 }, { from: "2026-11-01", pct: 19.69 }], [EX]: [18, 25] };
   const net = (raw, pct) => Math.round(raw * (1 - pct / 100)), has = v => v !== null && v !== undefined, txt = v => (has(v) ? String(v).trim() : "");
   const put = (r, pct) => { r.amount = net(r.rawAmount, pct); r.feePct = pct; r.feeDerived = "pct"; r.rate = pct; };
   // 엔진 줄에는 없는 두 칸(부킹 「예약 날짜」 · 익스 「총지불금」)을 붙인다. 엔진과 같은 순서로 세고, 번호가 하나라도 어긋나면 붙이지 않는다

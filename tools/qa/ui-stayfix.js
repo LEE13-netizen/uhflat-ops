@@ -142,7 +142,7 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   await p.locator('#dlgBody [data-svc="co"][data-id="main-1215"]').first().click(); await p.waitForTimeout(600);
   const co = await p.evaluate(() => !!(JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')['2026-12-02__main-1215'] || {}).co);
   await p.evaluate(() => { const e = document.querySelector('#dlgBody .askbox [data-stayfix="stay"]'); if (e) e.click(); }); await p.waitForTimeout(500);
-  const al = await p.evaluate(() => (document.getElementById('alert') || {}).textContent || '');
+  const al = await p.evaluate(() => (() => { /* 결정 520: 안내는 알림 풍선 한 곳에만 — 글이 있는지가 아니라 화면 안에서 가려지지 않고 보이는지를 본다 */ const out = []; const t = document.getElementById('opsToast'), a = document.getElementById('alert'); if (t && /\bon\b/.test(t.className)) { const r = t.getBoundingClientRect(), c = getComputedStyle(t), x = r.left + r.width / 2, y = r.top + r.height / 2, pe = t.style.pointerEvents; t.style.pointerEvents = 'auto'; const h = document.elementFromPoint(x, y); t.style.pointerEvents = pe; if (r.width > 40 && r.height > 14 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && c.visibility !== 'hidden' && +c.opacity > .5 && h && t.contains(h)) out.push(t.textContent); } if (a && a.offsetParent) { const r = a.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) out.push(a.textContent); } return out.join(' '); })());
   rec('F4 퇴실 완료를 누른 뒤에는 확정을 바꾸지 못함(이유 안내)', co && (await doc())['fix:main-1215'].v === 'out' && /바꿀 수 없습니다/.test(al), `퇴실 완료 ${co} · ${al.slice(0, 60)}`);
 
   // ---------- B. 칸 글자: 요청 시간은 판에 없음(「청소 · 재실」 표로) · 당일 입실 방 입실 가능 ----------

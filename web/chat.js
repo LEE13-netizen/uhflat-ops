@@ -1006,11 +1006,12 @@
   const CT = () => OPS.CCTabs || null;
   function ntcList() { const N = OPS.Notices; return N && N.state && N.state().on && typeof N.list === "function" ? N.list() : null; }
   function tabsHtml() {
-    const ct = CT(), nl = ntcList(), td = ct ? ct.todo() : null, al = ct ? ct.alerts() : null;
+    const ct = CT(), nl = ntcList(), td = ct ? ct.todo() : null, al = ct ? ct.alerts() : null, inB = new Set(nl && typeof OPS.Notices.band === "function" ? OPS.Notices.band().map(x => x.id) : []);
     const ar = ct && typeof ct.arr === "function" ? ct.arr() : null;   // 2026-12-20 「금일 입실」(프론트 · 관리 · OWNER)
-    const L = [["chat", "업무 대화", 0]].concat(ar ? [["arr", "금일 입실", ar.n]] : []).concat(nl ? [["ntc", "공지", nl.filter(n => n.unread).length]] : []).concat(td ? [["todo", "오늘 업무", td.n]] : []).concat(al ? [["alert", "알림", al.n]] : []);
+    const L = [["chat", "업무 대화", 0]].concat(ar ? [["arr", "금일 입실", ar.n]] : []).concat(nl ? [["ntc", "공지", nl.filter(n => n.unread).length, nl.some(n => n.unread && !inB.has("n:" + n.id))]] : []).concat(td ? [["todo", "오늘 업무", td.n, td.hot]] : []).concat(al ? [["alert", "알림", al.n]] : []);
     if (!L.some(x => x[0] === S.ctab)) S.ctab = "chat";
-    return L.map(([k, nm, n]) => `<button type="button" role="tab" data-chtab="${k}" aria-selected="${S.ctab === k}">${nm}${n ? ` <b class="num">${n}</b>` : ""}</button>`).join("");
+    // 결정 520: 탭 숫자는 회색 — 위 긴급 줄 · 미마감 띠에 없는 것(긴급 아닌 업무 · 직원이 쓴 부서 공지)이 있을 때만 빨강
+    return L.map(([k, nm, n, hot]) => `<button type="button" role="tab" data-chtab="${k}" aria-selected="${S.ctab === k}">${nm}${n ? ` <b class="num${hot ? " hot" : ""}">${n}</b>` : ""}</button>`).join("");
   }
   function tabBody() {
     const ct = CT();
@@ -1153,7 +1154,7 @@
       ${sosB}<button type="button" class="chcam" id="chatCam" aria-label="사진 찍기 · 앨범에서 고르기">${CAM}</button><input type="file" id="chatFile" accept="image/*" multiple hidden>
       <textarea id="chatIn" rows="1" maxlength="2000" placeholder="글 쓰기 · @이름" aria-label="업무 대화 글"></textarea>
       <button type="button" class="chsend" id="chatSend" aria-label="보내기">${SEND}<span>보내기</span></button>
-    </div><p class="chhint">손님 연락처 · 카드 정보는 올리지 마세요. 보내면 지점 전체가 봅니다.</p>`;
+    </div><p class="chhint">손님 연락처 · 카드 정보는 올리지 마세요.</p>`;
   }
   function paint(stick) {
     if (!S.open) return lineSoon();
@@ -1275,7 +1276,7 @@
       : v.trim() ? noReply(() => prevLine(v)) || HINT : ok ? S.lineMsg.h : [...S.pending.values()].some(p => p.ln && p.busy) ? "보내는 중…" : on ? HINT : "";
     if (b._h !== H) b.innerHTML = b._h = H; b.hidden = !H;
   }
-  const HINT = "손님 연락처 · 카드 정보는 올리지 마세요. 보내면 지점 전체가 봅니다.";
+  const HINT = "손님 연락처 · 카드 정보는 올리지 마세요.";
   function line(host, mode) {   // host = 도면 아래 빈 칸(없으면 끔) · mode = [펼치기]가 여는 보기
     const was = S.line; S.line = host || null; if (!host || !S.on) { if (host) host.innerHTML = ""; return; }
     if (host !== was || !host.firstElementChild) {

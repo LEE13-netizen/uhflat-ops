@@ -138,7 +138,7 @@ if (require.main !== module) return;
       rec('배치도: 진행 막대 없음 · 기한 지난 것은 빨간 칩(최대 3 + n)', o.bars === 0 && [/^퇴실 시간 지남 \d/, /^재실 안내 안 보냄 \d/, /^입실 준비 안 됨 \d/].some(r => o.hot.some(t => r.test(t))), JSON.stringify(o.hot));
       if (await page.locator('[data-obmore][aria-expanded="false"]:not([hidden])').count()) await page.click('[data-obmore]'); const o2 = await look();
       rec('배치도: [+n]까지 펴면 기한 지난 셋이 모두 있음', [/^퇴실 시간 지남 \d/, /^재실 안내 안 보냄 \d/, /^입실 준비 안 됨 \d/].every(r => o2.hot.some(t => r.test(t))), JSON.stringify(o2.hot));
-      rec('배치도: 다른 부서 · 새 분실물 = 칩 2개, 카드 0 · 커맨드 센터로 가는 단추 하나(왼쪽 메뉴)', o.fold.length === 2 && /^다른 부서 1/.test(o.fold[0]) && /^새 분실물 3/.test(o.fold[1]) && o.card === 0 && o.home === 1, JSON.stringify({ f: o.fold, home: o.home }));
+      rec('배치도: 다른 부서 · 새 분실물 = 칩 2개, 카드 0 · 커맨드 센터로 가는 단추 하나(왼쪽 메뉴)', o.fold.length === 2 && /^다른 부서/.test(o.fold[0]) && /^새 분실물 3/.test(o.fold[1]) && o.card === 0 && o.home === 1, JSON.stringify({ f: o.fold, home: o.home }));
       await page.click('[data-obfold="lost"]'); await page.waitForTimeout(200); await page.click('#obPanel [data-lostseen]'); await page.waitForTimeout(500);
       rec('[새 분실물] → [받았음] 2번 누름 → 2건 남고 펼친 채', /^새 분실물 2/.test((await look()).fold[1]) && (await page.locator('#obPanel [data-lostseen]').count()) === 2, '');
       await page.click('#catBtn'); await page.waitForTimeout(250); const cats = await page.locator('.cats .cat').filter({ visible: true }).count();

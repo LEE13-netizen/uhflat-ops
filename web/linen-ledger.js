@@ -19,11 +19,20 @@
   // 품목: 0096이 있으면 재고 품목(0092 stock_items)의 린넨 줄 — 품목을 더하면 여기도 저절로. 아직 못 읽었으면 기본 8품목
   function items() {
     if (!flowOn()) return ITEMS;
-    const L = ((OPS.Stock && OPS.Stock.S.items) || []).filter(x => x.on && x.cat === "linen").map(x => [x.id, x.name]);
+    const S0 = (OPS.Stock && OPS.Stock.S.items) || [], L = (S0.length ? S0 : SRV.rows).filter(x => x.on && x.cat === "linen").map(x => [x.id, x.name]);
     return L.length ? L : (OPS.HkLinen ? OPS.HkLinen.ITEMS.map(x => [x[0], x[1]]) : ITEMS);
   }
+  // 「재고」를 열지 않는 화면(룸메이드)도 서버 품목표를 읽는다(0104 = 11품목). 10분마다 · 거절되면 바로 다시. 못 읽으면 기본 8품목
+  const SRV = { rows: [], at: 0 };
+  async function loadItems(force) {
+    if (!(OPS.SB && typeof OPS.SB.from === "function") || (!force && Date.now() - SRV.at < 600000)) return;
+    try { const { data, error } = await OPS.SB.from("stock_items").select("id, cat, name, unit, sort, on_").order("sort"); if (error || !Array.isArray(data)) return;
+      SRV.rows = data.map(x => ({ id: x.id, cat: x.cat, name: x.name, unit: x.unit, sort: x.sort, on: x.on_ })); SRV.at = Date.now(); if (force && OPS.Stock && OPS.Stock.S.items.length) OPS.Stock.S.items = SRV.rows; }
+    catch (e) { /* 다음에 다시 */ }
+  }
   const NAME = Object.fromEntries(ITEMS.concat(WHYS));
-  const itemName = k => NAME[k] || (items().find(x => x[0] === k) || [])[1] || (OPS.HkLinen && OPS.HkLinen.IT[k]) || k;
+  const allItems = () => ((OPS.Stock && OPS.Stock.S.items) || []).concat(SRV.rows);   // 끈 옛 품목도(지난 기록 · CSV의 이름)
+  const itemName = k => (flowOn() && (allItems().find(x => x.id === k) || {}).name) || NAME[k] || (OPS.HkLinen && OPS.HkLinen.IT[k]) || k;
   const btnName = () => (flowOn() ? "🗑 폐기 · 오염 · 분실" : "🗑 폐기 적기");   // 룸메이드 아래 줄 · 청소 기록 창 단추 = 여는 창과 같은 낱말(원칙 6)
   const mineName = () => (flowOn() ? "내가 적은 폐기 · 오염 · 분실" : "내가 적은 폐기");
   const whyName = k => (k === "dirty" && flowOn() ? "오염(못 씀)" : NAME[k] || k || "");   // 구분 「오염(다시 씀)」과 헷갈리지 않게
@@ -208,5 +217,5 @@
     if (f === "discard") return done ? `${q} 폐기를 적고 확인했습니다(폐기 합계에 들어감).` : `${q} 폐기를 적었습니다. 부서장이 확인하면 반영됩니다.`;
     return done ? `${q} ${FN[f]}을 적고 확인했습니다(총재고에서 빠짐).` : `${q} ${FN[f]}을 적었습니다. 부서장이 확인하면 총재고에서 빠집니다.`;
   }
-  OPS.LinenLedger = { btnName, CSV_COLS, csvRows, ITEMS, WHYS, NAME, FLOWS, FN, flowOf, flowOn, items, itemName, dlgWhy, rowOf, qMax, LATE_H, states, api, card, mine, dlg, savedTxt, longDigits, hoursSince };
+  OPS.LinenLedger = { loadItems, btnName, CSV_COLS, csvRows, ITEMS, WHYS, NAME, FLOWS, FN, flowOf, flowOn, items, itemName, dlgWhy, rowOf, qMax, LATE_H, states, api, card, mine, dlg, savedTxt, longDigits, hoursSince };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -18,6 +18,9 @@
   const DELIV_KEY = { big: "large", small: "small" };   // 불출 품목 키 → 재고 키(바스 · 페이스는 린넨 키로 묶음)
   // 폐기 장부(0042, 품목 5개) → 8품목 키. 이불 · 베개 커버는 1:1. 매트리스 커버(cover_m)는 장부에 퀸 · 싱글 / 침대 · 토퍼 구분이 없어 어느 품목에서도 빼지 않고 따로 밝힌다(원칙 8)
   const LG_KEY = { large: "large", small: "small", cover_d: "dc", cover_p: "pc" }, MATT = ["mq", "tq", "ms", "ts"];
+  // 재고 11품목(0104, 결정 505) ← 청소 기록 8품목: 투입 · 회수를 묶는 표. 이불 커버는 청소 기록에 S · Q가 없어 S 줄에 "S+Q 합"으로 한 번만, 패드 · 이불솜은 청소 때 적지 않아 "—"(0이 아님)
+  const LN_OF = { mcq: ["mq", "tq"], mcs: ["ms", "ts"], pds: [], pdq: [], dfs: [], dfq: [], dcs: null, dcq: null }, JOIN = "dc", JOIN_AT = "dcs";
+  const lnSum = (o, k) => { const L = k in LN_OF ? LN_OF[k] : [k]; return !L || !L.length ? null : L.reduce((n, x) => n + (+((o || {})[x]) || 0), 0); };
   const lgKey = k => (k === "cover_m" ? null : LG_KEY[k] || k);   // 0096부터는 8품목 키 그대로 적힌다
   // 마지막 실사가 이보다 오래되면 맨 위에서 먼저 알린다(2026-12-22 대표 결정 "실사 주기적으로 유지" — 7일은 Ops 정리: 투입 · 회수가 자동값이라 실사가 유일한 확인 수단, 시험 운영 동안 짧게 — 대표 결정 아님). 바꾸는 곳은 여기 한 곳
   const CHECK_DAYS = 7;
@@ -108,8 +111,9 @@
     const inP = (m, f, t) => { const d = dayOf(m.at); return d >= f && d <= t; };
     const deliv = (ctx.deliv || []).filter(d => d && d.done && !d.cancel && (d.b || String(d.roomId || "").split("-")[0]) === b);
     const disc = (ctx.lgOk || []).filter(s => s.row && s.row.b === b), L0 = S.loss || null;
+    const linIds = new Set((S.items || []).filter(it => it.on && it.cat === "linen").map(it => it.id));   // 켜진 품목에 없는 옛 줄(끈 품목 · 구분 없는 커버)은 합계에만
     // 이 기간 구분별 합(서버 합계): f = discard | soil | lost | out
-    const lq = (k, f) => L0.days.filter(x => x.b === b && x.flow === f && (k ? lgKey(x.item) === k : x.item === "cover_m")).reduce((n, x) => n + (+x.qty || 0), 0);
+    const lq = (k, f) => L0.days.filter(x => x.b === b && x.flow === f && (k ? lgKey(x.item) === k : x.item === "cover_m" || !linIds.has(lgKey(x.item)))).reduce((n, x) => n + (+x.qty || 0), 0);
     const lb = (w, k) => { const x = (L0[w] || []).find(y => y.b === b && y.item === k); return x ? +x.qty : null; };
     const bbDays = bbOf(ctx, b, S.from, S.to), live = bbDays.some(s => s.live);
     const last = S.to < today() ? S.to : today(); let days = 0; for (let d = S.from; d <= last; d = addDays(d, 1)) days++;
@@ -125,21 +129,23 @@
       const lastC = R.filter(m => m.item === k && m.kind === "count").sort((a, c) => (a.at < c.at ? 1 : -1))[0] || null;
       const pin = P.filter(m => m.item === k && m.kind === "in" && inP(m, S.from, S.to)).reduce((n, m) => n + m.qty, 0);
       const pc = P.filter(m => m.item === k && (m.kind === "count" || m.kind === "note") && inP(m, S.from, S.to)).sort((a, c) => (a.at < c.at ? 1 : -1))[0] || null;
-      const ln = lin ? bbDays.reduce((n, s) => n + (+((s.bb.ln || {})[k]) || 0), 0) : null, rc = lin ? bbDays.reduce((n, s) => n + (+((s.bb.rc || {})[k]) || 0), 0) : null;
-      const disP = lin && L0 ? lq(k, "discard") : lin && !MATT.includes(k) && ctx.lgFull !== false ? disQ(S.from, S.to) : null, has = lin && bbDays.length > 0;
+      const per = w => (lin && lnSum({}, k) != null ? bbDays.reduce((n, s) => n + lnSum(s.bb[w], k), 0) : null), ln = per("ln"), rc = per("rc");
+      const jn = w => (k === JOIN_AT ? bbDays.reduce((n, s) => n + (+((s.bb[w] || {})[JOIN]) || 0), 0) : null);
+      const disP = lin && L0 ? lq(k, "discard") : lin && !MATT.includes(k) && ctx.lgFull !== false ? disQ(S.from, S.to) : null, has = lin && bbDays.length > 0 && ln != null;
       // 로스율 = (폐기 + 분실) ÷ 기간 시작 장부재고(청소표 「린넨」 탭과 같은 식) · 오염률 = 오염 ÷ 이 기간 회수
       const lost = lin && L0 ? lq(k, "lost") : null, outP = lin && L0 ? lq(k, "out") : null, soil = lin && L0 ? lq(k, "soil") : null, start = lin && L0 ? lb("start", k) : null;
       // 실사 차이 = 센 값 − 그때 장부(저장할 때 함께 남긴 계산 값). 그때 계산 값이 없으면(첫 실사) 비교 없음
       const cd = lastC && lastC.calc != null ? lastC.qty - lastC.calc : null;
       return { id: k, name: it.name, unit: it.unit, cat: it.cat, base, last: lastC, now, inP: pin, cntP: pc, disP, delP: delQ(S.from, S.to), ln: has ? ln : null, rc: has ? rc : null, gap: has ? ln - rc : null,
         diff: cd, diffPct: cd != null && lastC.calc ? cd / lastC.calc : null, disPct: disP != null && has && ln ? disP / ln : null,
+        noLn: lin && ln == null, join: k === JOIN_AT && bbDays.length ? { ln: jn("ln"), rc: jn("rc") } : null,
         lost, outP, soil, start, lossPct: start > 0 ? (disP + lost) / start : null, soilPct: soil != null && has && rc ? soil / rc : null };
     });
     // 린넨 합계 · 기본대로(자동값) 비율: 분모 = 표시(dl · dr)가 있는 날의 투입 + 회수 장 수
     const LR = rows.filter(r => r.cat === "linen"), add = f => LR.reduce((n, r) => n + (r[f] || 0), 0);
     const inR = r => (r.flow || "discard") === "discard" && (() => { const d = dayOf(r.at); return d >= S.from && d <= S.to; })(), matt = L0 ? lq(null, "discard") : ctx.lgFull === false ? 0 : disc.filter(s => s.row.item === "cover_m" && inR(s.row)).reduce((n, s) => n + (+s.row.qty || 0), 0);
     const dirty = L0 || ctx.lgFull === false ? 0 : disc.filter(s => s.row.why === "dirty" && inR(s.row)).reduce((n, s) => n + (+s.row.qty || 0), 0);
-    const tl = bbDays.length ? add("ln") : null, tr = bbDays.length ? add("rc") : null, td = !L0 && ctx.lgFull === false ? null : add("disP") + matt;
+    const jo = (LR.find(r => r.join) || {}).join || { ln: 0, rc: 0 }, tl = bbDays.length ? add("ln") + jo.ln : null, tr = bbDays.length ? add("rc") + jo.rc : null, td = !L0 && ctx.lgFull === false ? null : add("disP") + matt;
     const sum = LR.length ? { now: LR.every(r => r.now != null) ? add("now") : null, ln: tl, rc: tr, gap: tl == null ? null : tl - tr, dis: td, disPct: td != null && tl ? td / tl : null, inP: add("inP"), delP: add("delP"), matt, dirty } : null;
     if (sum && L0) { const st = LR.every(r => r.start != null) ? add("start") : null, soil = add("soil"), lost = add("lost"); Object.assign(sum, { start: st, lost, outP: add("outP"), soil, lossPct: st ? (td + lost) / st : null, soilPct: tr ? soil / tr : null }); }
     const aD = bbDays.filter(s => s.bb.dl), sv = o => Object.keys(o || {}).reduce((n, k) => n + (k === "bed" ? 0 : +o[k] || 0), 0);
@@ -187,10 +193,15 @@
     const grp = c => `<tr class="grp"><td colspan="${10 + LH.length}">${esc((CATS.find(x => x[0] === c) || [])[1])}</td></tr>`;
     let lastCat = "";
     const nd = C.bbDays ? "—" : `<small class="sub">자료 없음</small>`;
+    // 이불 커버 S 줄 = S+Q 합(두 줄을 한 칸으로 묶음, 청소 기록에 S · Q 구분이 없음) · Q 줄은 칸 없음
+    const two = shown().some(it => it.id === "dcq"), io = r => { if (two && r.id === "dcq") return "";
+      if (r.join) { const c = v => `<td${two ? ` rowspan="2"` : ""} class="stkjoin">${v} <small class="sub">S+Q 합</small></td>`; return c(fmt(r.join.ln)) + c(fmt(r.join.rc)) + c(sg(r.join.ln - r.join.rc)); }
+      if (r.cat !== "linen" || (r.noLn && C.bbDays && r.id !== JOIN_AT)) return "<td>—</td>".repeat(3);
+      return `<td>${r.ln == null ? nd : fmt(r.ln)}</td><td>${r.rc == null ? nd : fmt(r.rc)}</td><td>${r.gap == null ? "—" : sg(r.gap)}</td>`; };
     const tr = r => (S.cat === "all" && cats.length > 2 && r.cat !== lastCat ? (lastCat = r.cat, grp(r.cat)) : "") + `<tr data-stkrow="${esc(r.id)}"><td>${esc(r.name)}${r.cat === "etc" ? ` <span class="tag">기타</span>` : ""} <small class="sub">${esc(r.unit)}</small></td>
       <td><b>${r.now == null ? `<small class="sub">실사 전</small>` : fmt(r.now)}</b></td><td>${r.last ? `${fmt(r.last.qty)} <small class="sub">${esc(dayOf(r.last.at).slice(5).replace("-", "/"))}</small>${r.last.src === "chat" ? ` <span class="tag">채팅</span>` : ""}` : "—"}</td><td>${r.last && r.last.calc != null ? fmt(r.last.calc) : "—"}</td>
       <td${r.diff ? ` class="bad"` : ""}>${sg(r.diff)}${r.diffPct ? ` <small>(${pct(Math.abs(r.diffPct))})</small>` : ""}</td>
-      <td>${r.cat !== "linen" ? "—" : r.ln == null ? nd : fmt(r.ln)}</td><td>${r.cat !== "linen" ? "—" : r.rc == null ? nd : fmt(r.rc)}</td><td>${r.gap == null ? "—" : sg(r.gap)}</td>
+      ${io(r)}
       ${lossTds(r)}<td>${fmt(r.inP || null)}</td><td>${fmt(r.delP || null)}</td></tr>`;
     const Z = C.sum, sumRow = !Z ? "" : `<tr class="sum"><td>린넨 합계</td><td><b>${fmt(Z.now)}</b></td><td>—</td><td>—</td><td>—</td><td><b>${Z.ln == null ? nd : fmt(Z.ln)}</b></td><td><b>${Z.rc == null ? nd : fmt(Z.rc)}</b></td><td>${sg(Z.gap)}</td>${lossTds(Object.assign({}, Z, { disP: Z.dis }))}<td>${fmt(Z.inP || null)}</td><td>${fmt(Z.delP || null)}</td></tr>`;
     const LN = C.rows.filter(r => r.cat === "linen"), ET = C.rows.filter(r => r.cat !== "linen");
@@ -202,7 +213,7 @@
       + (Z && C.none ? `<p class="lnwarn" role="status">린넨을 안 적고 끝낸 방 <b>${C.none}</b>실 — 투입 · 회수 합계에 없습니다.</p>` : "")
       + (Z && !L0 && ctx.lgFull === false ? `<p class="sub hint stknolg">폐기 기록을 모두 읽지 못했습니다 — 총재고에서 폐기가 덜 빠졌을 수 있습니다(폐기 장부는 키핑 부서장 · 책임 매니저 · OWNER 등만 봅니다).</p>` : "");
     const autoL = Z && C.auto ? `<p class="stkauto">투입 · 회수 가운데 <b data-noi18n>${pct(C.auto.pct)}</b>는 룸메이드가 [이상 없음]으로 남긴 <b>기본값</b>(실제로 센 수가 아님) — 맞는지는 실사 차이로 확인합니다.${C.auto.days < C.bbDays ? ` <span class="sub">표시가 있는 ${C.auto.days}일 기준</span>` : ""}</p>` : "";
-    const note = `<p class="sub hint">총재고(창고 + 사용 중 + 오염 + 세탁 중) = 마지막 실사 + 그 뒤 입고 − 그 뒤 ${L0 ? "확인된 폐기 · 분실 · 타지점 불출(린넨)" : "폐기(린넨, 확인된 것)"}. 투입 · 회수는 도는 양이라 총재고에서 빼지 않습니다. <b>차이</b> = 센 값 − 그때 장부, 괄호 = 차이 ÷ 그때 장부. ${L0 ? "<b>로스율</b> = 이 기간 (폐기 + 분실) ÷ 기간 시작 장부재고(확인된 것만). <b>오염률</b> = 이 기간 오염 ÷ 이 기간 회수 — 오염은 세탁해 다시 쓰므로 총재고에서 빼지 않습니다." : "<b>폐기율</b> = 이 기간 폐기 ÷ 이 기간 투입(확인된 폐기만)."}${C.live ? " 오늘은 지금까지의 청소 기록입니다." : ""}${Z && Z.matt ? ` 매트리스 커버 폐기 ${fmt(Z.matt)}장은 폐기 장부에 퀸 · 싱글 구분이 없어 합계에만 넣고 품목 총재고에서는 빼지 못했습니다.` : ""}${Z && Z.dirty ? ` 폐기 가운데 오염 사유 ${fmt(Z.dirty)}장.` : ""}</p>`;
+    const note = `<p class="sub hint">총재고(창고 + 사용 중 + 오염 + 세탁 중) = 마지막 실사 + 그 뒤 입고 − 그 뒤 ${L0 ? "확인된 폐기 · 분실 · 타지점 불출(린넨)" : "폐기(린넨, 확인된 것)"}. 투입 · 회수는 도는 양이라 총재고에서 빼지 않습니다.${two ? " 청소 기록에는 이불 커버 S · Q 구분이 없어 합으로 보이고, 패드 · 이불솜은 청소 때 적지 않습니다(—)." : ""} <b>차이</b> = 센 값 − 그때 장부, 괄호 = 차이 ÷ 그때 장부. ${L0 ? "<b>로스율</b> = 이 기간 (폐기 + 분실) ÷ 기간 시작 장부재고(확인된 것만). <b>오염률</b> = 이 기간 오염 ÷ 이 기간 회수 — 오염은 세탁해 다시 쓰므로 총재고에서 빼지 않습니다." : "<b>폐기율</b> = 이 기간 폐기 ÷ 이 기간 투입(확인된 폐기만)."}${C.live ? " 오늘은 지금까지의 청소 기록입니다." : ""}${Z && Z.matt ? ` ${shown().some(it => it.id === "mcq") ? "옛 품목 이름으로 적힌" : "매트리스 커버"} 폐기 ${fmt(Z.matt)}장은 폐기 장부에 퀸 · 싱글 구분이 없어 합계에만 넣고 품목 총재고에서는 빼지 못했습니다.` : ""}${Z && Z.dirty ? ` 폐기 가운데 오염 사유 ${fmt(Z.dirty)}장.` : ""}</p>`;
     return `<section class="card stkcard" id="stkCard"><h2>재고 <small>${esc(bn)} · ${esc(p.label)}</small></h2>${top}${bar}${S.form ? form(C) : ""}${S.msg ? `<p class="msg" role="status">${esc(S.msg)}</p>` : ""}${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ""}${S.form ? "" : warn}${autoL}${tbl}${log(mgr)}${note}</section>`;
   }
   // 최근 실사 · 입고(고치기 · 취소 = 재고 관리자, 서버 stock_fix). 지우지 않고 고침 · 취소 줄이 더해진다
@@ -351,7 +362,7 @@
   // CSV: 고른 기간 날짜 × 품목(입고 · 실사 · 불출 · 폐기 · 투입 · 회수) — 손님 정보 없음
   function csv(h) {
     try {
-      const ctx = h.ctx(), b = S.b, bn = (BLDS.find(x => x[0] === b) || [])[1], P = settle(S.moves).filter(m => m.b === b), rows = [];
+      const ctx = h.ctx(), b = S.b, bn = (BLDS.find(x => x[0] === b) || [])[1], P = settle(S.moves).filter(m => m.b === b), rows = [], nz = v => (v == null ? "" : v);
       const items = shown().filter(it => S.cat === "all" || it.cat === S.cat);
       for (let d = S.from; d <= S.to && d <= today(); d = addDays(d, 1)) {
         const bb = (bbOf(ctx, b, d, d)[0] || {}).bb;
@@ -361,8 +372,8 @@
           const del = (ctx.deliv || []).filter(x => x && x.done && !x.cancel && (x.b || String(x.roomId || "").split("-")[0]) === b && dayOf(x.done.at) === d).reduce((n, x) => { Object.keys(x.items || {}).forEach(y => { if ((DELIV_KEY[y] || y) === k) n += +x.items[y] || 0; }); return n; }, 0);
           const lf = f => S.loss.days.filter(x => x.b === b && x.d === d && x.flow === f && lgKey(x.item) === k).reduce((n, x) => n + (+x.qty || 0), 0);
           const dis = S.loss ? lf("discard") : (ctx.lgOk || []).filter(s => s.row && s.row.b === b && lgKey(s.row.item) === k && dayOf(s.row.at) === d).reduce((n, s) => n + (+s.row.qty || 0), 0);
-          rows.push({ date: d, bld: bn, item: it.name, unit: it.unit, count: cnt ? cnt.qty : "", inq: inn || "", del: del || "", dis: lin && (S.loss || (!MATT.includes(k) && ctx.lgFull !== false)) ? dis || "" : "", lost: lin && S.loss ? lf("lost") || "" : "", out: lin && S.loss ? lf("out") || "" : "", soil: lin && S.loss ? lf("soil") || "" : "", ln: lin && bb ? (bb.ln || {})[k] || 0 : "", rc: lin && bb ? (bb.rc || {})[k] || 0 : "",
-            dl: lin && bb && bb.dl ? bb.dl[k] || 0 : "", dr: lin && bb && bb.dr ? bb.dr[k] || 0 : "", st: !lin ? "" : bb ? "" : "자료 없음" });
+          rows.push({ date: d, bld: bn, item: it.name, unit: it.unit, count: cnt ? cnt.qty : "", inq: inn || "", del: del || "", dis: lin && (S.loss || (!MATT.includes(k) && ctx.lgFull !== false)) ? dis || "" : "", lost: lin && S.loss ? lf("lost") || "" : "", out: lin && S.loss ? lf("out") || "" : "", soil: lin && S.loss ? lf("soil") || "" : "", ln: lin && bb ? nz(lnSum(bb.ln, k)) : "", rc: lin && bb ? nz(lnSum(bb.rc, k)) : "",
+            dl: lin && bb && bb.dl ? nz(lnSum(bb.dl, k)) : "", dr: lin && bb && bb.dr ? nz(lnSum(bb.dr, k)) : "", st: !lin ? "" : !bb ? "자료 없음" : k === JOIN_AT ? `이불 커버 S+Q 합: 투입 ${(bb.ln || {})[JOIN] || 0} · 회수 ${(bb.rc || {})[JOIN] || 0}` : k === "dcq" ? "S 줄에 S+Q 합" : k in LN_OF && !LN_OF[k].length ? "청소 때 적지 않음" : "" });
         });
       }
       const r = OPS.Csv.download({ kind: "stock-ledger", title: "재고", from: S.from, to: S.to, rows,

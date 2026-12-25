@@ -5093,7 +5093,7 @@
     if (OPS.Stock && lgCan().review && !g.err && g.at && OPS.Stock.needDays() > (g.dd || 45)) force = true;   // 2026-12-22 「재고」 총재고 = 마지막 실사 뒤 폐기를 모두 빼야 맞음 — 45일보다 오래면 그만큼 더 읽음
     if (g.loading || (!force && Date.now() - g.at < 60000)) return;
     g.loading = true;
-    try { const dd = OPS.Stock && lgCan().review ? OPS.Stock.needDays() : 45; g.rows = await lgApi().list(new Date(Date.now() - dd * 864e5).toISOString()); g.dd = dd; g.ph = await lgPhotos(); g.at = Date.now(); g.err = ""; }
+    try { await OPS.LinenLedger.loadItems(); const dd = OPS.Stock && lgCan().review ? OPS.Stock.needDays() : 45; g.rows = await lgApi().list(new Date(Date.now() - dd * 864e5).toISOString()); g.dd = dd; g.ph = await lgPhotos(); g.at = Date.now(); g.err = ""; }
     catch (e) { g.err = (e && e.message) || String(e); g.at = Date.now(); }
     finally { g.loading = false; soon(); }
   }
@@ -5155,6 +5155,7 @@
     const LL = OPS.LinenLedger, can = lgCan();
     if (t.dataset.lgnew) {
       const isOut = t.dataset.lgnew === "out"; if (isOut ? !(can.out && LL.flowOn()) : !can.write) return;
+      LL.loadItems().then(() => { if (st.lgD && !st.lgD.busy && !LL.items().some(x => x[0] === st.lgD.item)) st.lgD.item = null; if (st.lgD && !st.lgD.busy && $("dlg").open) lgDraw(); });   // 품목표가 바뀌었으면(0104) 고르기 전에 새 이름으로
       const lastI = mem.get("lgLast", ""), known = LL.items().some(x => x[0] === lastI) ? lastI : "";
       // 동: 두 동을 다 적을 수 있는 사람은 창에서 고른다(근무 동이 "전체"일 때 본관으로 몰래 적히지 않게)
       const A = OPS.Auth, blds = [["main", "본관"], ["annex", "신관"]].filter(([b]) => (isOut && A ? OPS.Stock.canMgr(b) : !(A && A.dept === "HK" && A.homeB) || A.homeB === b));
@@ -5210,7 +5211,10 @@
         await lgAdd([{ b: s.row.b, kind: "void", ref: s.by ? s.by.id : s.row.id }]);
         toast(s.by ? "✓ 처리를 취소했습니다 → 다시 확인 대기로 돌아갑니다." : "✓ 폐기 기록을 취소했습니다(합계에서 빠짐).", "ok"); return;
       }
-    } catch (err) { flash((err && err.message) || String(err)); }
+    } catch (err) {
+      if (st.lgD && /없는 린넨 품목/.test((err && err.message) || "")) { await LL.loadItems(true); st.lgD.item = null; st.lgD.id = null; lgDraw(); flash("품목 목록이 바뀌었습니다 — 품목을 다시 골라 [저장]을 눌러 주세요. 아직 저장되지 않았습니다."); return; }   // 0104: 옛 품목으로 연 창
+      flash((err && err.message) || String(err));
+    }
     finally { if (st.lg) st.lg.busy = false; if (t.dataset.lgall || t.dataset.lgback || t.dataset.lgvoid) render(); }
   });
   // 받는 곳(타지점 불출) — 글자를 치는 동안 창을 다시 그리지 않고 [저장]만 켜고 끈다(한글 입력이 끊기지 않게)

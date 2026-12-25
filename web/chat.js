@@ -687,7 +687,7 @@
   // ---- 재고(결정 389 · 390~397, DB 규칙 0092) ------------------------------------------------------
   //   결과 줄: 보낸 사람(수를 센 사람) + 물어본 사람(묻는 글이 없으면 재고 관리자) 두 쪽이 [확정] → 재고에 남음(교차 확인 — 대표 말).
   //   확정한 사람 중 그 동 재고 관리자가 있으면 실사, 없으면 참고(393). 쪽 · 권한은 서버(stock_chat_confirm)가 정하고, 화면은 단추를 보일지만.
-  const STK_NAME = { large: "바스", small: "페이스", mq: "퀸 커버", tq: "퀸 토퍼 커버", ms: "싱글 커버", ts: "싱글 토퍼 커버", pc: "베개 커버", dc: "이불 커버",
+  const STK_NAME = { large: "바스", small: "페이스", mq: "퀸 커버", tq: "퀸 토퍼 커버", ms: "싱글 커버", ts: "싱글 토퍼 커버", pc: "베개 커버", dc: "이불 커버", dcs: "이불 커버 S", dcq: "이불 커버 Q", mcs: "매트 커버 S", mcq: "매트 커버 Q", pds: "패드 S", pdq: "패드 Q", dfs: "이불솜 S", dfq: "이불솜 Q",
     water: "생수", roll: "롤휴지", tissue: "각티슈", pillow: "베개", blanket: "이불", topper: "토퍼", detergent: "세제", bag: "쓰레기봉투", hanger: "옷걸이", iron: "스팀다리미" };
   const SKN = id => { const x = (CD() && CD().stockItems || []).find(i => i.id === id); return x ? x.name : STK_NAME[id] || id; };
   const linesTxt = p => (p.lines || []).map(l => SKN(l.id) + (l.qty != null ? " " + Number(l.qty).toLocaleString("ko-KR") + (l.unit || "") : "")).join(" · ");
@@ -734,7 +734,7 @@
     return `<div class="chres need">${head} — 몇 개가 맞나요? ${sideTxt}${btn}${fix}${not}</div>`;
   }
   function stockEditor(m, p) {
-    const opts = sel => (CD() && CD().stockItems && CD().stockItems.length ? CD().stockItems.filter(x => x.cat !== "supply").map(x => [x.id, x.name]) : Object.keys(STK_NAME).filter(k => !CD().isSup(k)).map(k => [k, STK_NAME[k]]))
+    const opts = sel => (CD() && CD().stockItems && CD().stockItems.length ? CD().stockItems.filter(x => x.cat !== "supply").map(x => [x.id, x.name]) : Object.keys(STK_NAME).slice(0, 8).map(k => [k, STK_NAME[k]]))
       .map(([id, n]) => `<option value="${esc(id)}"${id === sel ? " selected" : ""}>${esc(n)}</option>`).join("");
     const rows = (p.lines || []).concat([{ id: "", qty: null }]).slice(0, 12).map((l, i) => `<span class="chsrow"><select data-chsi="${i}" aria-label="품목 ${i + 1}"><option value="">—</option>${opts(l.id)}</select><input type="number" inputmode="numeric" min="0" max="99999" data-chsq="${i}" value="${l.qty == null ? "" : l.qty}" aria-label="수 ${i + 1}"></span>`).join("");
     return `<div class="chres need chsedit" data-keep>재고 고치기 · <select id="chsB-${m.id}" aria-label="동">${["main", "annex"].map(x => `<option value="${x}"${x === p.b ? " selected" : ""}>${BN[x]}</option>`).join("")}</select> ${rows}

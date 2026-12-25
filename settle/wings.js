@@ -8,7 +8,7 @@
   const DAY = 864e5, X = () => G.SettleDbRecon, norm = v => String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase(), l4 = v => { const s = norm(v); return s ? "…" + s.slice(-4) : ""; };
   const iso = d => (d && d.toISOString ? d.toISOString() : String(d || "")).slice(0, 10), nn = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY), md = d => +d.slice(5, 7) + "/" + +d.slice(8, 10);
   const gone = s => s === "cancel" || s === "noshow";
-  let S = null; const CACHE = typeof WeakMap === "function" ? new WeakMap() : null;
+  let S = null, HM = { salt: "", m: new Map() }; const CACHE = typeof WeakMap === "function" ? new WeakMap() : null;
 
   // 머리글만 보고 윙스 「전체 고객 목록」인지
   const HD = [["예약번호", "rsvnno", "rsvnno."], ["객실번호", "roomno", "roomno."], ["입실일자", "arrdate"]];
@@ -33,7 +33,7 @@
 
   // 번호로 윙스 줄 찾기: ① 비교 번호(OTA번호 · 윙스 번호) ② 없으면 OTA번호의 토막(스테이션 = 뒤 5자리, 웹베즈 = 긴 글 안쪽 번호) — 토막은 짧아 우연히 같을 수 있으므로 입실일도 같고 한 예약뿐일 때만
   const runs = v => (String(v || "").match(/\d{5,}/g) || []), put = (M, k, w) => { const a = M.get(k) || M.set(k, []).get(k); if (!a.includes(w)) a.push(w); };
-  const keysOf = w => [...new Set(X().resKeysOf(w).concat(norm(w.resNo), norm(w.ota)))].filter(Boolean);
+  const keysOf = w => [...new Set([].concat(...[w].concat(w.also || []).map(x => X().resKeysOf(x).concat(norm(x.resNo), norm(x.ota)))))].filter(Boolean);
   function finder(W) {
     const M = new Map(), D = new Map(); W.forEach(w => { keysOf(w).forEach(k => put(M, k, w)); runs(w.ota).forEach(k => put(D, k, w)); });
     return (ks, ci) => { const o = []; ks.forEach(k => (M.get(k) || []).forEach(w => { if (!o.includes(w)) o.push(w); })); if (o.length || !ci) return o.length ? o : null;
@@ -43,6 +43,9 @@
   function joinW(W) {
     const by = new Map(), out = []; W.forEach(w => { const k = norm(w.ota) || norm(w.resNo); if (gone(w.st) || X().multiRoom(w)) { out.push(w); return; } put(by, k, Object.assign({}, w, { rooms: [w.dong + "-" + +w.room] })); });
     by.forEach(L => { const chain = same => { L.sort((a, b) => (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0)); for (let i = 0; i < L.length; i++) for (let j; (j = L.findIndex(q => q !== L[i] && q.ci === L[i].co && (!same || q.rooms[0] === L[i].rooms[0]))) >= 0;) { const q = L[j]; L[i].co = q.co; L[i].rooms = [...new Set(L[i].rooms.concat(q.rooms))]; L.splice(j, 1); if (j < i) i--; } }; chain(true); chain(false); out.push(...L); });
+    // 번호 꼴이 달라도(짧은 번호 · 긴 번호) 6자리 넘는 토막이 같고 같은 방에서 이어지면 한 예약
+    const live = w => !gone(w.st) && !X().multiRoom(w) && w.ota, six = w => runs(w.ota).filter(k => k.length >= 6 && !(w.otaSkip && w.otaSkip.has(k)));
+    for (let i = 0; i < out.length; i++) { const a = out[i]; if (!live(a)) continue; for (let j; (j = out.findIndex(b => b !== a && live(b) && b.ci === a.co && b.rooms[0] === a.rooms[a.rooms.length - 1] && six(b).some(k => six(a).includes(k)))) >= 0;) { a.co = out[j].co; a.also = (a.also || []).concat(out[j]); out.splice(j, 1); if (j < i) i--; } }
     return out;
   }
   // 예약표에서 묵는 중 방을 옮긴 예약: 같은 번호의 칸이 다른 방에 바로 이어짐(금액은 첫 방, 다음 방은 0원) → 한 숙박
@@ -56,22 +59,32 @@
     if (S.C) return S.C;
     const R = X(), raw = S.w.rows, parts = S.sync ? S.sync.parts : G.SettleCover.partsOf(E), SS = G.SettleSync, B = R.sheetBookings(parts), byTok = new Map(); joinB(B);
     let tokOf = k => k, r4 = {}, memo = null;
-    if (S.sync) { const mac = SS.hmacFn(S.sync.salt), rm = {}; parts.forEach(p => { Object.assign(rm, (p.payload || {}).rmap || {}); Object.assign(r4, (p.payload || {}).r4 || {}); }); tokOf = k => rm[SS.tk(mac, "R", k)] || ""; memo = R.memoIndex(parts, S.sync.salt, SS); }
+    if (S.sync) { const mac = SS.hmacFn(S.sync.salt), rm = {}; parts.forEach(p => { Object.assign(rm, (p.payload || {}).rmap || {}); Object.assign(r4, (p.payload || {}).r4 || {}); }); if (HM.salt !== S.sync.salt) HM = { salt: S.sync.salt, m: new Map() }; tokOf = k => { let h = HM.m.get(k); if (h === undefined) HM.m.set(k, h = SS.tk(mac, "R", k)); return rm[h] || ""; }; memo = R.memoIndex(parts, S.sync.salt, SS); }
     else { const M = new Map(); (E.state().sheetCells || []).forEach(c => { const n = Number(c.room), k = n >= 3000 ? "annex-" + +String(n).slice(1) : "main-" + n; (M.get(k) || M.set(k, []).get(k)).push({ d: iso(c.date), t: "" + (c.rawComment || "") }); });
       memo = (room, from, to, keys) => (M.get(room) || []).some(c => c.d >= from && c.d < to && (c.t.match(/[A-Za-z0-9][A-Za-z0-9-]{4,}/g) || []).some(x => keys.includes(norm(x)))); }
     raw.forEach(w => { w.st = R.wState(w.status); });
     R.compare(raw, [], {});   // markShared(여러 예약에 공통인 조각 빼기)를 여기서 한 번
     const W = joinW(raw), find = finder(W), weak = new Map();
     // 예약표 메모의 뒤섞은 번호 → 윙스 번호. 토막(weak)은 입실일이 같을 때만
-    W.forEach(w => { const k0 = R.resKeysOf(w)[0] || norm(w.resNo); keysOf(w).forEach(k => { const t = tokOf(k); if (t && !byTok.has(t)) byTok.set(t, k0); }); const g = String(w.ota || "").split(/[-_\s/]+/).filter(Boolean), jn = g.map((x, n) => norm(g.slice(0, n + 1).join(""))).filter(k => k.length >= 8); [...new Set(runs(w.ota).concat(jn))].forEach(k => { const t = tokOf(k); if (t) put(weak, t, w); }); });
+    W.forEach(w => { const k0 = R.resKeysOf(w)[0] || norm(w.resNo); let got = false; for (const k of keysOf(w)) { const t = tokOf(k); if (t) { got = true; if (!byTok.has(t)) byTok.set(t, k0); } if (got && !w.also) break; } if (got) return; const g = String(w.ota || "").split(/[-_\s/]+/).filter(Boolean), jn = g.map((x, n) => norm(g.slice(0, n + 1).join(""))).filter(k => k.length >= 8); [...new Set(runs(w.ota).concat(jn))].forEach(k => { const t = tokOf(k); if (t) put(weak, t, w); }); });
     const near = b => { const a = (weak.get(b.tok) || []).filter(w => w.ci === b.ci); return a.length && new Set(a.map(w => norm(w.ota))).size === 1 ? R.resKeysOf(a[0])[0] || norm(a[0].resNo) : ""; };
+    const chB = new Map(); parts.forEach(p => ((p.payload || {}).nights || []).forEach(n => { const k = (p.bld === "annex" ? "annex-" + +String(n[1]).slice(1) : "main-" + +n[1]) + "|" + iso(n[6] || n[0]); if (n[4] && !chB.has(k)) chB.set(k, String(n[4])); }));
+    B.forEach(b => { if (b.tok) b.key = byTok.get(b.tok) || near(b); });
+    const bCi = new Map(), wCo = new Map(), bKey = new Map(); B.forEach(b => { put(bCi, b.ci, b); if (b.key) put(bKey, b.key, b); }); W.forEach(w => put(wCo, w.co, w)); const on = d => bCi.get(d) || [];
+    // 방을 옮긴 다음 칸(0원)의 메모에 플랫폼이 없거나 번호가 둘이라 번호를 못 읽은 것: 메모에 그 예약의 윙스 번호가 있으면 이음
+    B.forEach(b => { if (b.head || !b.key) return; const w = (find([b.key], b.ci) || [])[0], ks = w ? keysOf(w) : [b.key]; for (let q; (q = on(b.end).find(x => x !== b && !x.head && x.ci > b.ci && !x.amt && x.key !== b.key && memo && memo(x.room, x.ci, x.co, ks)));) { b.end = q.end; b.rooms = [...new Set(b.rooms.concat(q.rooms))]; q.head = b.ci; } });
+    // 현장결제처럼 번호 없이 두 칸으로 나눠 적은 같은 방 · 이어지는 날짜 · 같은 구분: 윙스가 한 줄로 더 길면 한 숙박
+    W.forEach(w => { if (gone(w.st) || R.multiRoom(w)) return; const k = w.dong + "-" + +w.room, b = on(w.ci).find(x => !x.head && !x.tok && x.room === k), ch = b && chB.get(k + "|" + b.ci); if (!b || !ch) return; for (let q; b.end < w.co && (q = on(b.end).find(x => !x.head && !x.tok && x.room === k && chB.get(k + "|" + x.ci) === ch));) { b.end = q.end; b.open = q.open === "unread" ? q.open : ""; q.head = b.ci; } if (b.end === w.co && b.open === "nono") b.open = ""; });
+    // OTA번호가 빈 이음 줄(연장): 바로 앞 줄과 같은 방. 예약표가 그 날까지 같은 예약이면 합치고, 앞에서 끝나면 「윙스에 번호 없는 연장」
+    const tails = []; W.slice().forEach(t => { if (gone(t.st) || t.ota || R.multiRoom(t) || !W.includes(t)) return; const k = t.dong + "-" + +t.room, a = (wCo.get(t.ci) || []).find(x => x !== t && !gone(x.st) && x.ota && x.co === t.ci && x.rooms && x.rooms.includes(k)); if (!a || on(t.ci).some(x => !x.head && x.room === k)) return;
+      const ks = keysOf(a), b = [].concat(...ks.map(q => bKey.get(q) || [])).find(x => !x.head) || on(a.ci).find(x => !x.head && a.rooms.includes(x.room)); W.splice(W.indexOf(t), 1); if (b && b.end >= t.co) a.co = t.co; else tails.push({ a, n: nn(t.ci, t.co) }); });
     const at = new Map(B.map(b => [b.room + "|" + b.ci, b]));
     B.forEach(b => { b.key = b.tok ? byTok.get(b.tok) || near(b) || (S.sync ? "" : b.tok) : ""; b.r4 = b.key ? b.key.slice(-4) : r4[b.tok] || ""; });
     // 목록 = 숙박마다 한 줄. 번호 없이 이어진 칸(nono)은 끝까지 이은 날짜를 함께 보아 「틀림」이 아니라 「확인 못 함」이 되게
     const L = B.filter(b => !b.head && (b.tok || b.amt)).map(b => { let e = b.end || b.co; if (b.alt) e = b.alt.co; else if (b.open === "nono") for (let i = 0; i < 40; i++) { const q = at.get(b.room + "|" + e); if (!q || q.tok && b.tok && q.tok !== b.tok) break; e = q.end || q.co; } return { room: b.room, rooms: b.rooms, tok: b.tok, ci: b.ci, out: e, state: "stay", platform: "", resLast4: b.r4, resKey: b.key }; });
     const mon = new Set(); parts.forEach(p => { if ((p.payload && p.payload.nights || []).length) mon.add(String(p.ym || p.payload.ym).slice(0, 7)); });
     const ds = raw.map(w => w.ci).sort();
-    return (S.C = { nX: raw.filter(w => gone(w.st)).length, W, B, L, find, rev: new Map(), parts, memo, mon, lo: ds[0], hi: ds[ds.length - 1] });
+    return (S.C = { nX: raw.filter(w => gone(w.st)).length, W, B, L, find, on, bKey, chB, tails, rev: new Map(), parts, memo, mon, lo: ds[0], hi: ds[ds.length - 1] });
   }
   const roomKey = r => { const n = Number(r); return n >= 3000 ? "annex-" + +String(n).slice(1) : "main-" + n; };
   const rTxt = k => (/^annex/.test(k) ? "신관 " : "") + k.split("-")[1];
@@ -92,7 +105,7 @@
       const ks = [...new Set([].concat(...rows.map(r => nos(E, r))))], pci = rows.map(r => iso(r.checkin)).sort()[0], w = wOf(C, ks, pci); if (!w || w.st !== "live") return;
       const pco = rows.map(r => iso(r.checkout)).sort().pop(); if (w.ci !== pci || w.co >= pco) return;
       // 예약표 숙박: 메모 번호가 같은 것, 없으면 윙스와 같은 방 · 입실일(그 칸에 다른 번호가 없을 때만)
-      let s = C.B.filter(b => !b.head && b.key && ks.concat(...w.rows.map(keysOf)).includes(b.key)); if (!s.length) s = C.B.filter(b => !b.head && !b.tok && w.rows.some(x => b.room === (x.dong === "annex" ? "annex-" : "main-") + +x.room && b.ci === x.ci));
+      let s = [...new Set([].concat(...[...new Set(ks.concat(...w.rows.map(keysOf)))].map(k => C.bKey.get(k) || [])))].filter(b => !b.head); if (!s.length) s = C.on(w.ci).filter(b => !b.head && !b.tok && w.rows.some(x => b.room === (x.dong === "annex" ? "annex-" : "main-") + +x.room && b.ci === x.ci));
       if (!s.length || s.some(b => b.ci !== pci || (b.end || b.co) !== w.co)) return;
       const amt = (E.state().sheetCells || []).reduce((a, c) => { const d = iso(c.date), k = roomKey(c.room); return a + (s.some(b => b.rooms.includes(k) && d >= b.ci && d < w.co) ? Number(c.amount) || 0 : 0); }, 0), p = rows.reduce((a, r) => a + (Number(r.amount) || 0), 0), d = amt - p;
       if (Math.abs(d) <= Math.max(0.5, tol || 0, Math.abs(rows.reduce((a, r) => a + (r.snap || 0), 0)))) rows.forEach(r => { r.early = { co: iso(r.checkout), n: nn(iso(r.checkin), iso(r.checkout)) }; r.checkout = w.co; r.nights = w.n; });
@@ -100,6 +113,8 @@
     });
   }
 
+  // 윙스 날짜를 예약표에 맞추는 글 — 다른 날짜만 적는다(같은 날짜를 고치라고 하지 않음)
+  const fixDay = (w, L) => [w.ci !== L.ci ? `윙스 입실일 ${md(w.ci)} → ${md(L.ci)}` : "", w.co !== L.out ? `윙스 퇴실일 ${md(w.co)} → ${md(L.out)}` : ""].filter(Boolean).join(" · ");
   const wTxt = w => (w.st === "live" ? `윙스 ${md(w.ci)}~${md(w.co)} ${w.n}박 · ${w.rooms.join(" · ")}` : `윙스 ${w.st === "cancel" ? "취소" : "노쇼"}`);
   // 일일 대조 결과(out)에 윙스를 얹는다. o = { rg, tol, chKey, resShown, roomText }
   function day(E, out, o) {
@@ -118,7 +133,7 @@
     const cmp = R.compare(C.W, C.L, { short: true, sheet: C.B, memoHas: C.memo });
     const push = q => { P.push(Object.assign({ rno: false, sheetAmount: null, platformAmount: null, diff: null, soft: true, wings: true, wname: true }, q)); WG.add++;
       const b = q.bld || "none"; [out.byDate, out.byDateB && out.byDateB[b]].forEach(T => { const e = T && T[q.date] && T[q.date][q.chKey]; if (e) { e.n_bad = (e.n_bad || 0) + 1; if (e.n_ok) e.n_ok--; } }); const c = out.channels.find(y => y.channel === q.chKey); if (c) { c.n_mismatch++; if (c.n_ok) c.n_ok--; } };
-    const chB = new Map(); (S.sync ? S.sync.parts : out.book || []).forEach(p => (p.payload.nights || []).forEach(n => { const k = (p.bld === "annex" ? "annex-" + +String(n[1]).slice(1) : "main-" + +n[1]) + "|" + iso(n[6] || n[0]); if (n[4] && !chB.has(k)) chB.set(k, String(n[4])); }));
+    const chB = C.chB;
     cmp.unk.filter(u => inR(u.ci)).forEach(u => WG.unk.push(u));
     cmp.probs.forEach(p => {
       if (!inR(p.ci) || !C.mon.has(p.ci.slice(0, 7))) return; const w = p.wi >= 0 ? C.W[p.wi] : null, L = p.li >= 0 ? C.L[p.li] : null, ks = [...new Set((w ? R.resKeysOf(w).concat(norm(w.resNo)) : []).concat(L && L.resKey ? [L.resKey] : []))].filter(Boolean); ks.slice().forEach(k => { const v = C.rev.get(k); if (v && !ks.includes(v)) ks.push(v); }); const pk = ks.find(k => live.has(k) || dead.has(k)) || "";
@@ -134,23 +149,27 @@
       const st = p.lines.find(x => x.f === "상태"), stay = p.lines.find(x => x.f === "박수" || x.f === "퇴실일");
       if (hit) { hit.w = hit.w || ws; if (hit.wname) return;
         // 예약표만 줄이고 윙스는 플랫폼과 같음: 돈이 맞으면 「윙스 박수만 안 줄음」
-        if (stay && hit.soft && pn !== null && ws && ws.st === "live" && ws.n === pn && sn < pn) { hit.status = "윙스 박수만 안 줄음"; hit.wname = true; hit.fix = `윙스 퇴실일 ${md(ws.co)} → ${md(L.out)}(손님이 더 묵었으면 예약표)`; }
+        if (stay && hit.soft && pn !== null && ws && ws.st === "live" && ws.n === pn && sn < pn) { hit.status = "윙스 박수만 안 줄음"; hit.wname = true; hit.fix = fixDay(ws, L) + "(손님이 더 묵었으면 예약표)"; }
         else if (!/윙스/.test(hit.reason)) note(hit, "윙스도 다름 — " + say); return; }
       const dn = w && w.dong === "annex" || L && /^annex/.test(L.room) ? "annex" : w && R.multiRoom(w) && !L ? "" : "main", ch = pk ? chOf.get(pk) : (L && chB.get(L.room + "|" + L.ci)) || (w && w.partner) || "", key = K(ch) || "채널 미확인", rt = (L ? (/^annex/.test(L.room) ? "신관 " : "") + L.room.split("-")[1] : p.room.replace(/호$/, "")), base = { date: p.ci, room: rt, roomText: rt, bld: dn, channel: String(ch), chKey: E.findChannelDef(ch) || (L && ch ? key : "채널 미확인"), resNo: pk || ks[0] || (L && L.resLast4) || "", w: ws };
       if (w && !L) push(Object.assign(base, { status: "윙스에만 있음", fix: R.multiRoom(w) ? "윙스 객실 배정 · 예약표 확인" : "예약표에 예약 적기(취소됐으면 윙스 취소)", reason: `${wTxt(ws)} — 예약표에 없음` }));
       else if (!w) push(Object.assign(base, { status: "윙스에 없음", fix: "윙스에 예약 넣기(취소됐으면 예약표)", reason: `예약표 ${md(L.ci)}~${md(L.out)} — 윙스 파일에 없음` }));
       else if (st && ws.st === "cancel") push(Object.assign(base, { status: "취소 확인", soft: false, fix: "윙스 취소가 맞는지 확인 → 맞으면 예약표 고치기", reason: "윙스는 취소, 예약표에는 예약이 남아 있음" + (pr ? " · 플랫폼은 확정" : "") }));
       else if (st) push(Object.assign(base, { status: "윙스 노쇼", fix: "노쇼가 맞는지 확인", reason: say }));
-      else if (stay && pn !== null && ws.n === pn && sn < pn) push(Object.assign(base, { status: "윙스 박수만 안 줄음", fix: `윙스 퇴실일 ${md(ws.co)} → ${md(L.out)}(손님이 더 묵었으면 예약표)`, reason: say }));
-      else { const x = p.lines[0], nm = stay || x.f === "입실일" ? "윙스 날짜 다름" : x.f === "호수" ? "윙스 객실 다름" : /예약번호|겹침/.test(x.f) ? "윙스 번호 다름" : "윙스 내용 다름"; push(Object.assign(base, { status: nm, fix: pr && stay && sn === pn ? `윙스 퇴실일 ${md(ws.co)} → ${md(L.out)}` : `${x.f} 확인: 예약표 ${x.s} · 윙스 ${x.w}`, reason: say })); }
+      else if (stay && pn !== null && ws.n === pn && sn < pn) push(Object.assign(base, { status: "윙스 박수만 안 줄음", fix: fixDay(ws, L) + "(손님이 더 묵었으면 예약표)", reason: say }));
+      else { const x = p.lines[0], nm = stay || x.f === "입실일" ? "윙스 날짜 다름" : x.f === "호수" ? "윙스 객실 다름" : /예약번호|겹침/.test(x.f) ? "윙스 번호 다름" : "윙스 내용 다름"; push(Object.assign(base, { status: nm, fix: pr && nm === "윙스 날짜 다름" && sn === pn && iso(pr.checkin) === L.ci && fixDay(ws, L) ? fixDay(ws, L) : `${x.f} 확인: 예약표 ${x.s} · 윙스 ${x.w}`, reason: say })); }
     });
+    C.tails.forEach(({ a, n }) => { if (!inR(a.ci)) return; const ks = keysOf(a), k = ks.map(x => C.rev.get(x) || (live.has(x) ? x : "")).find(Boolean), rm = rTxt(a.rooms[a.rooms.length - 1]); push({ status: `윙스에 번호 없는 연장 ${n}박`, date: a.ci, room: rm, roomText: rm, bld: a.dong === "annex" ? "annex" : "main", channel: k ? chOf.get(k) : a.partner || "", chKey: k ? chOf.get(k) : "채널 미확인", resNo: k || ks[0], w: wSum([a]), fix: "연장이면 예약표에 적기(아니면 윙스 확인)", reason: `윙스 ${md(a.co)}부터 ${n}박이 예약번호 없이 이어짐` }); });
     // 플랫폼은 취소, 예약표에는 없는데 윙스만 살아 있음(돈이 잘못 잡힐 수 있음)
     const did = new Set(); dead.forEach((r, k) => { if (live.has(k)) return; const d = iso(r.checkin), w = wOf(C, nos(E, r), d); if (!inR(d) || !w || w.st !== "live") return; const n = E.normKey(r.resNo); if (did.has(n)) return; did.add(n);
       const q = P.find(x => norm(x.resNo) === n || nos(E, r).includes(norm(x.resNo))); if (q) { if (q.wings) { q.status = "취소 확인"; q.soft = false; q.fix = "플랫폼 취소 · 위약금 확인 → 윙스 취소"; q.reason = "플랫폼은 취소, " + q.reason; } return; }
       const rm = w.rooms.join(" · "); push({ status: "취소 확인", soft: false, date: d, room: rm, roomText: rm, bld: w.rows[0].dong === "annex" ? "annex" : "main", channel: chOf.get(k), chKey: chOf.get(k), resNo: o.resShown(r.resNo), w, fix: "플랫폼 취소 · 위약금 확인 → 윙스 취소", reason: "플랫폼은 취소, " + wTxt(w) + " — 살아 있음" }); });
     // 세 자료 값(펼친 줄 · 근거) — 예약표 숙박은 메모 번호 또는 같은 방 · 입실일로, 플랫폼은 파일의 원래 박수
-    P.forEach(p => { const k = keyP(p), rm = roomsOf(p.roomText).map(x => (/신관/.test(x) ? "annex-" : "main-") + x.replace(/\D/g, "")), b = C.B.find(x => !x.head && k && x.key === k) || C.B.find(x => !x.head && x.ci === p.date && rm.includes(x.room)), r = k ? live.get(k) || dead.get(k) : null, st = (a, z) => ({ ci: a, co: z, n: nn(a, z) });
+    P.forEach(p => { const k = keyP(p), rm = roomsOf(p.roomText).map(x => (/신관/.test(x) ? "annex-" : "main-") + x.replace(/\D/g, "")), b = (C.bKey.get(k) || []).find(x => !x.head) || C.on(p.date).find(x => !x.head && rm.includes(x.room)), r = k ? live.get(k) || dead.get(k) : null, st = (a, z) => ({ ci: a, co: z, n: nn(a, z) });
       p.three = { s: b ? st(b.ci, b.end || b.co) : null, p: r && r.checkout ? Object.assign(st(iso(r.checkin), r.early ? r.early.co : iso(r.checkout)), { x: !!r.cancelled }) : null, w: p.w ? { ci: p.w.ci, co: p.w.co, n: p.w.n, st: p.w.st, room: p.w.rooms.join(" · ") } : null }; delete p.w; });
+    // 합친 뒤 셋의 날짜가 모두 같으면 날짜 문제로 내지 않는다
+    for (let i = P.length - 1; i >= 0; i--) { const q = P[i], t = q.three, eq = (a, b) => a && b && a.ci === b.ci && a.co === b.co; if (!q.soft || !/^윙스 (날짜 다름|박수만 안 줄음)$/.test(q.status) || !t.w || t.w.st !== "live" || !eq(t.s, t.w) || t.p && !eq(t.p, t.w)) continue; P.splice(i, 1); if (q.wings) WG.add--;
+      [out.byDate, out.byDateB && out.byDateB[q.bld || "none"]].forEach(T => { const e = T && T[q.date] && T[q.date][q.chKey]; if (e && e.n_bad) { e.n_bad--; e.n_ok = (e.n_ok || 0) + 1; } }); const c = out.channels.find(y => y.channel === q.chKey); if (c && c.n_mismatch) { c.n_mismatch--; c.n_ok++; } }
     P.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     WG.early.sort((a, b) => (a.d < b.d ? -1 : 1));
     // 하나라도 남으면 「정상 완료」가 아님

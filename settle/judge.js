@@ -84,6 +84,6 @@
   // 월 엔진은 번호가 다르고 이름도 못 찾으면 한 예약을 「파일에만」 · 「예약표에만」 두 줄로 낸다. 일일이 같은 방 · 같은 날 · 같은 금액의 번호 오기입으로 찾았으면(q) 그 예약표 쪽 줄(p)은 같은 예약
   const twin = (q, p) => !!q.soft && !!q.rno && q.date === p.checkin && nums(q.room).join() === nums(p.rooms).join() && Math.abs((q.sheetAmount || 0) - (p.sheet || 0)) < 1;
   // 불일치 수를 돈 문제와 표기로 나눈 한마디 → { hard, soft, text }
-  const tally = list => { const soft = (list || []).filter(p => p.soft).length, hard = (list || []).length - soft; return { hard, soft, text: [hard ? `불일치 ${hard}건` : "", soft ? `금액은 맞음 · 예약표 고칠 것 ${soft}건` : ""].filter(Boolean).join(" · ") }; };
+  const tally = list => { const S = (list || []).filter(p => p.soft), soft = S.length, hard = (list || []).length - soft, w = S.filter(p => p.wings || p.wname).length; return { hard, soft, text: [hard ? `불일치 ${hard}건` : "", soft ? "금액은 맞음" : "", soft - w ? `예약표 고칠 것 ${soft - w}건` : "", w ? `윙스 고칠 것 ${w}건` : ""].filter(Boolean).join(" · ") }; };
   G.SettleJudge = { softDay, softMonth, twin, tally, paired, numWhy, verdict, same, clean, status, text, prevFile };
 })(typeof window !== "undefined" ? window : globalThis);

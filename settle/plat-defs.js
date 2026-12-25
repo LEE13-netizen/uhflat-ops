@@ -203,7 +203,7 @@
     if (n) E.setInputs({});
   }
   const day0 = E.runDay, mon0 = E.runMonth;
-  E.runDay = o => { const L = (o && o.sheetRows) || E.state().sheetRows; airCells(L); expediaCells(L); expediaRate(o && o.tolerance); return day0(Object.assign({}, o, { sheetRows: rateFirst(L) })); };
-  E.runMonth = (M, tol) => { airCells(null); expediaCells(null); expediaRate(tol); return mon0(M, tol); };
+  E.runDay = o => { const L = (o && o.sheetRows) || E.state().sheetRows; airCells(L); expediaCells(L); expediaRate(o && o.tolerance); if (G.SettleWings) G.SettleWings.before(E, o && o.tolerance); return day0(Object.assign({}, o, { sheetRows: rateFirst(L) })); };
+  E.runMonth = (M, tol) => { airCells(null); expediaCells(null); expediaRate(tol); if (G.SettleWings) G.SettleWings.before(E, tol); return mon0(M, tol); };
   G.SettlePlatDefs = { isAirbnb, airbnb, RATES, rateNote, rateSum, snaps, est25, rateText, tidy, sign };
 })(typeof window !== "undefined" ? window : globalThis);

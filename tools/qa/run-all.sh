@@ -127,6 +127,7 @@ node "$QA/settle-sales-same-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^
 node "$QA/settle-nov-files-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-24 실제 파일 모양(A1~A8)
 node "$QA/settle-fee-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-25 실제 수수료 요율(결정 517)
 node "$QA/settle-soft-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-25 돈이 다른 것(빨강) · 예약표 고칠 것(주황)
+node "$QA/settle-wings-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-25 결정 516 · 519 윙스 한 줄 대조
 node "$QA/settle-month-cross-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-24 달을 넘기는 예약
 node "$QA/settle-verdict-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 T_BASE=$((SECONDS-T_BASE))

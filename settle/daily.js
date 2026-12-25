@@ -110,20 +110,23 @@
   // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 대조한다(파일을 함께 올리면 파일이 우선 — 예비)
   function core(files, tolerance, sync, picks) {
     const E = R(), out = { files: [], notices: [], errors: [] };
-    const sheets = [], plats = [];
+    const sheets = [], plats = [], wfs = [];
     files.forEach(f => {
       const info = { name: f.name, sha256: f.sha256, kind: null, rows: 0, total: null, channel: null, msg: "" };
       out.files.push(info);
       if (encrypted(f.bytes)) { info.kind = "locked"; info.msg = "비밀번호가 걸린 파일 — 비밀번호를 푼 파일로 다시 올려 주세요"; return; }
-      if (isSheet(f.bytes)) { info.kind = "sheet"; sheets.push([f, info]); } else {
+      if (isSheet(f.bytes)) { info.kind = "sheet"; sheets.push([f, info]); } else if (G.SettleWings && G.SettleWings.is(f.bytes)) { info.kind = "wings"; wfs.push([f, info]); } else {
       const pr = G.SettleInfile ? G.SettleInfile.pre(f.bytes) : null; if (pr) { Object.assign(info, pr); return; }   // 재검수 ③ C19 · C23
       info.kind = "platform"; plats.push([f, info]); }
     });
+    const WR = wfs.length ? G.SettleWings.read(wfs.map(x => x[0])) : null; if (G.SettleWings) G.SettleWings.use(null);
+    if (WR) { wfs.forEach((x, i) => { x[1].rows = WR.info[i].rows; x[1].w = WR.info[i]; }); if (WR.errors.length) { out.errors.push(...WR.errors); return out; } }
     const useSync = !sheets.length && !!(sync && sync.parts && sync.parts.length && sync.salt);
     if (!sheets.length && !useSync) { out.errors.push("예약표 파일이 없습니다 — 예약표 연동 자료가 없어 구글 시트 예약표(연도 이름 시트가 있는 파일)를 함께 올려 주세요."); return out; }
     if (sheets.length > 1) { out.errors.push("예약표 파일이 " + sheets.length + "개입니다 — 가장 최근 예약표 1개만 올려 주세요."); return out; }
     if (!plats.length && out.files.some(f => f.kind === "bad" || f.kind === "locked")) { out.errors.push(...out.files.filter(f => f.kind === "bad" || f.kind === "locked").map(f => f.name + ": " + f.msg)); return out; }
     if (!plats.length && out.files.some(f => f.kind === "nomethod")) { out.errors.push("대조할 수 있는 플랫폼 파일이 없습니다 — 에어비앤비는 대조 방법이 없습니다. 다른 플랫폼 파일을 함께 올려 주세요."); return out; }
+    if (WR && !plats.length) { out.errors.push("윙스 파일은 읽었습니다 — 플랫폼 정산 파일을 올리면 예약표 · 플랫폼 · 윙스를 한 번에 검수합니다."); return out; }
     if (useSync && !plats.length) { out.errors.push("플랫폼 파일이 없습니다 — 예약표는 연동 자료로 읽으니 플랫폼 정산 파일만 올려 주세요."); return out; }
 
     // 1) 예약표 읽기(원본 콜백 그대로) — 연동 자료면 플랫폼 파일을 먼저 읽은 뒤 넣는다(3)
@@ -162,6 +165,7 @@
     const shown = x => (SY ? SY.clean(x) : x), resShown = x => (SY ? SY.disp(x) : x);
     if (G.SettleInfile) out.notices.push(...G.SettleInfile.notes(out.files));
     if (out.pick) out.notices.push(...G.SettleFilePick.note(out.pick));
+    if (WR) G.SettleWings.use({ w: WR.w, sync: useSync ? sync : null });   // 결정 516: 조기 퇴실을 엔진 앞에서 정함
     const d = E.runDay(opts);
     out.files.forEach(f => { if (f.ent) { f.total = f.ent.rows.reduce((s, r) => s + (r.cancelled ? 0 : num(r.amount) || 0), 0); delete f.ent; } });   // 익스피디아 요율은 대조할 때 정해진다(결정 517)
     if (d.alerts.length) out.notices.push(...d.alerts.map(a => maskLong(shown(a))));
@@ -320,6 +324,7 @@
     out.skipped = Object.keys(skip).sort().filter(c => !(G.SettleDirect && G.SettleDirect.noMethod(E.findChannelDef(c) || c))).map(c => ({ channel: c, n: skip[c] }));
     // 재검수 ③: 대조한 예약이 0건이면 절대 「정상 완료」가 아니다
     out.nCompared = out.noPlatform ? 0 : out.channels.reduce((a, c) => a + c.n_ok, 0) + out.problems.length;
+    if (WR && !out.noPlatform) G.SettleWings.day(E, out, { rg, resShown, chKey: keyOf });
     if ((useSync || book && book.length) && rg) { const y = []; for (let m = rg.from.slice(0, 7); m <= rg.to.slice(0, 7) && y.length < 24; m = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7)) y.push(m); out.lines.noBld = G.SettleSync.noBld(useSync ? sync.parts : book, y); }   // 예약표 파일도(신관 탭이 없는 파일, N9)
     { const U = book && G.SettleLedger && rg ? G.SettleLedger.unsorted(book, x => inRange(x, rg), "all", "ci").list : []; out.uns = U; }   // 구분 없는 금액 칸(색도 메모도 없음) — 합계에 못 넣었으므로 정상 완료가 아님(N3)
     out.status = G.SettleJudge.status(Object.assign({ problems: out.problems.length, compared: out.nCompared }, out.lines, { miss: out.miss.length }));   // 일부만 대조됐어도 「확인 대기」(settle/judge.js — 월 정산과 같은 판정)
@@ -345,7 +350,7 @@
       [r.byDate].concat(r.byDateB ? [r.byDateB[x.bld || "none"]] : []).forEach(T => { const e = T && T[x.date] && T[x.date][x.chKey]; if (e) { e.n_bad = (e.n_bad || 0) + 1; if (e.n_ok) e.n_ok--; } });
       const c = r.channels.find(y => y.channel === x.chKey); if (c) { c.n_mismatch++; if (c.n_ok) c.n_ok--; } });
     r.problems.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-    r.J = G.SettleJudge.verdict({ problems: r.problems.length, compared: r.nCompared, lines: r.lines, miss: r.miss.length, days: daysOf(r) }); r.status = r.J.status;
+    r.J = G.SettleJudge.verdict({ problems: r.problems.length, compared: r.nCompared, lines: r.lines, miss: r.miss.length, more: r.wings ? r.wings.more : [], days: daysOf(r) }); r.status = r.J.status;
     return r;
   }
   // 올린 플랫폼 파일의 체크인 달마다 줄 수(취소 제외) — 화면이 어느 달 예약표를 더 받을지 정함(settle/sheet-mode.js need)

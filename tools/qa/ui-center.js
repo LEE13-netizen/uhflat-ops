@@ -424,7 +424,7 @@ async function boot(b, auth, opt) {
         await page.evaluate(async () => { const ym = OPS.ymd(Date.now()).slice(0, 7); await OPS.Store.set(OPS.Sales.COL, ym, { id: ym, main: { rooms: { '아고다': [12340000, 10, 20] }, misc: { total: 660000, n: 2, cats: {} } } }); });
         await shut(page); await page.evaluate(() => { const x = document.getElementById('adminBtn'); if (x) x.click(); }); await page.waitForTimeout(600); await shut(page);   // OWNER 관리 화면(MG)
         await go(page, 'center'); await page.waitForTimeout(900); await shut(page);
-        r.mg = await page.evaluate(() => { const x = [...document.querySelectorAll('.cckpi .kp')].find(k => /이번 달 매출/.test(k.textContent)); return x ? { t: x.textContent.replace(/\s+/g, ' ').trim(), go: x.dataset.gotab } : null; });
+        r.mg = await page.evaluate(() => { const x = [...document.querySelectorAll('.cckpi .kp')].find(k => /이번 달 매출/.test(k.textContent)); return x ? { t: x.textContent.replace(/\s+/g, ' ').trim(), go: x.dataset.gotab || x.getAttribute('href') } : null; });
         r.mgErr = log.filter(x => /pageerror/.test(x)).slice(0, 2); await ctx.close(); }
       const HK = ['청소 진행', '인스펙 대기', '담당 없음 · 지금 할 방', '퇴실 · 정비 전', '시간 지난 청소'];   // 2차 리허설 B6: 「배정 안 된 방」 → 「담당 없음 · 지금 할 방」
       rec('⑲ KPI 역할별: 키핑 부서장 칸 5개(누르면 그 목록) · 프론트는 그 칸 없음 · 매출 칸 없음 · 오류 0',
@@ -588,6 +588,10 @@ async function boot(b, auth, opt) {
       { const o = await OOO(page, true); rec('㉕ 휴대폰 [배치도] 펼친 층: 판매 중지 방 = 「판매 중지」 칸 · 넘침 없음', !!o.ok, JSON.stringify(o)); }
       rec('오류 없음(휴대폰)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
+    { const { ctx, page } = await boot(b, { dept: 'HK', uid: 'u-hm', name: '시험하우스맨', homeB: 'main' }, { mobile: true });
+      await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page); const W = {};
+      for (const t of ['todo', 'alert', 'chat']) { await page.click(`#chatTabs [data-chtab="${t}"]`); await page.waitForTimeout(250); W[t] = await page.evaluate(() => Math.round(document.getElementById('chatPane').getBoundingClientRect().width)); }
+      rec('⑥ 휴대폰 키핑: 「오늘 업무」 · 「알림」에서도 채팅 칸이 화면 폭 그대로(반쪽으로 줄지 않음)', W.todo >= 340 && W.alert >= 340 && W.chat >= 340, JSON.stringify(W)); await ctx.close(); }
     // ㉔ 2026-12-21 시험 운영 리허설 R2: 「같이」 배치도가 처음 여는 동 = 담당 동 → 근무 동 → 이 기기에서 지난번 고른 동(할 일 많은 신관이 아니라)
     { const pick = async (auth, pre) => { const { ctx, page } = await boot(b, auth);
         await page.evaluate(async pre => { if (pre) localStorage.setItem('opsFrameUi:ccB', pre); const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.values((P.annex || {}).rooms || {}).slice(0, 3);

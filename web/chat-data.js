@@ -136,9 +136,10 @@
       const pz = opt.parse !== undefined ? opt.parse : D.parse(body, { replyTo: opt.replyParse || null });
       // 규칙이 못 잡은 글(kind none, need 없음)은 해석을 싣지 않는다 → 서버가 AI에 보낼지 정한다(0075 · 0078). 대화(chat) · 호수 없음(need)은 싣는다
       const slim = q => q.kind === "stock" ? { kind: "stock", ask: q.ask || undefined, b: q.b || undefined, lines: q.lines, urgent: q.urgent, need: q.need } : Object.assign({ kind: q.kind, room: q.room, rid: q.rid, items: q.qx ? [] : q.items, how: q.how, urgent: q.urgent, need: q.need },   // qx(99 초과 · 못 읽은 수): 서버가 99로 자르므로(0092 chat_parse_one) 틀린 수를 남기지 않게 품목을 비워 보냄 — 결과 줄은 글을 다시 읽어 실제 수를 보임(badQty)
-        q.kind === "clean" ? { from: q.from, to: q.to, kinds: q.kinds, only: q.only, pm: q.pm } : {});   // 청소 요청 칸(결정 326) — 서버는 DB 규칙 0082부터 받음, 그 전에는 서버가 해석을 비움
+        q.kind === "clean" ? { from: q.from, to: q.to, kinds: q.kinds, only: q.only, pm: q.pm } : {}, q.sos ? { sos: q.sos } : {});   // sos = 사람 안전 종류(결정 485, DB 규칙 0103) — 0103 전 서버는 이 칸만 버림
+      // 청소 요청 칸(결정 326) — 서버는 DB 규칙 0082부터 받음, 그 전에는 서버가 해석을 비움
       // 여러 건(350): 건마다 같은 칸만(조각 글 frag는 보내지 않음 — 원문은 글 본문에만). 서버 0088 전에는 서버가 해석을 비움 → 화면이 글을 다시 읽어 결과 줄을 보임
-      const sendParse = !pz || (pz.kind === "none" && !pz.need) ? null : pz.kind === "multi" ? { kind: "multi", urgent: pz.urgent, list: pz.list.map(slim) } : slim(pz);
+      const sendParse = !pz || (pz.kind === "none" && !pz.need && !pz.sos) ? null : pz.kind === "multi" ? Object.assign({ kind: "multi", urgent: pz.urgent, list: pz.list.map(slim) }, pz.sos ? { sos: pz.sos } : {}) : slim(pz);
       const r = await D.rpcT("chat_send", { p_body: body, p_client_id: k, p_mentions: opt.mentions || [], p_reply: opt.reply || null, p_parse: sendParse }, "보내지 못했습니다. 연결을 확인하고 다시 보내 주세요.", D.SEND_MS);
       const out = { id: r && r.id, dup: !!(r && r.dup), key: k, parse: pz };
       // 다시 보내기로 이미 있던 줄(dup)이 와도 기록 만들기는 한다 — 첫 요청이 글만 남기고 끊겼을 수 있음. make는 이미 연결된 글이면 그대로 돌려줌(겹침 없음)
@@ -227,7 +228,7 @@
       if (multi ? s.kind !== "none" : (cur && cur.ref_id) || (whole && whole.kind !== "none")) throw new Error("이미 정리된 글입니다");
       const rid = (s && s.rid) || (D.parse(m.body, { at: m.at }) || {}).rid || (!multi && !D.noBld(m) && (m.rooms || []).length === 1 ? m.rooms[0] : ""), room = String(rid).split("-").slice(1).join("-") || (s && s.room) || "";
       if (kind !== "none" && !rid) throw new Error("어느 동인지 몰라 기록하지 않았습니다 — 본관 · 신관을 붙여 다시 보내 주세요");
-      const q = { kind, room, rid, items: [] }, slim = x => { const o = Object.assign({}, x); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "sos", "cxl"].forEach(k => delete o[k]); return o; };
+      const q = { kind, room, rid, items: [] }, slim = x => { const o = Object.assign({}, x); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "cxl"].forEach(k => delete o[k]); return o; };
       await D.edit(m.id, multi ? { kind: "multi", urgent: whole && whole.urgent, list: L.map((x, i) => i === idx ? q : slim(x)) } : q);
       return kind === "none" ? null : D.make(m.id, txt || m.body, Object.assign({}, q, kind === "deliv" ? { other: String(txt || "").replace(/\s+/g, " ").trim().slice(0, 80) } : {}), multi ? idx : undefined);
     },
@@ -403,7 +404,7 @@
     },
     // [본관 | 신관] 고르기(두 동에 같은 호수): 해석에 동을 채워 저장. idx = 여러 건 글의 그 건(DB 규칙 0088). 돌려줌 = 채운 그 건
     async pickBld(msgId, whole, b, idx) {
-      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "sos", "cxl"].forEach(k => delete o[k]); return o; };
+      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "cxl"].forEach(k => delete o[k]); return o; };
       const multi = idx != null, q0 = multi ? (whole.list || [])[idx] : whole; if (!q0 || !q0.room) throw new Error("고를 건을 찾지 못했습니다");
       const rid = b + "-" + q0.room; if (D.rooms.length && !D.rooms.includes(rid)) throw new Error("그 동에 없는 호수입니다");
       const q = Object.assign(slim(q0), { rid }); delete q.need;

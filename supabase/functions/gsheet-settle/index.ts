@@ -1,5 +1,5 @@
 // 정산 연동(결정 270 · 272~276, DB 규칙 0072) — 서버 함수. 설계: docs/정산-예약표연동-270-설계.md 3장 · 3A
-//   회사 계정 Apps Script(tools/gsheet-push/Code.gs syncSettle)가 07~23시 1시간마다, 예약표가 바뀌었을 때만 부른다(274 = 가).
+//   회사 계정 Apps Script(tools/gsheet-push/Code.gs syncSettle)가 하루 6번(08 · 11 · 14 · 17 · 20 · 23시, 결정 495 = 가), 예약표가 바뀌었을 때만 부른다. 지난 달은 settleYear가 한 번 채운다.
 //   예약표 메모는 스크립트 안에서만 읽고(결정 91), 여기에는 정산 값 · 가짜 예약번호 · 뒤섞은 낱말만 온다(272 = 가). 서버는 모양을 검사하고
 //   (settle-sync-core checkPart — 글자 칸에 전화 · 긴 번호가 있으면 거절) 장부 줄에 바뀐 시각을 붙여 settle_sheet_month에 넣는다.
 //   단계(본문 JSON step): salt → 뒤섞기 열쇠(지점마다 하나, DB에만 있음) / put → 달 × 동 묶음 하나 저장 / fail → 스크립트 쪽 오류 종류만
@@ -18,6 +18,7 @@ const BRANCH = Deno.env.get("OPS_BRANCH") || "SEOCHO";
 const FAIL: Record<string, string> = {
   gapi: "구글 시트 읽기 실패", gperm: "구글 권한 없음", nofile: "예약표 파일을 찾지 못함", head: "예약표에서 날짜 · 객실 칸을 찾지 못함",
   engine: "구글 안 정산 계산 오류", big: "보낼 묶음이 너무 큼", script: "스크립트 오류",
+  budget: "구글 하루 실행 한도에 가까워 이번 시각은 건너뜀",
   year: "그 해 예약표(본관 · 신관 탭)를 찾지 못해 그 해 달은 보내지 않음", tab: "본관 · 신관 탭 중 하나가 없거나 숨겨져 보내지 않음",
 };
 

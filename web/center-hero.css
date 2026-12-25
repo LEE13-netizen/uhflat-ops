@@ -1,0 +1,112 @@
+/* 커맨드 센터 새 배치(web/center-hero.js) — body.heroon일 때만. 이 파일을 빼거나 MODE를 "off"로 하면 지금 화면 그대로.
+   바탕 = 검정과 회색의 중간(2026-12-24 대표 원문 "회색쪽과 중간으로 타협 가능"). 바탕을 바꾸려면 --bg 한 줄 */
+:root[data-theme=dark]:has(body.heroon){--bg:#17181A;--card:#1C1D20;--ink:#E9E9EB;--muted:#ADAEB4;--line:#34353A;--hair:#2D2E32;--soft:#26272B;--fill:#222327;--seg-on:#35363B;--rail:#17181A;--head-glass:rgb(23 24 26/.88)}
+body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355);--h-mr:light-dark(#27845A,#5BD091);
+  --h-fl:light-dark(#D9DADD,#121315);--h-is:light-dark(rgb(0 0 0/.28),rgb(0 0 0/.75));--h-sh:light-dark(rgb(0 0 0/.20),rgb(0 0 0/.60));
+  --h-wt:light-dark(#A4A6AC,#74767D);--h-wf:light-dark(#86888F,#35363A);--h-ws:light-dark(#8E9097,#4A4B51);--h-co:light-dark(#CDCED2,#1A1B1E);--h-tx:light-dark(#55565C,#94959C);--h-ed:light-dark(rgb(255 255 255/.9),rgb(255 255 255/.38));
+  --t-stay:light-dark(#FFFFFF,#484A50);--f-stay:light-dark(#B9BBC1,#2B2C30);--i-stay:light-dark(#1D1D1F,#F0F0F2);
+  --t-vac:light-dark(#EDEEF0,#2C2D31);--f-vac:light-dark(#BFC1C6,#1C1D1F);--i-vac:light-dark(#4B4C52,#C4C5CA);
+  --t-job:light-dark(#8FD0C7,#989AA2);--f-job:light-dark(#4F8F87,#55575E);--i-job:light-dark(#0A2F2B,#08080A);
+  --t-out:light-dark(#F2B5AF,#9C403A);--f-out:light-dark(#C27C75,#5E2522);--i-out:light-dark(#4E0F0C,#FFEFED);
+  --t-hot:light-dark(#BE2B24,#FF6A61);--f-hot:light-dark(#8E1F19,#BF3A33);--h-gl:light-dark(rgb(190 43 36/.28),rgb(255 106 97/.6));--i-hot:light-dark(#FFFFFF,#1C0503)}
+@media(min-width:1100px){
+  body.heroon .shell.wrap{max-width:none;padding-inline:16px}
+  body.heroon .ccwrap.ccwrap{column-gap:16px;row-gap:8px}
+  body.heroon.cc-both .ccwrap.ccwrap{grid-template-columns:clamp(360px,27vw,460px) minmax(0,1fr);grid-template-areas:"chat bar" "chat view";grid-template-rows:auto 1fr}
+  body.heroon.cc-both.cc-auto .ccwrap.ccwrap{grid-template-columns:minmax(560px,1fr) minmax(0,1.3fr)}
+  body.heroon .ccwrap>#view.view,body.heroon.cc-both .ccwrap>#view{max-height:none;overflow:visible}
+}
+.hero{position:relative;margin:0;padding:0;border:0;background:none;box-shadow:none}
+.hrhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.hrhead h2{margin:0;font-size:24px;font-weight:300;letter-spacing:-.01em;white-space:nowrap}.hrhead h2 b{font-weight:650}
+.hrhead .chips{margin:0;display:flex;gap:4px;flex-wrap:wrap}
+.hrhead .hrfl{margin-left:auto}
+.hrhead .chips button{min-height:32px;padding:0 9px;border:1px solid transparent;border-radius:9px;background:none;color:var(--muted);font-size:13px;cursor:pointer}
+.hrhead .chips button:hover{background:var(--soft)}
+.hrhead .chips button[aria-pressed=true]{border-color:var(--line);background:var(--seg-on);color:var(--ink);font-weight:600}
+.hrhead .chips em{font-style:normal;font-weight:700;color:var(--ink);margin-left:3px}
+.hrhead .chips em.hot::before{content:"";display:inline-block;width:7px;height:7px;margin-right:3px;border-radius:2px;background:var(--hot-line)}
+.hrscr{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.hrst{position:relative;margin:0 auto}
+.hrbg,.hrfg{position:absolute;inset:0;pointer-events:none}
+.hrbg text{font-size:12px;fill:var(--h-tx)}
+.hr-sh{fill:var(--h-sh)}.hr-fl{fill:var(--h-fl)}.hr-is{fill:none;stroke:var(--h-is)}.hr-wf,.hr-ws{fill:var(--h-wf)}.hr-ws{fill:var(--h-ws)}.hr-wt{fill:var(--h-wt)}.hr-co{fill:var(--h-co);stroke:var(--line)}
+.hr-e{fill:none;stroke:var(--h-ed);stroke-width:1.2}
+/* 칸: 단추 상자는 비우고 그린 면만 눌린다 */
+.hero .fpc.hr.hr.hr{position:absolute;display:block;margin:0;padding:0;min-width:0;min-height:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible;container-type:normal;opacity:1;pointer-events:none;cursor:pointer;text-align:center;--t:var(--t-stay);--f:var(--f-stay);--i:var(--i-stay);color:var(--i)}
+.hero .hrs{position:absolute;inset:0;overflow:visible;pointer-events:none}
+.hero .hrs path{pointer-events:none}.hero .hrs .hr-t,.hero .hrs .hr-f{pointer-events:auto}
+.hero .hr.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac)}.hero .hr.v-job{--t:var(--t-job);--f:var(--f-job);--i:var(--i-job)}.hero .hr.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out)}.hero .hr.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot)}
+.hero .hr.hr.hr.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac)}.hero .hr.hr.hr.v-job{--t:var(--t-job);--f:var(--f-job);--i:var(--i-job)}.hero .hr.hr.hr.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out)}.hero .hr.hr.hr.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot)}
+.hero .hr-t{fill:var(--t)}.hero .hr-f{fill:var(--f)}.hero .hr-s{fill:color-mix(in srgb,var(--f) 72%,#000)}
+.hero .hr.v-hot .hrs{filter:drop-shadow(0 0 13px var(--h-gl))}
+.hero .hr-m,.hero .hr-n{fill:none;stroke:none}.hero .hr-m{stroke-width:4;stroke-linecap:round}
+.heroon .hero .hr{--mo:var(--h-mo);--mi:var(--h-mi);--mr:var(--h-mr)}.heroon .hero .hr.v-job{--mo:#8E1F19;--mi:#5C3A02;--mr:#0E4A2A}   /* 밝은 칸(열린 업무) 위에서는 줄을 진하게 — 칸과 3:1 이상 */
+.hero .hr:not(.v-hot,.v-out).s-out .hr-m{stroke:var(--mo)}.hero .hr:not(.v-hot).s-ing .hr-m{stroke:var(--mi)}.hero .hr:not(.v-hot).s-rdy .hr-m{stroke:var(--mr)}
+.hero .hr.need .hr-n{stroke:var(--warn-line);stroke-width:2}
+.hero .hr.mine .hr-t{stroke:var(--ink);stroke-width:2}
+.hero .hr-o{fill:none;stroke:var(--line);stroke-dasharray:3 4}
+.hero .hr:hover .hr-t{filter:brightness(1.1)}
+.hero .hr:focus-visible{outline:none}.hero .hr:focus-visible .hr-t{stroke:var(--ink);stroke-width:3}
+.hero .hrl{position:absolute;transform:translate(-50%,-50%);display:block;pointer-events:none;line-height:1.2}
+.hero .hr .hrl :is(.fpn,.fpw2,.fpnm,.fpoth){display:block;max-width:100%;margin:0;color:var(--i);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.hero .hr.hr .hrl .fpn{font-size:17px;font-weight:650;letter-spacing:-.01em;line-height:1.15}.hero .hr.hr.nar .hrl .fpn{font-size:15px}
+.hero .hr.hr .hrl :is(.fpw2,.fpnm){font-size:12px;font-weight:500}.hero .hr.hr.nar .hrl .fpw2{letter-spacing:-.04em}
+.hero .hr.hr.hr .hrl .fpnm,.hero .hr.hr.hr.l1 .hrl .fpw2{display:none}   /* 성함 · 타입은 카드에서(결정 493) */
+.hero .hr.hr.v-oth .hrl .fpn{font-size:13px;font-weight:400;color:var(--h-tx)}.hero .hr.hr.v-oth .fpoth{display:none}
+.hero.hero .hr.hr.hr.hr .ccbdg.ccbdg{position:absolute;right:auto;transform:translate(-50%,-50%);min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#0C0C0D;color:#fff;font-size:12px;line-height:18px;box-shadow:0 0 0 1px rgb(255 255 255/.28);pointer-events:none}
+.hero .hr.chg .hr-t{animation:hrchg 1s ease-in-out 3}@keyframes hrchg{50%{filter:brightness(1.35)}}
+@media(prefers-reduced-motion:reduce){.hero .hr.chg .hr-t{animation:none}}
+.hrfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 16px;min-height:26px;font-size:12px;color:var(--muted)}
+.hrfoot .hrlg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;list-style:none}.hrfoot .hrlg li{display:flex;align-items:center;gap:5px}
+.hrfoot .hrlg i{box-sizing:border-box;width:14px;height:12px;border-radius:2px;background:var(--t-stay)}.hrfoot .i-hot.i-hot{background:var(--t-hot)}.hrfoot .i-out.i-out{border-bottom:3px solid var(--h-mo)}.hrfoot .i-job.i-job{background:var(--t-job)}.hrfoot .i-ing.i-ing{border-bottom:3px solid var(--h-mi)}.hrfoot .i-rdy.i-rdy{border-bottom:3px solid var(--h-mr)}.hrfoot .i-need.i-need{box-shadow:inset 0 0 0 1.5px var(--warn-line)}.hrfoot .i-oth.i-oth{background:none;border:1px dashed var(--h-tx)}
+.ccseg .herob{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-ctl);background:none;color:var(--ink);font-size:13px;cursor:pointer;white-space:nowrap}
+.ccseg .herob[aria-pressed=true]{background:var(--seg-on);font-weight:600}
+.hrtip{position:absolute;z-index:6;min-width:150px;max-width:260px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);box-shadow:0 12px 32px -8px rgb(0 0 0/.55);font-size:13px;line-height:1.45;pointer-events:none}
+.hrtip[hidden]{display:none}.hrtip b{font-size:15px}.hrtip p{margin:2px 0 0}.hrtip .nm{font-size:15px;font-weight:600}.hrtip .m{color:var(--muted)}
+/* ---------- 휴대폰(③): 복도를 세로로 돌린 두 줄 + 오른쪽 층 단추. 칸은 예전 배치도 규칙(.fpc)을 쓰지 않는 자기 이름(.hp) ---------- */
+.ph .hrhead{flex-wrap:nowrap;justify-content:space-between;margin:0 0 10px}.ph .hrhead h2{font-size:23px}.ph .hrhead .chips{flex-wrap:nowrap}
+.ph .chips button{min-height:44px;min-width:44px}
+.hpb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}.hpp{min-width:0}
+.hpf .chips.chips{display:flex;flex-direction:column;flex-wrap:nowrap;gap:0;margin:0}
+.hero.ph .hpf .chips button{display:flex;flex-direction:column;align-items:center;justify-content:center;width:48px;height:44px;padding:0;border:1px solid transparent;border-radius:9px;background:none;box-shadow:none;color:var(--muted);font-size:14px;font-weight:500;line-height:1.15;text-align:center}
+.hero.ph .hpf .chips button[aria-pressed=true]{border-color:var(--line);background:var(--seg-on);color:var(--ink);font-weight:650}
+.hero.ph .hpf .chips em{display:flex;align-items:center;gap:3px;margin:0;font-size:12px;font-style:normal;font-weight:700;line-height:1.15;color:var(--ink)}.hero.ph .hpf .chips em.hot::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--hot-line)}
+.hpcap{margin:0 0 4px 2px;font-size:12px;color:var(--muted)}.hpwall+.hpcap{margin-top:20px}
+.hpwall{padding:8px 7px 12px;border:4px solid var(--h-wt);border-radius:10px;background:var(--h-fl);box-shadow:inset 0 7px 12px -3px var(--h-is),0 7px 0 var(--h-wf),0 16px 22px -6px var(--h-sh)}
+.hpg{display:grid;gap:0 4px}.hpg.two{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto}
+.hpco{display:flex;align-items:center;justify-content:center;margin:2px 2px 10px;min-height:24px;border:1px solid var(--line);border-radius:6px;background:var(--h-co);color:var(--h-tx);font-size:12px;text-align:center}
+.hpcor{display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--h-tx)}.hpcor span{writing-mode:vertical-rl;letter-spacing:.3em}
+/* 칸 = 윗면(누르는 곳) + 아래로 내린 앞면(그림자). --z = 높이 — 손이 갈수록 높게 */
+.hp{--t:var(--t-stay);--f:var(--f-stay);--i:var(--i-stay);--z:6px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;min-width:0;min-height:46px;margin:2px 2px 10px;padding:3px 6px;border:0;border-radius:7px;background:linear-gradient(160deg,rgb(255 255 255/.10),rgb(0 0 0/.12)) var(--t);color:var(--i);font:inherit;text-align:center;cursor:pointer;
+  box-shadow:inset 0 -1px 0 var(--h-ed),0 var(--z) 0 var(--f),0 calc(var(--z) + 5px) 9px var(--h-sh);transform:translateY(calc(6px - var(--z)));touch-action:manipulation}
+.hp.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac);--z:3px}.hp.v-job{--t:var(--t-job);--f:var(--f-job);--i:var(--i-job);--z:8px}.hp.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out)}.hp.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot);--z:10px;box-shadow:inset 0 -1px 0 var(--h-ed),0 var(--z) 0 var(--f),0 2px 16px 2px var(--h-gl)}
+.hp.v-oth{border:1px dashed var(--line);background:none;box-shadow:none;transform:none;cursor:default}
+.hp :is(.fpn,.fpw2){display:block;max-width:100%;margin:0;color:inherit}
+.hp .fpn{font-size:16px;font-weight:650;line-height:1.15;letter-spacing:-.01em}.hp.v-oth .fpn{font-size:13px;font-weight:400;color:var(--h-tx)}
+.hp .fpw2{font-size:12px;font-weight:500;line-height:1.2;word-break:keep-all;overflow-wrap:anywhere}
+.hp .ccbdg.ccbdg{position:absolute;top:3px;right:3px;min-width:18px;height:18px;margin:0;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#0C0C0D;color:#fff;font-size:12px;line-height:18px;box-shadow:0 0 0 1px rgb(255 255 255/.28)}
+.heroon .hp{--mo:var(--h-mo);--mi:var(--h-mi);--mr:var(--h-mr)}.heroon .hp.v-job{--mo:#8E1F19;--mi:#5C3A02;--mr:#0E4A2A}
+.hp:not(.v-hot):is(.s-out,.s-ing,.s-rdy){padding-bottom:7px}.hp:not(.v-hot):is(.s-out,.s-ing,.s-rdy)::after{content:"";position:absolute;left:8px;right:8px;bottom:3px;height:3px;border-radius:2px;background:var(--m)}
+.hp.s-out{--m:var(--mo)}.hp.s-ing{--m:var(--mi)}.hp.s-rdy{--m:var(--mr)}.hp.v-out::after{display:none}
+.hp.need{outline:2px solid var(--warn-line);outline-offset:-4px}.hp.mine{outline:2px solid var(--ink);outline-offset:-2px}
+.hp:focus-visible{outline:3px solid var(--ink);outline-offset:1px}.hp:active{filter:brightness(1.12)}
+.hp.chg{animation:hrchg 1s ease-in-out 3}@media(prefers-reduced-motion:reduce){.hp.chg{animation:none}}
+.ph .hrfoot{justify-content:flex-start;margin-top:22px}
+@media(max-width:600px){.ccseg .herob{min-height:44px}.ccseg:has(.herob):has(.ntcbtn){flex-wrap:wrap}.ccseg:has(.ntcbtn) .herob{order:9}}   /* [공지]가 함께 나오면 [새 배치]는 다음 줄로(「배치도」 글자가 두 줄로 쪼개지지 않게) — OWNER 화면에만 */
+/* ---------- 채팅 한 줄(②) — 글 · 단추는 web/chat.js line() ---------- */
+.hrline:empty{display:none}.hrline{position:sticky;bottom:0;z-index:5;padding:2px 0 4px;background:var(--bg)}
+.chline{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;align-items:center;gap:10px;padding:2px 6px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.chlt{display:flex;align-items:center;gap:8px;min-width:0;height:44px;padding:0 8px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.chlt:hover{background:var(--soft)}.chlt svg{flex:none;color:var(--muted)}.chlt .chln,.chlt small,.chlt .chlk{flex:none;white-space:nowrap}
+.chln{font-weight:500;color:var(--muted)}.chln.on{font-weight:700;color:var(--ink)}.chlk{font-style:normal;font-weight:600;color:var(--warn)}
+.chlb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chlt small{font-size:12px;color:var(--muted)}
+.chlw{position:relative;display:flex;align-items:center;gap:6px;min-width:0}.chlw input{flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:var(--bg);color:var(--ink);font:16px/1.3 var(--font-ui)}
+.chlro{font-size:13px;color:var(--muted)}.chline .chlx{min-height:44px;margin:0;white-space:nowrap}
+.chlp{position:absolute;left:0;right:0;bottom:calc(100% + 10px);z-index:7;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);box-shadow:0 10px 26px -10px rgb(0 0 0/.5);color:var(--ink);font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.chlp[hidden]{display:none}.chlp .err{color:var(--hot)}.chlp .btn{min-height:44px}
+@media(max-width:600px){
+  .ph .hrline{position:sticky;bottom:var(--homebar,0px);z-index:5;margin:14px -8px 0;background:none;padding:0 0 calc(6px + env(safe-area-inset-bottom,0px))}
+  .chline{grid-template-columns:minmax(0,1fr) auto;gap:4px 6px;padding:5px 6px;box-shadow:0 -8px 22px -8px rgb(0 0 0/.45)}.chlw{grid-column:1/-1;grid-row:2}
+  .chlt{gap:6px;padding:0 4px;font-size:13px}.chlt svg,.chlt small{display:none}.chlp{bottom:calc(100% + 58px)}
+}

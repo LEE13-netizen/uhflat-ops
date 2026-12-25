@@ -166,8 +166,8 @@ const sweep = async page => { const bad = [], seen = new Set(); for (const q of 
     const { ctx, page, log } = await open(b, { role: 'mg', time: T });
     await openFind(page);
     const l0 = await list(page);
-    const st = await ask(page, '통계'), na = await ask(page, '월정산'), sw = await sweep(page);
-    rec('③ 관리자: "통계" → 통계 · "월정산" → 월정산·특이사항 · 자주 찾는 것도 관리자용', st[0] === 'dash' && na[0] === 'naudit' && l0.rows[0].id === 'dash' && sw.bad.length === 0, `${st.join(',')} · ${na.join(',')} · ${l0.rows.map(r => r.id).join(',')}`);
+    const st = await ask(page, '통계'), na = await ask(page, '월정산'), mr = await ask(page, '월 매출'), iss = await ask(page, '특이사항'), sw = await sweep(page);
+    rec('③ 관리자: "통계" → 통계 · "월정산" · "월 매출" → 월 정산 · "특이사항" → 보관함 특이사항 · 자주 찾는 것도 관리자용', st[0] === 'dash' && na[0] === 'settle-month' && mr[0] === 'settle-month' && iss.includes('naudit') && l0.rows[0].id === 'dash' && sw.bad.length === 0, `${st.join(',')} · ${na.join(',')} · ${mr.join(',')} · ${iss.join(',')} · ${l0.rows.map(r => r.id).join(',')}`);
     await type(page, '통계'); await page.click('#findList [data-find="dash"]'); await page.waitForTimeout(450);
     const g = await tabNow(page);
     rec('③ 관리자: 누르면 통계 화면', !g.dlg && g.sel === 'dash', `메뉴 ${g.sel}`);

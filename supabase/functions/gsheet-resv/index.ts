@@ -16,6 +16,7 @@ const OPS = (globalThis as any).OPS;
 const CORE = OPS.ResvSyncCore, CT = OPS.SeochoCT, ROOMS = OPS.Rooms;
 const PROD_REF = "vtlzettgvppkjrvipvyj";
 const MAX_BODY = 12_000_000;   // 칸 구조(메모 없음) — 실측 뒤 조정
+const GUEST_WAIT = 15_000;     // 손님 줄 저장을 기다리는 시간(한 번, 두 번까지) — 스크립트가 기다리는 60초 안
 const BRANCH = Deno.env.get("OPS_BRANCH") || "SEOCHO";
 
 class SyncError extends Error { constructor(public code: string, msg: string) { super(msg); } }
@@ -33,6 +34,7 @@ async function fileStep(admin: any, b: any, now: number) {
   const { data: st } = await admin.from("sync_state").select("file_id, file_modified, hold_at").eq("source", "resv").maybeSingle();
   const stale = st && st.hold_at && Date.parse(st.hold_at) < now - 25 * 60e3;   // 큰 변화 대기가 오래되면 다시 읽어 새로 판단
   const two = b.v === 2 && pick.parts.length > 1, tag = two ? pick.tag2 : pick.tag;   // v 2 = 두 해 파일을 함께 읽는 스크립트(없으면 지금처럼 파일 하나)
+  // 손님 줄만 못 넣은 때의 표식은 끝에 "|g"(D5): 아래 비교에 맞지 않아 파일이 그대로여도 다시 읽는다
   // 멈춤(hold)으로 저장한 표식은 끝에 "|h": 프론트가 [확인하고 반영]을 누른 뒤(hold_at 비움)에는 파일이 그대로여도 한 번 더 읽어 손님 줄까지 넣는다
   if (st && !stale && st.file_id === pick.file.id && (st.file_modified === tag || (st.file_modified === tag + "|h" && st.hold_at))) {
     const old = CORE.staleMsg(pick, now, two);   // 해 넘김: 앞 해 파일이 오래 안 바뀜 — "변경 없음(성공)"으로 두면 아무도 모른다
@@ -87,22 +89,34 @@ async function dataStep(admin: any, b: any, now: number) {
     if (ye) throw new SyncError("db", "OPS 자료 읽기 실패(" + (ye.code || "") + ")");
     const yd = CORE.daysFromInput(yi && yi.days)[Y]; yRooms = (yd && yd.rooms && Object.keys(yd.rooms).length) ? yd.rooms : null;
   }
+  let held: any = null;   // D4: 비교할 판이 오늘 · 어제 모두 없는데 아직 멈춰 있으면 계속 멈춘다(앞 숫자를 그대로 보임)
+  if (!(days[T0] && days[T0].rooms) && !yRooms) {
+    const { data: hs, error: he } = await admin.from("sync_state").select("hold_at, hold_diff").eq("source", "resv").maybeSingle();
+    if (he) throw new SyncError("db", "OPS 자료 읽기 실패(" + (he.code || "") + ")");
+    if (hs && hs.hold_at) held = { diff: hs.hold_diff || null };
+  }
   const yr = year > pick.py || warn.length ? { src: pick.py, two, warn: warn.slice(0, 6) } : null;
-  const res = CORE.compute({ stays, hid, nowMs: now, prop: inp.prop || null, days, busy, yRooms, yr, file: { id: pick.file.id, name: pick.file.name, modified: b.v === 2 && hasNew ? pick.tag2 : pick.tag }, ROOMS, CT });
+  const res = CORE.compute({ stays, hid, nowMs: now, prop: inp.prop || null, days, busy, yRooms, held, yr, file: { id: pick.file.id, name: pick.file.name, modified: b.v === 2 && hasNew ? pick.tag2 : pick.tag }, ROOMS, CT });
   const p = Object.assign({}, res.apply, { ms: Date.now() - now, why: "push" });
-  if (p.hold) p.file = Object.assign({}, p.file, { modified: p.file.modified + "|h" });
-  const { data: ar, error } = await admin.rpc("gsheet_apply_resv", { p });
-  if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
-  let g: any = null;
+  let g: any = null, gFail = "";
   // 238(DB 규칙 0068): 읽은 숙박 목록(p_seen)도 보내 예약표에서 사라진 줄을 '사라짐' 표시. 예약표가 크게 줄어 멈춘 때(결정 92 · ERR-029)는
   //   읽기가 잘못됐을 수 있으므로 보내지 않는다(넣기 · 합치기만).
-  const seen = ar && ar.hold ? null : res.seen;
-  if (hasNew && ar && ar.hold) g = { skip: "hold" };   // 두 해 파일이 있을 때 멈췄으면 손님 줄도 넣지 않는다(틀린 입실일 1/1 줄이 생기지 않게)
+  const seen = p.hold ? null : res.seen;
+  // D5: 손님 줄을 판보다 먼저 넣는다 — 못 넣었다는 표식("|g")을 판 저장 한 번에 함께 남기려고. 뒤에 따로 적으면 DB가 끊긴 때 그 기록도 빠지고, 판을 두 번 저장하게 된다.
+  //   같은 줄을 다시 넣어도 바뀐 것이 없으면 저장 · 감사 기록이 생기지 않는다(guest_upsert)
+  if (hasNew && p.hold) g = { skip: "hold" };   // 두 해 파일이 있을 때 멈췄으면 손님 줄도 넣지 않는다(틀린 입실일 1/1 줄이 생기지 않게)
   else if (res.guests.length || seen) {   // 예약자 정보(0028): 대기와 상관없이 넣는다(덮어쓰기 없이 합치기만 — 0028 guest_upsert)
-    const rows = isProd() ? res.guests : CORE.fakeGuests(res.guests);
-    const { data: gr, error: ge } = await admin.rpc("guest_put_sync", { p_rows: rows, p_branch: BRANCH, p_seen: seen });
-    g = ge ? { error: ge.code || "db" } : gr;
+    const args = { p_rows: isProd() ? res.guests : CORE.fakeGuests(res.guests), p_branch: BRANCH, p_seen: seen };
+    const put = () => admin.rpc("guest_put_sync", args).abortSignal(AbortSignal.timeout(GUEST_WAIT));   // 손님 쪽이 늦어도 판 저장은 한다
+    let q = await put();
+    if (q.error) { await new Promise(r => setTimeout(r, 1500)); q = await put(); }
+    if (q.error) gFail = String(q.error.code || q.status || "").replace(/[^0-9A-Za-z]/g, "").slice(0, 8) || "db";
+    else g = q.data;
   }
+  if (gFail || p.hold) p.file = Object.assign({}, p.file, { modified: p.file.modified + (gFail ? "|g" : "|h") });
+  const { data: ar, error } = await admin.rpc("gsheet_apply_resv", { p });
+  if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
+  if (gFail) throw new SyncError("guest", "객실 상태는 " + (p.hold ? "확인 대기 중이고" : "반영했지만") + " 예약자 정보를 넣지 못했습니다(" + gFail + ") — 다음 자동 읽기에서 다시 넣습니다");
   return { status: ar && ar.hold ? "hold" : "ok", n: res.apply.n, hold: !!(ar && ar.hold), propSkip: !!(ar && ar.propSkip), added: res.added, guests: g, resNoDrop: drop.resNo };
 }
 

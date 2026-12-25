@@ -235,7 +235,7 @@
     if (cur0) { diff = R.dayDiff(cur0, next0, ctx.busy || []); hold = !!(diff.big || diff.lost.length); }
     else if (ctx.yRooms) {   // 해 넘김: 멈춤이 자정을 넘겨 오늘 판이 없음 → 어제 판과 "어제 날짜로" 계산한 것을 비교(비교 없이 저장하지 않게)
       diff = R.dayDiff(ctx.yRooms, R.dayFrom(stays, addDays(T0, -1), lm, bm, history, breaks), []); hold = !!diff.big;
-    }
+    } else if (ctx.held) hold = true;   // D4: 비교할 판이 없는데 아직 멈춰 있음 → 확인 없이 저절로 반영하지 않는다. 프론트 [확인하고 반영]으로만 풀림
     const next1 = R.dayFrom(stays, T1, lm, bm, history, breaks);
     const before = new Set(Object.keys((ctx.prop && ctx.prop.rooms) || {}));
     const m = R.masterFrom(stays, lm, ctx.prop);
@@ -254,7 +254,7 @@
     const added = Object.keys(prop.rooms || {}).filter(id => !before.has(id)).length;
     return {
       apply: { days: { [T0]: next0, [T1]: next1 }, stayIndex, property: prop, file: ctx.file, n: changes.length, changes: changes.slice(0, 300), at: ctx.nowMs,
-        hold, diff: diff ? { before: diff.before, after: diff.after, lost: diff.lost.length } : null },
+        hold, diff: diff ? { before: diff.before, after: diff.after, lost: diff.lost.length } : (ctx.held && ctx.held.diff) || null },
       guests, seen, added,
     };
   }

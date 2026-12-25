@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path');
 const ROOT = process.argv[2] || path.join(__dirname, '..', '..');
 const src = fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Code.gs'), 'utf8');
 const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/appsscript.json'), 'utf8'));
-let fail = 0; const ok = (c, m) => { console.log((c ? '[PASS] ' : '[FAIL] ') + m); if (!c) fail++; };
+let fail = 0; const ok = (c, m, x) => { if (!c && x) console.log("       " + x); console.log((c ? '[PASS] ' : '[FAIL] ') + m); if (!c) fail++; };
 
 // 시각 고정(2026-12-11): 스크립트는 시각에 따라 동작이 바뀐다(175 — 22시 뒤 · 새벽 · 정시). 기본을 낮(서울 2026-12-09 10:00)으로 고정해
 //   run-all을 언제 돌려도 같은 결과가 나게 한다(전에는 실제 시각으로 돌아 22시 뒤 실패). 시각별 동작은 아래 시험이 w.now로 따로 본다.
@@ -71,21 +71,22 @@ function world(opt) {
           if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
         }
         if (opt.st) {   // 가짜 예약표(정산): 4행 = 날짜(L열부터 2026-11-01 ~ 12-31, 날짜 서식), D열 호수 501 · 502 · 503, 12/3 501호 = 아고다 칸(메모에 가짜 이름 · 전화 · 번호)
-          const ser = d => Math.round((Date.parse(d) - Date.UTC(1899, 11, 30)) / 864e5), s0 = ser('2026-11-01T00:00:00Z');
+          const ser = d => Math.round((Date.parse(d) - Date.UTC(1899, 11, 30)) / 864e5), s0 = ser((opt.stFrom || '2026-11-01') + 'T00:00:00Z'), NC = 11 + (opt.stDays || 61); W.now += opt.stSlow || 0;
           const cellOf = (r, c) => {
             if (r === 3 && c === 3) return { effectiveValue: { stringValue: '호수' } };
-            if (r === 3 && c >= 11 && c < 72) return { effectiveValue: { numberValue: s0 + c - 11 }, userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'yyyy-mm-dd' } } };
+            if (r === 3 && c >= 11 && c < NC) return { effectiveValue: { numberValue: s0 + c - 11 }, userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'yyyy-mm-dd' } } };
             if (r >= 5 && r <= 7 && c === 3) return { effectiveValue: { stringValue: String(496 + r) } };
             if (r === 5 && c === 11 + 32) return { effectiveValue: { numberValue: 120000 }, note: '아고다 - 시험\n예약 번호\n1800000101\n김가짜 010-1234-5678', userEnteredFormat: { backgroundColor: { red: 234 / 255, green: 153 / 255, blue: 153 / 255 } } };
+            if (opt.stDays && r === 6 && c >= 11 && (c - 11) % 10 === 0) return { effectiveValue: { numberValue: 90000 }, note: '아고다 - 시험\n예약 번호\n18' + String(10000000 + c), userEnteredFormat: { backgroundColor: { red: 234 / 255, green: 153 / 255, blue: 153 / 255 } } };
             return null;
           };
           if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'ST', name: '01. 2026 [가짜] 예약표', modifiedTime: W.stMod || 'm1' }] });
-          if (/spreadsheets\/ST\?fields=/.test(url)) return res(200, { sheets: [{ properties: { title: '2026(본관)', gridProperties: { rowCount: 10, columnCount: 72 } } }] });
-          if (/spreadsheets\/ST\/values:batchGet/.test(url)) { const vals = []; for (let r = 0; r < 6; r++) { const row = []; for (let c = 0; c < 72; c++) { const x = cellOf(r, c); row.push(x && x.effectiveValue ? (x.effectiveValue.numberValue !== undefined ? x.effectiveValue.numberValue : x.effectiveValue.stringValue) : ''); } vals.push(row); } return res(200, { valueRanges: [{ values: vals }] }); }
+          if (/spreadsheets\/ST\?fields=/.test(url)) return res(200, { sheets: [{ properties: { title: '2026(본관)', gridProperties: { rowCount: 10, columnCount: NC } } }] });
+          if (/spreadsheets\/ST\/values:batchGet/.test(url)) { const vals = []; for (let r = 0; r < 6; r++) { const row = []; for (let c = 0; c < NC; c++) { const x = cellOf(r, c); row.push(x && x.effectiveValue ? (x.effectiveValue.numberValue !== undefined ? x.effectiveValue.numberValue : x.effectiveValue.stringValue) : ''); } vals.push(row); } return res(200, { valueRanges: [{ values: vals }] }); }
           if (/spreadsheets\/ST\?ranges=/.test(url)) {
-            W.stRanges = decodeURIComponent(url).match(/ranges=[^&]+/g).map(x => x.slice(7)); W.stFields = decodeURIComponent(url);
-            const rowData = []; for (let r = 0; r < 10; r++) { const values = []; for (let c = 0; c < 72; c++) values.push(cellOf(r, c) || {}); rowData.push({ values }); }
-            return res(200, { sheets: [{ properties: { title: '2026(본관)' }, merges: [], data: [{ startRow: 0, startColumn: 0, rowData }] }] });
+            W.stN = (W.stN || 0) + 1; W.stRanges = decodeURIComponent(url).match(/ranges=[^&]+/g).map(x => x.slice(7)); W.stFields = decodeURIComponent(url);
+            const rowData = []; for (let r = 0; r < 10; r++) { const values = []; for (let c = 0; c < NC; c++) values.push(cellOf(r, c) || {}); rowData.push({ values }); }
+            return res(200, { sheets: [{ properties: { title: '2026(본관)' }, merges: [], data: [{ startRow: 0, startColumn: 0, rowMetadata: rowData.map((_, r) => (r === (opt.stHid || -1) ? { hiddenByUser: true } : {})), rowData }] }] });
           }
         }
         if (/supabase\.co/.test(url) && !/gsheet-resv/.test(url)) {
@@ -95,6 +96,9 @@ function world(opt) {
           if (b.step === 'file') return res(200, opt.nochange || (opt.seenMod && W.seen === W.fileMod) ? { status: 'nochange' } : { status: 'need', fileId: 'F1', ranges: { head: ["'청소표(본관)'!A12:R12"], data: ["'청소표(본관)'!A1:F5", "'청소표(본관)'!C13:L700"] } });
           if (b.step === 'data') { W.seen = W.fileMod; return res(200, { status: 'ok' }); }
           if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
+          if (b.step === 'makeq' && opt.oldSrv) { W.ops.pop(); return res(400, { error: 'x' }); }
+          if (b.step === 'makeq') { const k = W.now + 9 * 3600e3, h = new Date(k).getUTCHours();   // 서버 makePlan 흉내: 새벽 01~07시 자동(버튼 요청은 gsheet-make-test.js)
+            W.ops.pop(); W.makeq = (W.makeq || 0) + 1; return res(200, { status: 'ok', want: (opt.mk || opt.mq) && h >= 1 && h < 7 ? 'auto' : '', real: false, date: new Date(k - 7 * 3600e3 + 864e5).toISOString().slice(0, 10) }); }
           if (b.step === 'make') return res(200, opt.mk ? opt.mk(b) : { status: 'none' });
           if (b.step === 'made' || b.step === 'makefail') return res(200, { status: 'ok' });
         }
@@ -150,7 +154,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, (opt.st ? fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8') + '\n' : '') + src + '\nreturn { settleOn, settleOff, settleUseProd, settleStagingOff, syncSettle, syncSettleNow, settleDry, setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
+  const api = new Function(...names, (opt.st ? fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8') + '\n' : '') + src + '\nreturn { settleYear, settleOn, settleOff, settleUseProd, settleStagingOff, syncSettle, syncSettleNow, settleDry, setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -160,12 +164,12 @@ ok(man.webapp && man.webapp.executeAs === 'USER_DEPLOYING' && man.webapp.access 
 //   그 밖의 post는 OPS 서버로 보내는 post_ 하나뿐. 새 쓰기 함수(01:00 만들기 단계 등)를 넣으면 이 목록을 함께 고치며 검토한다.
 { const L = src.split('\n'), bad = [];
   let fn = '';
-  const WR = ['fillContacts_', 'copyClear_', 'paintRows_', 'makeTick_', 'makeNowStaging', 'post_', 'postRaw_'];   // 구글 쓰기가 허락된 함수(2026-12-12: 01:00 만들기 단계 makeTick_ · 공용 copyClear_ · fillContacts_)
+  const WR = ['fillContacts_', 'copyClear_', 'paintRows_', 'makeTick_', 'makeNowStaging', 'makeTrash_', 'makeName_', 'makeReal_', 'post_', 'postRaw_'];   // 2026-12-24: [청소표 만들기] 버튼 셋(gsheet-make-test.js가 쓰는 파일을 확인)   // 구글 쓰기가 허락된 함수(2026-12-12: 01:00 만들기 단계 makeTick_ · 공용 copyClear_ · fillContacts_)
   L.forEach((l, i) => { const m = /^function ([A-Za-z0-9_]+)/.exec(l); if (m) fn = m[1];
     if (/method:\s*'(post|patch|put|delete)'/.test(l) && !WR.includes(fn)) bad.push(fn + ':' + (i + 1)); });
   ok(!bad.length, '구글 쓰기 호출은 ' + WR.join(' · ') + '에만: ' + (bad.join(', ') || '없음'));
   const part = (a, b) => src.slice(src.indexOf('function ' + a + '('), src.indexOf(b));
-  const tc = part('testContacts', 'function fillContacts_('), fc = part('fillContacts_', '// ---- 시험: 01:00'), cc = part('copyClear_', '// ---- 줄 색 다시 칠하기'), pr = part('paintRows_', '// ---- 01:00 내일 청소표'), mk = part('makeTick_', '// ---- 시험 DB에서 만들기 한 번'), ms = part('makeNowStaging', '// ---- 서버 덜 부르기');
+  const tc = part('testContacts', 'function fillContacts_('), fc = part('fillContacts_', '// ---- 시험: 01:00'), cc = part('copyClear_', '// ---- 줄 색 다시 칠하기'), pr = part('paintRows_', '// ---- 01:00 내일 청소표'), mk = part('makeTick_', '// ---- [청소표 만들기] 버튼'), ms = part('makeNowStaging', '// ---- 서버 덜 부르기');
   ok(/indexOf\(MAKE_TEST_PREFIX\) === 0/.test(tc) && /\^\\d\{4\} 청소표\$/.test(tc) && /fillContacts_\(f\.id, /.test(tc) && /encodeURIComponent\(fileId\)/.test(fc) && !/encodeURIComponent\((?!fileId|r\))[^)]*\)\s*\+\s*'\/values:batchUpdate/.test(fc), 'testContacts: 쓰는 파일 = 이름이 "자동 생성 시험 "으로 시작 · "MMDD 청소표" 꼴 아님인 파일만(fillContacts_는 받은 파일에만)');
   const enc = (cc.match(/encodeURIComponent\(([^)]*)\)/g) || []).map(x => x.slice(19, -1)), srcUse = cc.match(/encodeURIComponent\(srcId\)[^;]*/g) || [];
   ok(enc.every(x => x === 'id' || x === 'srcId' || x === 'r') && srcUse.length === 1 && /\/copy\?/.test(srcUse[0]), 'copyClear_: 원본(srcId)은 복사 원본으로만, 지우기 · 휴지통은 방금 만든 복사본(id)만: ' + enc.join(','));
@@ -209,11 +213,27 @@ w.stagingOff(); ok(w.props.OPS_TARGETS === 'prod', 'stagingOff: 운영만');
 w = world({ ops401: true }); w.setup(); let thrown = false; try { w.sync(); } catch (e) { thrown = true; }
 ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.props.LAST || '') && JSON.parse(w.props.RUN_MS).length === 1, 'OPS 401: 비밀 확인 안내 · 마지막 결과 · 실행 시간 기록 · 실행 실패로 끝남(구글 실패 메일 = 예비 알림)');
 // ---- 정산 연동(결정 270 · 272 · 274) ----
+// 지난 달 채우기(settleYear, 2026-12-24): 두 달씩 · 시간이 모자라면 멈추고 1시간 트리거가 이어서 · 끝난 달은 다시 안 보냄
+{ const Y = Date.parse('2026-12-24T09:30:00+09:00'), w1 = world({ st: true, stFrom: '2026-01-01', stDays: 365, stHid: 6 }); w1.props.SYNC_SECRET = 's3cret'; w1.now = Y; const puts = w => w.ops.filter(o => o.b.step === 'put');
+  w1.settleYear(); const p1 = puts(w1), ms = [...new Set(p1.map(o => o.b.part.ym))].sort();
+  ok(ms.join() === '2026-01,2026-02,2026-03,2026-04,2026-05,2026-06,2026-07,2026-08,2026-09,2026-10' && /모두 끝/.test(w1.props.SETTLE_YEAR_LAST) && w1.now === Y && (w1.stN || 0) === 5, 'settleYear: 1월~지지난달을 두 달씩 5번 읽어 모두 보냄(지난달부터는 정기 연동)', w1.props.SETTLE_YEAR_LAST);
+  ok(p1.every(o => JSON.stringify(o.b.part.payload.hid) === '{"rooms":["502"],"n":1,"skip":"many"}' || JSON.stringify(o.b.part.payload.hid) === '{"rooms":[],"n":1,"skip":"many"}'), '숨긴 줄: 3줄 중 1줄(20% 넘음) → many · rooms 비움', JSON.stringify(p1[0].b.part.payload.hid));
+  ok(p1.filter(o => o.b.part.bld === 'main').every(o => o.b.part.payload.nights.every(n => n[2] === 'txtok' || n[0].slice(0, 7) === o.b.part.ym) && o.b.part.cells >= 2), '묶음마다 그 달 칸만');
+  w1.settleYear(); ok(puts(w1).length === p1.length && /그대로 2/.test(w1.props.SETTLE_YEAR_LAST), '다시 누르면 바뀐 묶음만(바뀐 것 없으면 0개)');
+  w1.props.SETTLE_TARGETS = 'staging,prod'; w1.settleYear(); const p2 = puts(w1).slice(p1.length); ok(p2.length === p1.length && p2.every(o => /vtlzett/.test(o.url)), '보낼 곳이 늘면 새 곳에만 보냄');
+  // 느릴 때: 멈췄다가 1시간 트리거가 이어서
+  const w2 = world({ st: true, stFrom: '2026-01-01', stDays: 365, stSlow: 20000 }); w2.props.SYNC_SECRET = 's3cret'; w2.props.CS_QUEUE = ''; w2.now = Y; w2.settleYear();
+  const n1 = puts(w2).length, l1 = w2.props.SETTLE_YEAR_LAST; w2.now = Date.parse('2026-12-24T10:30:00+09:00'); w2.syncSettle(); w2.now = Date.parse('2026-12-24T12:30:00+09:00'); w2.syncSettle(); w2.now = Date.parse('2026-12-24T13:30:00+09:00'); w2.syncSettle();
+  const c = puts(w2).map(o => o.b.part.ym + o.b.part.bld); ok(n1 > 0 && /남은 달 .*저절로 이어서/.test(l1) && /모두 끝/.test(w2.props.SETTLE_YEAR_LAST) && new Set(c).size === c.length && new Set(c.map(x => x.slice(0, 7))).size === 10, '6분 전에 멈춤 → 1시간 트리거가 이어서 끝냄 · 같은 묶음 두 번 없음', l1 + ' // ' + w2.props.SETTLE_YEAR_LAST);
+  const n2 = w2.google.length; w2.now = Date.parse('2026-12-24T15:30:00+09:00'); w2.syncSettle(); ok(w2.google.length === n2, '다 끝난 뒤에는 트리거가 아무것도 하지 않음');
+  const w3 = world({ st: true, stFrom: '2026-01-01', stDays: 365 }); w3.props.SYNC_SECRET = 's3cret'; w3.now = Y; w3.props.USE_DAY = JSON.stringify({ d: '2026-12-24', clean: 0, resv: 34 * 60000, settle: 0 }); w3.settleYear(); ok(!puts(w3).length && /나눠 쓰느라 멈춤/.test(w3.props.SETTLE_YEAR_LAST) && JSON.parse(w3.props.SETTLE_YEAR).q.length === 10, '지난 24시간이 한도에 가까우면(옛 기록 9.5시간 34분 → 24시간 84분) 보내지 않고 남겨 둠', w3.props.SETTLE_YEAR_LAST);
+  const w4 = world({ st: true }); w4.props.SYNC_SECRET = 's3cret'; w4.now = Date.parse('2027-01-20T09:30:00+09:00'); w4.settleYear(); ok(/건너뜀/.test(w4.props.SETTLE_YEAR_LAST) && /모두 끝/.test(w4.props.SETTLE_YEAR_LAST) && !puts(w4).length, '예약표에 날짜 칸이 없거나 예약이 없는 달은 건너뜀(빈 묶음을 보내지 않음)', w4.props.SETTLE_YEAR_LAST);
+}
 { const ws = world({ st: true }); ws.props.SYNC_SECRET = 's3cret';
-  ws.settleOn(); ok(ws.triggers.some(t => t.fn === 'syncSettle' && t.n === 60) && ws.props.SETTLE_TARGETS === 'staging' && /하루 2번\(08시 · 23시\)/.test(ws.log.join('\n')), 'settleOn: 1시간마다 깨어나는 syncSettle(일은 08 · 23시만) · 처음엔 시험 DB만');
-  // 하루 2번 08 · 23시(2026-12-18 대표 결정, 274 = 가 "07~23시 1시간마다"를 바꿈)
+  ws.settleOn(); ok(ws.triggers.some(t => t.fn === 'syncSettle' && t.n === 60) && ws.props.SETTLE_TARGETS === 'staging' && /하루 6번\(8 · 11 · 14 · 17 · 20 · 23시\)/.test(ws.log.join('\n')), 'settleOn: 1시간마다 깨어나는 syncSettle(일은 하루 6번만) · 처음엔 시험 DB만');
+  // 하루 6번 08 · 11 · 14 · 17 · 20 · 23시(2026-12-24 결정 495 = 가)
   ws.now = Date.parse('2026-12-09T06:30:00+09:00'); ws.syncSettle(); ws.now = Date.parse('2026-12-09T10:00:00+09:00'); ws.syncSettle(); ws.now = Date.parse('2026-12-09T21:50:00+09:00'); ws.syncSettle();   // 22시는 청소 정산(0102) 정기 시각이라 21:50
-  ok(ws.ops.length === 0 && ws.google.length === 0, 'syncSettle: 08시 · 23시가 아니면(06:30 · 10:00 · 21:50) 아무것도 하지 않음 — 구글도 안 읽음');
+  ok(ws.ops.length === 0 && ws.google.length === 0, 'syncSettle: 정한 6번이 아니면(06:30 · 10:00 · 21:50) 아무것도 하지 않음 — 구글도 안 읽음');
   ws.now = Date.parse('2026-12-09T08:10:00+09:00'); ws.syncSettle();
   const puts = ws.ops.filter(o => o.b.step === 'put'), raw = ws.ops.map(o => o.raw || '').join('\n');
   ok(ws.ops[0] && ws.ops[0].b.step === 'salt' && ws.ops.every(o => o.secret === 's3cret' && /vgdavojjtfchdlfzngtk/.test(o.url)) && puts.length >= 1 && puts.every(o => ['2026-11', '2026-12', '2027-01'].includes(o.b.part.ym) && o.b.src_modified === 'm1'), 'syncSettle: 열쇠 받기 → 지난달 · 이번 달 · 다음 달 묶음을 시험 DB에 보냄(비밀 머리글): ' + puts.map(o => o.b.part.ym + ' ' + o.b.part.bld + ' 칸 ' + o.b.part.cells).join(', '));
@@ -229,10 +249,10 @@ ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.prop
     ok(np2 === np && /같은 묶음 \d+개 안 보냄/.test(ws.props.SETTLE_LAST) && /:same/.test(ws.props.SETTLE_LAST), 'syncSettle: 수정 시각만 바뀌고 묶음이 같으면 put 0번(같은 묶음 안 보냄)');
     ws.now = Date.parse('2026-12-11T08:02:00+09:00'); ws.stMod = 'm4'; ws.syncSettle(); const np3 = ws.ops.filter(o => o.b.step === 'put').length;
     ok(np3 > np2 && JSON.parse(ws.props.SETTLE_SENT).d === '2026-12-11', '다음 날 첫 실행은 같은 묶음도 모두 다시 보냄(서버가 비었을 때 대비)');
-    // 하루 예산: 오늘 청소표 + 예약표 + 정산 실행이 80분 이상이면 건너뜀(서버 · 구글 안 부름)
-    ws.props.USE_DAY = JSON.stringify({ d: '2026-12-11', clean: 12 * 60000, resv: 68 * 60000, settle: 60000 }); const n4 = ws.ops.length, g4 = ws.google.length;
+    // 지난 24시간 실행이 84분 이상이면 건너뜀(구글 안 부름 · 서버에는 까닭만)
+    const hh = Math.floor(Date.parse('2026-12-11T23:03:00+09:00') / 36e5), bk = {}; for (let i = 1; i <= 20; i++) bk[hh - i] = 4.3 * 60000; ws.props.USE24_ON = '1'; ws.props.USE24_resv = JSON.stringify(bk); const n4 = ws.ops.length, g4 = ws.google.length;
     ws.stMod = 'm5'; ws.now = Date.parse('2026-12-11T23:03:00+09:00'); ws.syncSettle();
-    ok(ws.ops.length === n4 && ws.google.length === g4 && /건너뜀 — 오늘 실행 81분/.test(ws.props.SETTLE_LAST), '하루 예산: 오늘 실행 81분(80분 이상)이면 23시 정산 건너뜀 · 기록에 남김'); }
+    const nw = ws.ops.slice(n4); ok(nw.length === 1 && nw[0].b.step === 'fail' && nw[0].b.code === 'budget' && ws.google.length === g4 && /건너뜀 — 지난 24시간 실행 8\d분\(한도 84분\)/.test(ws.props.SETTLE_LAST), '지난 24시간 84분 이상이면 23시 정산 건너뜀 · 서버에 까닭(budget) 1번 · 기록에 남김', ws.props.SETTLE_LAST); }
   const wd = world({ st: true }); wd.settleDry(); ok(wd.ops.length === 0 && wd.log.some(l => /묶음 \d+ms/.test(l)) && wd.log.some(l => /^글자로 적힌 금액 \d+칸$/.test(l)) && wd.log.some(l => /항목 KB: 칸 \d+ · 밤 \d+ .*메모 \d+\(한 메모 낱말 \d+ · 낱말 번호 \d+\) · 낱말 사전 \d+\(\d+개\)/.test(l)) && !/김가짜|010-1234|1800000101/.test(wd.log.join('\n')), 'settleDry: 서버로 보내지 않고 걸린 시간 · 크기 · 항목별 KB만 기록(값 없음)'); }
 w.status(); ok(/평균 \d+ms/.test(w.log[w.log.length - 1]), 'status: 최근 실행 평균 시간 보여 줌(트리거 한도 확인용)');
 
@@ -255,8 +275,8 @@ const rvB = JSON.parse(rvData.raw);
 ok(rvB.today === '2026-12-09' && rvB.stays.main.rooms['201'] && rvB.stays.main.rooms['201'].cells['2026-12-08'] && rvB.stays.main.rooms['201'].cells['2026-12-08'].g.phones[0] === '01012345678', '예약표: 해석 결과(칸 · 예약자 정보)를 보냄');
 ok(!/투숙객 이름|4111 1111|7391#|010-1234-5678|AG10001\\n/.test(rvData.raw) && !/note/.test(rvData.raw), '예약표: 메모 원문 · 카드 번호 · 비밀번호 칸 값은 보내지 않음');
 const nHead = w.google.filter(g => /values:batchGet/.test(g.url)).length; w.ops.length = 0; w.google.length = 0; w.syncResv();
-ok(!w.google.some(g => /sheets\.googleapis/.test(g.url)) && !w.ops.some(o => o.b.step === 'data') && /읽기 대기/.test(w.props.RESV_LAST), '읽은 지 10분 안에 또 바뀜: 시트를 열지 않고 다음 확인으로 미룸(대표 결정 07:30)');
-w.props.RESV_READ_AT = String(w.now - 11 * 60e3); w.ops.length = 0; w.google.length = 0; w.syncResv();
+ok(!w.google.length && !w.ops.length, '읽은 지 얼마 안 됨: 구글도 서버도 부르지 않고 바로 끝냄');
+w.props.RESV_READ_AT = String(w.now - 26 * 60e3); w.props.RESV_DUE = String(w.now - 60e3); w.ops.length = 0; w.google.length = 0; w.syncResv();
 ok(nHead === 1 && w.google.filter(g => /values:batchGet/.test(g.url)).length === 0 && w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).length === 1, '예약표: 머리 위치는 기억 — 두 번째 실행은 머리 줄을 다시 읽지 않음(시트 읽기 1번)');
 w.status(); ok(w.log.some(l => /예약표\(staging\): 최근 \d+번 평균/.test(l)), 'status: 예약표 실행 시간 따로 보여 줌');
 // 2026-12-22(Ops 11기 — 12/22 21:44 뒤 30분 멈춤): 읽기 실패 = 읽은 시각 되돌림(연속 2번까지) · 5xx · 429는 1번 더 · 실패 보낼 때 상태 번호
@@ -294,11 +314,10 @@ const brs = spl[1] ? spl[1].match(/ranges=[^&]+/g).map(x => x.slice(7)) : [];
 ok(w.fetchAll === 1 && spl.length === 2 && /fields=sheets\(v\)/.test(spl[0]) && /fields=sheets\(b\)/.test(spl[1]) && brs.join(' ') === "'2026(본관)'!L1:L6 '2026(본관)'!AO1:AP6 '2026(본관)'!BT1:BT6" && w.ops.some(o => o.b.step === 'data'),
   '예약표: 값 · 메모(vmask)와 월 경계 열(11/1 · 11/30~12/1 · 12/31)의 테두리(bmask)를 같이 받음 · 정상 반영');
 ok(spl.length === 2 && !/fields=sheets\(x\)/.test(spl.join(' ')), '예약표: 새 서버면 테두리 포함 전체 필드(mask)는 쓰지 않음');
-// 하루 실행 시간: 청소표 · 예약표 따로 쌓고, 어림 합계가 75분 넘으면 예약표 간격 15분 · 85분 넘으면 20분
-w.status(); ok(w.log.some(l => /오늘\(서울\) 실행 시간: 청소표 \d+분 · 예약표 \d+분 · 정산 \d+분 · 청소 정산 \d+분 · 합계 \d+분/.test(l)) && typeof JSON.parse(w.props.USE_DAY).resv === 'number', 'status: 오늘 실행 시간(청소표 · 예약표 따로) · 지금 간격');
-const kd = new Date(w.now + 9 * 3600e3), mins = Math.max(60, kd.getUTCHours() * 60 + kd.getUTCMinutes()), day = kd.toISOString().slice(0, 10);
-const gapAt = totalMin => { w.props.USE_DAY = JSON.stringify({ d: day, clean: totalMin * 6e4 * mins / 1440, resv: 0 }); w.log.length = 0; w.status(); const m = w.log.join('\n').match(/간격 지금 (\d+)분/); return m && +m[1]; };
-ok(gapAt(50) === 5 && gapAt(74) === 10 && gapAt(80) === 15 && gapAt(88) === 20, '예약표 읽기 간격(결정 175): 하루 합계 어림 50분 → 5분 · 74분 → 10분 · 80분 → 15분 · 88분 → 20분');
+// 지난 24시간 실행 시간: 종류마다 따로 쌓고, 정산 등의 몫을 뗀 나머지로 예약표 간격을 정함(하루 통째 시험은 gsheet-budget-test.js)
+w.status(); ok(w.log.some(l => /지난 24시간 실행 시간: 청소표 [\d.]+분 · 예약표 [\d.]+분 · 정산 [\d.]+분 · 청소 정산 [\d.]+분 · 채우기 [\d.]+분 · 합계 [\d.]+분\(한도 84분/.test(l)) && 'USE24_resv' in w.props, 'status: 지난 24시간 실행 시간(종류마다) · 지금 간격');
+const gapAt = (o, one) => { const h = Math.floor(w.now / 36e5); w.props.RESV_ONE = String(one * 1000); ['clean', 'resv', 'settle', 'cs', 'fill'].forEach(k => { const b = {}; for (let i = 0; i < 24; i++) b[h - i] = (o[k] || 0) * 6e4 / 24; w.props['USE24_' + k] = JSON.stringify(b); }); w.log.length = 0; w.status(); const m = w.log.join('\n').match(/간격 지금 (\d+)분/); return m && +m[1]; };
+ok(gapAt({ resv: 66 }, 42) === 15 && gapAt({ resv: 66, settle: 16 }, 42) > 15 && gapAt({ resv: 66 }, 60) > 20 && gapAt({ resv: 30 }, 42) === 10 && gapAt({ resv: 66 }, 200) === 25, '예약표 읽기 간격: 보통 15분 · 정산이 더 쓰거나 읽기가 느리면 길게(최대 25분) · 덜 썼으면 짧게');
 w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff: 예약표만 끔');
 // ---- 2026-12-10 서버 덜 부르기(A) · 새벽 1번(대표 결정 172) ----
 {
@@ -325,7 +344,7 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   v = world({ seenMod: true, fileName: '1210 청소표' }); v.setup(); v.stagingOff(); v.fileMod = 'n1'; v.now = K('2026-12-10T00:05:00');
   v.sync(); ok(steps(v) === 'plan,file,data' && v.props.CLEAN_NIGHT === '2026-12-10', '172: 00:05 오늘 청소표(1210) 처음 반영 → 새벽 반영 표시');
   clr(v); v.now = K('2026-12-10T03:00:00'); v.fileMod = 'n2'; v.sync();
-  ok(steps(v) === 'make' && v.google.length === 1 && v.props.MAKE_DONE === '2026-12-10' && /07:00부터/.test(v.props.LAST), '172 · 0056: 03:00 청소표는 부르지 않음 — 01:00 만들기 확인만 그 날짜 1번(드라이브 1 · 서버 make 1, 차례 아님 → 다시 묻지 않음)');
+  ok(steps(v) === '' && v.google.length === 0 && v.makeq === 2 && /07:00부터/.test(v.props.LAST), '172 · 0056: 03:00 청소표는 부르지 않음 — 만들 것이 있는지만 서버에 짧게 물음(makeq), 없으면 구글도 부르지 않음');
   clr(v); v.now = K('2026-12-10T03:05:00'); v.sync();
   ok(steps(v) === '' && v.google.length === 0, '172: 그다음 실행은 구글 · 서버 모두 부르지 않음');
   clr(v); v.now = K('2026-12-10T07:00:30'); v.sync(); ok(steps(v) === 'file,data', '172: 07:00 첫 실행에 새벽 사이 고친 것을 반영');
@@ -365,6 +384,8 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   ok(/남은 칸 0 — 01:00 자동 생성 가능/.test(t.log.slice(-1)[0]), '복사 시험: 성공 줄 ' + t.log.slice(-1)[0]);
   const d = world({ cp: 'deny' }); d.setup(); d.testCopy(); ok(/복사 실패 404 notFound/.test(d.log.slice(-1)[0]), '복사 시험: 복사가 안 되면 응답 번호 · 이유만 남김');
   const l = world({ cp: 'left' }); l.setup(); l.testCopy(); ok(/남은 칸 1 → 복사본 휴지통 200/.test(l.log.slice(-1)[0]) && l.cp.some(x => x.method === 'patch' && /C1/.test(x.url)) && !l.log.join(' ').includes('010-0000'), '복사 시험: 지운 뒤 값이 남으면 복사본을 휴지통으로 · 로그에 값 없음'); }
+// 새 스크립트를 서버보다 먼저 붙여도 연동은 그대로(옛 서버는 makeq를 400으로 거절)
+{ const v = world({ oldSrv: true }); v.setup(); v.useProd(); v.ops.length = 0; v.sync(); ok(v.ops.some(o => o.b.step === 'data') && /만들기: 오류/.test(v.props.LAST), '옛 서버 + 새 스크립트: 만들기만 건너뛰고 청소표 연동은 끝까지'); }
 // ---- 01:00 내일 청소표 자동 생성(0056 makeTick_, 결정 185 그림자 · 186 · 187 · 189) ----
 { const K = s => Date.parse(s + '+09:00'), go = b => ({ status: 'go', date: b.date, test: true, folder: 'TF', template: 'Y1', name: '자동 생성 시험 ' + b.date, serial: 46368, main: 2, annex: 1, carried: 1,
     writes: [{ range: "'청소표(본관)'!B13:I14", values: [['당일', 1, 2, 'A', 208, 'B(2인실)', '객실청소', ''], ['', 3, 4, 'A', 209, 'B(2인실)', '재실청소', '']] }, { range: "'청소표(신관)'!B13:D13", values: [['당일', 1, 307]] }, { range: "'청소표(신관)'!F13:H13", values: [['FS 4인', '객실청소', '']] }] });

@@ -24,7 +24,8 @@
   function connState() {
     const C = window.OPS && OPS.Conn;
     const w = ($("where") && $("where").textContent) || "";
-    if (!navigator.onLine || (C && C.state === "down")) return { c: "down", t: "연결 끊김", tip: "인터넷이나 실시간 연결이 끊겼습니다. 다시 연결되면 자동으로 이어집니다." };
+    if (!navigator.onLine) return { c: "down", t: "연결 끊김", tip: "인터넷이 끊겼습니다. 다시 연결되면 자동으로 이어집니다." };
+    if (C && C.state === "down") return { c: "down", t: "다시 연결 중", tip: "실시간 연결이 끊겨 스스로 다시 붙는 중입니다. 저장을 누르면 바로 한 번 더 시도합니다." };
     if (/저장 실패/.test(w)) return { c: "down", t: "저장 실패", tip: "방금 기록이 저장되지 않았습니다. 다시 시도하십시오." };
     if (/보기 전용/.test(w)) return { c: "warn", t: "보기 전용", tip: "이 계정은 기록할 수 없습니다." };
     if (/저장 중/.test(w)) return { c: "busy", t: "", tip: "저장 중" };

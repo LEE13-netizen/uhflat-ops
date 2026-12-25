@@ -1,4 +1,4 @@
-// 야간 기록(2026-12-02): 직원이 OPS에서 예약 오류·시설·컴플레인을 직접 적는다 → 관리자 "월정산·특이사항"에 바로 보인다
+// 야간 기록(2026-12-02): 직원이 OPS에서 예약 오류·시설·컴플레인을 직접 적는다 → 관리자 "특이사항"에 바로 보인다
 //   · 프론트·관리자만 메뉴 · 검증(금액·증감 모순·미래 날짜) · 가리기 · 고치기(이력) · 상태 바꾸기 · 야간 마감(이상 없음) · 관리자 달력 · 휴대폰
 const { open, chromium, go, setTime } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -306,7 +306,7 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
   // 11) 2026-12-03 자정이 지나면 화면이 스스로 다시 열린다(3분 넘게 손대지 않았을 때 · 보던 탭에서 바로 시작)
   //     야간 기록 · 월정산 탭은 첫 그리기에서 저장소를 부르는데 그때는 저장소 연결 전이라, 시작이 통째로 멈췄다("연결하는 중…"에서 멈춤 · 저장 안 됨).
   //     연결된 뒤에 받도록 고침(app.js nlSub · naSub). 전체 시험에서 가끔 나던 "Store.addOnce is not a function" 6건 실패의 원인이기도 하다
-  for (const [role, tab, sel, name] of [['fo', 'nlog', '.nl-head', '야간 기록'], ['mg', 'naudit', '.na-seg', '월정산·특이사항']]) {
+  for (const [role, tab, sel, name] of [['fo', 'nlog', '.nl-head', '야간 기록'], ['mg', 'naudit', '.na-seg', '특이사항']]) {
     const U = await open(b, { role, time: '2026-12-04T23:58:00+09:00' }); const pg = U.page;
     const shown = p => p.evaluate(q => !!document.querySelector(q), sel);
     await go(pg, tab); await until(pg, shown, Boolean);

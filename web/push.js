@@ -2,7 +2,8 @@
    - 내 계정 메뉴 "잠금 화면 알림" → 이 기기 상태 한 줄 + 다음 할 일 단추 하나([알림 받기] / [알림 시험] / [이 기기 끄기]).
    - 아이폰은 iOS 16.4 이상 + 사파리 [홈 화면에 추가]로 연 OPS에서만 받는다(애플 제약) → 그 안내 3단계를 보인다.
    - 개인 계정만(공용 계정은 누가 받는지 모름 — 서버 0035도 거절).
-   - 이 단계(0035)에서는 [알림 시험]만 울린다. 업무 알림(채팅 · 할 일)은 채팅 DB 규칙(0074)에서 이어진다.
+   - 업무 알림 = 「업무 대화」 글이 들어올 때 서버(0075 chat_targets)가 보냄: 나를 부른 글 · 근무 중인 내 부서를 부른 글 · 오늘 내 담당 방이 적힌 글 · 채팅에서 생긴 우리 부서 불출 · 시설 업무 · 분실물(0084 chat_push_ref, 2026-12-24 push-send 고침 뒤).
+   - 단순 화면(룸메이드 · 시설 직원)은 머리줄이 없어 아래 [알림 받기] 단추(js/app.js fsPushBtn)가 같은 창을 연다. 꺼짐이 확인됐을 때만 목록 위 한 줄(OPS_PUSH.off).
    - 알림을 눌러 열면 주소의 ?push=기록번호로 "열었음"을 서버에 1번 알리고 주소에서 지운다. */
 (function () {
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -80,7 +81,7 @@
   const IOS_STEPS = `<ol class="psteps">
       <li><b>사파리</b>에서 OPS를 열고 아래 <b>공유</b> 단추(네모에 위 화살표)<small>크롬 · 다른 앱에서는 안 됩니다. iOS 16.4 이상</small></li>
       <li><b>홈 화면에 추가</b><small>홈 화면에 UHC 아이콘이 생깁니다</small></li>
-      <li>그 <b>아이콘으로 OPS를 열고</b> 여기서 [알림 받기] → 허용<small>근무 중일 때 우리 부서 일만 옵니다</small></li></ol>`;
+      <li>그 <b>아이콘으로 OPS를 열고</b> 여기서 [알림 받기] → 허용<small>나를 부른 글과 근무 중 우리 부서 일이 옵니다</small></li></ol>`;
   async function render() {
     const box = $("pushPanel"); if (!box) return;
     const s = await state(), subs = (st.subs && st.subs.subs) || [], onN = subs.filter(x => x.on).length;
@@ -101,8 +102,17 @@
         ${btn ? `<div class="pbtns">${btn.replace(/<button /g, `<button ${st.busy ? "disabled " : ""}`)}</div>` : ""}</section>
       <section class="sp-card"><p class="sp-g">내 계정으로 알림을 받는 기기 <b>${onN}</b>대${st.subs ? ` · 최근 7일 받은 알림 ${st.subs.sent7 || 0} · 열어 본 것 ${st.subs.opened7 || 0}` : ""}</p>
         ${subs.filter(x => x.on).map(x => `<p class="sp-g">· ${esc(x.device || "기기")}${x.lastOk ? " · 마지막 받음 " + esc(new Date(x.lastOk).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })) : ""}</p>`).join("")}
-        <p class="sp-g">지금은 [알림 시험]만 옵니다. 업무 알림(업무 대화 · 할 일)은 다음 단계에서 이어집니다.</p></section>`;
+        <p class="sp-g"><b>이런 글이 오면 알립니다</b> <span>「업무 대화」에서 나를 부른 글 · 내가 맡은 방이 적힌 글 · 근무 중일 때 우리 부서를 부른 글과 우리 부서로 온 불출 · 시설 업무 · 분실물</span></p></section>`;
   }
+  // 지금 아는 상태(""= 아직 모름) — 단순 화면의 "꺼져 있습니다" 한 줄은 꺼짐이 확인된 뒤에만 보인다(깜빡임 방지)
+  let known = "", back = false;
+  async function peek() {
+    let s = "";
+    try { s = await state(); if (s === "ready" && !back && own() && own() === A().uid && Notification.permission === "granted") s = ""; } catch (e) { s = ""; }   // 같은 사람이 돌아와 곧 저절로 켜질 기기(refresh)는 그때까지 모름
+    if (s === known) return;
+    known = s; try { dispatchEvent(new CustomEvent("ops:push")); } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && $("pushBtn")) peek(); });   // 기기 설정에서 알림을 바꾸고 돌아왔을 때
   async function open() {
     let box = $("pushPanel");
     if (!box) { box = document.createElement("div"); box.id = "pushPanel"; box.className = "sp"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "잠금 화면 알림"); document.body.appendChild(box); }
@@ -113,7 +123,7 @@
   async function act(fn, ok) {
     if (st.busy) return; st.busy = true; st.msg = ""; await render();
     try { const m = await fn(); st.msg = m || ok; st.err = false; } catch (e) { st.msg = e.message || "알림 설정에 실패했습니다."; st.err = true; }
-    st.busy = false; await loadMine(); await render();
+    st.busy = false; await loadMine(); await render(); peek();
   }
   document.addEventListener("click", e => {
     if (e.target.closest("#pushBtn")) { open(); return; }
@@ -159,7 +169,9 @@
   }
 
   window.OPS_PUSH = {
-    leave,
+    leave, open,
+    can: () => A().kind === "personal" && !!$("pushBtn"),              // 단순 화면에 [알림 받기]를 둘지(개인 계정)
+    off: () => ["ios", "off", "denied", "ready"].includes(known),       // 이 기기에서 꺼져 있음이 확인됨
     mount() {
       const me = document.querySelector(".me");
       if (!me) { setTimeout(() => this.mount(), 300); return; }
@@ -168,7 +180,7 @@
       const b = document.createElement("button"); b.type = "button"; b.className = "tgl"; b.id = "pushBtn"; b.textContent = "잠금 화면 알림";
       const lb = $("lockBtn");
       if (lb && lb.parentNode) lb.parentNode.insertBefore(b, lb); else me.appendChild(b);
-      setTimeout(refresh, 3000);
+      peek(); setTimeout(() => refresh().then(() => { back = true; peek(); }), 3000);
     },
     state
   };

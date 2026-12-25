@@ -33,6 +33,8 @@ const start = async P => { for (const s of ['[data-duty="start"]', '[data-dutyst
   rec('①-3 B15 안내 글에 "누구나 누를 수 있습니다" 없음', !/누구나/.test(await T(P, '#asgGap')), '');
   await P.locator('#asgGap select').first().selectOption('u-m'); await P.waitForTimeout(900); t = await T(P, '.asge');
   rec('①-4 이름을 계정에 맞추면 "오늘 배정 완료"', /배정 완료/.test(t), t);
+  const none = await P.evaluate(() => { const x = document.createElement('button'); x.dataset.gotab = 'board'; x.dataset.bfset = 'c-insp'; document.getElementById('view').append(x); x.click(); return { t: (document.querySelector('.bfline') || {}).textContent || '', card: !!document.getElementById('inspWait') }; });
+  rec('⑧-0 인스펙 대기 방이 없으면(카드가 안 나옴) 예전처럼 배치도 거르기', /인스펙 대기/.test(none.t) && !none.card, JSON.stringify(none));
   // ---- ② B8: 인스펙 항목 없음 + 린넨 기준표만
   await P.evaluate(async ([D, O1, O2]) => { const St = window.OPS.Store, Sv = window.OPS.Svc, g = async id => (await St.get('roomSvc', D + '__' + id)) || null, FO = { role: 'FO', name: '마프론', uid: 'u-f' }, HK = { role: 'HK', name: '나팀장', uid: 'u-h' }, M = { role: 'HK', name: '가메이드', uid: 'u-m' };
     for (const id of [O1, O2]) { window.__guardRole = 'FO'; await Sv.checkout(D, id, await g(id), FO, { no: id.split('-')[1], b: 'main' }); window.__guardRole = 'HK'; await Sv.setAsg(D, id, await g(id), HK, '가메이드', 'u-m'); await Sv.start(D, id, await g(id), M);
@@ -43,6 +45,14 @@ const start = async P => { for (const s of ['[data-duty="start"]', '[data-dutyst
   for (const [nm, who] of [['부서장', HEAD], ['하우스맨', HM]]) { await login(P, who); await go(P, 'svc'); await P.waitForTimeout(600); const c = await T(P, '#inspWait');
     rec(`②-2 ${nm} 「인스펙 대기」에 그 방 · 체크 목록 없음 · [✔ 입실 가능] · [다시 청소]`, c.includes(O1.split('-')[1]) && /체크 목록 없음/.test(c) && /입실 가능/.test(c) && /다시 청소/.test(c), c);
     if (nm === '하우스맨') { const m = await T(P, '.minebar'); rec('⑥ B16 하우스맨 "내 방 0" 안내가 이름 표기를 확인하라고 하지 않음', !/이름 표기/.test(m) && /\[전체\]를 누르세요/.test(m), m); } }
+  // ---- ⑧ 2026-12-24 Ops 11기: 「인스펙 대기 n」(띠 · 숫자 칸)을 누르면 배치도가 아니라 단추가 있는 「인스펙 대기」 카드로 바로(휴대폰 · PC, 하우스맨 · 부서장)
+  const landed = () => P.evaluate(() => { const c = document.getElementById('inspWait'); if (!c) return { card: false }; const r = c.getBoundingClientRect(), k = c.querySelector('button'), kr = k && k.getBoundingClientRect(), hit = kr && document.elementFromPoint(kr.x + kr.width / 2, kr.y + kr.height / 2);
+    return { card: true, top: Math.round(r.top), seen: !!(hit && k.contains(hit)), bf: !!document.querySelector('.bfline') }; });
+  for (const [nm, who, w, h] of [['하우스맨 휴대폰', HM, 390, 844], ['부서장 PC', HEAD, 1440, 900]]) { await P.setViewportSize({ width: w, height: h }); await login(P, who); await go(P, 'board'); await P.waitForTimeout(500);
+    const chip = P.locator('#openbar [data-bfset="c-insp"]').first(); if (!await chip.isVisible().catch(() => false)) { await P.locator('#openbar [data-obmore]').first().click().catch(() => {}); await P.waitForTimeout(300); }
+    const ct = await T(P, '#openbar [data-bfset="c-insp"]'); await chip.click(); await P.waitForTimeout(500); const g = await landed(), c = await T(P, '#inspWait h2');
+    rec(`⑧ ${nm}: 띠 「${ct}」 누름 1번 → 「인스펙 대기」 카드 단추가 가려지지 않고 보임 · 숫자 같음`, g.card && g.seen && !g.bf && /\d/.test(ct) && ct.replace(/\D/g, '') === c.replace(/\D/g, ''), JSON.stringify(g) + ' / ' + c); }
+  await P.setViewportSize({ width: 1440, height: 900 }); await login(P, HM); await go(P, 'svc'); await P.waitForTimeout(500);
   // ---- ③ B13
   await P.locator(`[data-reask="${O1}"]`).click(); await P.waitForTimeout(250); await P.fill('#reWhy', '욕실 바닥 010-1234-5678'); await P.locator('#dlg [data-recl]').click(); await P.waitForTimeout(900);
   let d1 = await doc(P, O1);

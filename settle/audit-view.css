@@ -213,3 +213,49 @@ body{background:var(--bg-grid,none),var(--bg)}
 .dx .dx-ok { color: var(--ok); font-weight: 700; } .dx .btn { min-height: 44px; }
 /* 풀이 · 안내 줄은 틀린 줄이 아니므로 빨간 점을 붙이지 않음(휴대폰에서는 글자를 가렸음) */
 .av-list .probs.pl > li.pl-xp::before { content: none; }
+
+/* 2026-12-24 PR 2 플랫한 표(settle/flat.js) — 파일을 올린 뒤 8칸: 예약표 = 대조 못 함 + 대조한 예약표, 차이 = 대조한 예약표 − 파일 */
+.av-list .probs.pl>li.av-grp.pl-w{grid-template-columns:minmax(104px,1.1fr) 56px repeat(5,minmax(0,1fr)) minmax(128px,1.1fr)!important}
+.pl-r .pl,.pl-r .pm{text-align:right;white-space:nowrap}.pl-r .pl{color:var(--muted)}.pl-r .pm{font-weight:700}
+.pl-r .pl-lp{display:block;font-size:var(--t-cap)}
+.pl-r .pl-gr{flex:1 0 100%;text-align:right;font-size:12px;font-weight:600;color:var(--muted);white-space:normal}
+.pl-tg{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0;margin:-10px 0;border:0;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.pl-tg::after{content:"";flex:none;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translateY(-2px)}
+.pl-tg[aria-expanded=true]::after{transform:rotate(-135deg)}
+.probs.pl>li.pl-has{cursor:pointer}
+.av-list .probs.pl>li.pl-g{padding-left:28px!important;color:var(--ink)}
+.av-list .probs.pl>li.pl-g0{color:var(--hot)}
+.f-sum{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.f-sum:empty{display:none}.f-sum .btn{min-height:44px}
+.av-verdict details.vs-f{margin:0}.vs-f summary{min-height:28px;font-weight:400;color:inherit;display:flex;align-items:flex-start;list-style:none}
+.vs-f summary::-webkit-details-marker{display:none}
+.vs-f summary::after{content:"자세히";flex:none;margin-left:8px;font-weight:700;text-decoration:underline;text-underline-offset:3px}.vs-f[open] summary::after{content:"접기"}
+.vs-f:not([open]) summary span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}
+details.nt{margin:0;padding:0 14px 8px}details.nt summary{color:var(--warn)}
+@media (max-width:760px){
+  .av-list .probs.pl>li.av-grp.pl-r.pl-w{grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"c st" "s s" "l l" "m m" "p p" "d d"}
+  .pl-w .pl{grid-area:l}.pl-w .pm{grid-area:m}.pl-r .pl,.pl-r .pm{display:flex;justify-content:space-between;font-size:var(--t-cap)}
+  .pl-r .pl::before,.pl-r .pm::before{content:attr(data-k);color:var(--muted);font-weight:400}
+  .pl-w.pl-z .ps,.pl-w.pl-z .pl{display:none}   /* 대조 못 함이 없으면 예약표 = 대조한 예약표라 두 줄을 줄임 */
+  .pl-w.pl-nofile .ps,.pl-w.pl-nofile .pm,.pl-w.pl-nofile .pp,.pl-w.pl-nofile .pd,.pl-w.pl-nonplat .ps,.pl-w.pl-nonplat .pm,.pl-w.pl-nonplat .pp,.pl-w.pl-nonplat .pd{display:none}
+  .av-list .probs.pl>li.pl-g{padding-left:14px!important}
+}
+/* 월 일자별 표(휴대폰): 날짜 · 일 합계 · 차이 · 상태 네 칸이 한 폭에 */
+@media (max-width:720px){.amtD th,.amtD td{padding-left:4px!important;padding-right:4px!important}.amtD:not(.pf-on) td{font-size:12px}.amtD td.st .ds{padding:0 6px}.amt.amtD th:first-child,.amt.amtD td:first-child{min-width:0}}
+@media (max-width:760px){.pl-r.pl-t .pc{min-width:max-content}.pl-r.pl-t .pst .pl-gr{max-width:220px;margin-left:auto}}
+/* 예약표 기준 시각(2026-12-24) */
+.asof{margin:0 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:15px;line-height:1.5}
+.asof b{font-size:17px}.asof.w{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn)}
+.asof-s{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}.asof-s.w{color:var(--warn)}
+/* 휴대폰 일자별 표: 금액이 길어도(억 단위) 폭을 넘지 않게 칸 폭을 고정 */
+@media (max-width:720px){.amt.amtD:not(.pf-on){table-layout:fixed}.amtD:not(.pf-on) th,.amtD:not(.pf-on) td{white-space:normal;overflow-wrap:anywhere}.amtD:not(.pf-on) tr:not(.ds-open)>*:first-child{width:21%}.amtD td.st .ds{white-space:normal;max-width:100%}
+  .pl-r .ps,.pl-r .pl,.pl-r .pm,.pl-r .pp,.pl-r .pd{min-width:0;flex-wrap:wrap}.av-list .probs.pl>li{min-width:0}}
+/* 상태 글이 길면 옆 칸(차이)을 덮지 않고 줄을 바꿈 */
+.av-list .probs.pl>li.pl-r .pst{white-space:normal;text-align:right;min-width:0;overflow-wrap:anywhere}
+/* 「월 정산」 맨 위 월 매출(결정 319) */
+.ms-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:8px 0 6px}
+.ms-t{display:flex;flex-direction:column;gap:4px;padding:4px 14px;border-left:1px solid var(--line)}.ms-t:first-child{padding-left:0;border-left:0}
+.ms-k,.ms-t small{font-size:13px;color:var(--muted)}.ms-t small.w{color:var(--warn)}.ms-t small.x{color:var(--c-danger,var(--hot));font-weight:700}
+.ms-t b{font-size:22px;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.ms-t b.na{font-size:15px;color:var(--muted)}
+.ms-n{margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}.ms-n.w{color:var(--warn);font-weight:600}.ms-n.x{color:var(--c-danger,var(--hot));font-weight:700}
+.ms-more{margin-top:6px;border-top:1px solid var(--line)}.ms-more summary{font-size:14px;min-height:44px}.ms-tb{max-width:520px;margin:6px 0}.ms-tb .pl-sw{display:inline-block;width:12px;height:12px;margin-right:4px;border-radius:3px;vertical-align:-1px}.ms-more summary::before{content:"▸";margin-right:6px;color:var(--muted)}.ms-more[open] summary::before{content:"▾"}
+@media (max-width:900px){.ms-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}.ms-t{padding:0;border-left:0}.ms-t:first-child{grid-column:1/-1}.ms-t:first-child b{font-size:28px}.ms-t b{font-size:20px}}

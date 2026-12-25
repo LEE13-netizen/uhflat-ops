@@ -9,9 +9,9 @@
   // ① 기준 칸 하나: [이름, 값, 상태(ok | w | h | n)]
   const src = (k, v, s, id) => `<div><span class="av-k">${esc(k)}</span><span class="av-v"${id ? ` id="${id}"` : ""}><span class="av-dot ${s === "ok" ? "" : esc(s || "n")}"></span>${esc(v)}</span></div>`;
   // ② 판정 한 줄: kind = ok | bad | wait
-  function verdict(kind, big, sub, amt, amtLabel) {
+  function verdict(kind, big, sub, amt, amtLabel, fold) {
     const a = amt === undefined ? "" : `<div class="av-amt"><span class="av-k">${esc(amtLabel || "금액 차 합")}</span><b class="${amt ? "neg" : "zero"}" id="tDiff">${amt == null ? "—" : sign(amt) + "원"}</b></div>`;
-    return `<div class="av-verdict ${kind}"><span class="vd" aria-hidden="true"></span><div><div class="vb">${kind === "ok" ? "✓ " : ""}${esc(big)}</div>${sub ? `<div class="vs">${esc(sub)}</div>` : ""}</div>${a}</div>`;
+    return `<div class="av-verdict ${kind}"><span class="vd" aria-hidden="true"></span><div><div class="vb">${kind === "ok" ? "✓ " : ""}${esc(big)}</div>${!sub ? "" : fold && sub.length > 60 ? `<details class="vs vs-f"><summary><span>${esc(sub)}</span></summary></details>` : `<div class="vs">${esc(sub)}</div>`}</div>${a}</div>`;
   }
   // ③ 타일: [{ k, v, u, d, c(good|bad|chk), id }]
   const tiles = list => list.slice(0, 5).map(t => `<div class="av-tile ${t.c || ""}"><span class="av-k">${esc(t.k)}</span><b${t.id ? ` id="${t.id}"` : ""}>${esc(t.v)}${t.u ? `<small>${esc(t.u)}</small>` : ""}</b><span class="d">${esc(t.d || "")}</span></div>`).join("");

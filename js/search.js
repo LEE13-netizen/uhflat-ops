@@ -17,7 +17,7 @@
     en: { btn: "Find", title: "What are you looking for?", ph: "e.g. lost item, towels, handover", recent: "Recently opened", common: "Often used", noAudit: "The audit log is only for department heads and the SYSTEM OWNER (personal accounts).", none: "No matching screen. Please look in the menu.", menu: "Menu", close: "Close", note: "Add a room number or date to open a filtered list (e.g. 10/7 518 lost item). Room number + \"history\" opens that room's history. What you type is not saved.", filt: "open filtered", filtOk: "— filtered list opened", noDay: "has no cleaning record in OPS (before the reservation sheet was uploaded).", hist: "Room history", noRoom: "no such room", histSub: "tasks · repairs · cleaning · supplies · lost items · open now" }
   };
   // 메뉴 이름의 영어(한국어 이름은 app.js TABS에서 읽는다 — 한 곳에서만 관리)
-  const TAB_EN = { center: "Command center", board: "Room board", svc: "Cleaning", work: "Pending", tpl: "Templates", desk: "Linen & Laundry", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Monthly settlement", settings: "Settings" };
+  const TAB_EN = { center: "Command center", board: "Room board", svc: "Cleaning", work: "Pending", tpl: "Templates", desk: "Linen & Laundry", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Issues & month close", settings: "Settings" };
   const ENTRIES = [
     // ---- 커맨드 센터(채팅 서버가 있을 때만 메뉴에 있음) ----
     { id: "chat", ko: "업무 대화", en: "Team chat", to: { tab: "center", ctab: "chat" }, sub: ["업무 대화", "Chat"], w: ["커맨드 센터", "채팅", "대화", "단톡", "카톡", "chat", "team chat", "command center"] },
@@ -76,11 +76,11 @@
     { id: "arch-photo", ko: "사진 붙은 기록", en: "Records with photos", to: { tab: "rooms", ak: "photo" }, sub: ["📷 사진", "Photos"], w: ["사진", "사진 보기", "사진 찾기", "photo", "photos", "picture", "pictures"] },
     // ---- 통계 · 정산(관리자) ----
     { id: "dash", ko: "통계", en: "Stats", to: { tab: "dash" }, w: ["분석", "처리 시간", "부서별 열린 업무", "오래 열린 업무", "운영 기록", "업무 처리 분석", "stats", "statistics", "analytics", "kpi", "numbers"] },
-    { id: "naudit", ko: "월정산·특이사항", en: "Monthly settlement", to: { tab: "naudit" }, w: ["월정산", "정산", "특이사항", "월 매출", "매출", "보고서", "엑셀 내려받기", "monthly settlement", "settlement", "revenue", "sales", "month-end", "report"] },
+    { id: "naudit", ko: "특이사항", en: "Issues & month close", to: { tab: "naudit" }, w: ["특이사항", "정산 마감", "마감 차수", "월정산 특이사항", "보고서", "엑셀 내려받기", "month close", "issues", "report"] },
     { id: "settle-db", ko: "DB 명단", en: "Guest DB file", to: { ext: "settleDbLink" }, w: ["db 명단", "디비 명단", "db 변환", "명단 파일", "db list", "guest list file"] },
     { id: "settle-clean", ko: "청소 정산", en: "Cleaning settlement", to: { ext: "settleCleanLink" }, w: ["청소 정산", "청소 단가", "청소 업체 정산", "더티룸", "배달 정산", "cleaning settlement", "cleaning cost", "cleaning invoice"] },
     { id: "settle-daily", ko: "일일 정산", en: "Daily settlement", to: { ext: "settleLink" }, w: ["일일 정산", "일정산", "하루 정산", "정산 대조", "플랫폼 정산 파일", "daily settlement", "reconciliation", "daily close"] },
-    { id: "settle-month", ko: "월 정산", en: "Monthly settlement (new)", to: { ext: "settleMonthLink" }, w: ["월 정산", "월정산", "귀속 매출", "지급 내역 대조", "monthly settlement", "month-end settlement"] },
+    { id: "settle-month", ko: "월 정산", en: "Monthly settlement (new)", to: { ext: "settleMonthLink" }, w: ["월 정산", "월정산", "정산", "월 매출", "매출", "총 매출", "목표매출", "달성률", "occ", "adr", "revpar", "revenue", "sales", "month-end", "귀속 매출", "지급 내역 대조", "monthly settlement", "month-end settlement"] },
     // ---- 설정 · 안내 ----
     { id: "settings", ko: "설정", en: "Settings", to: { tab: "settings" }, w: ["내 화면", "환경 설정", "기기 설정", "settings", "preferences", "options"] },
     { id: "set-display", ko: "글자 크기 · 주간 모드 · 다크 모드 · 언어", en: "Text size · day / dark mode · language", to: { tab: "settings" }, sub: ["내 화면", "My screen"], w: ["글자 크게", "글자 크기", "큰 글씨", "화면 밝기", "어둡게", "밝게", "야간 화면", "다크 모드", "영어", "언어", "쉬운 화면", "안내 문구 숨기기", "font size", "text size", "dark mode", "brightness", "theme", "language", "english", "korean"] },

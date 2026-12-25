@@ -95,6 +95,8 @@
     st.data = await call({ action: "list" });
     const { data } = await window.OPS.SB.from("departments").select("id, code, name").order("sort");
     st.depts = data || [];
+    // 휴대폰 알림 켠 직원(대표 결정 487 · DB 규칙 0103) — OWNER · 부서장만, 0103 없는 서버면 카드 없음
+    try { const r = await window.OPS.SB.rpc("push_coverage"); st.cov = r.error ? null : r.data; } catch (e) { st.cov = null; }
   }
   async function loadLogs() {
     const { data, error } = await window.OPS.SB.from("audit_logs").select("at, actor_id, action, target_id, before, after").order("at", { ascending: false }).limit(60);
@@ -141,6 +143,7 @@
             <td>${titleSel(pd(s), pt(s), 'class="sp-pt"')}<span class="sp-c sp-gr">${esc(gradeNote(pd(s), pt(s)))}</span></td>
             <td class="sp-a"><button type="button" class="btn sm main" data-sp="approve" data-u="${s.user_id}" ${noTitle(pd(s)) ? "disabled" : ""}>승인</button><button type="button" class="btn sm sp-del" data-sp="reject" data-u="${s.user_id}">거절</button></td></tr>`).join("")}
           </tbody></table></div>` : `<p class="sp-g">승인 대기 중인 신청이 없습니다.</p>`}</section>
+          ${covCard()}
           <details class="sp-card" id="spAddBox" ${st.addOpen ? "open" : ""}><summary><b>직원 직접 추가</b> <span class="sp-c">예외 — 보통은 직원이 가입 신청하고 여기서 승인</span></summary>
           <p class="sp-g">휴대폰이 없거나 직접 신청하기 어려운 직원만 여기서 만듭니다. 저장하면 <b>임시 PIN이 한 번만</b> 나옵니다 — 직원에게 직접 전하고, 직원은 첫 로그인 때 자기 PIN으로 바꿉니다.</p>
           <form id="spAdd" class="sp-form">
@@ -178,7 +181,7 @@
               <button class="btn main">저장</button><button type="button" class="btn" data-sp="edit_close">취소</button></form></td></tr>` : "";
             return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${s.clean_name && deptCode(s.dept_id) === "HK" ? ` <span class="sp-c sp-cn">청소표: ${esc(s.clean_name)}</span>` : ""}${deptCode(s.dept_id) === "HK" && hbList().length > 1 && s.active ? (s.home_b ? ` <span class="sp-c sp-hb">${esc(hbName(s.home_b))}</span>` : ` <span class="sx wait sp-hb">담당 동 없음</span>`) : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '프론트 야간 파트'에 켜져 있음">야간 파트</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
           }).join("")}</tbody></table></div>
-          <p class="sp-g">비활성화해도 그 직원이 남긴 업무 기록은 지워지지 않습니다. 잠금: 누적 10회 실패 15분, 15회 30분, 그 이상은 여기서 잠금 해제.</p></section>`;
+          <p class="sp-g">비활성화해도 그 직원이 남긴 업무 기록은 지워지지 않습니다. 잠금: PIN을 10번 틀리면 30분, 그 뒤 5번 틀릴 때마다 다시 30분. 시간이 지나면 저절로 풀리고, 급하면 [잠금 해제].</p></section>`;
       } else if (st.tab === "settings") {
         const s = st.data.settings || {};
         if (rs.counts == null && !rs.loading) { rs.loading = true; resetLoad(); }
@@ -199,6 +202,16 @@
       ${body}`;
   }
 
+  // 휴대폰 알림 켬 n / 전체 m + 안 켠 직원 이름(결정 487). 기기 종류 · 주소는 받지도 보이지도 않는다
+  function covCard() {
+    const c = st.cov; if (!c || !c.total) return "";
+    const DN = { FO: "프론트", HK: "키핑", FM: "시설", MG: "관리" }, off = (c.people || []).filter(x => !x.on);
+    const scope = c.scope === "all" ? "전체" : (DN[c.dept] || "우리 부서") + (c.dept === "HK" ? (c.noHomeB ? " 전체(담당 동 없음 — 내 담당 동을 정하면 그 동만)" : c.b ? " · " + hbName(c.b) : "") : "");
+    return `<section class="sp-card" id="spPush"><h3>휴대폰 알림 켬 <b>${c.on}</b> / 전체 ${c.total} <span class="sp-c">${esc(scope)}</span></h3>
+      ${c.scope === "all" && (c.byDept || []).length > 1 ? `<p class="sp-g">${c.byDept.map(d => `${esc(DN[d.dept] || d.dept || "부서 없음")} ${d.on}/${d.total}`).join(" · ")}</p>` : ""}
+      ${off.length ? `<p class="sp-g"><b>안 켠 직원 ${off.length}명</b>: ${off.map(x => esc(x.name)).join(" · ")}</p>` : `<p class="sp-g">모두 켰습니다.</p>`}
+      <p class="sp-g">켬 = 최근 30일 안에 이 직원의 기기가 알림을 켠 상태입니다(머리줄 [잠금 화면 알림] → [알림 받기]). 켰어도 휴대폰 설정에서 알림을 막으면 오지 않을 수 있습니다. 긴급 알림(사람 · 불)은 켠 기기에만 휴대폰으로 갑니다.</p></section>`;
+  }
   async function act(fn, okMsg) {
     st.msg = "처리 중…"; st.err = false; render();
     try { const r = await fn(); st.msg = (okMsg || "처리했습니다.") + (r && r.warn ? " 다만 " + r.warn : ""); st.err = !!(r && r.warn); await load(); paintBadge(); if (st.tab === "audit") await loadLogs(); return r; }

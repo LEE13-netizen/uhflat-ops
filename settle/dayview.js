@@ -6,11 +6,12 @@
   const KINDS = [
     ["금액 다름", "예약표 금액 · 플랫폼 수수료"],
     ["플랫폼에만 있음", "예약표에 적기 · 방 배정"],
-    ["시트에만 있음", "플랫폼에서 예약 · 취소 확인"],
+    ["파일에 없음", "플랫폼에서 예약 · 취소 확인"],
     ["예약 정보 오류", "예약표 메모(플랫폼 · 예약번호)"],
     ["취소 반영 안 됨", "예약표에서 취소 반영"],
-    ["금액 같음 · 비고 확인", "아래 근거의 비고"]];
-  const kindOf = p => p.status === "값불일치" ? KINDS[0] : p.status === "시트미기재" ? KINDS[1] : p.status === "플랫폼미확인" ? KINDS[2] : /예약정보|오류/.test(p.status) ? KINDS[3] : p.status === "취소건" ? KINDS[4] : p.status === "일치" ? KINDS[5] : [p.status || "확인 필요", "아래 근거"];
+    ["금액 같음 · 비고 확인", "아래 근거의 비고"],
+    ["예약번호 고치기", "예약표 메모의 예약번호"]];
+  const kindOf = p => p.status === "예약번호 고치기" ? KINDS[6] : p.status === "값불일치" ? KINDS[0] : p.status === "시트미기재" ? KINDS[1] : p.status === "플랫폼미확인" ? KINDS[2] : /예약정보|오류/.test(p.status) ? KINDS[3] : p.status === "취소건" ? KINDS[4] : p.status === "일치" ? KINDS[5] : [p.status || "확인 필요", "아래 근거"];
   const won = n => (n == null ? "—" : Math.round(n).toLocaleString("ko-KR") + "원"), signWon = n => (n > 0 ? "+" : "") + won(n);
   // 차이 풀이에 넣는 값(예약표 − 플랫폼 파일)
   const gap = p => [kindOf(p)[0], (p.sheetAmount || 0) - (p.platformAmount || 0)];

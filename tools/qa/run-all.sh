@@ -71,6 +71,7 @@ node "$QA/ww-test.js" "$ROOT" || FAIL=1
 node "$QA/store-page-test.js" "$ROOT" || FAIL=1   # 2026-12-23 1,000줄 넘는 목록이 빠지거나 겹치지 않음
 say "3-0a. 실시간 허브: 구독 준비 틈 · 서버 구독 오류 · 받기 중 알림 · 바뀐 줄만 받기(50명 점검 11-3)"
 node "$QA/hub-rt-test.js" "$ROOT" || FAIL=1
+node "$QA/rt-channel-test.js" "$ROOT" || FAIL=1   # 2026-12-24 채팅 · 공지 구독도 같은 방식
 say "3-0b. 불출 동시 처리: [완료] ↔ [불가] 하나만(50명 점검 11-2 X3)"
 node "$QA/desk-race-test.js" "$ROOT" || FAIL=1
 say "3-1. 저장 창구: 바꾼 칸만 저장한 뒤 화면 사본 유지(전수 검사 ERR-004)"
@@ -82,11 +83,15 @@ grep -E "FAIL|결과|Error" "$W/svc-stage.log"
 say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-050)"
 node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
 node "$QA/webpush-test.js" "$ROOT" || FAIL=1   # 2026-12-18 웹 푸시 암호화 · VAPID(0035, supabase/functions/_shared/webpush.js)
+node "$QA/push-kind-test.js" "$ROOT" || FAIL=1   # 2026-12-24 DB가 보내는 알림 종류 · 칸을 push-send가 모두 받음(chat-deliveries 거절되던 것)
+bash "$QA/apt-cache-test.sh" || FAIL=1   # 2026-12-24 GitHub 점검 webkit 작업의 우분투 패키지 캐시(깨진 파일 버리기 · 없을 때 새로 받기)
+node "$QA/push-send-run-test.js" "$ROOT" || FAIL=1   # 2026-12-24 push-send 함수를 그대로 돌림(DB · 푸시 서버만 대역)
 say "3-3a. 업무 채팅 AI 보조(chat-ai) 순수 부분: 지어낸 호수 · 품목 버림 · 프롬프트 경계(가짜 응답)"
 node "$QA/chat-ai-test.js" "$ROOT" || FAIL=1
 node "$QA/kakao-replay-test.js" "$ROOT" || FAIL=1   # 2026-12-19 단톡 재생(364) 파서 · 가림(가짜 글)
 node "$QA/qty-big-test.js" "$ROOT" || FAIL=1   # 2026-12-22 큰 불출 수(결정 465) — 재고 합계 · 감사 로그
 node "$QA/chat-rooms-same-test.js" "$ROOT" || FAIL=1   # 2026-12-23 채팅 호수 읽기 화면 = 서버(결정 466)
+node "$QA/chat-sos-same-test.js" "$ROOT" || FAIL=1   # 2026-12-23 긴급 낱말 화면 = 서버 정답표(결정 485, DB 규칙 0103)
 node "$QA/chat-answer-test.js" || FAIL=1   # 2026-12-23 채팅 해석 정답표 272문장(재검수 ① · Ops) — 규칙을 고칠 때 되돌아간 것 0
 node "$QA/chat-reads-test.js" "$ROOT" || FAIL=1   # 2026-12-20 채팅 청소 상태 한 번 읽기(단톡 재생 F2)
 node "$QA/chat-aimake-test.js" "$ROOT" || FAIL=1   # 2026-12-20 AI 결과 → 보낸 사람 화면이 기록 만들기(단톡 재생 F3)
@@ -99,7 +104,7 @@ say "3-4. 외부 스크립트 무결성(SRI): jsDelivr(npm 원본) 주소 · 판
 mkdir -p "$W/sri" && node "$QA/sri-test.js" "$ROOT" "$W/sri" > "$W/sri-test.log" 2>&1 || FAIL=1
 grep -E "FAIL|ALL PASS" "$W/sri-test.log"
 say "4. 청소표 담당 읽기"
-if (cd "$W" && npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-00. 구글 청소표 연동(0041) 어댑터: 파일 올리기와 같은 결과 · 받지 않는 칸"; (cd "$W" && cp "$QA/gsheet-adapter-test.js" . && node gsheet-adapter-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-core-test.js" . && node gsheet-core-test.js "$ROOT") || FAIL=1; node "$QA/gsheet-push-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-push-year-test.js" "$ROOT" | grep -E "FAIL|해 넘김 시험"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/gsheet-invoice-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-yearroll-test.js" "$ROOT" | grep -E "FAIL|해 넘김 시험"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/clean-make-test.js" "$ROOT" || FAIL=1; (cd "$W" && cp "$QA/clean-settle-test.js" . && node clean-settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ]) || FAIL=1; node "$QA/ct-make-test.js" "$ROOT" || FAIL=1; node "$ROOT/tools/deploy/gsheet-push-build.js" "$ROOT" --check || FAIL=1; (cd "$W" && cp "$QA/gsheet-resv-test.js" . && node gsheet-resv-test.js "$ROOT") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; say "4-01. 트립닷컴 파일 한 개에 체크인 여러 날 = OPS 월 정산 날짜별 대조(12/15 대표 지적)"; (cd "$W" && cp "$QA/settle-trip-days-test.js" . && node settle-trip-days-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
+if (cd "$W" && npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-00. 구글 청소표 연동(0041) 어댑터: 파일 올리기와 같은 결과 · 받지 않는 칸"; (cd "$W" && cp "$QA/gsheet-adapter-test.js" . && node gsheet-adapter-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-core-test.js" . && node gsheet-core-test.js "$ROOT") || FAIL=1; node "$QA/gsheet-push-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-make-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-budget-test.js" "$ROOT" | grep -E "FAIL|ALL PASS|가장 많은"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/gsheet-push-year-test.js" "$ROOT" | grep -E "FAIL|해 넘김 시험"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/gsheet-invoice-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-yearroll-test.js" "$ROOT" | grep -E "FAIL|해 넘김 시험"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/clean-make-test.js" "$ROOT" || FAIL=1; (cd "$W" && cp "$QA/clean-settle-test.js" . && node clean-settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ]) || FAIL=1; node "$QA/ct-make-test.js" "$ROOT" || FAIL=1; node "$ROOT/tools/deploy/gsheet-push-build.js" "$ROOT" --check || FAIL=1; (cd "$W" && cp "$QA/gsheet-resv-test.js" . && node gsheet-resv-test.js "$ROOT") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; say "4-01. 트립닷컴 파일 한 개에 체크인 여러 날 = OPS 월 정산 날짜별 대조(12/15 대표 지적)"; (cd "$W" && cp "$QA/settle-trip-days-test.js" . && node settle-trip-days-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
 say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
 node "$QA/sameday-test.js" "$ROOT" || FAIL=1
 say "4-2. 성함이 다른 연박 = 확인 필요(예약표 → 확정 → 다시 올리기)"
@@ -118,6 +123,9 @@ node "$QA/settle-same-sheet-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^
 node "$QA/settle-infile-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 node "$QA/settle-two-files-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 node "$QA/settle-direct-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+node "$QA/settle-sales-same-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 보관함 월 매출 = 월 정산 = 시트 합계(2026-12-24)
+node "$QA/settle-nov-files-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-24 실제 파일 모양(A1~A8)
+node "$QA/settle-month-cross-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-24 달을 넘기는 예약
 node "$QA/settle-verdict-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 T_BASE=$((SECONDS-T_BASE))
 fi
@@ -134,7 +142,7 @@ if node -e "require('playwright')" 2>/dev/null; then
   python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys
 src=open(sys.argv[1],encoding='utf-8').read(); i=src.index('<script>window.OPS_APP_SCRIPTS'); j=src.index('</body>')
-files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/linen-ledger.js","web/laundry.js","web/stock.js","web/hk-insp.js","js/search.js","js/guest.js","js/clean-make-core.js","web/ct-make.js","js/app.js","web/presence.js","web/icons.js"]
+files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","settle/bld.js","settle/sheet-mode.js","js/sales.js","web/roommix.js","web/plan-seocho.js","web/center-hero.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/linen-ledger.js","web/laundry.js","web/stock.js","web/hk-insp.js","js/search.js","js/guest.js","js/clean-make-core.js","web/ct-make.js","js/app.js","web/presence.js","web/icons.js"]
 out=src[:i]+'<style>#gate{display:none!important}</style>\n'+"\n".join(f'<script src="{f}"></script>' for f in files)+"\n"+src[j:]
 open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">','<body>'))
 PY

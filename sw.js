@@ -18,6 +18,7 @@ self.addEventListener("push", e => {
   const tag = String(d.g || "ops").slice(0, 60);
   e.waitUntil(self.registration.showNotification(String(d.t || "UHC OPS").slice(0, 80), {
     body: String(d.b || "").slice(0, 160), tag, renotify: true,
+    requireInteraction: /^sos-/.test(tag), vibrate: /^sos-/.test(tag) ? [400, 150, 400, 150, 400] : undefined,   // 긴급(0103): 눌러 닫을 때까지 남김
     icon: "icon-192.png", badge: "icon-192.png", data: { u: d.u || "", l: d.l || 0 }
   }));
 });

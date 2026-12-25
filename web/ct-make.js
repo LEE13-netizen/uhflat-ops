@@ -46,7 +46,7 @@
     const keep = (id, d) => { if (d && (!lastFull[id] || d > lastFull[id])) lastFull[id] = d; };
     (refs || []).forEach(r => { if (r.full_ok) keep(r.room_id, String(r.full_ok).slice(0, 10)); });
     Object.entries(svc).forEach(([id, k]) => { const i = id.indexOf("__"); if (k === "전체재실" && i > 0) keep(id.slice(i + 2), id.slice(0, i)); });
-    const af = M.anchorFull(rooms, date, lastFull, yd.cleanSheet || {}, y2.cleanSheet || {});
+    const af = M.anchorFull(rooms, date, lastFull, yd.cleanSheet || {}, y2.cleanSheet || {}, M.dailyOf(P.rooms));
     const cf = M.carryFull(af.rooms, yd.cleanSheet || {}, yDone, yOk);
     const rr = M.readyRooms(cf.rooms, yd.cleanSheet || {}, yDone, ySheet);
     const labels = Object.assign({}, y2.cleanType || {}, yd.cleanType || {});

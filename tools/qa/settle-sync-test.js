@@ -6,7 +6,7 @@
 //   가짜 자료만(tools/qa/settle-sync-fixture.py). 쓰는 법: node settle-sync-test.js <저장소> <xlsx 모듈> <가짜 자료 폴더>
 const fs = require('fs'), vm = require('vm'), path = require('path'), crypto = require('crypto');
 const ROOT = process.argv[2], X = require(process.argv[3] || 'xlsx'), DIR = process.argv[4];
-let fail = 0; const ok = (c, m) => { if (!c) fail++; console.log((c ? '[PASS] ' : '[FAIL] ') + m); };
+let fail = 0; const ok = (c, m, x) => { if (!c) fail++; console.log((c ? "[PASS] " : "[FAIL] ") + m + (c || !x ? "" : " — " + x)); };
 const REC = fs.readFileSync(path.join(ROOT, 'js/settle/recon.js'), 'utf8'), SGS = fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8'), SYNC = fs.readFileSync(path.join(ROOT, 'settle/sheet-sync.js'), 'utf8');
 const SHEET = '예약표_연동시험.xlsx', PLATS = ['아고다.xlsx', '부킹닷컴.xlsx', '여기어때.xlsx', 'FLAT.xlsx', '익스피디아.xlsx'];
 const bytes = n => new Uint8Array(fs.readFileSync(path.join(DIR, n)));
@@ -120,14 +120,23 @@ tryBad('번호 글자 끝이 이어짐', P => { const g = Object.keys(P.memo)[0]
 tryBad('v1에 사전', P => { P.v = 1; Object.values(P.memo).forEach(M => delete M.x); });
 tryBad('범위 밖 달', P => {}); const far = JSON.parse(JSON.stringify(pm)); far.ym = '2025-01'; try { CORE.checkPart(far, NOW); bad.push('범위 밖 달(실제)'); } catch (e) {}
 bad.splice(bad.indexOf('범위 밖 달'), 1);
+tryBad('숨긴 줄에 글', P => { P.hid = { rooms: ['홍길동'], n: 1, skip: '' }; });
+tryBad('숨긴 줄 skip인데 방', P => { P.hid = { rooms: ['501'], n: 1, skip: 'many' }; });
+{ const at = ym => { const q = JSON.parse(JSON.stringify(parts.find(p => p.bld === 'annex' || p.bld === 'main'))); q.ym = ym; q.payload.cells = []; try { CORE.checkPart(q, NOW); return true; } catch (e) { return false; } };
+  ok(at('2025-12') && !at('2025-11') && at('2027-02') && !at('2027-03'), '서버가 받는 달 = 지난 12달 ~ 다음 2달(자동 삭제 1년과 같은 기간)'); }
+{ const H = (rows, o) => { o = o || {}; const g = rows.map(([rm]) => ({ values: [{}, { effectiveValue: { numberValue: rm } }] })), d = { startRow: 6, startColumn: 0, rowData: g }, m = rows.map(([, h]) => (h ? { hiddenByUser: true } : {}));
+    if (!o.noMeta) d.rowMetadata = m; const day = { startRow: 4, startColumn: 11, rowData: [{ values: [46000, 46001, 46002].map(v => ({ effectiveValue: { numberValue: v } })) }] }, hd = { startRow: 4, startColumn: 1, rowData: [{ values: [{ effectiveValue: { stringValue: '호수' } }] }] };
+    return JSON.stringify(cg.stHidden_({ sheets: [Object.assign({ properties: { title: '2026(' + (o.b || '본관') + ')' }, data: [hd, d, day] }, o.f ? { basicFilter: { filterSpecs: [{}] } } : {})] }, o.b === '신관' ? 'annex' : 'main')); };
+  const R = n => Array.from({ length: 10 }, (_, i) => [501 + i, i < n]);
+  ok(H(R(1)) === '{"rooms":["501"],"n":1,"skip":""}' && H(R(2), { b: '신관' }) === '{"rooms":["3501","3502"],"n":2,"skip":""}' && H(R(0)) === '{"rooms":[],"n":0,"skip":""}' && H(R(3)) === '{"rooms":[],"n":3,"skip":"many"}' && H(R(1), { f: 1 }) === '{"rooms":[],"n":1,"skip":"filter"}' && H(R(0), { noMeta: 1 }) === '{"rooms":[],"n":0,"skip":"unread"}', '숨긴 객실 줄: 방 번호(신관 앞 3) · 20% 넘음 · 걸러 보기 · 읽지 못함', [H(R(1)), H(R(2), { b: '신관' }), H(R(3)), H(R(1), { f: 1 }), H(R(0), { noMeta: 1 })].join(' ')); }
 ok(!bad.length, '서버 검사: 원문 칸 · 결제 줄 글 · 채널 전화 · 원문 낱말 · 모르는 칸 · 범위 밖 달 · 사전 원문 · 사전 길이 · 사전 밖 번호 · 끊긴 번호 · v1 사전 모두 거절' + (bad.length ? ' — 통과해 버림: ' + bad.join(', ') : ''));
 const L0 = [{ id: 'A', r4: '0001', rooms: [501], in: '2026-11-01', last: '2026-11-01', n: 1, amt: 1, ch: 'x', k: 'sold' }, { id: 'B', r4: '0002', rooms: [502], in: '2026-11-02', last: '2026-11-02', n: 1, amt: 2, ch: 'x', k: 'sold' }];
 const s1 = CORE.stampLedger(L0, null, 'T1'), s2 = CORE.stampLedger([L0[0], Object.assign({}, L0[1], { amt: 3 })].concat([{ id: 'C', r4: '', rooms: [503], in: '2026-11-03', last: '2026-11-03', n: 1, amt: 4, ch: 'x', k: 'sold' }]), s1, 'T2');
 const s3 = CORE.stampLedger([L0[0]], s2, 'T3');
 ok(s1.every(l => l.t === 'T1') && s2.find(l => l.id === 'A').t === 'T1' && s2.find(l => l.id === 'B').t === 'T2' && s2.find(l => l.id === 'C').t === 'T2' && s3.find(l => l.id === 'B').gone && s3.find(l => l.id === 'B').t === 'T3' && CORE.stampLedger([L0[0]], s3, 'T4').find(l => l.id === 'B').t === 'T3', '장부 바뀐 시각: 같은 줄 = 이전 시각 · 바뀐 줄 · 새 줄 = 지금 · 사라진 줄 = gone(처음 사라진 시각 유지)');
 // D) 화면 계산 묶음(settle/daily.js · month-calc.js · sheet-mode.js): 파일 방식 vs 연동 자료 방식이 같은 결과, 화면에 가짜 번호가 보이지 않음
-const LGR = fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8'), DLY = fs.readFileSync(path.join(ROOT, 'settle/daily.js'), 'utf8'), MON = fs.readFileSync(path.join(ROOT, 'settle/month-calc.js'), 'utf8'), SMD = fs.readFileSync(path.join(ROOT, 'settle/sheet-mode.js'), 'utf8');
-const scr = () => { const w = { XLSX: X }; const c = vm.createContext({ XLSX: X, console, window: w, TextEncoder }); c.globalThis = c; [REC, SYNC, SMD, LGR, fs.readFileSync(path.join(ROOT, 'settle/judge.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'settle/infile.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'settle/filepick.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'settle/cover.js'), 'utf8'), DLY, MON].forEach(t => vm.runInContext(t, c)); return w; };   // 화면처럼 ledger.js도(일일 「예약표」 금액 = 장부)
+const LGR = fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8') + ';' + fs.readFileSync(path.join(ROOT, 'settle/flat.js'), 'utf8'), DLY = fs.readFileSync(path.join(ROOT, 'settle/daily.js'), 'utf8'), MON = fs.readFileSync(path.join(ROOT, 'settle/month-calc.js'), 'utf8'), SMD = fs.readFileSync(path.join(ROOT, 'settle/sheet-mode.js'), 'utf8');
+const scr = () => { const w = { XLSX: X }; const c = vm.createContext({ XLSX: X, console, window: w, TextEncoder }); c.globalThis = c; [REC, SYNC, SMD, fs.readFileSync(path.join(ROOT, 'settle/bld.js'), 'utf8'), LGR, fs.readFileSync(path.join(ROOT, 'settle/judge.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'settle/infile.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'settle/filepick.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'settle/cover.js'), 'utf8'), DLY, MON].forEach(t => vm.runInContext(t, c)); return w; };   // 화면처럼 ledger.js도(일일 「예약표」 금액 = 장부)
 const files = names => names.map(n => ({ name: n, bytes: bytes(n), sha256: n }));
 const sync = { parts: parts.map(p => ({ ym: p.ym, bld: p.bld, payload: p.payload })), salt: SALT };
 const wF = scr(), dF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0);
@@ -307,7 +316,7 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   ok(/설명 안 됨 \+10,000원/.test(X.line({ file: true, diff: 10000 }, [])) && !/설명 안 됨/.test(X.line({ file: true, diff: 10000 }, [['금액 다름', 10000]])), 'C 설명 못 한 차이는 「설명 안 됨」으로 보임 · 다 설명되면 안 보임');
 }
 // B(2026-12-22 대표 지시): 플랫폼 색 · 순서 = 엔진 기본 표(예약표 「플랫폼 색상」과 같은 값)와 같고, 금액이 아니라 그 순서로 고정
-{ const w = {}; vm.runInContext(fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8'), vm.createContext({ window: w, console }));
+{ const w = {}; vm.runInContext(LGR, vm.createContext({ window: w, console }));
   const LG = w.SettleLedger, src = fs.readFileSync(path.join(ROOT, 'js/settle/recon.js'), 'utf8');
   const eng = [...src.match(/const PLATFORM_COLORS_DEFAULT = \{([\s\S]*?)\};/)[1].matchAll(/"?([^":\n]+)"?: "(#[0-9A-F]{6})"/g)].map(m => [m[1].trim(), m[2]]);
   ok(eng.length > 10 && JSON.stringify(eng) === JSON.stringify(LG.PLAT_COLORS), 'B 화면 플랫폼 색 표 = 엔진 PLATFORM_COLORS_DEFAULT(값 · 순서 같음, ' + eng.length + '개)');
@@ -354,7 +363,7 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   // 번호 · 방이 없는 줄: 특이사항 하나가 하나만 덮음
   const blank = [2, 3].map(i => ({ i, date: '2026-11-15', room: '', l4: '', bld: '' })), nb = [{ occurred_on: '2026-11-15', room: null, res_last4: null }];
   ok(of('2026-11-15', { extra: blank, issues: nb }).n === 1 && of('2026-11-15', { extra: blank, issues: nb.concat(nb.map(x => Object.assign({}, x))) }).k === 'done', 'D 번호 · 방 없는 예약 둘은 특이사항 둘이 있어야 정리됨');
-  const T = DS.sum([{ k: 'ok', miss: [] }, { k: 'left', d: 'x', miss: [] }, { k: 'pre', miss: [] }]); ok(T.text === '3일 중 일치 1 · 확인 남음 1 · 대조 전 1' && T.kind === 'bad' && T.next.d === 'x' && DS.sum([{ k: 'ok', miss: [] }, { k: 'pre', miss: [] }]).kind === 'wait', 'D 월 한 줄 · 대조 전이 하나라도 있으면 끝난 것으로 보이지 않음');
+  const T = DS.sum([{ k: 'ok', miss: [] }, { k: 'left', d: 'x', miss: [] }, { k: 'pre', miss: [] }]); ok(T.text === '3일 중 일치 1 · 고칠 날 1 · 대조 전 1' && T.kind === 'bad' && T.next.d === 'x' && DS.sum([{ k: 'ok', miss: [] }, { k: 'pre', miss: [] }]).kind === 'wait', 'D 월 한 줄 · 대조 전이 하나라도 있으면 끝난 것으로 보이지 않음');
 }
 // 재검수 ③(Ops 11기): 묶음은 있는데 칸이 0인 달 — 대조하지 않은 것을 「정상 완료」 · 「통과」로 보이지 않는다
 { const w = scr(), RE = w.OPS.Settle.recon; ['settle/daystate.js', 'settle/selfcheck.js'].forEach(f => { if (!w[f.includes('day') ? 'SettleDayState' : 'SettleSelfCheck']) { const g = vm.createContext({ console, window: w }); vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), g); } });

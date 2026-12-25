@@ -67,6 +67,11 @@
       const a = Number(x.__netSB !== undefined && x.__netSB !== null ? x.__netSB : x.amount) || 0, ci = x.checkin ? iso(x.checkin) : "", co = x.checkout ? iso(x.checkout) : "";
       [...new Set([x.resNo, x.resNoFull].filter(Boolean).map(E.normKey))].forEach(n => { (live[k + "|" + n] = live[k + "|" + n] || []).push({ a, ci, co }); }); }); });
     recon.forEach(r => { if (r.fromSheet && r.resNo && num(r.sheetAmount) !== null) { const k = K(r.channel) + "|" + E.normKey(r.resNo); (grp[k] = grp[k] || []).push(r); } });
+    // 묵는 중 방을 옮기고 원래 방을 다른 손님에게 판 예약(다음 방 0원 칸, 같은 번호): 다음 방 칸의 메모에 플랫폼 이름이 없거나 번호가 둘이면 엔진이 못 잇는다(11월 실제 자료) → 메모에 그 번호가 있는 이어지는 칸을 방과 상관없이 더해 파일 박수와 같으면 박수 문제가 아님
+    { const span = new Map((E.state().sheetSpans || []).map(s => [E.normRoom(s.room) + "|" + String(s.ad).slice(0, 10), s.n || 1])), add = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+      recon.filter(r => r.stayErr && r.resNo && r.stayErr.sci === r.stayErr.pci).forEach(r => { const e = r.stayErr, k = E.normKey(r.resNo), C = (E.state().sheetCells || []).filter(c => c.reservationNo && E.normKey(c.reservationNo) === k || k.length >= 6 && !Number(c.amount) && (String(c.rawComment || "").match(/[0-9A-Za-z][0-9A-Za-z-]{5,}/g) || []).some(x => E.normKey(x) === k)).map(c => { const d = fmtD(c.date); return { d, e: add(d, span.get(E.normRoom(c.room) + "|" + d) || 1) }; });
+        let end = e.sci; for (let c; (c = C.find(x => x.d === end && x.e > x.d));) end = c.e; if (end !== add(e.sci, e.pn)) return;
+        r.stayErr = null; r.note = String(r.note || "").split(" / ").filter(x => x && !/^숙박 기간 다름/.test(x)).join(" / "); }); }
     Object.keys(grp).forEach(k => { const g = grp[k], P = live[k]; if (g.length < 2 || !P || !P.length || !g.some(r => kindOf(r) === "bad") || !g.every(r => ["값불일치", "취소건", "일치"].includes(r.status))) return;
       const p = P.reduce((s, x) => s + x.a, 0), s = g.reduce((t, r) => t + num(r.sheetAmount), 0); if (!(p > 0)) return;
       if (Math.abs(s - p) > Math.max(0.5, tol)) {   // 합이 다른 예약: 엔진이 칸마다 파일 금액을 비워 두면 첫 칸에 파일 금액을 보인다(그래야 두 줄의 차이 합 = 예약의 차이)

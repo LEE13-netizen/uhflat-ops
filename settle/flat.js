@@ -37,7 +37,7 @@
     const g = [[], [], []]; list.forEach(x => g[o.soft && o.soft(x) ? 2 : kindNo(o.kind(x), o.gap(x), o.tol)].push(x));
     const L = G.SettleLedger;
     const n = g.map(x => x.length); n.none = g[0].filter(x => o.kind(x) === "파일에 없음").length; n.only = g[0].filter(x => o.kind(x) === "플랫폼에만 있음").length;
-    return { n, html: g.map((x, i) => (x.length ? `<li class="av-grp pl-g pl-g${i}"><span>${GN[i]} ${x.length}건</span>${i && Math.abs(x.reduce((s, y) => s + o.gap(y), 0)) < 1 ? "" : `<span class="gn">${esc(L.sign(x.reduce((s, y) => s + o.gap(y), 0)))}</span>`}</li>` + x.map(o.li).join("") : "")).join("") };
+    return { n, html: g.map((x, i) => (x.length ? `<li class="av-grp pl-g pl-g${i}"><span>${i === 2 && x.some(y => o.wg && o.wg(y)) ? (x.every(o.wg) ? "금액은 맞음 · 윙스 고칠 것" : "금액은 맞음 · 예약표 · 윙스 고칠 것") : GN[i]} ${x.length}건</span>${i && Math.abs(x.reduce((s, y) => s + o.gap(y), 0)) < 1 ? "" : `<span class="gn">${esc(L.sign(x.reduce((s, y) => s + o.gap(y), 0)))}</span>`}</li>` + x.map(o.li).join("") : "")).join("") };
   }
   const nText = n => [n[0] - (n.none || 0) - (n.only || 0) > 0 ? "금액 다름 " + (n[0] - (n.none || 0) - (n.only || 0)) : "", n.none ? "파일에 없음 " + n.none : "", n.only ? "파일에만 있음 " + n.only : "", n[1] ? "확인할 것 " + n[1] : "", n[2] ? "예약표 고칠 것 " + n[2] : ""].filter(Boolean).join(" · ");
 

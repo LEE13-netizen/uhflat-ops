@@ -260,3 +260,7 @@ details.nt{margin:0;padding:0 14px 8px}details.nt summary{color:var(--warn)}
 .ms-n{margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}.ms-n.w{color:var(--warn);font-weight:600}.ms-n.x{color:var(--c-danger,var(--hot));font-weight:700}
 .ms-more{margin-top:6px;border-top:1px solid var(--line)}.ms-more summary{font-size:14px;min-height:44px}.ms-tb{max-width:520px;margin:6px 0}.ms-tb .pl-sw{display:inline-block;width:12px;height:12px;margin-right:4px;border-radius:3px;vertical-align:-1px}.ms-more summary::before{content:"▸";margin-right:6px;color:var(--muted)}.ms-more[open] summary::before{content:"▾"}
 @media (max-width:900px){.ms-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}.ms-t{padding:0;border-left:0}.ms-t:first-child{grid-column:1/-1}.ms-t:first-child b{font-size:28px}.ms-t b{font-size:20px}}
+/* 2026-12-25 결정 516 · 519: 윙스 한 줄 대조(일일 · 월) */
+.w3{display:block;overflow-wrap:anywhere}.pl-r .pl-w3{display:block;font-size:var(--t-cap);font-weight:400}
+.w-more ul{list-style:none;margin:0;padding:4px 0 0}.w-more li{padding:6px 0;border-top:1px solid var(--line);font-size:var(--fs-sub);overflow-wrap:anywhere}details.nt.w-more summary{color:var(--ink);min-height:44px;display:flex;align-items:center}
+.pwbox{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.pwbox input{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--card);color:var(--ink);max-width:100%}

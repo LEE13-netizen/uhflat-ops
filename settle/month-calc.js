@@ -169,7 +169,7 @@
     if (D && D.wings) { G.SettleWings.month(problems, D.problems); }
     if (D && J.same) D.problems.filter(p => p.date.slice(0, 7) === M).forEach(p => { const k = G.SettleDaily.pk(p);
       if (problems.some(q => J.same({ d: q.checkin, room: q.rooms.split("·").map(x => (Number(x) >= 3000 ? "신관 " + (+String(x).slice(1)) : x)).join(" · "), l4: l4(q.resNo) }, k))) return;
-      problems.push({ status: "DAY", dst: p.status, label: p.wname ? p.status : "일일 대조에서 다름", wings: !!p.wings, ch: p.channel || "", bld: p.bld || "", resNo: p.resNo, rooms: String(p.room || "").replace(/\s*[·,]\s*/g, "·"), checkin: p.date, checkout: "", sheet: p.sheetAmount || 0, plat: p.platformAmount || 0, diff: 0, boundary: false, soft: !!p.soft, fix: p.fix || "", why: maskLong(p.reason) });
+      problems.push({ status: "DAY", dst: p.status, label: p.wname ? p.status : "일일 대조에서 다름", wings: !!p.wings, three: p.three, ch: p.channel || "", bld: p.bld || "", resNo: p.resNo, rooms: String(p.room || "").replace(/\s*[·,]\s*/g, "·"), checkin: p.date, checkout: "", sheet: p.sheetAmount || 0, plat: p.platformAmount || 0, diff: 0, boundary: false, soft: !!p.soft, fix: p.fix || "", why: maskLong(p.reason) });
       [channels, chB[p.bld || "none"]].forEach(T => { const c = Array.isArray(T) ? T.find(y => (E.findChannelDef(y.channel) || y.channel) === p.chKey) : T && Object.values(T).find(y => (E.findChannelDef(y.channel) || y.channel) === p.chKey); if (c) { c.n_mismatch++; if (c.n_ok) c.n_ok--; } }); });
     const more = [], UN = PARTS && G.SettleLedger ? G.SettleLedger.unsorted(PARTS, x => x.slice(0, 7) === M, "all", "night") : { n: 0 }, w0 = n => Math.round(n).toLocaleString("ko-KR") + "원";
     if (UN.t) more.push({ t: `글자로 적힌 금액 ${UN.t}칸`, fix: "예약표 칸을 숫자로 고치기" });

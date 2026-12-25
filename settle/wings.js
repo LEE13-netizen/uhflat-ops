@@ -118,12 +118,54 @@
     const did = new Set(); dead.forEach((r, k) => { if (live.has(k)) return; const d = iso(r.checkin), w = wOf(C, [k]); if (!inR(d) || !w || w.st !== "live") return; const n = E.normKey(r.resNo); if (did.has(n)) return; did.add(n);
       const q = P.find(x => norm(x.resNo) === n || nos(E, r).includes(norm(x.resNo))); if (q) { if (q.wings) { q.status = "취소 확인"; q.soft = false; q.fix = "플랫폼 취소 · 위약금 확인 → 윙스 취소"; q.reason = "플랫폼은 취소, " + q.reason; } return; }
       const rm = w.rooms.join(" · "); push({ status: "취소 확인", soft: false, date: d, room: rm, roomText: rm, bld: w.rows[0].dong === "annex" ? "annex" : "main", channel: chOf.get(k), chKey: chOf.get(k), resNo: o.resShown(r.resNo), w, fix: "플랫폼 취소 · 위약금 확인 → 윙스 취소", reason: "플랫폼은 취소, " + wTxt(w) + " — 살아 있음" }); });
+    // 세 자료 값(펼친 줄 · 근거) — 예약표 숙박은 메모 번호 또는 같은 방 · 입실일로, 플랫폼은 파일의 원래 박수
+    P.forEach(p => { const k = keyP(p), rm = roomsOf(p.roomText).map(x => (/신관/.test(x) ? "annex-" : "main-") + x.replace(/\D/g, "")), b = C.B.find(x => !x.head && k && x.key === k) || C.B.find(x => !x.head && x.ci === p.date && rm.includes(x.room)), r = k ? live.get(k) || dead.get(k) : null, st = (a, z) => ({ ci: a, co: z, n: nn(a, z) });
+      p.three = { s: b ? st(b.ci, b.end || b.co) : null, p: r && r.checkout ? Object.assign(st(iso(r.checkin), r.early ? r.early.co : iso(r.checkout)), { x: !!r.cancelled }) : null, w: p.w ? { ci: p.w.ci, co: p.w.co, n: p.w.n, st: p.w.st, room: p.w.rooms.join(" · ") } : null }; delete p.w; });
     P.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     WG.early.sort((a, b) => (a.d < b.d ? -1 : 1));
     // 하나라도 남으면 「정상 완료」가 아님
     WG.more = [WG.lost ? { t: `윙스에서 못 읽은 줄 ${WG.lost}건`, fix: "윙스에서 그 줄의 날짜 · 객실 확인하기" } : null, WG.odd ? { t: `윙스 상태 글자를 모르는 예약 ${WG.odd}건`, fix: "윙스 상태 확인하기" } : null, WG.unk.length ? { t: `칸이 나뉜 예약 ${WG.unk.length}건의 박수를 확인 못 함`, fix: WG.unk[0].fix } : null].filter(Boolean);
   }
   // 월 대조 줄에 일일에서 붙인 이름을 옮긴다(같은 예약)
-  function month(list, dayList) { (dayList || []).filter(q => q.wname && !q.wings).forEach(q => { const k = norm(q.resNo).slice(-4); const p = k && list.find(x => norm(x.resNo).slice(-4) === k && x.checkin === q.date); if (p) { p.label = q.status; p.soft = q.soft; p.fix = q.fix; if (!/윙스/.test(p.why)) p.why += (p.why ? " · " : "") + q.reason; } }); }
-  G.SettleWings = { is, read, use, on, before, day, month, wTxt };
+  function month(list, dayList) { (dayList || []).filter(q => q.wname && !q.wings).forEach(q => { const k = norm(q.resNo).slice(-4); const p = k && list.find(x => norm(x.resNo).slice(-4) === k && x.checkin === q.date); if (p) { p.three = q.three; p.wname = true; p.label = q.status; p.soft = q.soft; p.fix = q.fix; if (!/윙스/.test(p.why)) p.why += (p.why ? " · " : "") + q.reason; } }); }
+  // ---------- 화면(일일 · 월이 같은 것을 씀) ----------
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])), won = n => Math.round(n).toLocaleString("ko-KR") + "원";
+  const NOSEE = "윙스 확인 못 함", sTxt = x => (x ? `${md(x.ci)}~${md(x.co)} ${x.n}박` : "없음"), tw = (p, off) => (p.three.w ? (p.three.w.st === "live" ? sTxt(p.three.w) : p.three.w.st === "cancel" ? "취소" : "노쇼") : off ? NOSEE : "없음"), tp = p => (p.three.p ? (p.three.p.x ? "취소" : sTxt(p.three.p)) : "없음");
+  const wOff = (p, g) => !!g && (((p.date || p.checkin) < g.from) || ((p.date || p.checkin) > g.to));
+  // 예약 줄의 가운데 글: 윙스를 올렸으면 숙박을 세 자료로
+  const rowTxt = (p, g) => (g && p.three ? `<span class="w3">예약표 ${esc(sTxt(p.three.s))} ↔ 플랫폼 ${esc(tp(p))} ↔ 윙스 ${esc(tw(p, wOff(p, g)))}</span>` : "");
+  // [근거 보기]의 윙스 칸
+  const evRows = (p, g) => (g && p.three ? [["숙박", sTxt(p.three.s), tp(p), "", tw(p, wOff(p, g)) + (p.three.w && p.three.w.st === "live" ? " · " + p.three.w.room : "")], ["윙스 금액", "", "", "", "보지 않음(정가로 적힌 줄이 많음)"]] : []);
+  // 플랫폼 줄의 「윙스 n/m」. 기간 밖 예약은 따로
+  function chTxt(g, dates, ch) { if (!g) return ""; let n = 0, h = 0, o = 0; dates.forEach(d => { const e = (g.by[d] || {})[ch]; if (e) { n += e.n; h += e.hit; o += e.no; } }); return n ? `윙스 ${h}/${n - o}` + (o ? ` · ${NOSEE} ${o}` : "") : ""; }
+  // 표 아래 접힌 한 줄: 「조기 퇴실 n건 — 정상」. 확인 못 한 예약도 여기
+  function moreHtml(g, inn) {
+    if (!g) return ""; const L = g.early.filter(inn), U = g.unk.filter(u => inn({ d: u.ci })), chip = (t, h) => `<details class="nt w-more"><summary>${t}</summary><ul>${h}</ul></details>`;
+    return (L.length ? chip(`조기 퇴실 ${L.length}건 — 정상`, L.map(e => `<li>${md(e.d)} · ${esc(e.room)} · ${esc(e.ch)} ${esc(l4(e.resNo))} — ${e.pn}박 예약 중 ${e.n}박(${md(e.out)} 퇴실, 플랫폼은 ${md(e.co)}) · 금액 ${won(e.amount)} 그대로</li>`).join("")) : "")
+      + (U.length ? chip(`칸이 나뉘어 윙스와 박수를 못 맞춘 예약 ${U.length}건`, U.map(u => `<li>${md(u.ci)} · ${esc(u.room)} — ${esc(u.text)} → ${esc(u.fix)}</li>`).join("")) : "");
+  }
+  // CSV: 숙박 세 칸 + 조기 퇴실(정상) 줄 — 플랫폼 칸에는 원래 박수
+  const csvCols = g => (g ? [["s3", "숙박(예약표)", p => (p.three ? sTxt(p.three.s) : "")], ["p3", "숙박(플랫폼)", p => (p.three ? tp(p) : "")], ["w3", "숙박(윙스)", p => (p.three ? tw(p, wOff(p, g)) : "")]].map(([k, h, v]) => ({ k, h, v })) : []);
+  const csvEarly = (g, inn) => (g ? g.early.filter(inn || (() => true)).map(e => ({ status: "조기 퇴실(정상)", label: "조기 퇴실(정상)", wname: true, soft: true, fix: "없음", date: e.d, checkin: e.d, checkout: e.out, roomText: e.room, rooms: e.room.replace(/신관 /g, "3").replace(/ /g, ""), channel: e.ch, ch: e.ch, resNo: e.resNo, sheetAmount: e.amount, platformAmount: e.amount, diff: 0, sheet: null, plat: null, three: { s: { ci: e.d, co: e.out, n: e.n }, p: { ci: e.d, co: e.co, n: e.pn }, w: { ci: e.d, co: e.out, n: e.n, st: "live" } } })) : []);
+  // 기준 줄의 「윙스 파일」 칸
+  function srcHtml(files) { const F = (files || []).filter(f => f.kind === "wings"), W = F.map(f => f.w).filter(w => w && !w.bad); if (!F.length) return `<span class="av-dot n"></span>없음(선택)`; if (!W.length) return `<span class="av-dot h"></span>못 읽음`; return `<span class="av-dot"></span>${W.reduce((a, w) => a + w.rows, 0)}줄 · 입실 ${md(W.map(w => w.from).sort()[0])}~${md(W.map(w => w.to).sort().pop())}`; }
+  // 새로 올린 것과 같은 종류만 바꾼다(윙스를 나중에 올려도 플랫폼 파일은 남음). 공용 PIN 계정은 윙스를 올리지 못함(「DB 명단」과 같음)
+  function mix(old, add, me) {
+    const kind = f => f.kd || (f.kd = locked(f) ? "lock" : G.SettleDaily.isSheet(f.bytes) ? "sheet" : is(f.bytes) ? "wings" : "plat"), err = []; let L = add;
+    if (me && me.legacy && add.some(f => kind(f) === "wings")) { err.push("윙스 파일은 개인 계정으로 로그인해야 올릴 수 있습니다 — 플랫폼 파일만 계산합니다."); L = add.filter(f => kind(f) !== "wings"); }
+    const has = new Set(L.map(kind)); if (has.has("lock")) has.add("plat"); return { files: (old || []).filter(f => !has.has(kind(f)) && !(kind(f) === "lock" && has.has("plat"))).concat(L), err };
+  }
+  const locked = f => { try { return !!G.OPS.Settle.recon.isEncryptedOfficeFile(f.bytes); } catch (e) { return false; } };
+  // 비밀번호 걸린 윙스: 입력 칸에서만 쓰고 저장 · 기록하지 않는다. 푸는 도구는 필요할 때만 불러온다
+  const TOOL = [["https://cdn.jsdelivr.net/npm/node-forge@1.4.0/dist/forge.min.js", "sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq"], ["../js/office-crypto.js?v=dev", ""]];
+  const load = async () => { for (const [src, sri] of TOOL) await new Promise((ok, no) => { if (G.document.querySelector(`script[src="${src}"]`)) return ok(); const s = G.document.createElement("script"); s.src = src; if (sri) { s.integrity = sri; s.crossOrigin = "anonymous"; } s.onload = ok; s.onerror = () => { s.remove(); no(new Error("TOOL")); }; G.document.head.appendChild(s); }); };
+  function askPw(box, files, me, done) {
+    box.innerHTML = ""; if (me && me.legacy) return; files.filter(locked).forEach(f => {
+      const el = G.document.createElement("div"); el.className = "pwbox"; el.innerHTML = `<label>${esc(f.name)} — 윙스 파일이면 비밀번호 <input type="password" autocomplete="off" data-pw></label><button type="button" class="btn">잠금 풀기</button><span class="failed" data-m role="status"></span>`; box.appendChild(el);
+      const m = el.querySelector("[data-m]"), inp = el.querySelector("[data-pw]"), go = async () => { const pw = inp.value; inp.value = ""; m.textContent = "푸는 중…"; await new Promise(r => setTimeout(r, 20));
+        try { await load(); const b = G.OPS.decryptOfficeFile(f.bytes, pw); if (!is(b)) { m.textContent = "윙스 파일이 아닙니다 — 비밀번호를 푼 파일로 다시 올려 주세요."; return; } f.bytes = b; f.kd = "wings"; el.remove(); await done(); }
+        catch (e) { m.textContent = e && e.message === "WRONG_PASSWORD" ? "비밀번호가 틀렸습니다. 다시 넣어 주세요." : "풀지 못했습니다 — 인터넷 연결과 파일을 확인해 주세요."; } };
+      el.querySelector("button").onclick = go; inp.addEventListener("keyup", e => { if (e.key === "Enter") go(); }); });
+  }
+  G.SettleWings = { rowTxt, evRows, chTxt, moreHtml, csvCols, csvEarly, srcHtml, mix, askPw, is, read, use, on, before, day, month, wTxt };
 })(typeof window !== "undefined" ? window : globalThis);

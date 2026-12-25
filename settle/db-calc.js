@@ -176,7 +176,7 @@
   // [2026-12-15 대표 지시 · 결정 248~250] 날짜별 명단: 체크인 날짜(248 = 가)마다 본관 · 신관 줄 + 어긋남(249 = 가: 대조 + 16열 확인 필요).
   //   입력은 이미 화면에 있는 값뿐(윙스 줄 · 변환 결과 · 대조 결과) — 저장 · 서버 호출 없음. 이름 · 연락처 번호는 넣지 않는다(연락처는 있음/없음만).
   //   wings = readWings rows, out = convert 결과(없으면 null), probs = 대조 probs([확인함] 뺀 것, 없으면 []), split = 목록 객실 id → { dong, no }
-  function byDate(wings, out, probs, split, lost) {
+  function byDate(wings, out, probs, split, lost, unk) {
     const W = wings || [], days = new Map(), idx = new Map();
     W.forEach((w, i) => idx.set(w, i));
     const day = ci => { if (!days.has(ci)) days.set(ci, { ci, main: [], annex: [], other: [], bad: 0, warn: 0 }); return days.get(ci); };
@@ -194,6 +194,8 @@
       if (p.wi >= 0 && lines[p.wi]) lines[p.wi].marks.push(m);
       else { const r = split ? split(p.roomId) : { dong: "", no: "" }; extra.push({ wi: -1, dong: r.dong, room: p.room, no: r.no, ci: p.ci, co: "", partner: "", status: "예약표에만", nat: "", tel: null, marks: [m] }); }
     });
+    // 2026-12-25: 달을 걸친 예약인데 이어지는지 확인하지 못한 줄 — 그날을 "맞음"으로 두지 않음(대조 unk)
+    (unk || []).forEach(u => { if (lines[u.wi]) lines[u.wi].marks.push({ t: "warn", text: `달을 걸친 예약 박수 확인 못 함(예약표 ${u.s}박까지 · 윙스 ${u.w}박)`, fix: u.fix }); });
     lines.concat(extra).forEach(L => { if (!L.ci) return; const d = day(L.ci); (L.dong === "main" ? d.main : L.dong === "annex" ? d.annex : d.other).push(L);
       if (L.marks.some(m => m.t === "bad")) d.bad++; else if (L.marks.length) d.warn++; });
     const byRoom = (a, b) => (+a.no || 0) - (+b.no || 0) || String(a.no).localeCompare(String(b.no));

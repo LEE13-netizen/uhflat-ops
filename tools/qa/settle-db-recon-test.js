@@ -199,4 +199,45 @@ const g = (room, ci, out, last4, state, platform, extra) => Object.assign({ room
   rec('11-2 예약표 809 보수 칸 + 윙스 809 예약 → 「손님 목록에 없음」 경고 남음(거름 0), 812(유상 칸)는 거름', r11.probs.length === 1 && r11.probs[0].room === '809호' && r11.nQuiet === 1, r11.probs.map(p => p.room).join(',') + ' · 거름 ' + r11.nQuiet);
 }
 
+// 12) 2026-12-25 달을 걸친 예약 — 예약표는 달이 바뀌면 한 예약을 두 칸으로 나눠 적는다. 같은 방 · 말일에 끝 → 1일에 시작 · 같은 예약번호(뒤섞은 값)면 한 예약
+{
+  const cell = (bld, no, ci, n, tok) => Array.from({ length: n }, (_, i) => [new Date(Date.parse(ci + 'T00:00:00Z') + i * 864e5).toISOString().slice(0, 10), bld === 'annex' ? 30000 + no : no, 'sold', 1, '아고다', 0, ci, n, tok]);
+  const part = (ym, bld, ...cells) => ({ ym, bld, payload: { nights: [].concat(...cells) } });
+  const keep = (ym, bld) => part(ym, bld, cell(bld, 199, ym + '-10', 1, 'zz'));   // 그 달 자료를 읽었다는 뜻의 다른 방 한 칸
+  const run = (W, L, parts) => D.compare(W, L, { full: true, sheet: D.sheetBookings(parts), sheetFrom: '2026-11-01', sheetTo: '2027-03-31' });
+  const see = r => JSON.stringify({ p: r.probs.map(p => p.lines.map(l => l.f + ' ' + l.s + '←' + l.w).join('/')), unk: (r.unk || []).map(u => u.why) });
+  const none = r => !r.probs.length && Array.isArray(r.unk) && !r.unk.length;
+  const w8 = w('AA0001', 'annex', '101', '2026-12-26', '2027-01-03'), L8 = [g('annex-101', '2026-12-26', '2027-01-03', '0001')];
+  const dec = part('2026-12', 'annex', cell('annex', 101, '2026-12-26', 6, 'n1'));
+  let r = run([w8], L8, [dec, part('2027-01', 'annex', cell('annex', 101, '2027-01-01', 2, 'n1'))]);
+  rec('12-1 달 걸침(6박 + 2박) · 같은 번호 = 8박 → 이상 없음(해 넘김)', none(r), see(r));
+  r = run([w('AA0001', 'main', '101', '2026-11-28', '2026-12-04')], [g('main-101', '2026-11-28', '2026-12-04', '0001')], [part('2026-11', 'main', cell('main', 101, '2026-11-28', 3, 'n1')), part('2026-12', 'main', cell('main', 101, '2026-12-01', 3, 'n1'))]);
+  rec('12-2 해를 넘지 않는 달 끝(11→12월)도 같음', none(r), see(r));
+  r = run([w8], [g('annex-101', '2026-12-26', '2027-01-02', '0001')], [dec, part('2027-01', 'annex', cell('annex', 101, '2027-01-01', 1, 'n1'))]);
+  rec('12-3 달을 걸쳤는데 정말 1박 다름 → 박수 7박 ← 8박', r.probs.length === 1 && r.probs[0].lines[0].s === '7박' && r.probs[0].lines[0].w === '8박', see(r));
+  const next = part('2027-01', 'annex', cell('annex', 101, '2027-01-01', 2, 'n2'));
+  r = run([w('AA0001', 'annex', '101', '2026-12-26', '2027-01-01')], [g('annex-101', '2026-12-26', '2027-01-01', '0001')], [dec, next]);
+  rec('12-4 1일에 다른 손님이 이어 들어옴 = 잇지 않음 → 윙스 6박과 맞음', none(r), see(r));
+  r = run([w8], L8, [dec, next]);
+  rec('12-5 1일에 다른 번호 예약인데 윙스가 8박 → 목록이 8박이어도 6박 ← 8박 그대로 뜸', r.probs.length === 1 && r.probs[0].lines[0].s === '6박', see(r));
+  const L3 = [g('main-101', '2026-11-20', '2027-02-05', '0001')], W3 = w('AA0001', 'main', '101', '2026-11-20', '2027-02-05');
+  const P3 = [part('2026-11', 'main', cell('main', 101, '2026-11-20', 11, 'n1')), part('2026-12', 'main', cell('main', 101, '2026-12-01', 31, 'n1')), part('2027-01', 'main', cell('main', 101, '2027-01-01', 31, 'n1')), part('2027-02', 'main', cell('main', 101, '2027-02-01', 4, 'n1'))];
+  r = run([W3], L3, P3); rec('12-6 두 달 넘는 연박(네 칸)도 끝까지 이음', none(r), see(r));
+  r = run([W3], L3, P3.slice(0, 3)); rec('12-7 이어지는 달을 아직 못 읽음 → 틀린 줄 아님 · 맞음도 아님 = 「확인 못 함」', !r.probs.length && (r.unk || []).length === 1 && r.unk[0].why === 'unread', see(r));
+  r = run([w8], L8, [dec, keep('2027-01', 'main')]); rec('12-8 다음 달을 다른 동만 읽었으면 이 동은 「확인 못 함」', !r.probs.length && (r.unk || []).length === 1 && r.unk[0].why === 'unread', see(r));
+  r = run([w8], L8, [dec, { ym: '2027-01', bld: 'annex', payload: { nights: [] } }]); rec('12-9 다음 달 자료가 빈 묶음이면 읽은 것으로 보지 않음', !r.probs.length && (r.unk || []).length === 1, see(r));
+  r = run([w8], L8, [dec, keep('2027-01', 'annex')]); rec('12-10 다음 달을 읽었는데 그 방 칸이 없음 → 6박 ← 8박 뜸', r.probs.length === 1 && r.probs[0].lines[0].s === '6박', see(r));
+  const no = part('2027-01', 'annex', cell('annex', 101, '2027-01-01', 2, ''));
+  r = run([w8], L8, [dec, no]); rec('12-11 다음 달 칸에 번호가 없음 · 목록 퇴실 = 윙스 → 「확인 못 함」(맞음으로 넘기지 않음)', !r.probs.length && (r.unk || []).length === 1 && r.unk[0].why === 'nono', see(r));
+  r = run([w8], [g('annex-101', '2026-12-26', '2027-01-01', '0001')], [dec, no]); rec('12-12 번호가 없고 목록 퇴실도 윙스와 다름 → 뜸', r.probs.length === 1 && r.probs[0].kind === 1, see(r));
+  r = run([w('AA0001', 'annex', '101', '2026-12-26', '2026-12-30')], [g('annex-101', '2026-12-26', '2027-01-01', '0001')], [dec]); rec('12-13 다음 달을 못 읽어도 윙스가 이미 더 짧으면 뜸(6박 ← 4박)', r.probs.length === 1 && r.probs[0].lines[0].w === '4박' && !r.unk.length, see(r));
+  const jan = part('2027-01', 'annex', cell('annex', 101, '2027-01-01', 2, 'n1'));
+  r = run([w('AA0001', 'annex', '101', '2026-12-26', '2027-01-01')], L8, [dec, jan]); rec('12-14 예약표 8박인데 윙스는 6박만 → 8박 ← 6박 뜸(첫 칸과 우연히 같아도 숨기지 않음)', r.probs.length === 1 && r.probs[0].lines[0].s === '8박', see(r));
+  r = run([w('AA0001', 'annex', '101', '2026-12-26', '2027-01-01'), w('AA0001', 'annex', '101', '2027-01-01', '2027-01-03')], L8, [dec, jan]); rec('12-15 윙스도 두 줄로 나눠 적은 같은 번호 → 이상 없음', none(r), see(r));
+  r = run([w8, w('BB0002', 'main', '555', '2027-01-05', '2027-01-06')], [g('annex-101', '2026-12-26', '2027-01-01', '0001'), g('annex-101', '2027-01-01', '2027-01-03', '0001'), g('main-555', '2027-01-05', '2027-01-06', '0002')], [dec, jan]);
+  rec('12-16 목록이 두 줄로 나뉘어 있어도 뒤쪽 줄을 「WINGS 없음」으로 알리지 않음', none(r), see(r));
+  const m = D.monthsFor && D.monthsFor([w8, w('C', 'main', '1', '2026-12-05', '2026-12-06')]);
+  rec('12-17 읽을 달 = 윙스 입실 달 + 걸친 달(퇴실 달까지)', m && m.base.join() === '2026-12' && m.more.join() === '2027-01', JSON.stringify(m));
+}
+
 const f = R.filter(x => !x).length; console.log(f ? `SOME FAIL ${f}` : 'ALL PASS'); process.exit(f ? 1 : 0);

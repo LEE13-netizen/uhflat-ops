@@ -67,6 +67,11 @@
       const a = Number(x.__netSB !== undefined && x.__netSB !== null ? x.__netSB : x.amount) || 0, ci = x.checkin ? iso(x.checkin) : "", co = x.checkout ? iso(x.checkout) : "";
       [...new Set([x.resNo, x.resNoFull].filter(Boolean).map(E.normKey))].forEach(n => { (live[k + "|" + n] = live[k + "|" + n] || []).push({ a, ci, co }); }); }); });
     recon.forEach(r => { if (r.fromSheet && r.resNo && num(r.sheetAmount) !== null) { const k = K(r.channel) + "|" + E.normKey(r.resNo); (grp[k] = grp[k] || []).push(r); } });
+    // 묵는 중 방을 옮기고 원래 방을 다른 손님에게 판 예약(다음 방 0원 칸, 같은 번호): 다음 방 칸의 메모에 플랫폼 이름이 없거나 번호가 둘이면 엔진이 못 잇는다(11월 실제 자료) → 메모에 그 번호가 있는 이어지는 칸을 방과 상관없이 더해 파일 박수와 같으면 박수 문제가 아님
+    { const span = new Map((E.state().sheetSpans || []).map(s => [E.normRoom(s.room) + "|" + String(s.ad).slice(0, 10), s.n || 1])), add = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+      recon.filter(r => r.stayErr && r.resNo && r.stayErr.sci === r.stayErr.pci).forEach(r => { const e = r.stayErr, k = E.normKey(r.resNo), C = (E.state().sheetCells || []).filter(c => c.reservationNo && E.normKey(c.reservationNo) === k || k.length >= 6 && !Number(c.amount) && (String(c.rawComment || "").match(/[0-9A-Za-z][0-9A-Za-z-]{5,}/g) || []).some(x => E.normKey(x) === k)).map(c => { const d = fmtD(c.date); return { d, e: add(d, span.get(E.normRoom(c.room) + "|" + d) || 1) }; });
+        let end = e.sci; for (let c; (c = C.find(x => x.d === end && x.e > x.d));) end = c.e; if (end !== add(e.sci, e.pn)) return;
+        r.stayErr = null; r.note = String(r.note || "").split(" / ").filter(x => x && !/^숙박 기간 다름/.test(x)).join(" / "); }); }
     Object.keys(grp).forEach(k => { const g = grp[k], P = live[k]; if (g.length < 2 || !P || !P.length || !g.some(r => kindOf(r) === "bad") || !g.every(r => ["값불일치", "취소건", "일치"].includes(r.status))) return;
       const p = P.reduce((s, x) => s + x.a, 0), s = g.reduce((t, r) => t + num(r.sheetAmount), 0); if (!(p > 0)) return;
       if (Math.abs(s - p) > Math.max(0.5, tol)) {   // 합이 다른 예약: 엔진이 칸마다 파일 금액을 비워 두면 첫 칸에 파일 금액을 보인다(그래야 두 줄의 차이 합 = 예약의 차이)
@@ -78,6 +83,19 @@
     if (G.SettleJudge && G.SettleJudge.prevFile) recon.forEach(r => { const past = r.status === "값불일치" && r.resNo && (live[K(r.channel) + "|" + E.normKey(r.resNo)] || []).some(x => x.ci && x.ci < fmtD(r.date).slice(0, 7) + "-01");   // 지난달 체크인 · 총액 한 줄인 예약(앞 달 예약표가 없으면 합을 볼 수 없음)
       if (r.status !== "플랫폼미확인" && !past && !(/수동/.test(r.status) && !num(r.platformAmount)) || !r.fromSheet || kindOf(r) !== "bad" || /채널 오기입/.test(r.note || "")) return; const d = fmtD(r.date), c = K(r.channel);
       const q = { ci: d, room: r.room, ch: c, M: d.slice(0, 7), parts, chKey: K }, m = G.SettleJudge.prevFile(q); if (m && (!past || q.nop)) { if (past) { r.platformAmount = null; r.diff = null; } r.note = ""; r.basis = q.sure ? `지난달부터 묵은 예약(${m} 체크인) — 월 정산에서 확인` : `${m} 예약표 자료 없음 — 1일 예약은 지난달부터 묵은 것인지 확인 못 함`; r.__prev = !!q.sure; r.__nop = !!q.nop; r.status = "플랫폼미확인"; } });
+    // 취소하고 다시 잡은 예약: 한 칸 메모에 취소된 옛 번호가 남아 「취소」로 나온다(11월 실제 자료). 같은 방 · 다시 잡은 예약의 숙박 기간 안 칸을 모두 더해 그 예약 금액과 같으면 번호만 고칠 한 줄로
+    { const L4 = x => "…" + resShown(x || "").replace(/[^A-Za-z0-9]/g, "").slice(-4), done = new Set();
+      recon.filter(r => r.fromSheet && r.status === "취소건" && r.resNo && num(r.sheetAmount) > 0).forEach(r => { if (done.has(r)) return; const k = K(r.channel), d = fmtD(r.date), Q = {}; Object.keys(live).forEach(n => { if (n.indexOf(k + "|") === 0) live[n].forEach(x => { if (x.ci && x.co && d >= x.ci && d < x.co && live[n].length === 1) Q[n.slice(k.length + 1)] = x; }); });
+        for (const n of Object.keys(Q)) { const x = Q[n], g = recon.filter(q => q.fromSheet && K(q.channel) === k && E.normRoom(q.room) === E.normRoom(r.room) && fmtD(q.date) >= x.ci && fmtD(q.date) < x.co && num(q.sheetAmount) !== null);
+          if (n === E.normKey(r.resNo) || !g.every(q => q.status === "취소건" || E.normKey(q.resNo) === n) || Math.abs(g.reduce((s, q) => s + num(q.sheetAmount), 0) - x.a) > Math.max(0.5, tol)) continue;
+          g.sort((p, q) => (fmtD(p.date) < fmtD(q.date) ? -1 : 1)); const old = g.filter(q => q.status === "취소건"), a = g[0], no = (g.find(q => E.normKey(q.resNo) === n) || {}).resNo || n, at = old.map(q => +fmtD(q.date).slice(5, 7) + "/" + +fmtD(q.date).slice(8)).join(" · ");
+          a.__fix = `메모 번호 ${L4(old[0].resNo)} → ${L4(no)}(${at} 칸)`; a.__res = [...new Set(old.map(q => q.resNo))].filter(v => E.normKey(v) !== n); a.sheetAmount = x.a; a.platformAmount = x.a; a.diff = 0; a.status = "예약번호 고치기"; a.note = ""; a.basis = `돈은 맞고 예약번호만 다릅니다 — 취소하고 다시 잡은 예약입니다. ${at} 칸 메모에 취소된 번호 ${L4(old[0].resNo)}가 남아 있습니다 → 다시 잡은 예약 번호 ${L4(no)}로 고쳐 주세요`; a.resNo = no; a.__dates = g.slice(1).map(q => fmtD(q.date)); g.forEach(q => done.add(q));
+          const drop = new Set(g.slice(1).concat(recon.filter(q => q.resNo && q !== a && E.normKey(q.resNo) === n && fmtD(q.date) === x.ci && num(q.platformAmount) !== null))); for (let i = recon.length - 1; i >= 0; i--) if (drop.has(recon[i])) recon.splice(i, 1); break; } }); }
+    // 취소된 예약이 두 칸(달마다)으로 적혀 있으면 한 줄로(2026-12-25) — 금액은 칸 합, 근거에 칸마다 금액
+    { const by = {}; recon.forEach(r => { if (r.fromSheet && r.status === "취소건" && r.resNo && num(r.sheetAmount) !== null) { const k = K(r.channel) + "|" + E.normKey(r.resNo); (by[k] = by[k] || []).push(r); } });
+      Object.values(by).forEach(g => { if (g.length < 2) return; g.sort((x, y) => (fmtD(x.date) < fmtD(y.date) ? -1 : 1)); const a = g[0], rm = [...new Set(g.map(r => String(r.room)))];
+        a.basis = (a.basis || "") + ` · 예약표 ${g.length}칸 합: ` + g.map(r => fmtD(r.date).slice(5).replace("-", "/") + " " + num(r.sheetAmount).toLocaleString("ko-KR") + "원").join(" + "); a.note = a.note || (g.find(r => r.note) || {}).note || "";
+        a.sheetAmount = g.reduce((s, r) => s + num(r.sheetAmount), 0); a.__dates = [...new Set(g.map(r => fmtD(r.date)))].slice(1); if (rm.length > 1) a.room = rm.join(" · "); const drop = new Set(g.slice(1)); for (let i = recon.length - 1; i >= 0; i--) if (drop.has(recon[i])) recon.splice(i, 1); }); }
     // ③ 두 방 칸에 같은 번호 · 파일에는 다른 번호의 예약이 그만큼: 세 줄 대신 「예약번호 고치기」 한 줄(금액은 맞음)
     const J = G.SettleJudge, two = {}, l4 = x => resShown(x || "").replace(/[^A-Za-z0-9]/g, "").slice(-4);
     if (J && J.paired) recon.forEach(r => { if (r.fromSheet && r.resNo && r.status === "값불일치" && num(r.sheetAmount) !== null) { const k = [fmtD(r.date), K(r.channel), E.normKey(r.resNo)].join("|"); (two[k] = two[k] || []).push(r); } });
@@ -292,11 +310,12 @@
     // 5) 불일치 목록(대상 · 금액 · 차액 · 이유) — 예약번호는 화면에서만, 저장할 때는 뒤 4자리
     const PD = G.SettlePlatDefs, why = r => { const t = r.note ? r.note + (r.basis ? " — " + r.basis : "") : (r.basis || r.status); if (!PD) return t; const n = r.status === "값불일치" && r.resNo ? PD.rateNote(r.channel, r.resNo, tolerance) : ""; return (n ? n + " — " : "") + PD.tidy(t); };
     out.rates = PD ? PD.rateSum(x => { const k = fmtD(x.checkin ? E.excelSerialToDate(x.checkin) : null); return inRange(k, rg) && !outSet.has(x); }) : null;
-    out.problems = bad.map(r => ({
+    const s4 = x => s4.full(x).slice(-4); s4.full = x => String(resShown(x || "")).replace(/[^A-Za-z0-9]/g, ""); const sf = r => (G.SettleJudge && G.SettleJudge.softDay ? G.SettleJudge.softDay(r, s4) : null);
+    out.problems = bad.map(r => ({ rno: r.errKind === "예약번호 오기입",
       status: r.status, date: fmtD(r.date), room: r.room == null ? "" : String(r.room), roomText: roomText(r.room), bld: resBld(r),
       channel: r.channel || "", chKey: r.__key || "", resNo: resShown(r.resNo || ""), sheetAmount: num(r.sheetAmount), platformAmount: num(r.platformAmount),
       diff: num(r.diff) !== null ? num(r.diff) : (num(r.sheetAmount) !== null && num(r.platformAmount) !== null ? num(r.sheetAmount) - num(r.platformAmount) : null),   // 한쪽 금액이 없으면 차액을 지어내지 않는다(이유 글에 설명)
-      reason: shown(why(r))
+      reason: shown(why(r)), soft: !!sf(r), fix: (sf(r) || {}).fix || ""
     })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     out.skipped = Object.keys(skip).sort().filter(c => !(G.SettleDirect && G.SettleDirect.noMethod(E.findChannelDef(c) || c))).map(c => ({ channel: c, n: skip[c] }));
     // 재검수 ③: 대조한 예약이 0건이면 절대 「정상 완료」가 아니다
@@ -319,8 +338,9 @@
     if (!r.range) { r.J = G.SettleJudge.verdict({ problems: r.problems.length, compared: r.nCompared, lines: r.lines, miss: r.miss.length }); r.status = r.J.status; return r; }
     const M = G.SettleMonth && G.SettleMonth.raw ? G.SettleMonth.raw(files, tolerance, sync, picks, [r.range.from, r.range.to]) : [];
     M.filter(p => !p.boundary && !/^(SPLIT|SPLIT_ERR)$/.test(p.status) && !/그 기준으로는 맞음/.test(p.why) && inRange(p.checkin, r.range)).forEach(p => {
-      const x = { status: p.label, date: p.checkin, room: p.rooms, roomText: roomText(p.rooms), bld: p.bld, channel: p.ch, chKey: R().findChannelDef(p.ch) || p.ch, resNo: p.resNo, sheetAmount: p.sheet, platformAmount: p.plat, diff: p.diff, reason: "월 정산 대조에서 다름 — " + (p.why || p.label), fromMonth: true };
+      const x = { status: p.label, date: p.checkin, room: p.rooms, roomText: roomText(p.rooms), bld: p.bld, channel: p.ch, chKey: R().findChannelDef(p.ch) || p.ch, resNo: p.resNo, sheetAmount: p.sheet, platformAmount: p.plat, diff: p.diff, reason: "월 정산 대조에서 다름 — " + (p.why || p.label), fromMonth: true, soft: !!p.soft, fix: p.fix || "" };
       if (r.problems.some(q => G.SettleJudge.same(pk(q), pk(x)))) return;
+      if (p.status === "PLAT_MISS" && r.problems.some(q => G.SettleJudge.twin(q, p))) return;   // 일일이 이미 「메모 번호가 틀린 같은 예약」으로 찾은 칸
       r.problems.push(x);   // 그 플랫폼 줄도 「맞음」이 아니게(표 · 채널 요약)
       [r.byDate].concat(r.byDateB ? [r.byDateB[x.bld || "none"]] : []).forEach(T => { const e = T && T[x.date] && T[x.date][x.chKey]; if (e) { e.n_bad = (e.n_bad || 0) + 1; if (e.n_ok) e.n_ok--; } });
       const c = r.channels.find(y => y.channel === x.chKey); if (c) { c.n_mismatch++; if (c.n_ok) c.n_ok--; } });

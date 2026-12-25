@@ -23,9 +23,9 @@
       ["날짜", p.date, p.date, ""], ["객실", p.roomText || "—", p.roomText || "—", ""], ["예약번호 뒤 4자리", A.last4(p.resNo), A.last4(p.resNo), ""],
       ["금액", won(p.sheetAmount), won(p.platformAmount), p.diff ? signWon(p.diff) : ""], ["판정", p.status, "", ""]],
       o.src + " · " + (p.channel || "채널 없음") + " 파일 · 엔진 근거: " + G.SettleDaily.maskLong(p.reason));
-    return `<li data-i="${id}" class="pl-sub">
+    return `<li data-i="${id}" class="pl-sub${p.soft ? " soft" : ""}">
         <div class="av-row"><span class="c c1">└ ${esc(p.date.slice(5).replace("-", "/"))} · ${esc(p.roomText || "—")}</span><span class="c c2">${esc(kindOf(p)[0])}</span><span class="c c3">${esc(A.last4(p.resNo))}</span>
-          <span class="c why">예약표 ${won(p.sheetAmount)} ↔ 파일 ${won(p.platformAmount)}</span><span class="c r">${p.diff == null ? '<span class="q">—</span>' : p.diff ? `<span class="x">${signWon(p.diff)}</span>` : "0"}</span><span class="c fix">고칠 곳 <b>${esc(kindOf(p)[1])}</b></span></div>
+          <span class="c why">예약표 ${won(p.sheetAmount)} ↔ 파일 ${won(p.platformAmount)}</span><span class="c r">${p.diff == null ? '<span class="q">—</span>' : p.diff ? `<span class="x">${signWon(p.diff)}</span>` : "0"}</span><span class="c fix">고칠 곳 <b>${esc(p.fix || kindOf(p)[1])}</b></span></div>
         ${o.notes || ""}
         <div class="av-li-act"><button type="button" class="btn" data-issue="${id}">${has ? "특이사항 더 적기" : "특이사항 남기기"}</button><span class="st" id="is${id}"></span><details><summary>근거 보기(양쪽 값)</summary>${ev}</details></div>
       </li>`;

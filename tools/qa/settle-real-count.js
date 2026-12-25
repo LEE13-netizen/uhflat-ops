@@ -9,11 +9,12 @@ const note = t => (/요율 다름 · 메모/.test(t) ? ' · 메모 금액과는 
 const rate = r => (r ? `   익스 25% ${r.n25}건 · 끝수만 달라 맞다고 본 예약 ${r.ends}건 합 ${r.endV}원 · 예약일 없는 부킹 ${r.noRate}줄` : '');
 const w = L.scr(), l = w.SettleMonth.load(files, null, null, 0), stop = o => (o.errors || []).length ? '멈춤 ' + o.errors.length + '가지(파일을 읽지 못했거나 빠짐)' : o.ask ? '같은 예약이 파일마다 달라 고르기 필요' : '';
 console.log('읽은 파일: ' + l.files.map(f => (f.kind === 'platform' ? f.channel + ' ' + f.rows + '줄' : f.kind === 'sheet' ? '예약표' : '못 읽음(' + f.kind + ')')).join(' · '));
+{ const T = {}; l.files.forEach(f => { if (f.inf && f.inf.st) Object.entries(f.inf.st).forEach(([t, n]) => { const u = f.inf.unk.some(x => x.t.slice(0, 40) === t), k = f.channel + ' 「' + t.replace(/\d{4,}/g, '#') + '」' + (u ? ' ← 모르는 상태' : ''); T[k] = (T[k] || 0) + n; }); }); console.log(' 파일의 상태 글자\n' + (Object.entries(T).sort((a, b) => b[1] - a[1]).map(([k, n]) => '   ' + k + ' ' + n + '줄').join('\n') || '   없음')); }
 if (stop(l)) { console.log(stop(l)); process.exit(1); }
 const m = w.SettleMonth.month(M, 0);
-const RT = {}; w.OPS.Settle.recon.state().platformFilesData.forEach(e => (e.rows || []).forEach(r => { if (!r.cancelled && !r.__dupOf && String(r.checkin || '').slice(0, 7) === M && r.rate !== undefined) { const k = e.channelType + ' ' + r.rate + '%'; RT[k] = (RT[k] || 0) + 1; } }));
+console.log(' ' + w.SettleJudge.tally(m.problems).text); const RT = {}; w.OPS.Settle.recon.state().platformFilesData.forEach(e => (e.rows || []).forEach(r => { if (!r.cancelled && !r.__dupOf && String(r.checkin || '').slice(0, 7) === M && r.rate !== undefined) { const k = e.channelType + ' ' + r.rate + '%'; RT[k] = (RT[k] || 0) + 1; } }));
 console.log(`월 ${M}: ${m.status} · 대조 ${m.nCmp}건 · 자료 부족 ${m.lacks.length}건 · 예약표에만 ${m.miss.length}건`);
 console.log(m.channels.map(c => `   ${c.channel}: 전체 ${c.n_all} · 맞음 ${c.n_ok} · 다름 ${c.n_mismatch} · 한쪽에만 ${c.n_missing}`).join('\n'));
-console.log(' 다른 까닭\n' + cnt(m.problems.map(p => p.ch + ' ' + p.label + note(p.why))) + '\n 체크인이 이 달인 줄의 요율\n' + (Object.entries(RT).map(([k, n]) => '   ' + k + ' ' + n + '줄').join('\n') || '   없음') + '\n' + rate(m.rates));
+console.log(' 정상 완료가 아닌 까닭: ' + (m.J ? m.J.why || '없음' : '')); console.log(' 다른 까닭\n' + cnt(m.problems.map(p => (p.soft ? '[주황] ' : '[빨강] ') + p.ch + ' ' + p.label + note(p.why))) + '\n 체크인이 이 달인 줄의 요율\n' + (Object.entries(RT).map(([k, n]) => '   ' + k + ' ' + n + '줄').join('\n') || '   없음') + '\n' + rate(m.rates));
 const d = L.scr().SettleDaily.run(files, 0, null, null);
-if (stop(d)) console.log('일일: ' + stop(d)); else console.log(`일일(파일 전체 기간): ${d.status} · 대조 ${d.nCompared}건\n 다른 까닭\n` + cnt(d.problems.map(p => (p.chKey || p.channel) + ' ' + p.status + (p.fromMonth ? '(월 대조에서)' : '') + note(p.reason))) + '\n' + rate(d.rates));
+if (stop(d)) console.log('일일: ' + stop(d)); else console.log(`일일(파일 전체 기간): ${d.status} · 대조 ${d.nCompared}건\n 다른 까닭\n` + cnt(d.problems.map(p => (p.soft ? '[주황] ' : '[빨강] ') + (p.chKey || p.channel) + ' ' + p.status + (p.fromMonth ? '(월 대조에서)' : '') + note(p.reason))) + '\n' + rate(d.rates));

@@ -216,7 +216,7 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   await tsSet(TYA, { large: 2, small: 2, mq: 0 }); await page.click('#lnTSetForm button[type=submit]'); await page.waitForTimeout(500);
   c = await cfg(page); tt = await toastT(page);
   const zr = await page.evaluate(t => { const i = document.querySelector(`#lnTSetForm input[data-lnts="${t}"]`), r = i.closest('tr'); return { z: (r.querySelector('.lnz') || {}).textContent || '', pc: r.querySelector('[data-k="pc"]').value, w: (document.querySelector('#lnTSetForm .lnwarn') || {}).textContent || '' }; }, TYA);
-  rec('⑧-1 바스 2 · 페이스 2 · 퀸 커버 0만 넣고 저장 → 그 3칸만 저장(빈칸은 0이 되지 않음) · 화면에도 빈칸 · "0으로 기록: 퀸 커버" · 안 정한 타입 경고', JSON.stringify(c.tsets[TYA]) === JSON.stringify({ large: 2, small: 2, mq: 0 }) && zr.pc === '' && /0으로 기록: 퀸 커버$/.test(zr.z) && /정하지 않은 타입의 방/.test(zr.w) && /빈칸이 있는 타입 1개/.test(tt), JSON.stringify([c.tsets[TYA], zr, tt]));
+  rec('⑧-1 바스 2 · 페이스 2 · 퀸 커버 0만 넣고 저장 → 그 3칸만 저장(빈칸은 0이 되지 않음) · 화면에도 빈칸 · "0으로 기록: 퀸 커버" · 안 정한 타입 경고', JSON.stringify(c.tsets[TYA]) === JSON.stringify({ large: 2, small: 2, mq: 0 }) && zr.pc === '' && /0으로 기록: 퀸 커버$/.test(zr.z) && /다 정하지 않은 방/.test(zr.w) && /빈칸이 있는 타입 1개/.test(tt), JSON.stringify([c.tsets[TYA], zr, tt]));
   await prep(page, [['FO', 'request', N2, { from: '11:00', to: '13:00', kinds: ['전체 정비'], memo: '' }]]);
   await go(page, 'svc'); await page.waitForTimeout(500); await page.locator('[data-rb="annex"]').first().click().catch(() => {}); await page.waitForTimeout(600);
   await page.locator(`.srow [data-svc="done"][data-id="${N2}"]`).click(); await page.waitForTimeout(400);

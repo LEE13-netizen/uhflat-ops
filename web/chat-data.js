@@ -117,6 +117,15 @@
     now: () => Date.now(),
     hm(at) { const t = at == null ? D.now() : new Date(at).getTime(); return new Date((isFinite(t) ? t : D.now()) + 9 * 3600e3).toISOString().slice(11, 16); },
     ymd(at) { const t = at == null ? D.now() : new Date(at).getTime(); return new Date((isFinite(t) ? t : D.now()) + 9 * 3600e3).toISOString().slice(0, 10); },
+    // [web] 2026-12-25 대표 지시 "하단에 비품관리는 뺴버려": 비품(생수 · 휴지 …) 재고는 세지 않는다 — 확정해도 볼 화면이 없음.
+    //   비품만 있는 재고 글 = 대화(글로만 남음, 확인 필요에 안 올라감) · 린넨과 섞인 글 = 린넨만 재고로. 뺀 줄은 sup에(화면 표시용, 서버로 안 보냄)
+    SUPPLY: ["water", "roll", "tissue", "pillow", "blanket", "topper", "detergent", "bag", "hanger", "iron"],
+    isSup(id) { const x = (D.stockItems || []).find(i => i.id === id); return x ? x.cat === "supply" : D.SUPPLY.includes(id); },
+    noSup(p) {
+      if (!p || p.kind !== "stock") return p;
+      const L = p.lines || [], sup = L.filter(l => D.isSup(l.id)); if (!sup.length) return p;
+      return sup.length === L.length ? Object.assign({ kind: "chat", sup }, p.urgent ? { urgent: true } : {}, p.sos ? { sos: p.sos } : {}) : Object.assign({}, p, { lines: L.filter(l => !D.isSup(l.id)), sup });
+    },
     // opt.replyTo = 답장한 글의 해석(재고 물음이면 그 품목 순서로 짝짓기) · opt.at = 글을 쓴 시각(이미 올린 글을 다시 읽을 때 — "오늘은 지난 시간"은 쓴 때 기준)
     parse(text, opt) {
       const P = OPS.ChatParse; if (!P) return null;
@@ -124,7 +133,7 @@
       const a = A();
       const ctx = { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra,
         stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), now: D.hm(opt && opt.at), today: D.ymd(opt && opt.at), replyTo: opt && opt.replyTo || null, noStock: !(D.stockItems || []).length };   // 0092 전(재고 품목 표 없음)이면 재고로 읽지 않음 — 지금과 같음
-      return P.parseMany ? P.parseMany(text, ctx) : P.parse(text, ctx);   // 호수가 둘 이상이면 건마다 나눔(결정 350 = 가) — 하나면 parse와 같음
+      return D.noSup(P.parseMany ? P.parseMany(text, ctx) : P.parse(text, ctx));   // 호수가 둘 이상이면 건마다 나눔(결정 350 = 가) — 하나면 parse와 같음
     },
 
     // ---- 보내기 ----

@@ -32,8 +32,8 @@
   }
   // 아는 상태 글자인가(취소 · 노쇼 · 정상). 아니면 화면이 "모르는 상태"로 알리고 체크인으로 단정하지 않는다
   const wKnown = t => wState(t) !== "live" || /^(rr|rs|r|ci|i|in|co|o|out|du|ok|예약|예약완료|예약확정|확정|재실|투숙|투숙중|입실|체크인|퇴실|체크아웃|check[\s-]?in|check[\s-]?out|reserved|confirmed)$/i.test(String(t || "").trim());
-  // 「확인 못 함」(달을 걸친 예약) — 까닭마다 직원이 할 일
-  const UNK_FIX = { unread: "예약표 다음 달 칸을 눈으로 확인(다음 달 자료가 OPS에 없음)", nono: "예약표 그 칸(앞 칸 · 다음 달 칸) 메모에 예약번호 적기" };
+  // 「확인 못 함」(예약표에서 칸이 나뉜 예약) — 까닭마다 직원이 할 일
+  const UNK_FIX = { unread: "예약표 다음 달 칸을 눈으로 확인(다음 달 자료가 OPS에 없음)", nono: "예약표에서 나뉜 칸마다 메모에 같은 예약번호 적기" };
   const W_TXT = { live: "예약", cancel: "취소", noshow: "노쇼" };
   const L_TXT = { future: "예정", stay: "투숙", out: "퇴실", noshow: "노쇼", gone: "예약표에서 사라짐" };
   const wGone = s => s === "cancel" || s === "noshow";
@@ -221,8 +221,8 @@
   //   (오늘 + 7일까지만 · 메모에 손님 정보가 있는 칸만 · 같은 손님 연박은 한 줄). 그래서 예약표 칸을 하나씩 옮긴 정산 연동 자료(settle_sheet_month nights, 0072)로
   //   "예약표에 정말 있나 · 날짜가 정말 다른가"를 한 번 더 본다. 손님 값은 없다(방 · 입실일 · 박수만).
   //   2026-12-25 달을 걸친 예약(Ops 11기 전달 대표 지적): 예약표는 달이 바뀌면 한 예약을 두 칸(두 달 탭)으로 나눠 적는다 → 말일에 끝난 칸과 다음 달 1일에 시작하는 같은 방 칸이
-  //   **같은 예약번호(뒤섞은 값)**면 한 예약으로 잇는다(end = 이은 퇴실, 뒤쪽 칸 head = 맨 앞 칸 입실). 번호가 없거나 다르면 잇지 않는다.
-  //   open = 이어지는지 알 수 없음: "unread"(다음 달 자료 없음) · "nono"(1일에 시작하는 칸이 있는데 어느 한쪽 번호가 없음)
+  //   **같은 예약번호(뒤섞은 값)**면 한 예약으로 잇는다(end = 이은 퇴실, 뒤쪽 칸 head = 맨 앞 칸 입실). 번호가 없거나 다르면 잇지 않는다. 같은 달 안에서 나눠 적은 칸도 같은 번호면 같은 규칙.
+  //   open = 이어지는지 알 수 없음: "unread"(다음 달 자료 없음) · "nono"(바로 이어지는 칸이 있는데 어느 한쪽 번호가 없음)
   //   parts = [{ym, bld, payload}] → [{ room:"main-807", ci, co, tok, end, open?, head? }]
   function sheetBookings(parts) {
     const by = new Map(), read = new Set();
@@ -232,14 +232,13 @@
       const ci = String(n[6] || n[0]).slice(0, 10), nn = Math.max(1, +n[7] || 1), k = (annex ? "annex-" : "main-") + no + "|" + ci;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(ci) || !/^\d{3,4}$/.test(no)) return;
       read.add((annex ? "annex" : "main") + "|" + String(n[0]).slice(0, 7));   // 예약 칸이 하나라도 있는 달만 읽은 것으로 봄(빈 묶음 = 못 읽음)
-      if (!by.has(k)) by.set(k, { room: (annex ? "annex-" : "main-") + no, ci, co: addDays(ci, nn), tok: String(n[8] || "") });
+      if (!by.has(k)) by.set(k, { room: (annex ? "annex-" : "main-") + no, ci, co: addDays(ci, nn), tok: String(n[8] || ""), amt: +n[3] || 0 });
     }));
     const all = [...by.values()].sort((a, b) => (a.ci < b.ci ? 1 : a.ci > b.ci ? -1 : 0));   // 늦은 칸부터 — 앞 칸이 뒤에서 이미 이은 끝을 물려받음
     all.forEach(s => {
-      s.end = s.co; if (s.co.slice(8) !== "01") return;
-      const n = by.get(s.room + "|" + s.co);
-      if (!n) { if (!read.has(s.room.split("-")[0] + "|" + s.co.slice(0, 7))) s.open = "unread"; return; }
-      if (!s.tok || !n.tok) { s.open = "nono"; return; }
+      s.end = s.co; const mon = s.co.slice(8) === "01", n = by.get(s.room + "|" + s.co);   // mon = 달 끝에서 나뉨
+      if (!n) { if (mon && !read.has(s.room.split("-")[0] + "|" + s.co.slice(0, 7))) s.open = "unread"; return; }
+      if (!s.tok || !n.tok) { if (mon || (!s.amt && !n.amt)) s.open = "nono"; return; }   // 달 안에서는 금액 없이 글자로 하루씩 적은 칸만(금액 있는 칸은 칸 하나 = 예약 하나)
       if (s.tok === n.tok) { s.end = n.end; if (n.open) s.open = n.open; n.prev = s; }
     });
     all.forEach(s => { let h = s; while (h.prev) h = h.prev; if (h !== s) s.head = h.ci; });

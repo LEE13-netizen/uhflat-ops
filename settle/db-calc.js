@@ -195,7 +195,7 @@
       else { const r = split ? split(p.roomId) : { dong: "", no: "" }; extra.push({ wi: -1, dong: r.dong, room: p.room, no: r.no, ci: p.ci, co: "", partner: "", status: "예약표에만", nat: "", tel: null, marks: [m] }); }
     });
     // 2026-12-25: 달을 걸친 예약인데 이어지는지 확인하지 못한 줄 — 그날을 "맞음"으로 두지 않음(대조 unk)
-    (unk || []).forEach(u => { if (lines[u.wi]) lines[u.wi].marks.push({ t: "warn", text: `달을 걸친 예약 박수 확인 못 함(예약표 ${u.s}박까지 · 윙스 ${u.w}박)`, fix: u.fix }); });
+    (unk || []).forEach(u => { if (lines[u.wi]) lines[u.wi].marks.push({ t: "warn", text: `칸이 나뉜 예약 박수 확인 못 함(예약표 ${u.s}박까지 · 윙스 ${u.w}박)`, fix: u.fix }); });
     lines.concat(extra).forEach(L => { if (!L.ci) return; const d = day(L.ci); (L.dong === "main" ? d.main : L.dong === "annex" ? d.annex : d.other).push(L);
       if (L.marks.some(m => m.t === "bad")) d.bad++; else if (L.marks.length) d.warn++; });
     const byRoom = (a, b) => (+a.no || 0) - (+b.no || 0) || String(a.no).localeCompare(String(b.no));

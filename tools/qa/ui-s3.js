@@ -35,11 +35,9 @@ const answer = (page, text) => { page.removeAllListeners('dialog'); page.on('dia
     const bar = await page.evaluate(() => { const e = document.querySelector('#openbar [data-bfset="o-arrnot"]'); return e ? e.textContent.replace(/\s+/g, ' ').trim() + ' / ' + e.title : ''; });   // 결정 473: 칩은 짧게, 자세한 숫자는 올려 두면(title)
     rec('② 미마감 줄 = 「입실 준비 안 됨 n」 · 자세히(title) = 시간당 N실 필요 · 최근 1시간 M실(예측 문구 없음)', /^입실 준비 안 됨 \d+ \//.test(bar) && /시간당 \d+실이 필요/.test(bar) && /최근 1시간에 실제로 \d+실/.test(bar) && !/부족 예상/.test(bar), bar.slice(0, 120));
     // ⑦ 대응표
-    await page.evaluate(() => document.querySelector('[data-tab="work"]').click()); await page.waitForTimeout(400);
-    const pm = await page.locator('.pmap').first().textContent().catch(() => '');
     await page.evaluate(() => (document.querySelector('[data-tab="ctl"]') || (document.querySelector('[data-tab="board"]').click(), document.querySelector('[data-tab="ctl"]'))).click()); await page.waitForTimeout(400);
     const cn = await page.evaluate(() => [...document.querySelectorAll('.ctl-note')].map(x => x.textContent).join(' '));
-    rec('⑦ P1=긴급 · P2=주의 · P3=일반 대응표(업무 화면 · 상황판)', /P1 = 긴급 · P2 = 주의 · P3 = 일반/.test(pm) && /P1 = 긴급/.test(cn), pm.trim());
+    rec('⑦ P1=긴급 · P2=주의 · P3=일반 대응표(운영 요약 — 결정 520: 업무 화면은 단추 글자가 긴급 · 주의 · 일반이라 뺌)', /P1 = 긴급 · P2 = 주의 · P3 = 일반/.test(cn), cn.slice(0, 120));
     await ctx.close();
   }
   { // ④ 판매 중지(OOO)

@@ -30,21 +30,24 @@
   function read(files, sync, picks) {
     B = null; HAVE = null; PARTS = null; FCH = []; INF = {};
     const E = R(), out = { files: [], errors: [], months: [] };
-    const sheets = [], plats = [];
+    const sheets = [], plats = [], wfs = [];
     files.forEach(f => {
       const info = { name: f.name, sha256: f.sha256, kind: null, rows: 0, total: null, channel: null, msg: "" };
       out.files.push(info);
       let enc = false; try { enc = !!E.isEncryptedOfficeFile(f.bytes); } catch (e) {}
       if (enc) { info.kind = "locked"; info.msg = "비밀번호가 걸린 파일 — 비밀번호를 푼 파일로 다시 올려 주세요"; return; }
-      if (isSheet(f.bytes)) { info.kind = "sheet"; sheets.push([f, info]); } else {
+      if (isSheet(f.bytes)) { info.kind = "sheet"; sheets.push([f, info]); } else if (G.SettleWings && G.SettleWings.is(f.bytes)) { info.kind = "wings"; wfs.push([f, info]); } else {
         const pr = G.SettleInfile ? G.SettleInfile.pre(f.bytes) : null; if (pr) { Object.assign(info, pr); return; }   // 재검수 ③ C19 · C23
         info.kind = "platform"; plats.push([f, info]); }
     });
+    const WR = wfs.length ? G.SettleWings.read(wfs.map(x => x[0])) : null; if (G.SettleWings) G.SettleWings.use(null);
+    if (WR) { wfs.forEach((x, i) => { x[1].rows = WR.info[i].rows; x[1].w = WR.info[i]; }); if (WR.errors.length) { out.errors.push(...WR.errors); return out; } }
     const useSync = !sheets.length && !!(sync && sync.parts && sync.parts.length && sync.salt);
     if (!sheets.length && !useSync) out.errors.push("예약표 파일이 없습니다 — 예약표 연동 자료가 없어 구글 시트 예약표(연도 이름 시트가 있는 파일)를 함께 올려 주세요.");
     if (sheets.length > 1) out.errors.push("예약표 파일이 " + sheets.length + "개입니다 — 가장 최근 예약표 1개만 올려 주세요.");
     if (!plats.length && out.files.some(f => f.kind === "bad" || f.kind === "locked")) out.errors.push(...out.files.filter(f => f.kind === "bad" || f.kind === "locked").map(f => f.name + ": " + f.msg));
     else if (!plats.length && out.files.some(f => f.kind === "nomethod")) out.errors.push("대조할 수 있는 플랫폼 파일이 없습니다 — 에어비앤비는 대조 방법이 없습니다. 다른 플랫폼 파일을 함께 올려 주세요.");
+    else if (WR && !plats.length && !out.errors.length) out.errors.push("윙스 파일은 읽었습니다 — 플랫폼 정산 파일을 올리면 예약표 · 플랫폼 · 윙스를 한 번에 검수합니다.");
     else if (!plats.length && !out.errors.length) out.errors.push("플랫폼 예약 파일이 없습니다 — 아고다 · 야놀자 등 채널 예약 목록을 함께 올려 주세요.");
     if (out.errors.length) return out;
     out.source = useSync ? "sync" : "file";
@@ -76,6 +79,7 @@
     else if (G.SettleCover) { const p = G.SettleCover.partsOf(E); PARTS = p.length ? p : null; }
     INF = G.SettleInfile ? G.SettleInfile.sum(out.files) : {}; if (G.SettleInfile) INF.badF = G.SettleInfile.badOf(out.files).map(f => f.name);
     FCH = out.files.filter(f => f.kind === "platform" && f.channel).map(f => E.findChannelDef(f.channel) || f.channel);
+    if (WR) G.SettleWings.use({ w: WR.w, sync: useSync ? sync : null });   // 결정 516: runMonth 앞에서 조기 퇴실을 정함
     E.setInputs({ mmSettleFiles: [] });      // 지급 내역은 이번 판에 없음
     out.months = Object.keys(months).sort();
     out.monthCount = months;
@@ -162,9 +166,10 @@
     if (D && J.twin) D.problems.filter(q => q.soft && q.rno).forEach(q => { const i = problems.findIndex(p => p.status === "PLAT_MISS" && J.twin(q, p)), j = problems.findIndex(p => p.status === "SHEET_MISS" && p.checkin === q.date && l4(p.resNo) === l4(q.resNo)); if (i < 0 || j < 0 || Math.abs(problems[i].sheet - problems[j].plat) >= 1) return;
       const a = problems[i], b = problems[j], k = E.findChannelDef(b.ch) || b.ch; problems[j] = Object.assign({}, b, { status: "NUM", label: "예약번호 고치기", bld: a.bld || b.bld, rooms: a.rooms, sheet: a.sheet, diff: 0, soft: true, fix: q.fix, why: maskLong(q.reason) }); problems.splice(i, 1);
       [channels, chB[a.bld || "none"]].forEach(T => { const c = (Array.isArray(T) ? T : Object.values(T || {})).find(y => (E.findChannelDef(y.channel) || y.channel) === k); if (c && c.n_missing > 1) { c.n_missing -= 2; c.n_mismatch++; } }); });
+    if (D && D.wings) { G.SettleWings.month(problems, D.problems); }
     if (D && J.same) D.problems.filter(p => p.date.slice(0, 7) === M).forEach(p => { const k = G.SettleDaily.pk(p);
       if (problems.some(q => J.same({ d: q.checkin, room: q.rooms.split("·").map(x => (Number(x) >= 3000 ? "신관 " + (+String(x).slice(1)) : x)).join(" · "), l4: l4(q.resNo) }, k))) return;
-      problems.push({ status: "DAY", dst: p.status, label: "일일 대조에서 다름", ch: p.channel || "", bld: p.bld || "", resNo: p.resNo, rooms: String(p.room || "").replace(/\s*[·,]\s*/g, "·"), checkin: p.date, checkout: "", sheet: p.sheetAmount || 0, plat: p.platformAmount || 0, diff: 0, boundary: false, soft: !!p.soft, fix: p.fix || "", why: maskLong(p.reason) });
+      problems.push({ status: "DAY", dst: p.status, label: p.wname ? p.status : "일일 대조에서 다름", wings: !!p.wings, ch: p.channel || "", bld: p.bld || "", resNo: p.resNo, rooms: String(p.room || "").replace(/\s*[·,]\s*/g, "·"), checkin: p.date, checkout: "", sheet: p.sheetAmount || 0, plat: p.platformAmount || 0, diff: 0, boundary: false, soft: !!p.soft, fix: p.fix || "", why: maskLong(p.reason) });
       [channels, chB[p.bld || "none"]].forEach(T => { const c = Array.isArray(T) ? T.find(y => (E.findChannelDef(y.channel) || y.channel) === p.chKey) : T && Object.values(T).find(y => (E.findChannelDef(y.channel) || y.channel) === p.chKey); if (c) { c.n_mismatch++; if (c.n_ok) c.n_ok--; } }); });
     const more = [], UN = PARTS && G.SettleLedger ? G.SettleLedger.unsorted(PARTS, x => x.slice(0, 7) === M, "all", "night") : { n: 0 }, w0 = n => Math.round(n).toLocaleString("ko-KR") + "원";
     if (UN.t) more.push({ t: `글자로 적힌 금액 ${UN.t}칸`, fix: "예약표 칸을 숫자로 고치기" });
@@ -177,9 +182,11 @@
     if (!s3x.identityOk) more.push({ t: "합계 역검산이 맞지 않습니다", fix: "플랫폼 줄 아래 차이 풀이 보기" });
     if (s3x.bookOk === false) more.push({ t: "예약표 월 집계 칸과 날짜 칸 합이 다릅니다", fix: "예약표 월 집계 칸의 수식 확인하기" });
     if (!engOk && !more.length && !problems.length) more.push({ t: "월 대조 3단계 중 통과하지 못한 것이 있습니다", fix: "플랫폼 줄 아래 차이 풀이 보기" });
+    if (D && D.wings) more.push(...D.wings.more);
     const JV = J.verdict ? J.verdict({ problems: problems.length, compared: nCmp, lines, miss: CV.miss.length, more, days: D ? G.SettleDaily.daysOf(D).filter(s => s.d.slice(0, 7) === M && s.cover) : [] }) : null;
     const verdict = (JV ? JV.k === "ok" : engOk && J.status(Object.assign({ problems: problems.length, compared: nCmp }, lines, { miss: CV.miss.length })) === "정상 완료") ? "ok" : "bad";
     return {
+      wings: D && D.wings ? Object.assign({}, D.wings, { early: D.wings.early.filter(x => x.d.slice(0, 7) === M || x.out.slice(0, 7) === M) }) : null,
       rates: PD ? PD.rateSum((L => x => L.has(E.normKey(x.resNoFull || x.resNo)))(new Set(U.map(r => E.normKey(r.resNo))))) : null,
       M, verdict, J: JV, uns: UN, s1: blank ? !problems.length : m.s1 || !problems.length, s2, rounds: rounds.map(r => ({ ch: r.ch, v: r.diff || 0 })), s3: blank ? Object.assign({}, m.stage3, { diffOk: true, lackOk: false }) : s3x, nCmp, blank, lines, lacks, miss: CV.miss, items: CV.items, moves: CV.moves, book: PARTS,
       totals: { sheet: T.sheetCmp - prevS, platform: T.platC, diff: dif, sheetAll: T.sheetAllM, tol: T.tolTotal, coverPct: T.coverPct, book: T.book ? { formula: T.book.formula, gap: T.book.gap } : null, identityGap: T.identityGap },

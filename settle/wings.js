@@ -40,13 +40,13 @@
       for (const k of ks) for (const q of [k].concat(runs(k))) { const a = (D.get(q) || []).filter(w => w.ci === ci); if (a.length && new Set(a.map(w => norm(w.ota))).size === 1) return a; } return null; };
   }
   // 윙스가 한 예약을 여러 줄로 나눈 것(같은 번호 · 이어지는 날짜) → 한 줄. 같은 방끼리 먼저, 그다음 방을 옮긴 것. 겹치는 줄(두 방)은 그대로
-  function joinW(W) {
+  function joinW(W, own) {   // own(줄) = 예약표에 그 방 · 그 날 시작하는 예약이 따로 있음 → 절대 합치지 않음
     const by = new Map(), out = []; W.forEach(w => { const k = norm(w.ota) || norm(w.resNo); if (gone(w.st) || X().multiRoom(w)) { out.push(w); return; } put(by, k, Object.assign({}, w, { rooms: [w.dong + "-" + +w.room] })); });
     by.forEach(L => { const chain = same => { L.sort((a, b) => (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0)); for (let i = 0; i < L.length; i++) for (let j; (j = L.findIndex(q => q !== L[i] && q.ci === L[i].co && (!same || q.rooms[0] === L[i].rooms[0]))) >= 0;) { const q = L[j]; L[i].co = q.co; L[i].rooms = [...new Set(L[i].rooms.concat(q.rooms))]; L.splice(j, 1); if (j < i) i--; } }; chain(true); chain(false); out.push(...L); });
-    // 번호 꼴이 달라도(짧은 번호 · 긴 번호) 6자리 넘는 토막이 같고 같은 방에서 이어지면 한 예약
-    const live = w => !gone(w.st) && !X().multiRoom(w) && w.ota, six = w => runs(w.ota).filter(k => k.length >= 6 && !(w.otaSkip && w.otaSkip.has(k)));
+    // 번호 꼴이 달라도(짧은 번호 · 긴 번호) 8자리 넘는 토막이 같고 같은 방에서 이어지면 한 예약. 그 토막이 다른 줄에도 있으면 거래처(계약) 번호일 수 있어 쓰지 않는다
+    const live = w => !gone(w.st) && !X().multiRoom(w) && w.ota, six = w => runs(w.ota).filter(k => k.length >= 8 && cnt.get(k) === 2), cnt = new Map(); out.forEach(w => new Set(runs(w.ota)).forEach(k => cnt.set(k, (cnt.get(k) || 0) + 1)));
     const byCi = new Map(), used = new Set(); out.filter(live).forEach(w => put(byCi, w.ci, w));
-    out.slice().sort((a, b) => (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0)).forEach(a => { if (used.has(a) || !live(a)) return; for (let q; (q = (byCi.get(a.co) || []).find(b => b !== a && !used.has(b) && b.rooms[0] === a.rooms[a.rooms.length - 1] && six(b).some(k => six(a).includes(k))));) { a.co = q.co; a.also = (a.also || []).concat(q); used.add(q); } });
+    out.slice().sort((a, b) => (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0)).forEach(a => { if (used.has(a) || !live(a)) return; for (let q; (q = (byCi.get(a.co) || []).find(b => b !== a && !used.has(b) && !own(b) && b.rooms[0] === a.rooms[a.rooms.length - 1] && six(b).some(k => six(a).includes(k))));) { a.co = q.co; a.also = (a.also || []).concat(q); used.add(q); } });
     return out.filter(w => !used.has(w));
   }
   // 예약표에서 묵는 중 방을 옮긴 예약: 같은 번호의 칸이 다른 방에 바로 이어짐(금액은 첫 방, 다음 방은 0원) → 한 숙박
@@ -65,7 +65,7 @@
       memo = (room, from, to, keys) => (M.get(room) || []).some(c => c.d >= from && c.d < to && (c.t.match(/[A-Za-z0-9][A-Za-z0-9-]{4,}/g) || []).some(x => keys.includes(norm(x)))); }
     raw.forEach(w => { w.st = R.wState(w.status); });
     R.compare(raw, [], {});   // markShared(여러 예약에 공통인 조각 빼기)를 여기서 한 번
-    const W = joinW(raw), find = finder(W), weak = new Map();
+    const own = new Set(B.filter(b => !b.head).map(b => b.room + "|" + b.ci)), W = joinW(raw, w => own.has(w.dong + "-" + +w.room + "|" + w.ci)), find = finder(W), weak = new Map();
     // 예약표 메모의 뒤섞은 번호 → 윙스 번호. 토막(weak)은 입실일이 같을 때만
     W.forEach(w => { const k0 = R.resKeysOf(w)[0] || norm(w.resNo); let got = false; for (const k of keysOf(w)) { const t = tokOf(k); if (t) { got = true; if (!byTok.has(t)) byTok.set(t, k0); } if (got && !w.also) break; } if (got) return; const g = String(w.ota || "").split(/[-_\s/]+/).filter(Boolean), jn = g.map((x, n) => norm(g.slice(0, n + 1).join(""))).filter(k => k.length >= 8); [...new Set(runs(w.ota).concat(jn))].forEach(k => { const t = tokOf(k); if (t) put(weak, t, w); }); });
     const near = b => { const a = (weak.get(b.tok) || []).filter(w => w.ci === b.ci); return a.length && new Set(a.map(w => norm(w.ota))).size === 1 ? R.resKeysOf(a[0])[0] || norm(a[0].resNo) : ""; };
@@ -78,7 +78,10 @@
     W.forEach(w => { if (gone(w.st) || R.multiRoom(w)) return; const k = w.dong + "-" + +w.room, b = on(w.ci).find(x => !x.head && !x.tok && x.room === k), ch = b && chB.get(k + "|" + b.ci); if (!b || !ch) return; for (let q; b.end < w.co && (q = on(b.end).find(x => !x.head && !x.tok && x.room === k && chB.get(k + "|" + x.ci) === ch));) { b.end = q.end; b.open = q.open === "unread" ? q.open : ""; q.head = b.ci; } if (b.end === w.co && b.open === "nono") b.open = ""; });
     // OTA번호가 빈 이음 줄(연장): 바로 앞 줄과 같은 방. 예약표가 그 날까지 같은 예약이면 합치고, 앞에서 끝나면 「윙스에 번호 없는 연장」
     const tails = []; W.slice().forEach(t => { if (gone(t.st) || t.ota || R.multiRoom(t) || !W.includes(t)) return; const k = t.dong + "-" + +t.room, a = (wCo.get(t.ci) || []).find(x => x !== t && !gone(x.st) && x.ota && x.co === t.ci && x.rooms && x.rooms.includes(k)); if (!a || on(t.ci).some(x => !x.head && x.room === k)) return;
-      const ks = keysOf(a), b = [].concat(...ks.map(q => bKey.get(q) || [])).find(x => !x.head) || on(a.ci).find(x => !x.head && a.rooms.includes(x.room)); W.splice(W.indexOf(t), 1); if (b && b.end >= t.co) a.co = t.co; else tails.push({ a, n: nn(t.ci, t.co) }); });
+      const ks = keysOf(a), b = [].concat(...ks.map(q => bKey.get(q) || [])).find(x => !x.head) || on(a.ci).find(x => !x.head && a.rooms.includes(x.room)); if (!b) return;
+      // 그 날짜 그 방에 예약표가 다른 손님을 적어 두었거나, 예약표가 앞에서 끝나는데 2박이 넘으면 연장으로 보지 않는다(윙스 줄 그대로 → 「윙스에만 있음」)
+      const other = B.some(x => x !== b && !x.head && x.room === k && x.ci < t.co && x.end > t.ci), n = nn(t.ci, t.co), same = b.end >= t.co; if (other || !same && n > 1) return;
+      W.splice(W.indexOf(t), 1); if (same) a.co = t.co; else tails.push({ a, n }); });
     const at = new Map(B.map(b => [b.room + "|" + b.ci, b]));
     B.forEach(b => { b.key = b.tok ? byTok.get(b.tok) || near(b) || (S.sync ? "" : b.tok) : ""; b.r4 = b.key ? b.key.slice(-4) : r4[b.tok] || ""; });
     // 목록 = 숙박마다 한 줄. 번호 없이 이어진 칸(nono)은 끝까지 이은 날짜를 함께 보아 「틀림」이 아니라 「확인 못 함」이 되게

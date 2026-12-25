@@ -138,7 +138,7 @@
     index();
     // 부킹은 요율이 정확해 엔진의 요율 허용 폭(0.02%)을 쓰지 않는다(feeDerived none = 0원). 1원은 직원이 끝수를 올렸는지 내렸는지뿐이라 예약표 쪽 끝수를 따르고, 그 수를 센다(rateSum ends)
     //   웹베즈(수수료를 다시 빼지 않는 파일)도 같은 1원 규칙(2026-12-25 11월 실제 자료)
-    groups().filter(g => g.ch === WB || g.ch === BK && g.rows.every(r => has(r.rate))).forEach(({ ch, rows }) => { rows.forEach(r => { if (ch === WB) { if (r.amt0 === undefined) r.amt0 = r.amount; r.amount = r.amt0; } else r.amount = net(r.rawAmount, r.rate); r.snap = 0; }); const C = cellsFor(rows), p = sum(rows, r => r.amount), d = [C.own, C.more].map(L => (L.length ? sum(L, c => c.amount) - p : NaN)).find(v => Math.abs(v) === 1); if (d) { rows[0].amount += d; rows[0].snap = d; } else if (!C.own.length) rows.forEach(r => { const v = lone(ch, r, 1); if (Math.abs(v) === 1) { r.amount += v; r.snap = v; } }); });
+    groups().filter(g => g.ch === WB || g.ch === BK && g.rows.every(r => has(r.rate))).forEach(({ ch, rows }) => { rows.forEach(r => { if (ch === WB) { if (r.amt0 === undefined) r.amt0 = r.amount; r.amount = r.amt0; } else r.amount = net(r.rawAmount, r.rate); r.snap = 0; }); const C = cellsFor(rows), p = sum(rows, r => r.amount), d = [C.own, C.more].map(L => (L.length ? sum(L, c => c.amount) - p : NaN)).find(v => v && Math.abs(v) < 1.0001); if (d) { rows[0].amount += d; rows[0].snap = d; } else if (!C.own.length) rows.forEach(r => { const v = lone(ch, r, 1.00005); if (v && Math.abs(v) < 1.0001) { r.amount += v; r.snap = v; } }); });
     groups().filter(g => g.ch === EX).forEach(({ rows }) => {
       const C = cellsFor(rows), at = p => r => net(r.rawAmount, p), P = RATES[EX];
       let pct = P.find(p => near(C.own, rows, at(p), tol) || near(C.more, rows, at(p), tol));

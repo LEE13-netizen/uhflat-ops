@@ -1,5 +1,5 @@
 /* 플랫폼 파일 읽는 법 더하기(2026-12-24, 11월 실제 파일 대조 — Ops 11기 A1~A5). 엔진(js/settle/recon.js)은 na/ 원본 사본이라 고치지 않고, 엔진이 읽는 정의표(CHANNEL_DEFS)에 여기서 더한다.
-   계산 기준(수수료 · 비교 금액)은 바꾸지 않는다: 새 정의는 모두 "받은 금액 그대로". recon.js 바로 뒤에 불러온다(일일 · 월 정산이 같은 파일 — 원칙 4).
+   새 정의는 모두 "받은 금액 그대로". 수수료는 부킹 · 익스피디아 둘만 실제 요율로 다시 계산한다(대표 결정 517 = 가, 2026-12-25 — 아래 RATES 한 곳). recon.js 바로 뒤에 불러온다(일일 · 월 정산이 같은 파일 — 원칙 4).
    - 웹베즈: 옛 모양(REFER · WRBTR · ARRIVAL)은 그대로 두고 예약 목록 모양을 더함. 번호 = "HTL-WBD-숫자"의 숫자.
    - 트래블로카: Net Fare = 예약표 금액(수수료를 다시 빼지 않음).
    - 에어비앤비: 지급 내역에서 「예약」 줄의 첫 「금액」(순입금)만. 한 예약이 여러 줄로 나뉘어 들어오면 더해 한 줄로.
@@ -79,8 +79,109 @@
       W.resNoCols = [sup ? "Supplier Ref" : "Confirmation"]; W.altResNoCols = W.altIdCols = [sup ? "Confirmation" : "Supplier Ref"];
       if (W.resNoCols[0] !== was) { E.parsePlatformFile(e); out.entry.rows = e.rows.length; }
     }
+    if (sciNo(e, bytes)) { out.alerts.push(SCI); return out; }
+    readExtra(e); bookingRate(e);
     return out;
   };
+
+  // 엑셀로 열었다 저장한 CSV는 긴 예약번호가 「2.02611E+13」처럼 바뀌어 서로 다른 예약이 같은 번호가 된다(2026-12-25 11월 실제 파일) → 한 줄이라도 있으면 그 파일은 맞추지 않는다. 모든 플랫폼 공통
+  //   엑셀 파일(xlsx · xls)의 숫자 칸은 값이 온전하므로(보이는 글자만 줄어듦) 글자로 적힌 칸만 본다
+  const SCI = "이 파일은 엑셀로 열었다 저장해 예약번호가 지워졌습니다 — 사이트에서 다시 받아 바로 올려 주세요";
+  function sciNo(e, bytes) {
+    const def = D[E.detectChannel(e.headers || [])] || D[e.channelType], bin = bytes[0] === 0x50 && bytes[1] === 0x4B || bytes[0] === 0xD0 && bytes[1] === 0xCF; if (!def || !e.idx) return false;
+    const ws = e.wb.Sheets[e.wb.SheetNames[0]], cols = def.resNoCols.map(c => e.idx[c]).filter(c => c !== undefined);
+    for (let r = e.headerRow + 1, z = G.XLSX.utils.decode_range(ws["!ref"]).e.r; r <= z; r++) for (const c of cols) { const x = ws[G.XLSX.utils.encode_cell({ r, c })]; if (x && /^\s*\d+(\.\d+)?E\+?\d+\s*$/i.test(String(x.t === "n" ? (bin ? "" : x.w) : x.v))) return true; }
+    return false;
+  }
+
+  // ---- 실제 수수료 요율(대표 결정 517 = 가) — 요율이 바뀌면 여기 한 줄만 더한다 ----
+  //   부킹: 파일의 「예약 날짜」로 정함(파일 「수수료율」 칸은 늘 18이라 쓰지 않음). 날짜를 못 읽으면 짐작하지 않고 예전처럼 파일 수수료 그대로
+  //   익스피디아: 가르는 칸이 없음 → 예약표 금액과 맞는 요율(앞 것 먼저). 둘 다 아니면 앞 것 기준의 차이로 남긴다
+  const BK = "부킹닷컴", EX = "익스피디아", WB = "웹베즈", RATES = { [BK]: [{ from: "", pct: 20.5 }, { from: "2026-11-01", pct: 19.69 }], [EX]: [18, 25] };
+  const net = (raw, pct) => Math.round(raw * (1 - pct / 100)), has = v => v !== null && v !== undefined, txt = v => (has(v) ? String(v).trim() : "");
+  const put = (r, pct) => { r.amount = net(r.rawAmount, pct); r.feePct = pct; r.feeDerived = "pct"; r.rate = pct; };
+  // 엔진 줄에는 없는 두 칸(부킹 「예약 날짜」 · 익스 「총지불금」)을 붙인다. 엔진과 같은 순서로 세고, 번호가 하나라도 어긋나면 붙이지 않는다
+  function readExtra(e) {
+    const def = D[e.channelType]; if (e.channelType !== BK && e.channelType !== EX || !e.idx || !def.signature.every(s => e.idx[s] !== undefined)) return;
+    const ws = e.wb.Sheets[e.wb.SheetNames[0]], col = names => { const n = names.find(x => e.idx[x] !== undefined); return n === undefined ? -1 : e.idx[n]; }, at = (r, c) => { const x = c < 0 ? null : ws[G.XLSX.utils.encode_cell({ r, c })]; return x ? x.v : null; };
+    const no = def.resNoCols.map(c => col([c])), c1 = e.channelType === BK ? col(["예약 날짜", "예약일"]) : col(["총지불금", "총 지불금"]), got = [];
+    for (let r = e.headerRow + 1, z = G.XLSX.utils.decode_range(ws["!ref"]).e.r; r <= z; r++) { const v = no.map(c => txt(at(r, c))).find(Boolean); if (v) got.push([v, at(r, c1)]); }
+    if (got.length !== e.rows.length || got.some((g, i) => g[0] !== e.rows[i].resNoFull)) return;
+    e.rows.forEach((x, i) => { const v = got[i][1]; if (e.channelType === EX) x.paid = E.parseAmount(v); else { const d = E.excelSerialToDate(v); x.booked = d ? d.toISOString().slice(0, 10) : ""; } });
+  }
+  function bookingRate(e) {
+    if (e.channelType !== BK) return;
+    (e.rows || []).forEach(r => { if (r.cancelled || !has(r.rawAmount)) return; if (r.booked) { put(r, RATES[BK].filter(x => x.from <= r.booked).pop().pct); r.feeDerived = "none"; } else r.noRate = true; });
+  }
+  // 익스: 예약번호마다 예약표 금액(칸 합)과 맞는 요율. 허용 폭은 엔진이 요율 계산에 이미 쓰는 것(pctRoundEps)뿐
+  const isoD = d => (d && d.toISOString ? d.toISOString().slice(0, 10) : String(d || "").slice(0, 10)), nos = r => [...new Set([r.resNo, r.resNoFull].concat(r.altIds || []).filter(has).map(E.normKey).filter(Boolean))];
+  let IDX = null; const index = () => { IDX = new Map(); (E.state().sheetCells || []).forEach(c => { const k = c.reservationNo ? E.normKey(c.reservationNo) : ""; if (k) (IDX.get(k) || IDX.set(k, []).get(k)).push(c); }); };   // 계산할 때마다 새로
+  const cellsFor = rows => {
+    if (!IDX) index(); const all = E.state().sheetCells || [], own = [...new Set([].concat(...[...new Set([].concat(...rows.map(nos)))].map(k => IDX.get(k) || [])))];
+    if (!own.length) return { own, more: own };
+    // 이어지는 칸(번호 없이 금액만) — 같은 방 · 그 숙박 기간 안
+    const rm = new Set(own.map(c => E.normRoom(c.room))), a = rows.map(r => r.checkin).filter(Boolean).sort()[0], b = rows.map(r => r.checkout).filter(Boolean).sort().pop();
+    return { own, more: own.concat(a && b ? all.filter(c => !c.reservationNo && Number(c.amount) && rm.has(E.normRoom(c.room)) && isoD(c.date) > a && isoD(c.date) < b) : []) };
+  };
+  const sum = (L, f) => L.reduce((s, x) => s + (Number(f(x)) || 0), 0), eps = (rows, n, tol) => Math.max(tol || 0, sum(rows, r => E.pctRoundEps(Object.assign({}, r, { feeDerived: "pct" })))) + Math.max(0, n - 1);
+  const near = (cells, rows, f, tol) => cells.length > 0 && Math.abs(sum(cells, c => c.amount) - sum(rows, f)) <= eps(rows, cells.length, tol);
+  function groups() {
+    const by = new Map(); E.state().platformFilesData.forEach(e => { if (e.channelType !== EX && e.channelType !== BK && e.channelType !== WB || e.needsPassword) return; (e.rows || []).forEach(r => { if (r.cancelled || r.__dupOf || !has(r.rawAmount)) return; const k = e.channelType + "|" + E.normKey(r.resNo); (by.get(k) || by.set(k, { ch: e.channelType, rows: [] }).get(k)).rows.push(r); }); });
+    return [...by.values()];
+  }
+  // 예약표에서 번호로 못 찾은 예약(메모 번호가 틀리거나 없음): 체크인 날 같은 플랫폼 칸 가운데 금액이 가장 가까운 것과의 차이(max 안에서만, 없으면 0). 번호가 다른 확정 예약의 것인 칸은 뺀다
+  function lone(ch, r, max) {
+    const own = new Set(); groups().forEach(g => g.ch === ch && g.rows.forEach(x => nos(x).forEach(k => own.add(k))));
+    const L = (E.state().sheetCells || []).filter(c => r.checkin && isoD(c.date) === r.checkin && E.findChannelDef(c.channel) === ch && Number(c.amount) && !(c.reservationNo && own.has(E.normKey(c.reservationNo)))).map(c => Number(c.amount) - r.amount).filter(d => Math.abs(d) <= max).sort((a, b) => Math.abs(a) - Math.abs(b)); return L.length ? L[0] : 0;
+  }
+  function expediaRate(tol) {
+    index();
+    // 부킹은 요율이 정확해 엔진의 요율 허용 폭(0.02%)을 쓰지 않는다(feeDerived none = 0원). 1원은 직원이 끝수를 올렸는지 내렸는지뿐이라 예약표 쪽 끝수를 따르고, 그 수를 센다(rateSum ends)
+    //   웹베즈(수수료를 다시 빼지 않는 파일)도 같은 1원 규칙(2026-12-25 11월 실제 자료)
+    groups().filter(g => g.ch === WB || g.ch === BK && g.rows.every(r => has(r.rate))).forEach(({ ch, rows }) => { rows.forEach(r => { if (ch === WB) { if (r.amt0 === undefined) r.amt0 = r.amount; r.amount = r.amt0; } else r.amount = net(r.rawAmount, r.rate); r.snap = 0; }); const C = cellsFor(rows), p = sum(rows, r => r.amount), d = [C.own, C.more].map(L => (L.length ? sum(L, c => c.amount) - p : NaN)).find(v => v && Math.abs(v) < 1.0001); if (d) { rows[0].amount += d; rows[0].snap = d; } else if (!C.own.length) rows.forEach(r => { const v = lone(ch, r, 1.00005); if (v && Math.abs(v) < 1.0001) { r.amount += v; r.snap = v; } }); });
+    groups().filter(g => g.ch === EX).forEach(({ rows }) => {
+      const C = cellsFor(rows), at = p => r => net(r.rawAmount, p), P = RATES[EX];
+      let pct = P.find(p => near(C.own, rows, at(p), tol) || near(C.more, rows, at(p), tol));
+      if (pct === undefined && C.own.length > 1) pct = P.find(p => C.own.some(c => rows.some(r => near([c], [r], at(p), tol))));   // 두 방에 같은 번호 등 — 칸 하나와 줄 하나
+      if (pct === undefined && !C.own.length) { const L = (E.state().sheetCells || []).filter(c => E.findChannelDef(c.channel) === EX && rows.some(r => r.checkin && isoD(c.date) === r.checkin)); pct = P.find(p => L.some(c => rows.some(r => near([c], [r], at(p), tol)))); }   // 예약표에 번호가 없거나 다름 — 체크인 날 같은 플랫폼 칸
+      rows.forEach(r => { put(r, pct === undefined ? P[0] : pct); r.snap = 0; });
+      if (pct !== undefined && C.own.length) { const p = sum(rows, r => r.amount), d = [C.own, C.more].map(L => sum(L, c => c.amount) - p).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; if (Math.abs(d) <= eps(rows, C.more.length, tol)) rows[0].snap = d; } else if (pct !== undefined) rows.forEach(r => { r.snap = lone(EX, r, eps([r], 1, tol)); });
+    });
+  }
+  // 요율로 정한 예약은 메모 「결제 − 계좌이체」보다 요율을 먼저 본다(Ops 11기 답 3): 일일 대조에 넘기는 메모 사본에서만 그 낱말을 못 읽게 한다. 예약표 칸(sheetCells)의 메모는 그대로라 아래 rateNote가 읽는다
+  const PAY = /계좌이체|수수료 및 기타 비용|Expedia Group 수수료|총 지불금|Expedia Collect/g;
+  function rateFirst(rows) {
+    const ids = new Set(); groups().forEach(g => g.rows.forEach(r => { if (has(r.rate)) nos(r).forEach(n => ids.add(n)); }));
+    return ids.size ? rows.map(x => (x.comment && ids.has(E.normKey(x.reservationNo)) ? Object.assign({}, x, { comment: String(x.comment).replace(PAY, m => m[0] + "\u2060" + m.slice(1)) }) : x)) : rows;
+  }
+  // 요율과 안 맞는 예약에 붙이는 말: 메모 금액 · 총지불금과는 맞는지(요율이 또 바뀐 것을 처음 알아채는 자리). 맞아도 정상으로 넘기지 않는다
+  //   at = { rooms, ci, co }: 번호로 칸을 못 찾으면(오기입) 같은 방 · 숙박 기간 · 같은 플랫폼 칸으로
+  function rateNote(ch, no, tol, at) {
+    const K = E.findChannelDef(ch) || ch, k = E.normKey(no), g = k && K !== WB && groups().find(x => x.ch === K && x.rows.some(r => nos(r).includes(k))); if (!g) return "";
+    const none = g.rows.some(r => r.noRate), C = cellsFor(g.rows), o = at || {}, rm = (o.rooms || []).map(x => E.normRoom(x));
+    if (!C.own.length && rm.length && o.ci) C.own = C.more = (E.state().sheetCells || []).filter(c => { const d = isoD(c.date); return rm.includes(E.normRoom(c.room)) && (d === o.ci || d > o.ci && d < (o.co || o.ci)) && (E.findChannelDef(c.channel) || c.channel) === K; });
+    const NO = "예약일 없음 — 요율 못 정함(파일 수수료로 계산)"; if (!C.own.length) return none ? NO : "";
+    let cm = null; C.own.some(c => (cm = E.cmPayOf(c.rawComment, K))); const s = [sum(C.own, c => c.amount), sum(C.more, c => c.amount)], raw = sum(g.rows, r => r.rawAmount), n = cm && (cm.f !== null ? Math.round(raw) - cm.f : cm.n), ok = v => s.some(x => Math.abs(x - v) <= Math.max(1, tol || 0) + C.more.length - 1);
+    // 요율을 못 정한 부킹 줄은 예전 그대로: 일일은 메모, 월은 파일 수수료 — 월 줄에 그 사정을 적는다(settle/daily.js가 「그 기준으로는 맞음」을 읽음)
+    if (none) return NO + (cm ? " · 일일 정산은 메모 계좌이체(실제 수수료) 기준 — 그 기준으로" + (ok(n) ? "는 맞음" : "도 다름") : "");
+    if (cm && ok(n)) return "요율 다름 · 메모 금액과는 맞음";
+    return g.rows.every(r => has(r.paid)) && ok(sum(g.rows, r => r.paid)) ? "요율 다름 · 총지불금과는 맞음" : "";
+  }
+  // 저장 열쇠에 더하는 표시: 요율을 바꾸면 같은 파일을 다시 올려도 옛 판정을 「이미 저장됨」으로 두지 않고 새로 남긴다(부킹 · 익스 파일이 있을 때만)
+  const sign = files => ((files || []).some(f => f.channel === BK || f.channel === EX) ? ["fee:" + JSON.stringify(RATES)] : []).concat((files || []).some(f => f.channel === WB) ? ["end:1"] : []);
+  // 엔진 글의 "부킹닷컴은 예약건마다 실제 수수료율이 달라 …"는 이제 맞지 않는 말
+  const tidy = t => String(t || "").replace(/ — 부킹닷컴은 예약건마다 실제 수수료율이 달라[^·/|]*?재확인 필요/g, "");
+  // 요율 한 줄(「계산 기준」): 25%로 맞춘 예약은 늘 센다 — 파일에 가르는 칸이 없어 직원이 요율을 잘못 적어도 맞게 보이기 때문. keep(줄) = 그 화면 범위
+  function rateSum(keep) {
+    const o = { n25: 0, v25: 0, noRate: 0, ends: 0, endV: 0 }; groups().forEach(g => { const L = g.rows.filter(keep || (() => true)); if (!L.length) return; o.noRate += L.filter(r => r.noRate).length; { const d = sum(L, r => Math.abs(r.snap || 0)); if (d) { o.ends++; o.endV += d; } } if (g.ch === EX && L[0].rate !== RATES[EX][0]) { o.n25++; o.v25 += sum(L, r => r.amount); } }); return o;
+  }
+  // 끝수만 다르다고 본 예약의 크기(번호 → 원) — 차이 풀이(settle/cover.js)가 「설명 안 됨」 대신 「허용차 안 차이」로 적는다
+  const snaps = () => { const m = new Map(); groups().forEach(g => { const d = Math.abs(sum(g.rows, r => r.snap || 0)); if (d) g.rows.forEach(r => nos(r).forEach(k => m.set(k, d))); }); return m; };
+  //   ends = 끝수가 다른데 맞다고 본 예약(부킹 1원, 익스는 엔진의 요율 허용 폭) — 숨은 허용이 없게 늘 센다. endV = 크기의 합
+  // 화면에 늘 보이는 한 줄: 25%는 파일에 적힌 값이 아니라 예약표에 맞춰 고른 추정(원칙 8). 없으면 빈칸
+  const est25 = o => (o && o.n25 ? `익스피디아 ${o.n25}건은 수수료 ${RATES[EX][1]}%로 맞춘 추정입니다` : "");
+  const rateText = o => { const b = RATES[BK], l = b[b.length - 1]; return `수수료 부킹 ${l.pct}%(${+l.from.slice(5, 7)}/${+l.from.slice(8)} 예약부터) · ${b[b.length - 2].pct}%(그 전), 익스피디아 ${RATES[EX].join("% · ")}%` + (o ? ` · 익스 ${RATES[EX][1]}% 예약 ${o.n25}건 ${Math.round(o.v25).toLocaleString("ko-KR")}원` + ` · 끝수만 달라 맞다고 본 예약 ${o.ends}건 합 ${Math.round(o.endV).toLocaleString("ko-KR")}원` + (o.noRate ? ` · 예약일 없는 부킹 ${o.noRate}줄은 파일 수수료로` : "") : ""); };
+
   // 엔진의 예약번호 찾기는 에어비앤비 코드(HM…)를 모른다 → 메모에 올린 파일의 코드가 실제로 적혀 있으면 그 번호로(없는 번호를 지어내지 않음). 예약표 파일 · 연동 자료 모두
   function airCells(rows) {
     const s = E.state(), codes = new Set(); s.platformFilesData.forEach(e => { if (e.channelType === "에어비앤비") (e.rows || []).forEach(r => codes.add(String(r.resNoFull).toUpperCase())); });
@@ -93,8 +194,16 @@
     });
     if (k) E.setInputs({});   // 월 대조의 칸 목차를 다시 만들게
   }
+  // 익스 파일에는 번호가 둘(「예약 ID」 · 「확인 번호」)이고 예약표 메모에는 어느 쪽이든 적힌다 → 메모의 번호가 하나라도 파일의 한 예약과 같으면 그 예약 번호로 본다(여러 예약과 같으면 손대지 않음)
+  function expediaCells(rows) {
+    const s = E.state(), by = new Map(); s.platformFilesData.forEach(e => { if (e.channelType === EX) (e.rows || []).forEach(r => nos(r).forEach(k => { const a = by.get(k) || by.set(k, new Set()).get(k); a.add(String(r.resNo)); })); }); if (!by.size) return;
+    const at = (d, r) => isoD(d) + "|" + r, R = new Map((rows || []).map(x => [at(x.date, x.room), x])), one = ks => { const o = new Set(); ks.forEach(k => (by.get(k) || []).forEach(n => o.add(n))); return o.size === 1 ? [...o][0] : ""; }; let n = 0;
+    s.sheetCells.forEach(c => { if (E.findChannelDef(c.channel) !== EX) return; const k = c.reservationNo ? E.normKey(c.reservationNo) : "", no = k && by.has(k) ? one([k]) : one(String(c.rawComment || "").match(/\d{7,}/g) || []); if (!no || k === E.normKey(no)) return;
+      c.reservationNo = no; n++; const x = R.get(at(c.date, c.room)); if (x) x.reservationNo = no; else if (rows) rows.push({ date: c.date, room: c.room, amount: c.amount, channel: c.channel, reservationNo: no, nonOta: c.nonOta, comment: c.rawComment }); });
+    if (n) E.setInputs({});
+  }
   const day0 = E.runDay, mon0 = E.runMonth;
-  E.runDay = o => { airCells((o && o.sheetRows) || E.state().sheetRows); return day0(o); };
-  E.runMonth = (M, tol) => { airCells(null); return mon0(M, tol); };
-  G.SettlePlatDefs = { isAirbnb, airbnb };
+  E.runDay = o => { const L = (o && o.sheetRows) || E.state().sheetRows; airCells(L); expediaCells(L); expediaRate(o && o.tolerance); if (G.SettleWings) G.SettleWings.before(E, o && o.tolerance); return day0(Object.assign({}, o, { sheetRows: rateFirst(L) })); };
+  E.runMonth = (M, tol) => { airCells(null); expediaCells(null); expediaRate(tol); if (G.SettleWings) G.SettleWings.before(E, tol); return mon0(M, tol); };
+  G.SettlePlatDefs = { isAirbnb, airbnb, RATES, rateNote, rateSum, snaps, est25, rateText, tidy, sign };
 })(typeof window !== "undefined" ? window : globalThis);

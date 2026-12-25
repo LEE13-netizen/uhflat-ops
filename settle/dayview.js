@@ -17,15 +17,17 @@
   const gap = p => [kindOf(p)[0], (p.sheetAmount || 0) - (p.platformAmount || 0)];
 
   // 예약 한 줄. id = 줄 번호(화면 안에서 하나), notes = 이미 적은 특이사항 줄(html), src = 예약표 출처 글
+  //   o.wg = 윙스 결과(올렸을 때만) — 숙박을 세 자료로 보임(결정 519)
   function probLi(p, id, o) {
+    const WG = o.wg && G.SettleWings, w3 = WG ? WG.rowTxt(p, o.wg) : "";
     const A = G.SettleAudit, esc = A.esc, has = !!(o.notes || "");
-    const ev = A.evidence(["칸", "예약표", "플랫폼 파일", "차이"], [
+    const ev = A.evidence(["칸", "예약표", "플랫폼 파일", "차이"].concat(w3 ? ["윙스"] : []), [
       ["날짜", p.date, p.date, ""], ["객실", p.roomText || "—", p.roomText || "—", ""], ["예약번호 뒤 4자리", A.last4(p.resNo), A.last4(p.resNo), ""],
-      ["금액", won(p.sheetAmount), won(p.platformAmount), p.diff ? signWon(p.diff) : ""], ["판정", p.status, "", ""]],
-      o.src + " · " + (p.channel || "채널 없음") + " 파일 · 엔진 근거: " + G.SettleDaily.maskLong(p.reason));
-    return `<li data-i="${id}" class="pl-sub">
+      ["금액", won(p.sheetAmount), won(p.platformAmount), p.diff ? signWon(p.diff) : ""], ["판정", p.status, "", ""]].concat(w3 ? WG.evRows(p, o.wg) : []).map(x => (w3 ? x.concat(["", ""]).slice(0, 5) : x)),
+      o.src + " · " + (p.channel || "채널 없음") + " 파일 · 까닭: " + G.SettleDaily.maskLong(p.reason));
+    return `<li data-i="${id}" class="pl-sub${p.soft ? " soft" : ""}">
         <div class="av-row"><span class="c c1">└ ${esc(p.date.slice(5).replace("-", "/"))} · ${esc(p.roomText || "—")}</span><span class="c c2">${esc(kindOf(p)[0])}</span><span class="c c3">${esc(A.last4(p.resNo))}</span>
-          <span class="c why">예약표 ${won(p.sheetAmount)} ↔ 파일 ${won(p.platformAmount)}</span><span class="c r">${p.diff == null ? '<span class="q">—</span>' : p.diff ? `<span class="x">${signWon(p.diff)}</span>` : "0"}</span><span class="c fix">고칠 곳 <b>${esc(kindOf(p)[1])}</b></span></div>
+          <span class="c why">${p.sheetAmount == null && p.platformAmount == null && w3 ? "" : `예약표 ${won(p.sheetAmount)} ↔ 파일 ${won(p.platformAmount)}`}${w3}</span><span class="c r">${p.diff == null ? '<span class="q">—</span>' : p.diff ? `<span class="x">${signWon(p.diff)}</span>` : "0"}</span><span class="c fix">고칠 곳 <b>${esc(p.fix || kindOf(p)[1])}</b></span></div>
         ${o.notes || ""}
         <div class="av-li-act"><button type="button" class="btn" data-issue="${id}">${has ? "특이사항 더 적기" : "특이사항 남기기"}</button><span class="st" id="is${id}"></span><details><summary>근거 보기(양쪽 값)</summary>${ev}</details></div>
       </li>`;

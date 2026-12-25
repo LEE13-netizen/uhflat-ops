@@ -45,5 +45,45 @@
   const numWhy = (rooms, x, ys) => `돈은 맞고 예약번호만 다릅니다 — ${rooms.join(" · ")} 칸에 같은 번호(…${x})가 적혀 있는데 파일에는 …${[x].concat(ys).join(" · …")} ${ys.length + 1}건이 있습니다 → 예약표 메모에서 한 칸의 번호를 …${ys.join(" · …")}(으)로 고쳐 주세요`;
   const status = c => (c.problems ? "불일치 있음" : c.compared && clean(c) ? "정상 완료" : "확인 대기");
   const text = (c, unit) => (c && c.got ? `받은 줄 ${c.got} · 읽은 줄 ${c.read} · 못 읽은 줄 ${c.unread}` + (c.n ? " · " : "") : "") + (c && c.n ? `올린 ${unit === "예약" ? `파일의 이 달 예약 ${c.n}건` : `${c.n}줄(취소 제외)`} 중 ${c.ok}${unit === "예약" ? "건" : "줄"} 대조` + (c.no ? ` · ${c.no}${unit === "예약" ? "건" : "줄"} 못 함` : "") + (c.out ? ` · ${c.out}줄은 범위 밖(다른 달)` : "") : "");
-  G.SettleJudge = { paired, numWhy, verdict, same, clean, status, text, prevFile };
+  // 돈은 맞고 예약표 글자만 고칠 예약(2026-12-25 Ops 11기: 빨강은 돈이 다르거나 한쪽에만 있는 것만, 이런 줄은 주황). 정산을 막는 것은 같다 → { fix: 고칠 것 한마디 } 또는 null
+  //   일일: r = 엔진 줄, l4(번호) = 뒤 4자리
+  const has = v => v !== null && v !== undefined && v !== "", tail = (l4, v) => String(v || "").split(/\s*,\s*/).filter(Boolean).map(x => "…" + l4(x)).join(" · ");
+  // 두 번호를 나란히: 뒤 4자리가 같으면 다른 자리가 보일 때까지(6~8자리). 연동 자료의 다른 번호는 뒤 4자리만 알므로 그렇게 적는다
+  function pair(l4, a, b) {
+    const f = l4.full || l4, x = String(f(a) || ""), y = String(f(b) || ""); if (/,/.test(String(a)) || /,/.test(String(b)) || !x || !y || x.slice(-4) !== y.slice(-4)) return tail(l4, a) + " → " + tail(l4, b);
+    for (let n = 6; n <= 8; n++) if (x.length >= n && y.length >= n && x.slice(-n) !== y.slice(-n)) return `…${x.slice(-n)} → …${y.slice(-n)}`;
+    return `…${x.slice(-4)} → …${y.length > 4 ? y.slice(-8) : y}(뒤 4자리는 같고 앞자리가 다름)`;
+  }
+  function softDay(r, l4) {
+    const n = String(r.note || ""), t = String(r.basis || ""), s = r.sheetAmount, p = r.platformAmount, D = d => +String(d).slice(5, 7) + "/" + +String(d).slice(8, 10);
+    if (/^(취소건|시트미기재|플랫폼미확인|값불일치)$/.test(r.status) || /중복|취소|불일치|분할 의심/.test(n)) return null;
+    if (r.status !== "일치" && !(has(s) && has(p) && Math.abs(Number(s) - Number(p)) < 1)) return null;   // 「일치」 = 엔진이 예약 전체 금액이 맞다고 한 줄
+    if (r.__fix && Math.abs(Number(s) - Number(p)) < 1) return { fix: r.__fix };
+    if (r.status === "예약번호 고치기") return { fix: `메모 번호 ${tail(l4, r.resNo)} → ${tail(l4, (r.__res || []).join(","))}(한 칸만)` };
+    if (r.errKind === "예약번호 오기입" && has(r.sheetResNo)) return { fix: `메모 번호 ${pair(l4, r.sheetResNo, r.resNo)}` };
+    if (r.errKind === "예약번호 누락") return { fix: `메모에 예약번호 ${tail(l4, r.resNo)} 적기` };
+    let m = /시트엔 플랫폼이 "([^"]+)"/.exec(t); if (r.errKind && m) return { fix: `메모 플랫폼 ${m[1]} → ${r.channel}` };
+    if (/플랫폼명/.test(r.errKind || "")) return { fix: `메모에 플랫폼 ${r.channel} 적기` };
+    m = /^\[채널 오기입 의심\] 시트 코멘트엔 "([^"]+)".*?"([^"]+)" 채널 DB/.exec(t); if (m) return { fix: `메모 플랫폼 ${m[1]} → ${m[2]}` };
+    const e = r.stayErr; if (e) return { fix: `날짜 · 박수 확인: 예약표 ${D(e.sci)} ${e.sn}박 · 파일 ${D(e.pci)} ${e.pn}박` };
+    return { fix: "" };
+  }
+  //   월: r = 엔진 줄. 두 달로 나눈 금액만 다르고 합은 맞는 예약도 여기
+  function softMonth(r, l4) {
+    if (r.status === "NUM") return { fix: r.fixTxt || "" };
+    if (r.kind !== "unit" || r.cancelled || !/^(INFO|MANUAL|SPLIT|SPLIT_ERR|ZERO)$/.test(r.status) || !has(r.Stot) || !has(r.P) || Math.abs(r.Stot - r.P) > (r.tolU || 0) + 0.5) return null;
+    if (/^SPLIT/.test(r.status)) return { fix: "달마다 나눈 금액만 확인" };
+    const sp = r.u && r.u.secondPass, T = (r.issues || []).map(i => String(i.msg || "")).join("\n"); let m;
+    if (sp && sp.kind === "diff" && sp.sheetRes) return { fix: `메모 번호 ${pair(l4, sp.sheetRes, r.resNo)}` };
+    if (sp && sp.kind === "weak") return { fix: `메모에 예약번호 ${tail(l4, r.resNo)} 적기` };
+    if ((m = /시트 채널 표기 "([^"]+)" ↔ 플랫폼 파일 "([^"]+)"/.exec(T))) return { fix: `메모 플랫폼 ${m[1]} → ${m[2]}` };
+    if ((m = /체크인 날짜 불일치 — 시트 (\S+) ↔ 플랫폼 (\S+)/.exec(T))) return { fix: `체크인 확인: 예약표 ${m[1].slice(5).replace("-", "/")} · 파일 ${m[2].slice(5).replace("-", "/")}` };
+    if ((m = /표기는 \S+ \((\d+)박\) ↔ 플랫폼 \S+ \((\d+)박\)/.exec(T))) return { fix: `박수 확인: 예약표 ${m[1]}박 · 파일 ${m[2]}박` };
+    return { fix: "" };
+  }
+  // 월 엔진은 번호가 다르고 이름도 못 찾으면 한 예약을 「파일에만」 · 「예약표에만」 두 줄로 낸다. 일일이 같은 방 · 같은 날 · 같은 금액의 번호 오기입으로 찾았으면(q) 그 예약표 쪽 줄(p)은 같은 예약
+  const twin = (q, p) => !!q.soft && !!q.rno && q.date === p.checkin && nums(q.room).join() === nums(p.rooms).join() && Math.abs((q.sheetAmount || 0) - (p.sheet || 0)) < 1;
+  // 불일치 수를 돈 문제와 표기로 나눈 한마디 → { hard, soft, text }
+  const tally = list => { const S = (list || []).filter(p => p.soft), soft = S.length, hard = (list || []).length - soft, w = S.filter(p => p.wings || p.wname).length; return { hard, soft, text: [hard ? `불일치 ${hard}건` : "", soft ? "금액은 맞음" : "", soft - w ? `예약표 고칠 것 ${soft - w}건` : "", w ? `윙스 고칠 것 ${w}건` : ""].filter(Boolean).join(" · ") }; };
+  G.SettleJudge = { softDay, softMonth, twin, tally, paired, numWhy, verdict, same, clean, status, text, prevFile };
 })(typeof window !== "undefined" ? window : globalThis);

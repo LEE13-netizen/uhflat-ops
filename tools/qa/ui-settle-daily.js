@@ -64,11 +64,11 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
   }));
   const wn = n => Math.round(n).toLocaleString('ko-KR') + '원';
   { const s1 = await stepTxt(), btn = await pg.evaluate(() => [...document.querySelectorAll('#probs button')].map(x => x.textContent.trim()));
-    const after = got.probs ? /불일치 \d+건 확인/.test(s1.t) && /\[특이사항 남기기\]/.test(s1.now) && btn.includes('특이사항 남기기') : /정상 완료/.test(s1.t) && /할 일 없음/.test(s1.t);
+    const after = got.probs ? /고칠 예약 \d+건 확인/.test(s1.t) && /\[특이사항 남기기\]/.test(s1.now) && btn.includes('특이사항 남기기') : /정상 완료/.test(s1.t) && /할 일 없음/.test(s1.t);
     rec('다음 할 일 줄(일일): 처음 = ① 파일 올리기(지금) → 결과 뒤 = 불일치면 ③ 줄마다 [특이사항 남기기](화면에 있는 단추만) · 정상이면 할 일 없음', /^다음 할 일: ① 예약표 \+ 플랫폼 파일을 한 번에 올리기/.test(step0.t) && /① 예약표/.test(step0.now) && after && !/마감|잠금|내려받기/.test(s1.t), `${step0.t.slice(0, 60)} | ${s1.t.slice(0, 80)} | now: ${s1.now}`); }
   rec('새 화면: 두 파일을 한 번에 올리면 예약표 · 플랫폼으로 알아봄', got.files.length === 2 && /예약표/.test(got.files[0]) && /아고다 1건/.test(got.files[1]), got.files.join(' | '));
   rec('새 화면: 큰 숫자(예약표 · 플랫폼 합계)가 원본 채널별 집계와 같음', got.sheet === wn(want.s) && got.plat === wn(want.p), `${got.sheet} / ${got.plat} (원본 ${wn(want.s)} / ${wn(want.p)})`);
-  rec('새 화면: 불일치 건수가 원본(기간 안 불일치 · 확인 필요 줄)과 같음', got.probs === want.bad && (want.bad ? /불일치 \d+건/.test(got.verdict) : /정상 완료/.test(got.verdict)), `${got.probs}건 · ${got.verdict}`);
+  rec('새 화면: 불일치 건수가 원본(기간 안 불일치 · 확인 필요 줄)과 같음', got.probs === want.bad && (want.bad ? /(불일치|예약표 고칠 것) \d+건/.test(got.verdict) : /정상 완료/.test(got.verdict)), `${got.probs}건 · ${got.verdict}`);
   rec('새 화면: 기간은 파일에서(입력 칸 0)', got.period.includes(want.from) && got.period.includes(want.to), got.period);
   { const dc = await pg.evaluate(async () => { const q = () => [...document.querySelectorAll('#dBad .chip')], b = q(); if (!b.length) return null; const i = b.length > 1 ? 1 : 0, want = b[i].dataset.d; b[i].click(); await new Promise(r => setTimeout(r, 300)); return { want, cur: q().filter(x => x.getAttribute('aria-current') === 'date').map(x => x.dataset.d), day: (document.querySelector('.card input[type=date]') || {}).value }; });
     rec('「확인 남은 날」: 지금 보는 날 하나만 표시(2026-12-23 결정 481 묶음)', !!dc && dc.cur.length === 1 && dc.cur[0] === dc.want, JSON.stringify(dc)); }

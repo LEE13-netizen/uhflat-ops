@@ -22,7 +22,7 @@
   function line(a, items) {
     const P = parts(a, items), K = lackLine(a, items); if (!P) return K;
     const segs = P.list.map(e => `${esc(e.k)}${e.n ? ` ${e.n}건` : ""} ${sign(e.v)}`).concat(P.rest ? [`<b class="xp-rest">설명 안 됨 ${sign(P.rest)}</b>`] : []);
-    return `<li class="pl-xp"><span>차이 ${sign(P.diff) || "0원"} = ${segs.join(" + ") || "—"}</span>${P.rest ? `<span class="sub">설명 안 됨 = 엔진이 예약 줄로 보이지 못한 차이(허용차 안 작은 차이 · 대조하지 않은 줄 등) — 아래 예약 근거 · 플랫폼 파일 확인</span>` : ""}</li>` + K;
+    return `<li class="pl-xp"><span>차이 ${sign(P.diff) || "0원"} = ${segs.join(" + ") || "—"}</span>${P.rest ? `<span class="sub">설명 안 됨 — 아래 예약의 근거와 플랫폼 파일을 확인하세요</span>` : ""}</li>` + K;
   }
   // 「대조 못 함」 칸의 까닭(차이에는 들어 있지 않음)
   function lackLine(a, items) {

@@ -171,8 +171,8 @@
     if ((res.norec || []).length) c.push({ k: "norec", t: "어제 청소를 마쳤다는 OPS 기록이 없어 「객실청소」로 넣은 방 — 이미 마친 방이면 어제 청소표(12행 머리글부터)를 붙여 넣으면 완료 칸으로 다시 판단합니다", rooms: res.norec.map(no) });
     const inRows = new Set(rows.map(x => x.id)), lost = Object.keys(fixed).filter(id => !inRows.has(id) && P[id]).map(no);
     if (lost.length) c.push({ k: "memo-lost", t: "고정 메모가 있는데 내일 청소 줄이 없는 방 — 필요하면 시트에 직접 옮기세요", rooms: lost });
-    if (res.cycled.length) info.push({ k: "cycle", t: "전체재실 주기를 마지막 실제 전체재실 날 기준으로 다시 잡음(결정 199)", rooms: res.cycled.map(no) });
-    if (res.carried.length) info.push({ k: "carry", t: "어제 전체재실을 마쳤다는 기록이 없어 내일도 전체재실(결정 177)", rooms: res.carried.map(no) });
+    if (res.cycled.length) info.push({ k: "cycle", t: "전체재실 주기를 마지막 실제 전체재실 날 기준으로 다시 잡음", rooms: res.cycled.map(no) });
+    if (res.carried.length) info.push({ k: "carry", t: "어제 전체재실을 마쳤다는 기록이 없어 내일도 전체재실", rooms: res.carried.map(no) });
     return { checks: c, info };
   }
   const tally = rows => { const n = { 객실청소: 0, 재실청소: 0, 전체재실: 0, 준비완료: 0 }; (rows || []).forEach(x => { if (x.kind in n) n[x.kind]++; }); return n; };

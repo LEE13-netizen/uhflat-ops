@@ -23,6 +23,7 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   await libs(ctx); await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
+  await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { const d = document.getElementById('cmpOld'); if (d) d.open = true; }));   // 결정 519: 예전 대조는 접혀 있음 — 이 시험은 펼친 상태
   const pg = await ctx.newPage(); const log = [];
   pg.on('console', m => log.push(m.text())); pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200)));
   pg.on('dialog', d => { log.push('dialog: ' + d.message()); d.dismiss(); });
@@ -48,7 +49,7 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   const put = async (bytes, name, fold) => { await pg.evaluate(async ([b2, n]) => { await window.__settleDbTake([new File([new Uint8Array(b2)], n)]); }, [bytes, name || 'wings-dec.xlsx']); if (!fold) { await pg.waitForTimeout(300); await openRc(); } };
   await put(wings, null, true); await pg.waitForSelector('#rcCard:not([hidden]) .verdict', { timeout: 15000 }).catch(() => {});
   { const f = await pg.evaluate(() => ({ btn: !document.getElementById('rcMore').hidden, txt: document.getElementById('rcMore').textContent, fold: document.getElementById('rcFold').hidden, verdict: !!document.querySelector('#rcVerdict .verdict'), h: document.documentElement.scrollHeight }));
-    rec('(12/16 대표 지적) 틀린 줄 전체 목록은 기본 접힘 — 판정 한 줄은 보이고 [틀린 줄 전체 펼치기 (4건 · 날짜별은 아래에서)]', f.btn && f.fold && f.verdict && /틀린 줄 전체 펼치기 \(4건 · 날짜별은 아래에서\)/.test(f.txt), JSON.stringify(f));
+    rec('(12/16 대표 지적) 틀린 줄 전체 목록은 기본 접힘 — 판정 한 줄은 보이고 [틀린 줄 전체 펼치기 (4건 · 날짜별은 위에서)]', f.btn && f.fold && f.verdict && /틀린 줄 전체 펼치기 \(4건 · 날짜별은 위에서\)/.test(f.txt), JSON.stringify(f));
     await openRc(); await pg.waitForTimeout(200);
     const f2 = await pg.evaluate(() => ({ fold: document.getElementById('rcFold').hidden, txt: document.getElementById('rcMore').textContent, h: document.documentElement.scrollHeight }));
     rec('[펼치기] → 지금처럼 전체 목록 · 단추는 [접기]', !f2.fold && /접기/.test(f2.txt) && f2.h > f.h, JSON.stringify({ before: f.h, after: f2.h, txt: f2.txt })); }
@@ -57,7 +58,7 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
     res: !document.getElementById('resCard').hidden, steps: document.getElementById('steps').textContent.replace(/\s+/g, ' ') }));
   rec('윙스만 올려도 대조 + 16열 변환 카드가 바로 나옴(예약표 파일 없이, 2026-12-17 대표 지시)', v1.res && v1.lines.length > 0, `변환 카드 ${v1.res ? '보임' : '숨김'} · 줄 ${v1.lines.length}`);
   rec('판정 한 줄 = 틀린 줄 4건 + 종류별 수', /틀린 줄 4건/.test(v1.verdict) && /누락 1 · 날짜 · 박수 1 · 객실 1 · 상태 1/.test(v1.verdict), v1.verdict);
-  rec('제목 · 기준 줄(목록 반영 시각 · 입실 범위 · 윙스 파일)', /② 틀린 줄\(윙스 ↔ 예약표\) · 12월/.test(v1.title) && /기준: 예약표\(OPS 반영 /.test(v1.base) && !/OPS 전체 고객 목록/.test(v1.base) && /wings-dec\.xlsx/.test(v1.base), v1.title + ' | ' + v1.base);
+  rec('제목 · 기준 줄(목록 반영 시각 · 입실 범위 · 윙스 파일)', /^틀린 줄\(윙스 ↔ 예약표\) · 12월/.test(v1.title) && /기준: 예약표\(OPS 반영 /.test(v1.base) && !/OPS 전체 고객 목록/.test(v1.base) && /wings-dec\.xlsx/.test(v1.base), v1.title + ' | ' + v1.base);
   { const bl = await pg.evaluate(() => (document.getElementById('rcBasis') || {}).textContent || '');
     rec('(12/22) 짝 맞춘 근거 한 줄 = OTA번호 칸 · OTA번호 같음 n · 윙스 자체 번호 · 방 · 입실일만', /OTA번호 있는 줄 6\/6/.test(bl) && /OTA번호 같음 4/.test(bl) && /윙스 자체 번호 같음 0/.test(bl), bl); }
   rec('묶음 순서 = 누락 → 날짜 · 박수 → 객실 → 상태', v1.groups.join(',') === '누락,날짜 · 박수,객실,상태', v1.groups.join(','));
@@ -67,13 +68,16 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   rec('다음 할 일: 복사가 먼저 → 틀린 줄 4건 확인(2026-12-22 대표 지시, 예약표 파일 다시 올리기 안내 없음)', /날짜별 DB 복사/.test(v1.steps) && /틀린 줄 4건 확인/.test(v1.steps) && !/예약표 파일도 함께 올리기/.test(v1.steps), v1.steps.slice(0, 120));
   // [2026-12-17 진단 6 · 7] 맨 위 검정 한 줄 · 이름("예약표" · "틀린 줄") · 카드 순서 = 단계 순서(① 올리기 → ② 틀린 줄 → ③ 날짜별 · 복사)
   { const L = await pg.evaluate(() => { const vis = e => e && !e.hidden && e.offsetParent !== null; const lead = document.querySelector('main .lead');
-      const cards = [...document.querySelectorAll('main > section.card')].filter(vis).map(e => (e.querySelector('h2') || {}).textContent || '');
+      const cards = [...document.querySelectorAll('main > section.card, #cmpOld > section.card')].filter(vis).map(e => (e.querySelector('h2') || {}).textContent || '');
       const txt = document.querySelector('main').innerText;
       return { first: document.querySelector('main').firstElementChild === lead, lead: lead ? lead.innerText.replace(/\s+/g, ' ') : '', steps: !!(lead && lead.querySelector('#steps')), bg: lead ? getComputedStyle(lead).backgroundColor : '', fg: lead ? getComputedStyle(lead).color : '', cards, old: /불일치|어긋남|OPS 전체 고객 목록|WINGS 대조|16열/.test(txt) }; });
     rec('(진단 6 · 12/18 설명 없애기) 맨 위 검정 칸 = 단계 ①②③만(설명 문장 없음) · 화면 글에 옛 이름(불일치 · 어긋남 · OPS 전체 고객 목록 · WINGS 대조 · 16열) 없음',
       L.first && !/맞대어|DB 시트용/.test(L.lead) && L.steps && /① 윙스 파일/.test(L.lead) && L.bg !== L.fg && !L.old, JSON.stringify(L).slice(0, 400));
     const ix = k => L.cards.findIndex(t => t.startsWith(k));
-    rec('(진단 7) 카드 순서 = ① 윙스 파일 올리기 → ② 틀린 줄 → ③ 날짜별 명단 · 복사 → 16칸 명단 전체 · 엑셀', ix('① 윙스') >= 0 && ix('① 윙스') < ix('② 틀린 줄') && ix('② 틀린 줄') < ix('③ 날짜별') && ix('③ 날짜별') < ix('16칸 명단 전체'), L.cards.join(' | ')); }
+    const od = ['① 윙스', '날짜별 DB 복사', '날짜별 명단', '16칸 명단 전체', '틀린 줄'].map(ix); rec('(결정 519) 카드 순서 = ① 윙스 파일 올리기 → 날짜별 DB 복사 → 날짜별 명단 → 16칸 명단 전체 → (접힘) 예전 대조', od.every((v, i) => v >= 0 && (!i || v > od[i - 1])), L.cards.join(' | ')); }
+  // [2026-12-25 결정 519] 처음에는 예전 대조가 접혀 있고, 날짜별 명단에도 틀린 줄(빨강)이 섞이지 않음 · 예약 검수는 일일 정산으로 안내
+  { const go = o => pg.evaluate(async o => { document.getElementById('cmpOld').open = o; await new Promise(r => setTimeout(r, 150)); const T = q => document.querySelector(q).textContent.replace(/\s+/g, ' '), a = document.querySelector('#toDay a'); return { t: T('#steps') + T('#dts') + T('#dVerdict') + T('#dBody') + T('#dateSub'), red: document.querySelectorAll('#dBody .dbad').length, sees: document.getElementById('rcVerdict').checkVisibility({ contentVisibilityAuto: true }), sum: document.querySelector('#cmpOld summary').checkVisibility(), to: a.href, say: T('#toDay') }; }, o);
+    const c = await go(false); await pg.screenshot({ path: `${process.env.S || '.'}/shots/settle-dblist.png`, fullPage: true }).catch(() => {}); const o = await go(true); rec('(결정 519) 접으면 틀린 줄 말 · 빨간 줄이 없고 일일 정산 안내, 펼치면 예전 그대로', !/틀린 줄/.test(c.t) && !c.red && c.sum && /\/settle\/$/.test(c.to) && /일일 정산/.test(c.say) && /틀린 줄 4건/.test(o.t) && o.red > 0, JSON.stringify([c.t.slice(0, 160), o.red])); }
   // [2026-12-15 결정 248~250] 날짜별 명단: 체크인 날짜마다 본관 · 신관 · 어긋남, 처음 고른 날 = 어긋남 있는 첫 날(12/1), 이름 없음(예약번호 뒤 4자리만)
   { const d = await pg.evaluate(() => window.__settleDbDays && window.__settleDbDays());
     const ui = await pg.evaluate(() => ({ shown: !document.getElementById('dateCard').hidden, chips: [...document.querySelectorAll('#dts .dt')].map(b => b.innerText.replace(/\s+/g, ' ').trim()), sel: (document.querySelector('#dts .dt[aria-pressed="true"]') || {}).dataset?.dt,

@@ -272,7 +272,7 @@
       out.book = book;
       const fc = out.files.filter(f => f.kind === "platform" && f.channel).map(f => keyOf(f.channel)), pl = [];
       platEach((row, dk, k, a) => pl.push({ res: [row.resNo, row.resNoFull].filter(Boolean).map(E.normKey), d: dk, ch: k, a, bld: platB(row) }), true);
-      const C = G.SettleCover.daily({ parts: book, recon, rg, chKey: c => E.findChannelDef(c) || c, gapCh: keyOf, resBld, kindOf, prev: G.SettleJudge && G.SettleJudge.prevFile ? b => { const q = { ci: b.ad, room: b.rooms[0], ch: b.ch, M: b.ad.slice(0, 7), parts: book, chKey: c => E.findChannelDef(c) || c }; return !!G.SettleJudge.prevFile(q) && !!q.sure; } : null, plat: pl, fileChs: fc, tol: tolerance || 0, normKey: E.normKey });
+      const C = G.SettleCover.daily({ parts: book, recon, rg, chKey: c => E.findChannelDef(c) || c, gapCh: keyOf, resBld, kindOf, prev: G.SettleJudge && G.SettleJudge.prevFile ? b => { const q = { ci: b.ad, room: b.rooms[0], ch: b.ch, M: b.ad.slice(0, 7), parts: book, chKey: c => E.findChannelDef(c) || c }; return !!G.SettleJudge.prevFile(q) && !!q.sure; } : null, plat: pl, fileChs: fc, tol: tolerance || 0, snaps: G.SettlePlatDefs ? G.SettlePlatDefs.snaps() : null, normKey: E.normKey });
       out.miss = C.miss; out.items = C.items;
       const M = (e, b) => G.SettleCover.merge(e, C.led[b], C.miss.filter(x => b === "all" || x.bld === b), fc, C.prv.filter(x => b === "all" || x.bld === b));
       const all = M(byDate, "all"); Object.keys(byDate).forEach(d => delete byDate[d]); Object.assign(byDate, all); BD.main = M(BD.main, "main"); BD.annex = M(BD.annex, "annex");

@@ -1,4 +1,4 @@
-// 실제 파일로 일일 · 월 대조를 돌려 「건수와 이유별 개수」만 보인다(이름 · 예약번호 · 금액 · 파일 이름은 출력하지 않음). 저장소 · 서버에 아무것도 쓰지 않는다
+// 실제 파일로 일일 · 월 대조를 돌려 「건수와 이유별 개수」만 보인다(이름 · 예약번호 · 예약 금액 · 파일 이름은 출력하지 않음). 저장소 · 서버에 아무것도 쓰지 않는다
 //   쓰는 법: node tools/qa/settle-real-count.js 2026-11 예약표.xlsx 플랫폼1.xlsx 플랫폼2.csv …
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), ROOT = path.join(__dirname, '../..');
 const X = require(path.join(ROOT, 'web/vendor/xlsx-0.20.3.full.min.js')), L = require('./settle-case-lib.js')(ROOT, X), [M, ...F] = process.argv.slice(2);
@@ -6,7 +6,7 @@ if (!/^\d{4}-\d{2}$/.test(M || '') || F.length < 2) { console.log('쓰는 법: n
 const files = F.map((f, i) => { const b = fs.readFileSync(f); return { name: '파일' + (i + 1), bytes: new Uint8Array(b), sha256: crypto.createHash('sha256').update(b).digest('hex') }; });
 const cnt = L => Object.entries(L.reduce((o, k) => ((o[k] = (o[k] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1]).map(([k, n]) => '   ' + k + ' ' + n + '건').join('\n') || '   없음';
 const note = t => (/요율 다름 · 메모/.test(t) ? ' · 메모 금액과는 맞음' : /요율 다름 · 총지불금/.test(t) ? ' · 총지불금과는 맞음' : /요율 못 정함/.test(t) ? ' · 예약일 없음' : '');
-const rate = r => (r ? `   익스 25% ${r.n25}건 · 예약일 없는 부킹 ${r.noRate}줄` : '');
+const rate = r => (r ? `   익스 25% ${r.n25}건 · 끝수만 달라 맞다고 본 예약 ${r.ends}건 합 ${r.endV}원 · 예약일 없는 부킹 ${r.noRate}줄` : '');
 const w = L.scr(), l = w.SettleMonth.load(files, null, null, 0), stop = o => (o.errors || []).length ? '멈춤 ' + o.errors.length + '가지(파일을 읽지 못했거나 빠짐)' : o.ask ? '같은 예약이 파일마다 달라 고르기 필요' : '';
 console.log('읽은 파일: ' + l.files.map(f => (f.kind === 'platform' ? f.channel + ' ' + f.rows + '줄' : f.kind === 'sheet' ? '예약표' : '못 읽음(' + f.kind + ')')).join(' · '));
 if (stop(l)) { console.log(stop(l)); process.exit(1); }

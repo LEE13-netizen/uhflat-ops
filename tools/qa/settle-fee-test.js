@@ -37,6 +37,16 @@ good('익스 25% 번호 하나에 방 둘', run([[501, '2026-11-05', 1, 75000, n
 { const y = run([[501, '2026-11-03', 1, 50000, AG, memo('1800000001')]], [L.file('아고다.xlsx', [['1800000001', 50000, '2026-11-03', '2026-11-04']])]); good('아고다는 그대로', y); ok(y.rows[0][0].rate === undefined && y.r.rates.n25 === 0, '다른 플랫폼 줄에는 요율을 붙이지 않음'); }
 { const w = L.scr(), F = ex([['9900001', 100000, '2026-11-05', '2026-11-06']]), A = w.OPS.Settle.recon; A.addPlatform(F.bytes, F.name); A.setInputs({ sheetCells: [] }); A.runMonth('2026-11', 0); ok(A.state().platformFilesData[0].rows[0].amount === 82000, '예약표 칸이 없으면 18% 기준'); }
 { const S = L.scr().SettlePlatDefs.sign; ok(S([{ channel: '부킹닷컴' }]).length === 1 && S([{ channel: '아고다' }]).length === 0, '부킹 · 익스 파일만 저장 열쇠에 요율을 더함(요율이 바뀌면 새로 저장)'); }
+// 끝수: 부킹은 1원까지만, 익스는 엔진 규칙대로 — 맞다고 본 건수와 합을 늘 보임
+{ const F = bk([['4100000001', 100005, '2026-11-03', '2026-11-04', '2026-11-02']]), y = run([[501, '2026-11-03', 1, 80315, null, memo('4100000001', B)]], [F]); good('부킹 1원 끝수', y); ok([y.r, y.m].every(x => x.rates.ends === 1 && x.rates.endV === 1), '부킹 끝수 1건 1원을 셈: ' + y.w.SettlePlatDefs.rateText(y.r.rates));
+  const z = run([[501, '2026-11-03', 1, 803098, null, memo('4100000001', B)]], [bk([['4100000001', 1000000, '2026-11-03', '2026-11-04', '2026-11-02']])]); bad('부킹 2원은 다름', z, -2); ok(z.r.rates.ends === 0, '다른 예약은 끝수로 세지 않음');
+  const x = run([[501, '2026-11-05', 1, 819970, null, memo('9900001', E)]], [ex([['9900001', 1000000, '2026-11-05', '2026-11-06']])]); ok(x.r.status === '정상 완료' && x.r.rates.ends === 1 && x.r.rates.endV === 30 && x.m.rates.endV === 30, '익스 끝수 30원은 지금 규칙대로 맞음 · 건수와 합을 보임: ' + say(x)); }
+// 익스 번호: 「확인 번호」가 적혔거나 메모에 다른 번호가 먼저 있어도 같은 예약
+{ const F = [xls('익스.xlsx', [HE, ['9900001', '26200001', 'T G', 100000, '2026-11-05', '2026-11-06', '예약됨'], ['9900002', '26200002', 'T G', 100000, '2026-11-05', '2026-11-06', '예약됨']])], b2 = [502, '2026-11-05', 1, 75000, null, memo('9900002', E)];
+  good('익스 메모에 확인 번호만', run([[501, '2026-11-05', 1, 82000, null, memo('26200001', E)], b2], F));
+  good('익스 메모에 다른 번호와 확인 번호', run([[501, '2026-11-05', 1, 82000, null, memo('77700123\n26200001', E)], b2], F));
+  { const y = run([[501, '2026-11-05', 1, 82000, null, memo('77700123', E)], b2], F); ok(y.r.status !== '정상 완료' && y.m.status !== '정상 완료', '익스 어느 번호와도 다르면 그대로 확인: ' + say(y).slice(0, 80)); }
+  { const y = run([[501, '2026-11-05', 1, 60000, null, memo('26200001', E)], b2], F); bad('익스 확인 번호로 맞춰도 금액이 다르면 다름', y, -22000); } }
 // 엑셀로 열었다 저장해 예약번호가 「2.02611E+13」으로 바뀐 CSV
 { const H = ['Itinerary ID', 'Check In', 'Check Out', 'Guests', 'Status', 'Net Fare'], N = ['20261100000001', '20261100000002'], R = f => N.map((n, i) => [f(n, i), '2026-11-03', '2026-11-04', 'T G', 'CONFIRMED', 50000 + i]);
   const csv = rows => { const b = Buffer.from([H].concat(rows).map(r => r.join(',')).join('\n')); return { name: 't.csv', bytes: new Uint8Array(b), sha256: crypto.createHash('sha256').update(b).digest('hex') }; };

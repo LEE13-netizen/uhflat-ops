@@ -122,7 +122,7 @@ body{background:var(--bg-grid,none),var(--bg)}
 .pl-r .pd .x{color:var(--hot);font-weight:700}.pl-r .q{color:var(--muted)}
 .pl-r .pst{display:flex;align-items:center;gap:6px;justify-content:flex-end;font-size:var(--t-cap);font-weight:700;white-space:nowrap}
 .av-list .probs.pl>li.av-grp.pl-r.pl-bad{background:var(--hot-bg)}
-.pl-r.pl-bad .pst{color:var(--hot)}.pl-r.pl-ok .pst{color:var(--ok)}.pl-r.pl-noch .pst,.pl-r.pl-lack .pst,.pl-r.pl-rest .pst{color:var(--warn)}
+.pl-r.pl-bad .pst{color:var(--hot)}.pl-r.pl-ok .pst{color:var(--ok)}.pl-r.pl-soft .pst,.pl-r.pl-noch .pst,.pl-r.pl-lack .pst,.pl-r.pl-rest .pst{color:var(--warn)}
 .pl-r.pl-nofile .pst,.pl-r.pl-wait .pst,.pl-r.pl-nonplat .pst{color:var(--muted);font-weight:600}
 .av-list .probs.pl>li.av-grp.pl-r.pl-t{background:var(--soft);font-weight:700;border-top:2px solid var(--line)!important}
 .av-list .probs.pl>li.pl-sub .av-row{padding-left:28px;background:var(--card)}
@@ -186,6 +186,7 @@ body{background:var(--bg-grid,none),var(--bg)}
 .ds-next .btn{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
 .amtD td.st .ds{background:var(--card);cursor:pointer}
 .amtD td.st .ds-left{background:var(--hot-bg)}
+.amtD td.st .ds-soft{color:var(--warn);border-color:var(--warn-line);background:var(--warn-bg)}
 .amtD td.st .ds-none{color:var(--muted);font-weight:500;border-style:dashed}
 /* 날짜 펼침(월 정산 일자 표 안 · 표가 없으면 판정 아래) */
 .amtD tr[data-row]{scroll-margin-top:70px}
@@ -224,7 +225,7 @@ body{background:var(--bg-grid,none),var(--bg)}
 .pl-tg[aria-expanded=true]::after{transform:rotate(-135deg)}
 .probs.pl>li.pl-has{cursor:pointer}
 .av-list .probs.pl>li.pl-g{padding-left:28px!important;color:var(--ink)}
-.av-list .probs.pl>li.pl-g0{color:var(--hot)}
+.av-list .probs.pl>li.pl-g0{color:var(--hot)}.av-list .probs.pl>li.pl-g2{color:var(--warn)}
 .f-sum{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.f-sum:empty{display:none}.f-sum .btn{min-height:44px}
 .av-verdict details.vs-f{margin:0}.vs-f summary{min-height:28px;font-weight:400;color:inherit;display:flex;align-items:flex-start;list-style:none}
 .vs-f summary::-webkit-details-marker{display:none}
@@ -259,3 +260,12 @@ details.nt{margin:0;padding:0 14px 8px}details.nt summary{color:var(--warn)}
 .ms-n{margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}.ms-n.w{color:var(--warn);font-weight:600}.ms-n.x{color:var(--c-danger,var(--hot));font-weight:700}
 .ms-more{margin-top:6px;border-top:1px solid var(--line)}.ms-more summary{font-size:14px;min-height:44px}.ms-tb{max-width:520px;margin:6px 0}.ms-tb .pl-sw{display:inline-block;width:12px;height:12px;margin-right:4px;border-radius:3px;vertical-align:-1px}.ms-more summary::before{content:"▸";margin-right:6px;color:var(--muted)}.ms-more[open] summary::before{content:"▾"}
 @media (max-width:900px){.ms-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}.ms-t{padding:0;border-left:0}.ms-t:first-child{grid-column:1/-1}.ms-t:first-child b{font-size:28px}.ms-t b{font-size:20px}}
+/* 2026-12-25 결정 516 · 519: 윙스 한 줄 대조(일일 · 월) */
+.w3{display:block;overflow-wrap:anywhere}.pl-r .pl-w3{font-weight:400}
+.w-more ul{list-style:none;margin:0;padding:4px 0 0}.w-more li{padding:6px 0;border-top:1px solid var(--line);font-size:var(--fs-sub);overflow-wrap:anywhere}details.nt.w-more summary{color:var(--ink);min-height:44px;display:flex;align-items:center}
+.pwbox{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.pwbox input{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--card);color:var(--ink);max-width:100%}
+
+/* 2026-12-25 대표 결정 520(화면 글 줄이기): 계산 방법은 「계산 기준」 접기 하나에만 */
+@media (min-width:761px){.av-src:has(#srcPlat){grid-template-columns:repeat(3,minmax(0,1fr)) auto}}
+.av-how summary::before{content:"▸";margin-right:6px}.av-how[open] summary::before{content:"▾"}.av-how{display:block;padding:0 14px 6px}.av-how summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}.av-how p{margin:0 0 6px;overflow-wrap:anywhere}.av-how p:empty{display:none}
+@media (min-width:761px){.av-src:has(#srcWings){grid-template-columns:repeat(4,minmax(0,1fr)) auto}}

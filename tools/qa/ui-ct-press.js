@@ -38,11 +38,11 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     await page.click('.ctm-big'); await page.waitForTimeout(500); v = await txt(page);
     const n = await page.evaluate(() => [window.__ctmFakeMake.n, window.__ctmFakeMake.date]);
     rec(`③ ${w}: 누름 1번 → 요청 1번(12/3) · "만드는 중 · 최대 5분" · 단추가 사라져 두 번 못 누름`, n[0] === 1 && n[1] === T && /1203 청소표 만드는 중 · 최대 5분/.test(v.t) && !v.big.length, v.t.slice(0, 160));
-    await set(page, { status: 'made', rows_main: 91, rows_annex: 136, done_at: new Date(Date.parse(D + 'T23:34:00+09:00')).toISOString(), msg: JSON.stringify({ f: FID, p: '402', o: '1203', g: '305,306', gn: 9, c: 1 }) });
+    await set(page, { status: 'made', rows_main: 91, rows_annex: 136, done_at: new Date(Date.parse(D + 'T23:34:00+09:00')).toISOString(), msg: JSON.stringify({ f: FID, p: '402', o: '1203', g: '305,306', gn: 9, ...(w > 600 ? { c: 1 } : { k: '412,607', kn: 28 }) }) });
     await page.clock.runFor(10500); await page.waitForTimeout(500); v = await txt(page);
     rec(`③ ${w}: 다시 누르지 않아도 10초 안에 "만들었습니다 · 본관 91실 · 신관 136실" · [구글에서 열기]`, /✓ 1203 청소표를 만들었습니다본관 91실 · 신관 136실/.test(v.t) && v.big.length === 1 && v.big[0].t === '구글에서 열기' && v.big[0].href === `https://docs.google.com/spreadsheets/d/${FID}/edit`, v.t.slice(0, 200));
     rec(`③ ${w}: ※확인은 접힌 한 줄로`, !!(await page.$('#ctmCard > .ctm-rv:not([open])')) && /※확인 \d+건 보기/.test(v.t), '');
-    rec(`③ ${w}: 열어서 볼 것 = 비번 모르는 방 · 퇴실이라 옮기지 않은 고정 메모 · 새 표에 없는 방(외 7실) · 연락처`, /비번을 모르는 방 402/.test(v.t) && /퇴실이라 옮기지 않은 고정 메모 1203/.test(v.t) && /305 · 306 외 7실/.test(v.t) && /연락처를 넣지 못했습니다/.test(v.t), v.t.slice(150, 480));
+    rec(`③ ${w}: 열어서 볼 것 = 비번 모르는 방 · 퇴실이라 옮기지 않은 고정 메모 · 새 표에 없는 방(외 7실) · ${w > 600 ? '연락처 못 넣음' : '연락처가 빈 방 28실'}`, /비번을 모르는 방 402/.test(v.t) && /퇴실이라 옮기지 않은 고정 메모 1203/.test(v.t) && /305 · 306 외 7실/.test(v.t) && (w > 600 ? /연락처를 넣지 못했습니다/.test(v.t) && !/연락처가 빈 방/.test(v.t) : /연락처가 빈 방 412 · 607 외 26실/.test(v.t) && !/연락처를 넣지 못했습니다/.test(v.t)), v.t.slice(150, 480));
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     rec(`⑤ ${w}: 넘침 0 · 화면 오류 0`, over <= 0 && !log.some(l => /pageerror/.test(l)), `넘침 ${over} ${log.filter(l => /pageerror/.test(l)).join(' ')}`);
     if (process.env.SHOT) await page.locator('#ctmCard').screenshot({ path: `${process.env.SHOT}/press-made-${w}.png` });

@@ -186,9 +186,9 @@
       const id = by[bm[k] + "|" + String(no)]; if (id) (out[bm[k]] = out[bm[k]] || {})[id] = 1; }));
     return out;
   }
-  // 만들기 결과를 clean_make.msg(300자) 한 칸에: { f: 파일 id, p: 비번을 못 찾은 신관 호수, o: 퇴실이라 옮기지 않은 고정 메모, l: 고정 메모가 있었는데 줄이 없는 방, s: 한 번짜리로 보이는 고정 메모, g: 전날 표에는 있었는데 새 표에 줄이 없는 방, c: 연락처 못 넣음, m: 지난달 폴더에 만듦 }
+  // 만들기 결과를 clean_make.msg(300자) 한 칸에: { f: 파일 id, p: 비번을 못 찾은 신관 호수, o: 퇴실이라 옮기지 않은 고정 메모, l: 고정 메모가 있었는데 줄이 없는 방, s: 한 번짜리로 보이는 고정 메모, g: 전날 표에는 있었는데 새 표에 줄이 없는 방, k: 연락처가 빈 재실 · 전체재실, c: 연락처 못 넣음, m: 지난달 폴더에 만듦 }
   //   호수만(비번 · 메모 글 · 이름 없음). 길면 줄이고 개수(n)는 그대로 — 화면이 "외 n실"로 보인다
-  const MADE_KEYS = ["p", "o", "l", "s", "g"];
+  const MADE_KEYS = ["p", "o", "l", "s", "g", "k"];
   function madeMsg(fid, chk) {
     if (!/^[A-Za-z0-9_-]{15,80}$/.test(String(fid || ""))) return "";
     const L = {}, n = {}, x = chk && typeof chk === "object" ? chk : {};

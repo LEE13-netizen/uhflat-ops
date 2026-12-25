@@ -30,16 +30,16 @@
 
   // ---------- 확인할 예약 묶음 ----------
   const NOTE = /예약번호 고치기|예약 정보 오류|비고 확인|날짜 · 박수 다름/;   // 금액이 같을 때 예약표 글자만 고치면 되는 종류(중복 정산 · 0원 예약 등은 넣지 않음)
-  const GN = ["금액이 다르거나 한쪽에만 있음", "금액 차이 없음 · 확인할 것", "금액은 맞음 · 예약표 표기만 고치기"];
+  const GN = ["금액이 다르거나 한쪽에만 있음", "금액 차이 없음 · 확인할 것", "금액은 맞음 · 예약표 고칠 것"];
   const kindNo = (kind, gap, tol) => (Math.abs(gap) >= Math.max(1, (tol || 0) + 0.5) ? 0 : NOTE.test(kind) ? 2 : 1);
   // list = 예약들, o = { kind(x) 종류 이름, gap(x) 예약표 − 파일, li(x) 줄, tol } → { html, n: [다름, 확인, 표기] }
   function groups(list, o) {
-    const g = [[], [], []]; list.forEach(x => g[kindNo(o.kind(x), o.gap(x), o.tol)].push(x));
+    const g = [[], [], []]; list.forEach(x => g[o.soft && o.soft(x) ? 2 : kindNo(o.kind(x), o.gap(x), o.tol)].push(x));
     const L = G.SettleLedger;
-    const n = g.map(x => x.length); n.none = g[0].filter(x => o.kind(x) === "파일에 없음").length; n.only = g[0].filter(x => o.kind(x) === "플랫폼에만 있음").length;
-    return { n, html: g.map((x, i) => (x.length ? `<li class="av-grp pl-g pl-g${i}"><span>${GN[i]} ${x.length}건</span>${i ? "" : `<span class="gn">${esc(L.sign(x.reduce((s, y) => s + o.gap(y), 0)))}</span>`}</li>` + x.map(o.li).join("") : "")).join("") };
+    const n = g.map(x => x.length); n.none = g[0].filter(x => o.kind(x) === "파일에 없음").length; n.wg = !!o.wg && g[2].some(o.wg); n.only = g[0].filter(x => o.kind(x) === "플랫폼에만 있음").length;
+    return { n, html: g.map((x, i) => (x.length ? `<li class="av-grp pl-g pl-g${i}"><span>${i === 2 && x.some(y => o.wg && o.wg(y)) ? (x.every(o.wg) ? "금액은 맞음 · 윙스 고칠 것" : "금액은 맞음 · 예약표 · 윙스 고칠 것") : GN[i]} ${x.length}건</span>${i && Math.abs(x.reduce((s, y) => s + o.gap(y), 0)) < 1 ? "" : `<span class="gn">${esc(L.sign(x.reduce((s, y) => s + o.gap(y), 0)))}</span>`}</li>` + x.map(o.li).join("") : "")).join("") };
   }
-  const nText = n => [n[0] - (n.none || 0) - (n.only || 0) > 0 ? "금액 다름 " + (n[0] - (n.none || 0) - (n.only || 0)) : "", n.none ? "파일에 없음 " + n.none : "", n.only ? "파일에만 있음 " + n.only : "", n[1] ? "확인할 것 " + n[1] : "", n[2] ? "표기만 " + n[2] : ""].filter(Boolean).join(" · ");
+  const nText = n => [n[0] - (n.none || 0) - (n.only || 0) > 0 ? "금액 다름 " + (n[0] - (n.none || 0) - (n.only || 0)) : "", n.none ? "파일에 없음 " + n.none : "", n.only ? "파일에만 있음 " + n.only : "", n[1] ? "확인할 것 " + n[1] : "", n[2] ? (n.wg ? "금액은 맞음 " : "예약표 고칠 것 ") + n[2] : ""].filter(Boolean).join(" · ");
 
   // ---------- 펼치기 · 접기 ----------
   const OPEN = {};   // 자리(key) → { 플랫폼: 열림 }
@@ -58,7 +58,7 @@
     ul.querySelectorAll("button[data-tga]").forEach(b => { if (ch === "*") { b.setAttribute("aria-expanded", on); b.textContent = on ? "모두 접기" : "모두 펼치기"; } });
   }
   // 확인할 예약이 있는 줄만 펼치고 첫 줄로
-  function openBad(ul) { let first = null; ul.querySelectorAll(":scope > li").forEach(li => { const b = li.querySelector("button[data-tg]"); if (!b || !li.matches(".pl-bad,.pl-rest,.pl-lack,.pl-direct,.pl-none")) return; set(ul, b.dataset.key, b.dataset.tg, true); first = first || li; }); if (first) first.scrollIntoView({ block: "center" }); }
+  function openBad(ul) { let first = null; ul.querySelectorAll(":scope > li").forEach(li => { const b = li.querySelector("button[data-tg]"); if (!b || !li.matches(".pl-bad,.pl-soft,.pl-rest,.pl-lack,.pl-direct,.pl-none")) return; set(ul, b.dataset.key, b.dataset.tg, true); first = first || li; }); if (first) first.scrollIntoView({ block: "center" }); }
   if (G.document) G.document.addEventListener("click", e => {
     const t = e.target, all = t.closest("button[data-tga]"), bad = t.closest("button[data-xpbad]");
     if (bad) { const ul = G.document.getElementById(bad.dataset.xpbad); if (ul) openBad(ul); return; }

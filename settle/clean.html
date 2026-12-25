@@ -190,7 +190,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     <p class="src" id="srcLine">OPS 청소 완료 기록을 불러오는 중…</p>
     <p class="steps" id="steps" hidden></p>
     <div id="loadMsg"></div>
-    <div class="note" id="opsNote">노쇼 · 정비X 표기는 아직 OPS에 기록이 없어(6단계 전) 셀 수 없습니다 — 노쇼 객실은 청소표로 확인하세요. 기록이 없는 날은 숫자를 만들지 않고 "확인 필요"로 둡니다.</div>
+    <div class="note" id="opsNote">노쇼 · 정비X 표기는 아직 OPS에 기록이 없어 셀 수 없습니다 — 노쇼 객실은 청소표로 확인하세요.</div>
   </section>
 
   <section class="card" id="dayCard" hidden>
@@ -547,7 +547,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("avVerdict").innerHTML = AV.verdict(kind, kind === "ok" ? "정상 완료" : diffN ? `다른 칸 ${diffN}개` : [needN ? `확인 필요 ${needN}건` : "", missT, daysErr && !isSheet() ? "청소표와 맞춰 보지 못함" : "", gapN ? `단가 판 없는 날 ${gapN}일(기본값으로 계산)` : "", locN ? `이 기기에서 바꾼 값 ${locN}건` : ""].filter(Boolean).join(" · "), sub + (locN ? " · " + locTxt(LE) : ""));
     $("avTiles").innerHTML = AV.tiles([
       { k: "청소비(" + curMon + ")", v: AV.won(BL.reduce((a, b) => a + (M[b].amount || 0), 0)), u: "원", d: SRC() + " " + recM.length + "일분 · 관리비 " + AV.won(BL.reduce((a, b) => a + (M[b].mgmt || 0), 0)) + "원 별도 · 월 " + AV.won(total) + "원" },
-      { k: isSheet() ? "청소표 있는 날" : "기록 있는 날", v: fullM.length + " / " + mDays.length, u: "일", d: missN ? missT + " · 숫자를 만들지 않음" : "빠진 날 없음", c: missN ? "chk" : "" },
+      { k: isSheet() ? "청소표 있는 날" : "기록 있는 날", v: fullM.length + " / " + mDays.length, u: "일", d: missN ? missT : "빠진 날 없음", c: missN ? "chk" : "" },
       { k: "청소표 파일과 같은 날", v: String(cmpDays.length - cmpDays.filter(d => C.compareDay(book, file, d).length).length) + " / " + cmpDays.length, u: "일", d: cmpDays.length ? "올린 청소표와 비교" : "올린 청소표 없음", c: cmpDays.length && !fileDiff ? "good" : "" },
       { k: "다른 칸", v: String(diffN), u: "개", d: `정산 탭 ${tabDiff} · 청소표 파일 ${fileDiff}`, c: diffN ? "bad" : "" },
       { k: "확인 필요", v: String(needN), u: "건", d: "날짜를 골라 아래에서 보기", c: needN ? "chk" : "" }]);
@@ -574,8 +574,8 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     let dfN = 0, ovN = 0;
     BL.forEach(b => {
       const c = C.dayCounts(book, curDay, b), rec = (book.days[curDay] || {})[b];
-      if (!c && isSheet()) { out.push(`<h3>${NAME[b]}</h3><p class="note"><b class="nofile">${esc((((book.gaps || {})[curDay] || {})[b] || {}).text || "청소표 자료 없음")}</b> 숫자를 만들지 않았습니다 — 이날 금액은 들어 있지 않습니다.</p>`); tot[b] = null; return; }
-      if (!c) { out.push(`<h3>${NAME[b]}</h3><p class="note">이 날짜의 ${NAME[b]} OPS 청소 완료 기록이 없습니다 — 확인 필요(기록 시작 전이거나 청소가 없던 날). 숫자를 만들지 않았습니다.${((book.gaps || {})[curDay] || {})[b] && book.gaps[curDay][b].planned ? ` 청소표에는 ${book.gaps[curDay][b].planned}실 — 청소표로 정산하세요.` : ""}</p>`); tot[b] = null; return; }
+      if (!c && isSheet()) { out.push(`<h3>${NAME[b]}</h3><p class="note"><b class="nofile">${esc((((book.gaps || {})[curDay] || {})[b] || {}).text || "청소표 자료 없음")}</b> 이날 금액은 들어 있지 않습니다.</p>`); tot[b] = null; return; }
+      if (!c) { out.push(`<h3>${NAME[b]}</h3><p class="note">이 날짜의 ${NAME[b]} OPS 청소 완료 기록이 없습니다 — 확인 필요(기록 시작 전이거나 청소가 없던 날).${((book.gaps || {})[curDay] || {})[b] && book.gaps[curDay][b].planned ? ` 청소표에는 ${book.gaps[curDay][b].planned}실 — 청소표로 정산하세요.` : ""}</p>`); tot[b] = null; return; }
       const sd = C.settleDay(book, b, curDay), xBy = {};
       (rec.list || []).forEach(x => { if (x.type && C.finalStatus(book, curDay, b, x) === "skip") xBy[x.type] = (xBy[x.type] || 0) + 1; });
       const sumK = { 청소: 0, 전체: 0, 재실: 0 }; let sumX = 0, rows = "";
@@ -706,7 +706,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       <tr><td class="l">관리비</td><td></td><td class="n">${Math.round(R.mgmt).toLocaleString("ko-KR")}</td><td></td></tr>
       <tr class="sum"><td class="l">금액</td><td></td><td class="n">${Math.round(R.sum).toLocaleString("ko-KR")}</td><td></td></tr>
       <tr class="sum"><td class="l">합계(관리비 포함)</td><td></td><td class="n">${Math.round(R.total).toLocaleString("ko-KR")}</td><td></td></tr></tbody></table></div>
-      ${R.ok ? "" : `<p class="err">! 줄 합계가 엔진 금액(${won(M[b].amount)})과 다릅니다 — 단가표를 확인하세요</p>`}${M[b].days < M[b].of ? `<p class="note">${isSheet() ? "청소표 자료가" : "OPS 기록이"} 없는 날이 있습니다(${M[b].days}일 / ${M[b].of}일) — 그날은 금액에 들어가지 않았습니다.</p>` : ""}`;
+      ${R.ok ? "" : `<p class="err">! 줄 합계가 계산한 금액(${won(M[b].amount)})과 다릅니다 — 단가표를 확인하세요</p>`}${M[b].days < M[b].of ? `<p class="note">${isSheet() ? "청소표 자료가" : "OPS 기록이"} 없는 날이 있습니다(${M[b].days}일 / ${M[b].of}일) — 그날은 금액에 들어가지 않았습니다.</p>` : ""}`;
   }
   // 휴대폰: 날짜 하나씩 세로표(결정 99 = 가)
   function phoneHtml(b, M) {

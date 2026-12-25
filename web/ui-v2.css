@@ -226,6 +226,10 @@ html .fpscroll{background-image:none}
 .obpanel[hidden]{display:none}
 .obpanel .inbar,.obpanel .notebar.lostbar{margin:0;border:0;box-shadow:none;animation:none;padding:4px 6px;background:none}
 .ob.obf{display:inline-flex;align-items:center;gap:4px}
+/* 2026-12-25 대표 결정 520 = 가(겹친 숫자 · 설명 글 빼기): 같은 업무가 맨 위 긴급 줄 · 화면 제목에 이미 있으면 칩 · 메뉴 숫자는 회색. 누르는 곳 · 펼침은 그대로 */
+.ob.obf.dup{border-color:var(--line);background:var(--bg);color:var(--ink)}
+html .openbar.openbar .ob.obf.hot.dup:not(.more)::before{background:var(--muted)}
+.rail .tbadge.same{background:var(--line);color:var(--ink)}
 @media(prefers-reduced-motion:no-preference){.ob.obnew{animation:opsInPulse 2s ease-in-out 3}}
 /* 돌아가기 단추: 왼쪽 메뉴 줄(PC) · 맨 아래 홈 줄(휴대폰)이 보이는 폭에서는 제목 앞 단추를 뺌. 둘 다 없는 폭(721~1099 · 청소표의 1100~1439)은 그대로 */
 @media(max-width:720px){body.hasfab .backbar.ccback .home{display:none}.obk{display:none}}

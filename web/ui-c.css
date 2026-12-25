@@ -485,7 +485,7 @@ header .mark[data-home]:focus-visible{outline:3px solid var(--accent);outline-of
   body.hasfab{--homebar:calc(49px + env(safe-area-inset-bottom,0px))}
   .homefab:not([hidden]){display:flex;align-items:center;justify-content:center;gap:8px;position:fixed;left:0;right:0;bottom:0;z-index:40;width:100%;height:var(--homebar);padding:0 0 env(safe-area-inset-bottom,0px);border:0;border-top:1px solid var(--line);border-radius:0;background:var(--card);color:var(--ink);font-size:15px;font-weight:600;line-height:1}
   .homefab:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
-  body.hasfab .opstoast,body.hasfab .undobar{bottom:calc(var(--homebar) + 10px)}
+  body.hasfab .undobar{bottom:calc(var(--homebar) + 10px)}
   body.hasfab .bulkbar,body.hasfab .asgb-foot{bottom:calc(var(--homebar) + 8px)}
   .homefab{transition:transform .2s ease,opacity .2s ease}.homefab.away{transform:translateY(100%);opacity:0;pointer-events:none}   /* C6: 내리는 동안 비켜 있음 */
   @media(prefers-reduced-motion:reduce){.homefab{transition:none}}

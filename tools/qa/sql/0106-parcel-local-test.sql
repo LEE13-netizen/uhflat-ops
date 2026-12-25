@@ -87,18 +87,26 @@ begin
     ('SEOCHO', 'main-9604', t + 1, t + 3, '가짜직접', 'ZZ-1060007', '+821001060007', 'resv', 'sheet'), ('SEOCHO', 'main-9606', t + 4, t + 6, '가짜이름만', 'ZZ-1060008', null, null, 'sheet');
   perform private.parcel_tick();
   select * into pr from private.parcel where id = i[7]; j := private.parcel_row(pr);
-  perform pg_temp.chk(pr.who_name is null and pr.who_phone is null and j ->> 'now' = 'main-9604' and j ->> 'guest' = 'coming', '방이 배정되면(번호 같음) 저절로 그 호수에 붙고 적은 이름 · 연락처는 지워짐');
+  perform pg_temp.chk(pr.res_no = 'ZZ-1060007' and j ->> 'now' = 'main-9604' and j ->> 'guest' = 'coming', '방이 배정되면(번호 같음) 저절로 그 호수에 붙음');
   select * into pr from private.parcel where id = i[8]; j := private.parcel_row(pr);
   perform pg_temp.chk(pr.ci_date is null and j #>> '{maybe,room}' = 'main-9606', '이름만 같으면 저절로 잇지 않고 후보로만 보임');
   s := pg_temp.as(fo, format('select public.parcel_link(%L, jsonb_build_object(''gid'', %L))', i[8], j #>> '{maybe,gid}'));
-  perform pg_temp.chk(s like '%main-9606%' and s !~ '가짜', '후보 [맞음]으로 이음');
+  perform pg_temp.chk(s like '%main-9606%' and s like '%"guest"%', '후보 [맞음]으로 이음');
+  -- 잘못 이은 것 풀기
+  s := pg_temp.as(fo, format('select public.parcel_link(%L, ''{"unlink":true}'')', i[7])); perform private.parcel_tick();
+  select * into pr from private.parcel where id = i[7]; j := private.parcel_row(pr);
+  perform pg_temp.chk(s like '%가짜직접%01001060007%' and pr.ci_date is null and not j ? 'now' and not j ? 'maybe', '풀면 적은 이름 · 연락처로 돌아오고, 같은 예약에 다시 저절로 안 이어짐');
+  s := pg_temp.as(fo, format('select public.parcel_link(%L, ''{"unlink":true}'')', i[6])); s2 := pg_temp.as(fo, format('select public.parcel_link(%L, ''{"unlink":true,"name":"가짜여섯"}'')', i[6]));
+  perform pg_temp.chk(s = 'ERR 22023' and s2 like '%가짜여섯%', '목록에서 골라 등록한 것은 이름을 적어야 풀림(누구 것인지 모르는 택배 0)');
+  s := pg_temp.as(fo, format('select public.parcel_link(%L, jsonb_build_object(''gid'', %L))', i[7], (select id from public.guest_info where res_no = 'ZZ-1060007')));
+  perform pg_temp.chk(s like '%main-9604%', '푼 예약도 사람이 고르면 다시 이어짐');
   update public.guest_info set room_id = 'main-9601' where res_no = 'ZZ-1060007';   -- 예약표에서 방을 바꿈(옛 줄이 새 방 줄로 바뀐 것과 같음)
   select * into pr from private.parcel where id = i[7]; perform pg_temp.chk(private.parcel_row(pr) ->> 'now' = 'main-9601', '입실 전에 예약표에서 방이 바뀌어도 따라감');
   perform pg_temp.as(fo, format('select public.parcel_end(array[%L, %L]::uuid[])', i[7], i[8]));
   perform pg_temp.chk((select room_id from private.parcel where id = i[7]) = 'main-9601', '끝난 기록에는 그때 호수가 남음');
   s := pg_temp.as(fo, format('select public.parcel_add(jsonb_build_object(''id'', %L, ''place'', ''프론트'', ''name'', ''가짜아홉'', ''phone'', ''0106''))', i[9]));
   perform pg_temp.as(fo, format('select public.parcel_end(array[%L]::uuid[])', i[9])); update private.parcel set wipe_at = now() where id = i[9]; perform private.parcel_tick();
-  perform pg_temp.chk((select who_name is null and who_phone is null and wiped_at is not null from private.parcel where id = i[9]), '직접 적은 이름 · 연락처도 10분 뒤 지워짐');
+  perform pg_temp.chk((select who_name is null and who_phone is null and not_res = '{}' and wiped_at is not null from private.parcel where id = i[9]), '직접 적은 이름 · 연락처도 10분 뒤 지워짐');
   perform pg_temp.as(fo, format('select public.parcel_end(array[%L]::uuid[])', i[6]));
 
   -- 3 사진

@@ -3,12 +3,12 @@
 --       대표 결정(2026-12-25, 택배 세션 채팅 원문) "10분 뒤 삭제" · "510 승인"(= 이 규칙 1개 + 사진 지우는 서버 함수 parcel-purge 1개). 설계 docs/택배-보관장부-설계.md
 --       대표 결정 510 = 가(2026-12-25, Ops 11기 채팅 원문 "510 가"): 만들기 + 안 찾아간 택배 사진 = 퇴실 후 30일 · 받은 날부터 90일 중 먼저
 --       대표 요구 추가(2026-12-25, Ops 11기 채팅 원문) "택배 보관이 입실 이후 호수가 배정 되어있을수도 / 입실전이라서 배정이 안되어있을수도 있어서 / 연락처 이름 으로 등록하거나 해야함 …"
---         → 호수 없이도 등록: 손님 목록에서 고르거나(parcel_find) 이름 · 연락처를 직접 적음. 세부는 질문 511 답 대기
+--         → 호수 없이도 등록: 손님 목록에서 고르거나(parcel_find) 이름 · 연락처를 직접 적음. 511 = 가(원문 "511가 고르거나 직접 타이핑"): 사진 자동 해석 없음
 --       승인 범위: 시험 DB 진행 · PR 합치기. 운영 적용은 합친 뒤 백업하고 적용 직전 대표에게 알림.
 --
 -- 만드는 것(새 것만 — 기존 표 · 함수 · 정책 · 자료는 고치지 않는다)
 -- 1) 표 private.parcel: 택배 하나 = 한 줄. private라 앱이 직접 읽거나 쓰지 못한다 — 아래 함수로만. 0039 감사 트리거 없음(손님 값이 biz_audit에 들어가지 않게)
---    손님 정보 = 예약 연결(res_no · ci_date · link_room) · 직접 적은 이름 · 연락처(예약과 이어지기 전만) · 사진. wipe_at에 함께 지운다. 메모 칸은 없다
+--    손님 정보 = 예약 연결(res_no · ci_date · link_room) · 직접 적은 이름 · 연락처(이은 뒤에도 남겨 둠 — 잘못 이은 것을 풀 때 필요) · 사진. wipe_at에 함께 지운다. 메모 칸은 없다
 -- 2) 비공개 저장 칸 parcel-photos(JPEG · 1MB) + 정책: 서버가 정한 무작위 이름에만 올림 · 보관 중인 것만 봄 · 직원은 지우지 못함(서버 함수만)
 -- 3) 누가 = 예약자 정보와 같은 판정(private.guest_actor: 개인 계정 · 프론트 · 관리 · OWNER · 서약). 공용 PIN · 키핑 · 시설 · 다른 지점 = 거절
 -- 4) 함수(로그인): parcel_list · parcel_room · parcel_find · parcel_add · parcel_link · parcel_shot · parcel_shot_done · parcel_photo · parcel_end · parcel_undo
@@ -36,8 +36,9 @@ create table if not exists private.parcel (
   st text not null default 'held' check (st in ('held', 'taken', 'returned', 'disposed')),
   end_at timestamptz, end_uid uuid, end_name text,
   res_no text, ci_date date, link_room text,   -- 예약 연결(서버 안에서만). link_room = 연결할 때 그 예약의 방
-  who_name text check (length(who_name) between 1 and 60),                  -- 예약표에 아직 없는 손님만. 예약과 이어지면 비운다
+  who_name text check (length(who_name) between 1 and 60),                  -- 직접 적은 것. 예약과 이어도 남긴다(풀면 다시 이 이름으로)
   who_phone text check (who_phone ~ '^\+?[0-9]{4,16}$'),
+  not_res text[] not null default '{}',      -- 사람이 "이 예약 아님"으로 푼 예약(다시 저절로 잇지 않음)
   photo_new text,                            -- 올리라고 내준 이름
   photo_path text,                           -- 올라온 것을 확인한 이름
   had_photo boolean not null default false,
@@ -119,6 +120,7 @@ create or replace function private.parcel_match(p private.parcel, by_phone boole
 returns public.guest_info language sql stable security definer set search_path = '' as $f$
   with m as (select x from public.guest_info x
     where x.branch_id = p.branch_id and x.gone_at is null and x.noshow_at is null and x.co_at is null and x.plan_out >= private.parcel_today()
+      and not coalesce(x.res_no, x.id::text) = any(p.not_res)
       and case when by_phone then length(regexp_replace(coalesce(p.who_phone, ''), '[^0-9]', '', 'g')) >= 8
                  and right(regexp_replace(p.who_phone, '[^0-9]', '', 'g'), 8) in (right(regexp_replace(x.phone1, '[^0-9]', '', 'g'), 8), right(regexp_replace(x.phone2, '[^0-9]', '', 'g'), 8))
                else p.who_name is not null and lower(regexp_replace(x.name, '\s', '', 'g')) = lower(regexp_replace(p.who_name, '\s', '', 'g')) end)
@@ -136,7 +138,7 @@ returns void language sql security definer set search_path = '' as $f$
 $f$;
 revoke execute on function private.parcel_note(jsonb, text, text, text, text) from public, anon, authenticated;
 
--- 화면에 돌려주는 한 줄. 예약번호 · 사진 이름은 없다. 이름 · 연락처는 직접 적은 것만(예약과 이어지기 전)
+-- 화면에 돌려주는 한 줄. 예약번호 · 사진 이름은 없다. 이름 · 연락처는 직접 적은 것만(예약자 이름은 돌려주지 않음)
 --   now = 지금 그 손님의 방(호수 없이 등록했거나 옮겼을 때) · maybe = 이름이 같은 예약 하나(사람이 [맞음]을 눌러야 이어짐)
 create or replace function private.parcel_row(p private.parcel)
 returns jsonb language plpgsql stable security definer set search_path = '' as $f$
@@ -242,9 +244,9 @@ begin
   end if;
   if not coalesce(private.parcel_places(b) ? (p ->> 'place'), false) then raise exception '보관 위치를 골라 주십시오' using errcode = '22023'; end if;
   g := private.parcel_pick(b, p);
-  if g.id is null and rid is null then
+  if g.id is null then
     nm := nullif(left(btrim(p ->> 'name'), 60), ''); ph := nullif(regexp_replace(coalesce(p ->> 'phone', ''), '[^0-9+]', '', 'g'), '');
-    if nm is null and ph is null then raise exception '호수 · 이름 · 연락처 중 하나는 있어야 합니다' using errcode = '22023'; end if;
+    if rid is null and nm is null and ph is null then raise exception '호수 · 이름 · 연락처 중 하나는 있어야 합니다' using errcode = '22023'; end if;
     if ph is not null and ph !~ '^\+?[0-9]{4,16}$' then raise exception '연락처를 다시 확인해 주십시오' using errcode = '22023'; end if;
   end if;
   insert into private.parcel (id, branch_id, room_id, place, got_uid, got_name, res_no, ci_date, link_room, who_name, who_phone)
@@ -255,15 +257,29 @@ begin
   return private.parcel_row(r);
 end $f$;
 
--- 예약에 잇기 · 바로잡기(보관 중). p = room(+k) | gid. 이어지면 직접 적은 이름 · 연락처는 지운다(예약자 정보에 있음)
+-- 예약에 잇기 · 바로잡기(보관 중). p = room(+k) | gid. p = {unlink: true}면 잘못 이은 것을 푼다: 직접 적은 이름 · 연락처로 돌아가고 그 예약에는 다시 저절로 잇지 않는다. 적은 것이 없으면(목록에서 골라 등록) 이름이나 연락처를 함께 적어야 한다 — 누구 것인지 모르는 택배가 되지 않게
 create or replace function public.parcel_link(p_id uuid, p jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $f$
-declare a jsonb := private.guest_actor(); b text := private.fb_branch(); r private.parcel; g public.guest_info;
+declare a jsonb := private.guest_actor(); b text := private.fb_branch(); r private.parcel; g public.guest_info; nm text; ph text;
 begin
+  if p ->> 'unlink' = 'true' then
+    select * into r from private.parcel x where x.id = p_id and x.branch_id = b and x.st = 'held' and x.wiped_at is null and not x.going for update;
+    if r.id is null then raise exception '보관 중인 택배가 아닙니다' using errcode = '22023'; end if;
+    if r.ci_date is null then return private.parcel_row(r); end if;
+    nm := coalesce(nullif(left(btrim(p ->> 'name'), 60), ''), r.who_name);
+    ph := coalesce(nullif(regexp_replace(coalesce(p ->> 'phone', ''), '[^0-9+]', '', 'g'), ''), r.who_phone);
+    if nm is null and ph is null then raise exception '누구 택배인지 이름이나 연락처를 적어 주십시오' using errcode = '22023', hint = 'name'; end if;
+    if ph is not null and ph !~ '^\+?[0-9]{4,16}$' then raise exception '연락처를 다시 확인해 주십시오' using errcode = '22023'; end if;
+    g := private.parcel_stay(r);
+    update private.parcel x set room_id = null, res_no = null, ci_date = null, link_room = null, who_name = nm, who_phone = ph,
+           not_res = case when coalesce(r.res_no, g.id::text) is null then x.not_res else x.not_res || coalesce(r.res_no, g.id::text) end
+     where x.id = p_id returning * into r;
+    perform private.parcel_note(a, b, null, 'unlink', '손님 연결 풂');
+    return private.parcel_row(r);
+  end if;
   g := private.parcel_pick(b, p);
   if g.id is null and p ->> 'room' is null then raise exception '호수나 예약을 골라 주십시오' using errcode = '22023'; end if;
-  update private.parcel x set room_id = p ->> 'room', res_no = g.res_no, ci_date = g.ci_date, link_room = g.room_id,
-         who_name = case when g.id is null then x.who_name end, who_phone = case when g.id is null then x.who_phone end
+  update private.parcel x set room_id = p ->> 'room', res_no = g.res_no, ci_date = g.ci_date, link_room = g.room_id
    where x.id = p_id and x.branch_id = b and x.st = 'held' and x.wiped_at is null and not x.going returning * into r;
   if r.id is null then raise exception '보관 중인 택배가 아닙니다' using errcode = '22023'; end if;
   perform private.parcel_note(a, b, coalesce(r.room_id, g.room_id), 'link', '손님 연결');
@@ -391,7 +407,7 @@ create or replace function public.parcel_purge_done()
 returns int language plpgsql security definer set search_path = '' as $f$
 declare n int;
 begin
-  update private.parcel p set photo_path = null, photo_new = null, res_no = null, ci_date = null, who_name = null, who_phone = null, room_id = coalesce(p.room_id, (private.parcel_stay(p)).room_id, p.link_room), link_room = null, wiped_at = now(), going = false, wipe_at = null
+  update private.parcel p set photo_path = null, photo_new = null, res_no = null, ci_date = null, who_name = null, who_phone = null, not_res = '{}', room_id = coalesce(p.room_id, (private.parcel_stay(p)).room_id, p.link_room), link_room = null, wiped_at = now(), going = false, wipe_at = null
    where p.wiped_at is null and p.going and not exists (select 1 from storage.objects o where o.bucket_id = 'parcel-photos' and o.name = p.photo_path);
   get diagnostics n = row_count;
   return n;
@@ -404,11 +420,11 @@ returns void language plpgsql security definer set search_path = '' as $f$
 declare base text;
 begin
   -- 직접 적은 연락처와 같은 예약이 예약표에 들어오면 저절로 잇는다(번호 뒤 8자리가 같고 예약이 하나일 때만). 이름만 같은 것은 화면의 maybe로 사람이 확인
-  update private.parcel p set res_no = (z.g).res_no, ci_date = (z.g).ci_date, link_room = (z.g).room_id, who_name = null, who_phone = null
+  update private.parcel p set res_no = (z.g).res_no, ci_date = (z.g).ci_date, link_room = (z.g).room_id
     from (select q.id, private.parcel_match(q, true) g from private.parcel q where q.st = 'held' and q.wiped_at is null and not q.going and q.ci_date is null and q.who_phone is not null) z
    where p.id = z.id and (z.g).id is not null;
   -- 사진 없는 것은 여기서 바로 손님 연결을 지운다
-  update private.parcel p set res_no = null, ci_date = null, who_name = null, who_phone = null, room_id = coalesce(p.room_id, (private.parcel_stay(p)).room_id, p.link_room), link_room = null, photo_new = null, wiped_at = now(), wipe_at = null
+  update private.parcel p set res_no = null, ci_date = null, who_name = null, who_phone = null, not_res = '{}', room_id = coalesce(p.room_id, (private.parcel_stay(p)).room_id, p.link_room), link_room = null, photo_new = null, wiped_at = now(), wipe_at = null
    where p.wiped_at is null and p.photo_path is null and private.parcel_due(p) <= now();
   delete from private.parcel p where p.st <> 'held' and p.wiped_at is not null and p.end_at < now() - interval '1 year';
   if exists (select 1 from private.parcel p where p.wiped_at is null and p.photo_path is not null and (p.going or private.parcel_due(p) <= now()))

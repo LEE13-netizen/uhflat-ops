@@ -99,17 +99,30 @@ const line = (page, id) => page.evaluate(id => { const b = document.querySelecto
     await B.ctx.close();
     // C. 다른 프론트 직원: 쪽이 아님 → [확정] 없음 · 자기 글은 [고치기] · 동 모름 → [본관]
     const C = await boot(b, { dept: 'FO', uid: 'u-fo2', name: '시험프론트2' }, [{ id: 40, at: now(), uid: 'u-hk1', name: '시험메이드', dept: 'HK', body: '바스 재고 1000', parse: { kind: 'stock', b: 'main', lines: [{ id: 'large', qty: 1000 }] } },
-      { id: 41, at: now(), uid: 'u-fo2', name: '시험프론트2', dept: 'FO', body: '생수 재고 3박스', parse: { kind: 'stock', need: 'bld', lines: [{ id: 'water', qty: 3, unit: '박스' }] } }]);
+      { id: 41, at: now(), uid: 'u-fo2', name: '시험프론트2', dept: 'FO', body: '샴푸 리필 재고 3통', parse: { kind: 'stock', need: 'bld', lines: [{ id: 'xa1', qty: 3, unit: '통' }] } },
+      { id: 42, at: now(), uid: 'u-fo2', name: '시험프론트2', dept: 'FO', body: '생수 재고 3박스', parse: { kind: 'chat' } },
+      { id: 43, at: now(), uid: 'u-fo2', name: '시험프론트2', dept: 'FO', body: 'water stock 3', parse_src: 'ai', parse: { kind: 'stock', b: 'main', lines: [{ id: 'water', qty: 3 }] } },
+      { id: 44, at: now(), uid: 'u-fo2', name: '시험프론트2', dept: 'FO', body: 'stock bath 50, water 3', parse_src: 'ai', parse: { kind: 'stock', b: 'main', lines: [{ id: 'large', qty: 50 }, { id: 'water', qty: 3 }] } }]);
     t = await line(C.page, 40);
     rec('④-1 쪽이 아닌 직원: [확정] 없음 · 보낸 사람 ○ · 재고 관리자 ○', !/>확정</.test(await C.page.evaluate(() => (document.querySelector('[data-chsel="40"] .chres') || {}).innerHTML || '')) && /재고 관리자 ○/.test(t), t);
     await C.page.click('[data-chsbld="41|main"]'); await C.page.waitForTimeout(800);
     const e1 = await C.page.evaluate(() => window.__calls.filter(x => x[0] === 'chat_parse_edit').pop());
     rec('④-2 동 모름 → [본관] → chat_parse_edit b main · need 빠짐', e1 && e1[1].p_parse.b === 'main' && !e1[1].p_parse.need, JSON.stringify(e1));
     await C.page.click('[data-chsfix="41"]'); await C.page.waitForTimeout(400);
-    await C.page.fill('.chsedit [data-chsq="0"]', '4'); await C.page.selectOption('.chsedit [data-chsi="1"]', 'xa1'); await C.page.fill('.chsedit [data-chsq="1"]', '18');
+    await C.page.fill('.chsedit [data-chsq="0"]', '4'); await C.page.selectOption('.chsedit [data-chsi="1"]', 'small'); await C.page.fill('.chsedit [data-chsq="1"]', '18');
     await C.page.click('[data-chssave="41"]'); await C.page.waitForTimeout(800);
     const e2 = await C.page.evaluate(() => window.__calls.filter(x => x[0] === 'chat_parse_edit').pop());
-    rec('④-3 [고치기] → 생수 4 · 샴푸 리필(기타) 18 저장', e2 && JSON.stringify(e2[1].p_parse.lines) === JSON.stringify([{ id: 'water', qty: 4 }, { id: 'xa1', qty: 18 }]), JSON.stringify(e2));
+    rec('④-3 [고치기] → 샴푸 리필(기타) 4 · 페이스 18 저장', e2 && JSON.stringify(e2[1].p_parse.lines) === JSON.stringify([{ id: 'xa1', qty: 4 }, { id: 'small', qty: 18 }]), JSON.stringify(e2));
+    // 비품 재고(2026-12-25 대표 지시 "하단에 비품관리는 뺴버려"): 글로만
+    const ask = await C.page.evaluate(() => [42, 43].map(i => { const r = document.querySelector(`[data-chsel="${i}"] .chres`); return [r ? r.textContent : '', r ? r.querySelectorAll('button').length : -1]; }));
+    rec('⑥-1 비품만 있는 재고 글(규칙 · AI): "따로 세지 않습니다 — 글로만 남음" · 단추 없음', ask.every(x => /비품\(생수 3(박스)?\) 재고는 따로 세지 않습니다 — 글로만 남음/.test(x[0]) && x[1] === 0), JSON.stringify(ask));
+    t = await line(C.page, 44); rec('⑥-2 섞인 글: 바스 50만 확정 대상 · 생수는 글로만', /재고 · 본관 · 바스 타월 50 — /.test(t) && /비품\(생수 3\)/.test(t), t);
+    await C.page.click('[data-chsok="44"]'); await C.page.waitForTimeout(900);
+    const e3 = await C.page.evaluate(() => window.__calls.filter(x => ['chat_parse_edit', 'stock_chat_confirm'].includes(x[0])).slice(-2));
+    rec('⑥-3 [확정] = 린넨만 남긴 해석으로 고친 뒤 확정', e3[0][0] === 'chat_parse_edit' && JSON.stringify(e3[0][1].p_parse.lines) === JSON.stringify([{ id: 'large', qty: 50 }]) && !('sup' in e3[0][1].p_parse) && e3[1][0] === 'stock_chat_confirm', JSON.stringify(e3));
+    const snd = async s => { await C.page.fill('#chatIn', ''); await C.page.type('#chatIn', s); await C.page.waitForTimeout(300); const pv = await C.page.evaluate(() => document.getElementById('chatPrev').textContent); await C.page.click('#chatSend'); await C.page.waitForTimeout(1200); return [pv, await C.page.evaluate(() => window.__calls.filter(x => x[0] === 'chat_send').pop()[1].p_parse)]; };
+    const s1 = await snd('본관 생수 재고 3박스 남았어요'), s2 = await snd('본관 재고 바스 1000 생수 3박스');
+    rec('⑥-4 보내기: 비품만 = 대화로(확인 필요에 안 올라감) · 섞이면 바스만, sup 칸은 안 보냄', /글로만 남음/.test(s1[0]) && s1[1].kind === 'chat' && s2[1].kind === 'stock' && s2[1].lines.map(l => l.id).join() === 'large' && !('sup' in s2[1]) && /글로만 남음/.test(s2[0]), JSON.stringify([s1, s2]));
     const errs = C.log.concat(A.log, B.log).filter(x => /pageerror/.test(x));
     rec('⑤ 화면 오류 없음', !errs.length, errs.slice(0, 2).join(' | ') || '0');
     await C.ctx.close();

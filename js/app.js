@@ -828,6 +828,7 @@
   }
   document.addEventListener("input", e => { if (e.target.closest && e.target.closest("#rcForm")) tplPaint(); });
   document.addEventListener("input", e => { if (OPS.Stock && e.target.closest && e.target.closest("#stkCard")) OPS.Stock.onInput(e.target); });   // [web] 2026-12-21 재고 실사 차이
+  document.addEventListener("paste", e => { if (OPS.Stock && e.clipboardData && e.target.closest && e.target.closest("#stkCard") && OPS.Stock.onPaste(e.target, e.clipboardData.getData("text/plain"))) e.preventDefault(); });   // [web] 2026-12-25 시트 줄 한 번에(505)
   document.addEventListener("change", e => { if (e.target.closest && e.target.closest("#rcForm")) tplPaint(); });
   document.addEventListener("change", e => { if (e.target.id === "acdIn" && e.target.value) { const t = OPS.ymd(Date.now()); st.acd = e.target.value > t ? t : e.target.value; st.acr = null; st.chaMsg = ""; render(); } });   // 보관함 「업무 대화」 날짜 고르기
   document.addEventListener("click", async e => {

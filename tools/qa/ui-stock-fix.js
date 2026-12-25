@@ -6,7 +6,7 @@
 const { open, chromium, go } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
 const FAKE = () => {
-  const items = [['large', 'linen', '바스 타월', '장', 10], ['small', 'linen', '페이스 타월', '장', 20], ['water', 'supply', '생수', '병', 110]].map(([id, cat, name, unit, sort]) => ({ id, cat, name, unit, sort, on: true }));
+  const items = [['large', 'linen', '바스 타월', '장', 10], ['small', 'linen', '페이스 타월', '장', 20], ['water', 'etc', '생수', '병', 110]].map(([id, cat, name, unit, sort]) => ({ id, cat, name, unit, sort, on: true }));
   const now = () => new Date(Date.now()).toISOString(), ago = d => new Date(Date.now() - d * 864e5).toISOString();
   const K = window.__k = { calls: [], net: false, old: false, req: {}, L: [{ id: 1, b: 'main', item: 'large', kind: 'count', qty: 1200, src: 'hand', by: '시험부서장', at: ago(1) }, { id: 2, b: 'main', item: 'water', kind: 'note', qty: 30, src: 'chat', msg: 77, by: '시험직원', at: ago(1) }, { id: 3, b: 'main', item: 'small', kind: 'note', qty: 40, src: 'chat', msg: 77, by: '시험직원', at: ago(1) }] };
   let n = 10; const add = x => K.L.push(Object.assign({ id: ++n, at: now(), by: '나', src: 'hand' }, x)), of = (id, k) => K.L.filter(x => x.ref === id && x.kind === k), day = at => OPS.ymd(Date.parse(at));
@@ -63,9 +63,9 @@ const twice = (p, sel) => p.evaluate(sel => { const f = () => { const e = docume
   await page.evaluate(() => { window.__say = true; }); await page.click(C + '[data-stk="b|annex"]'); await page.waitForTimeout(900); v = await card(page);
   const emp = await page.evaluate(() => [document.querySelector('#stkCard [data-stkq="large"]').value, document.querySelector('[data-stknote]').value]);
   rec('②-2 네 → 신관 칸이 비어 있음(본관에서 센 수가 넘어오지 않음) · 단추 "신관에 실사 저장"', v.b === '신관' && emp.join('') === '' && v.save === '신관에 실사 저장', JSON.stringify([emp, v.save]));
-  await page.fill(C + '[data-stkq="large"]', '300'); await page.click(C + '[data-stk="cat|supply"]'); await page.waitForTimeout(300); await page.fill(C + '[data-stkq="water"]', '24'); await page.waitForTimeout(150); v = await card(page);
+  await page.fill(C + '[data-stkq="large"]', '300'); await page.click(C + '[data-stk="cat|etc"]'); await page.waitForTimeout(300); await page.fill(C + '[data-stkq="water"]', '24'); await page.waitForTimeout(150); v = await card(page);
   await page.click(C + '[data-stk="save|count"]'); await page.waitForTimeout(1500); P = await calls(page, 'stock_put'); const last = P[P.length - 1];
-  rec('②-3 [린넨] 묶음에 적고 [비품]으로 바꿔도 둘 다 저장 · "다른 묶음에 적은 수도 함께" 안내', /다른 묶음에 적은 수도 함께 저장됩니다: 바스 타월 300/.test(v.t) && last.p_b === 'annex' && last.p_lines.map(l => l.item + l.qty).sort().join() === 'large300,water24', JSON.stringify(last));
+  rec('②-3 [린넨] 묶음에 적고 [기타]로 바꿔도 둘 다 저장 · "다른 묶음에 적은 수도 함께" 안내', /다른 묶음에 적은 수도 함께 저장됩니다: 바스 타월 300/.test(v.t) && last.p_b === 'annex' && last.p_lines.map(l => l.item + l.qty).sort().join() === 'large300,water24', JSON.stringify(last));
   await page.click(C + '[data-stk="cat|all"]'); await page.click(C + '[data-stk="b|main"]'); await page.waitForTimeout(900);
   // ③ 고치기 · 취소
   v = await card(page); rec('③-1 최근 실사 · 입고: 본관 4줄(신관 줄 없음) · 줄마다 [고치기] · [취소] · 넘침 0', v.log.length === 4 && v.btn === 8 && v.over <= 0, JSON.stringify(v.log));

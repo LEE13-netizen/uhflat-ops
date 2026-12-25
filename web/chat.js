@@ -478,9 +478,10 @@
   function prevLine(text) {
     const D = CD(); const rp = replyHead(); if (!D || !text.trim()) return rp;
     const rq = replyParseFor(text), p = D.parse(text, { replyTo: rq ? rq.parse : null });
+    if (p && p.kind === "chat" && p.sup) return rp + `<span class="chpv">→ ${esc(supTxt(p.sup))}</span>`;
     if (p && p.kind === "stock") {   // 재고(결정 389): 보내면 결과 줄에서 두 쪽이 [확정]
       if (p.ask) return rp + `<span class="chpv">→ 재고 물음${p.lines.length ? " · " + esc(p.lines.map(l => SKN(l.id)).join(" · ")) : ""} — 답한 글을 두 쪽이 확정하면 재고에 남음</span>`;
-      return rp + `<span class="chpv${p.need ? " need" : ""}">→ 재고 · ${p.b ? BN[p.b] : "동?"} · ${esc(linesTxt(p))}${rq ? ` · ↳ ${esc(rq.name || "")}님 물음에 답` : ""} — 보낸 뒤 [확정]${p.need === "check" ? " · 품목 · 수 확인 필요" : ""}</span>`;
+      return rp + `<span class="chpv${p.need ? " need" : ""}">→ 재고 · ${p.b ? BN[p.b] : "동?"} · ${esc(linesTxt(p))}${p.sup ? " · " + esc(supTxt(p.sup)) : ""}${rq ? ` · ↳ ${esc(rq.name || "")}님 물음에 답` : ""} — 보낸 뒤 [확정]${p.need === "check" ? " · 품목 · 수 확인 필요" : ""}</span>`;
     }
     if (p && p.kind === "multi") {   // 한 글 여러 건(결정 350): "이 글에서 n건: 1203 불출 · 1507 불출 · 1810 시설"
       const nd = p.list.filter(q => q.need).length;
@@ -708,7 +709,16 @@
     return null;
   }
   function replyHead() { const q = S.replyTo && S.msgs.get(+S.replyTo); return q ? `<span class="chpv">↳ ${esc(q.name || "")}님 재고 물음에 답하는 중 <button type="button" class="lnk" data-chsreply="">그만</button></span> ` : ""; }
-  function stockLine(m, p) {
+  // 비품 재고(2026-12-25 대표 지시로 「재고」에서 뺌): 확정 없이 글로만. AI가 읽은 글은 서버 해석에 비품이 남아 있어 여기서도 가른다
+  const supTxt = L => `비품(${L.map(l => SKN(l.id) + (l.qty != null ? " " + Number(l.qty).toLocaleString("ko-KR") + (l.unit || "") : "")).join(" · ")}) 재고는 따로 세지 않습니다 — 글로만 남음`;
+  const SUPW = /재고|수량|몇|남|있는|실사|세어|카운트|inventory|stock|how many/i;
+  function supOf(m) { if (!m || m.kind !== "user" || !m.parse || m.parse.kind !== "chat" || m.parse_src === "edit" || !SUPW.test(m.body || "") || !CD()) return null; const g = CD().parse(m.body, { at: m.at }); return g && g.kind === "chat" && g.sup || null; }
+  function stockLine(m, p0) {
+    const p = CD() && CD().noSup ? CD().noSup(p0) : p0; if (p.kind === "chat") return `<div class="chres">→ ${esc(supTxt(p.sup))}</div>`;
+    let sup = p.sup; if (!sup && m.parse_src !== "edit" && CD() && CD().parse && SUPW.test(m.body || "")) { const g = CD().parse(m.body, { at: m.at }); sup = g && g.kind === "stock" && g.sup || null; }
+    const h = stockLine1(m, p); return sup && S.stkEdit !== m.id ? h.replace(/<\/div>$/, ` <span class="sub">· ${esc(supTxt(sup))}</span></div>`) : h;
+  }
+  function stockLine1(m, p) {
     if (p.ask) return `<div class="chres">→ 재고 물음${p.lines && p.lines.length ? " · " + esc(p.lines.map(l => SKN(l.id)).join(" · ")) : ""}${personal() && m.uid !== me() ? ` <button type="button" class="btn sm" data-chsreply="${m.id}">답하기</button>` : ""}</div>`;
     if (S.stkEdit === m.id) return stockEditor(m, p);
     const s = S.stk.get(m.id) || null, b = p.b, head = `→ 재고 · ${b ? BN[b] : "동?"} · ${esc(linesTxt(p))}`;
@@ -724,7 +734,7 @@
     return `<div class="chres need">${head} — 몇 개가 맞나요? ${sideTxt}${btn}${fix}${not}</div>`;
   }
   function stockEditor(m, p) {
-    const opts = sel => (CD() && CD().stockItems && CD().stockItems.length ? CD().stockItems.map(x => [x.id, x.name]) : Object.keys(STK_NAME).map(k => [k, STK_NAME[k]]))
+    const opts = sel => (CD() && CD().stockItems && CD().stockItems.length ? CD().stockItems.filter(x => x.cat !== "supply").map(x => [x.id, x.name]) : Object.keys(STK_NAME).filter(k => !CD().isSup(k)).map(k => [k, STK_NAME[k]]))
       .map(([id, n]) => `<option value="${esc(id)}"${id === sel ? " selected" : ""}>${esc(n)}</option>`).join("");
     const rows = (p.lines || []).concat([{ id: "", qty: null }]).slice(0, 12).map((l, i) => `<span class="chsrow"><select data-chsi="${i}" aria-label="품목 ${i + 1}"><option value="">—</option>${opts(l.id)}</select><input type="number" inputmode="numeric" min="0" max="99999" data-chsq="${i}" value="${l.qty == null ? "" : l.qty}" aria-label="수 ${i + 1}"></span>`).join("");
     return `<div class="chres need chsedit" data-keep>재고 고치기 · <select id="chsB-${m.id}" aria-label="동">${["main", "annex"].map(x => `<option value="${x}"${x === p.b ? " selected" : ""}>${BN[x]}</option>`).join("")}</select> ${rows}
@@ -742,6 +752,8 @@
     if (btn) btn.disabled = true;
     try {
       if (kind === "ok") {
+        const nz = m && m.parse && D.noSup(m.parse);   // AI가 읽은 섞인 글: 린넨만 남긴 해석으로 고친 뒤 확정(서버는 글의 모든 줄을 재고에 남김)
+        if (nz && nz.kind === "stock" && nz.sup) { const pz = Object.assign({}, nz); delete pz.sup; await D.edit(id, pz); m.parse = pz; m.parse_src = "edit"; }
         const r = await D.stockConfirm(id);
         S.msg = r && r.done ? `✓ 두 쪽 확정 — 재고에 ${r.kind === "count" ? "실사" : "참고"}로 남았습니다(「재고」 화면)` : `✓ 확정했습니다 → 다음: ${(r && r.wait || []).map(w => SIDE[w] || w).join(" · ")} 확정 기다림`;
         if (r && r.done && r.kind === "count" && m && m.parse) await linenSync(m.parse);
@@ -774,6 +786,7 @@
     } catch (e) { S.msg += " · 린넨실 수는 못 맞춤"; }
   }
   function resLine(m) {
+    { const sp = supOf(m); if (sp) return `<div class="chres">→ ${esc(supTxt(sp))}</div>`; }
     if (m.parse && m.parse.kind === "stock") return stockLine(m, m.parse);
     const mp = multiOf(m); if (mp) return multiLine(m, mp);
     const cp = cleanOf(m); if (cp) return cleanLine(m, cp);
@@ -863,7 +876,7 @@
   const WHY = { noroom: "호수가 없음 — 호수를 적어 다시 보내 주세요", bld: "두 동에 같은 호수", check: "확실하지 않음 — 해석을 확인해 주세요", stock: "재고 확정 대기", unlinked: "기록을 만들지 못함", unknown: "무슨 일인지 못 알아봄", slow: "아직 해석하지 못함 — 무슨 일인지 골라 주세요" };
   async function refreshNeed() {
     const D = CD(); if (!D || !personal()) return;
-    try { const L = await D.need(); S.need = new Map((L || []).map(x => [x.id, x])); paint(); } catch (e) {}
+    try { const L = await D.need(); S.need = new Map((L || []).filter(x => { const q = x.kind === "stock" && (S.msgs.get(x.id) || {}).parse, z = q && D.noSup(q); return !(z && z.kind === "chat"); }).map(x => [x.id, x])); paint(); } catch (e) {}
   }
   function needLine(m) {
     if (!personal() || m.ref_id || m.deleted_at || m.kind !== "user" || multiOf(m)) return "";

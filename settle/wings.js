@@ -106,7 +106,7 @@
         // 예약표만 줄이고 윙스는 플랫폼과 같음: 돈이 맞으면 「윙스 박수만 안 줄음」
         if (stay && hit.soft && pn !== null && ws && ws.st === "live" && ws.n === pn && sn < pn) { hit.status = "윙스 박수만 안 줄음"; hit.wname = true; hit.fix = `윙스 퇴실일 ${md(ws.co)} → ${md(L.out)}(손님이 더 묵었으면 예약표)`; }
         else if (!/윙스/.test(hit.reason)) note(hit, "윙스도 다름 — " + say); return; }
-      const dn = w && w.dong === "annex" || L && /^annex/.test(L.room) ? "annex" : w && R.multiRoom(w) && !L ? "" : "main", ch = pk ? chOf.get(pk) : (L && chB.get(L.room + "|" + L.ci)) || (w && w.partner) || "", key = K(ch) || "채널 미확인", base = { date: p.ci, room: p.room.replace(/호$/, ""), roomText: p.room.replace(/호$/, ""), bld: dn, channel: String(ch), chKey: E.findChannelDef(ch) || (L && ch ? key : "채널 미확인"), resNo: pk || ks[0] || (L && L.resLast4) || "", w: ws };
+      const dn = w && w.dong === "annex" || L && /^annex/.test(L.room) ? "annex" : w && R.multiRoom(w) && !L ? "" : "main", ch = pk ? chOf.get(pk) : (L && chB.get(L.room + "|" + L.ci)) || (w && w.partner) || "", key = K(ch) || "채널 미확인", rt = (L ? (/^annex/.test(L.room) ? "신관 " : "") + L.room.split("-")[1] : p.room.replace(/호$/, "")), base = { date: p.ci, room: rt, roomText: rt, bld: dn, channel: String(ch), chKey: E.findChannelDef(ch) || (L && ch ? key : "채널 미확인"), resNo: pk || ks[0] || (L && L.resLast4) || "", w: ws };
       if (w && !L) push(Object.assign(base, { status: "윙스에만 있음", fix: R.multiRoom(w) ? "윙스 객실 배정 · 예약표 확인" : "예약표에 예약 적기(취소됐으면 윙스 취소)", reason: `${wTxt(ws)} — 예약표에 없음` }));
       else if (!w) push(Object.assign(base, { status: "윙스에 없음", fix: "윙스에 예약 넣기(취소됐으면 예약표)", reason: `예약표 ${md(L.ci)}~${md(L.out)} — 윙스 파일에 없음` }));
       else if (st && ws.st === "cancel") push(Object.assign(base, { status: "취소 확인", soft: false, fix: "윙스 취소가 맞는지 확인 → 맞으면 예약표 고치기", reason: "윙스는 취소, 예약표에는 예약이 남아 있음" + (pr ? " · 플랫폼은 확정" : "") }));
@@ -127,13 +127,13 @@
     WG.more = [WG.lost ? { t: `윙스에서 못 읽은 줄 ${WG.lost}건`, fix: "윙스에서 그 줄의 날짜 · 객실 확인하기" } : null, WG.odd ? { t: `윙스 상태 글자를 모르는 예약 ${WG.odd}건`, fix: "윙스 상태 확인하기" } : null, WG.unk.length ? { t: `칸이 나뉜 예약 ${WG.unk.length}건의 박수를 확인 못 함`, fix: WG.unk[0].fix } : null].filter(Boolean);
   }
   // 월 대조 줄에 일일에서 붙인 이름을 옮긴다(같은 예약)
-  function month(list, dayList) { (dayList || []).filter(q => q.wname && !q.wings).forEach(q => { const k = norm(q.resNo).slice(-4); const p = k && list.find(x => norm(x.resNo).slice(-4) === k && x.checkin === q.date); if (p) { p.three = q.three; p.wname = true; p.label = q.status; p.soft = q.soft; p.fix = q.fix; if (!/윙스/.test(p.why)) p.why += (p.why ? " · " : "") + q.reason; } }); }
+  function month(list, dayList) { (dayList || []).filter(q => !q.wings).forEach(q => { const k = norm(q.resNo).slice(-4), p = k && list.find(x => norm(x.resNo).slice(-4) === k && x.checkin === q.date); if (!p) return; p.three = q.three; if (q.wname) { p.wname = true; p.label = q.status; p.soft = q.soft; p.fix = q.fix; if (!/윙스/.test(p.why)) p.why += (p.why ? " · " : "") + q.reason; } }); }
   // ---------- 화면(일일 · 월이 같은 것을 씀) ----------
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])), won = n => Math.round(n).toLocaleString("ko-KR") + "원";
   const NOSEE = "윙스 확인 못 함", sTxt = x => (x ? `${md(x.ci)}~${md(x.co)} ${x.n}박` : "없음"), tw = (p, off) => (p.three.w ? (p.three.w.st === "live" ? sTxt(p.three.w) : p.three.w.st === "cancel" ? "취소" : "노쇼") : off ? NOSEE : "없음"), tp = p => (p.three.p ? (p.three.p.x ? "취소" : sTxt(p.three.p)) : "없음");
   const wOff = (p, g) => !!g && (((p.date || p.checkin) < g.from) || ((p.date || p.checkin) > g.to));
   // 예약 줄의 가운데 글: 윙스를 올렸으면 숙박을 세 자료로
-  const rowTxt = (p, g) => (g && p.three ? `<span class="w3">예약표 ${esc(sTxt(p.three.s))} ↔ 플랫폼 ${esc(tp(p))} ↔ 윙스 ${esc(tw(p, wOff(p, g)))}</span>` : "");
+  const rowTxt = (p, g) => { if (!g || !p.three) return ""; const T = [sTxt(p.three.s), tp(p), tw(p, wOff(p, g))]; return `<span class="w3">${T[0] === T[1] && T[1] === T[2] ? `숙박은 셋 다 ${esc(T[0])}` : `예약표 ${esc(T[0])} ↔ 플랫폼 ${esc(T[1])} ↔ 윙스 ${esc(T[2])}`}</span>`; };
   // [근거 보기]의 윙스 칸
   const evRows = (p, g) => (g && p.three ? [["숙박", sTxt(p.three.s), tp(p), "", tw(p, wOff(p, g)) + (p.three.w && p.three.w.st === "live" ? " · " + p.three.w.room : "")], ["윙스 금액", "", "", "", "보지 않음(정가로 적힌 줄이 많음)"]] : []);
   // 플랫폼 줄의 「윙스 n/m」. 기간 밖 예약은 따로
@@ -149,11 +149,12 @@
   const csvEarly = (g, inn) => (g ? g.early.filter(inn || (() => true)).map(e => ({ status: "조기 퇴실(정상)", label: "조기 퇴실(정상)", wname: true, soft: true, fix: "없음", date: e.d, checkin: e.d, checkout: e.out, roomText: e.room, rooms: e.room.replace(/신관 /g, "3").replace(/ /g, ""), channel: e.ch, ch: e.ch, resNo: e.resNo, sheetAmount: e.amount, platformAmount: e.amount, diff: 0, sheet: null, plat: null, three: { s: { ci: e.d, co: e.out, n: e.n }, p: { ci: e.d, co: e.co, n: e.pn }, w: { ci: e.d, co: e.out, n: e.n, st: "live" } } })) : []);
   // 기준 줄의 「윙스 파일」 칸
   function srcHtml(files) { const F = (files || []).filter(f => f.kind === "wings"), W = F.map(f => f.w).filter(w => w && !w.bad); if (!F.length) return `<span class="av-dot n"></span>없음(선택)`; if (!W.length) return `<span class="av-dot h"></span>못 읽음`; return `<span class="av-dot"></span>${W.reduce((a, w) => a + w.rows, 0)}줄 · 입실 ${md(W.map(w => w.from).sort()[0])}~${md(W.map(w => w.to).sort().pop())}`; }
-  // 새로 올린 것과 같은 종류만 바꾼다(윙스를 나중에 올려도 플랫폼 파일은 남음). 공용 PIN 계정은 윙스를 올리지 못함(「DB 명단」과 같음)
+  // 윙스와 나머지를 따로 바꾼다(윙스를 나중에 올려도 플랫폼 파일이 남고, 플랫폼 파일을 다시 올려도 윙스가 남음). 공용 PIN 계정은 윙스를 올리지 못함(「DB 명단」과 같음)
   function mix(old, add, me) {
     const kind = f => f.kd || (f.kd = locked(f) ? "lock" : G.SettleDaily.isSheet(f.bytes) ? "sheet" : is(f.bytes) ? "wings" : "plat"), err = []; let L = add;
     if (me && me.legacy && add.some(f => kind(f) === "wings")) { err.push("윙스 파일은 개인 계정으로 로그인해야 올릴 수 있습니다 — 플랫폼 파일만 계산합니다."); L = add.filter(f => kind(f) !== "wings"); }
-    const has = new Set(L.map(kind)); if (has.has("lock")) has.add("plat"); return { files: (old || []).filter(f => !has.has(kind(f)) && !(kind(f) === "lock" && has.has("plat"))).concat(L), err };
+    // 윙스(또는 잠긴 파일)만 더 올림 = 나머지는 그대로 · 플랫폼이나 예약표를 올림 = 예전처럼 그것들만 새로, 윙스는 남음
+    const kinds = new Set(L.map(kind)), only = L.length && [...kinds].every(k => k === "wings" || k === "lock"); return { files: (old || []).filter(f => kind(f) !== "lock" && (kind(f) === "wings" ? !kinds.has("wings") : only)).concat(L), err };
   }
   const locked = f => { try { return !!G.OPS.Settle.recon.isEncryptedOfficeFile(f.bytes); } catch (e) { return false; } };
   // 비밀번호 걸린 윙스: 입력 칸에서만 쓰고 저장 · 기록하지 않는다. 푸는 도구는 필요할 때만 불러온다

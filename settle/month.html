@@ -436,7 +436,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const was = st.files; st.files = [];
     try { for (const f of list) { const buf = await f.arrayBuffer(); st.files.push({ name: f.name, bytes: new Uint8Array(buf), sha256: await SettleStore.sha256(buf), at: f.lastModified || 0 }); } }
     catch (e) { showErr(["파일을 읽지 못했습니다 — " + (e.message || e)]); return; }
-    { const m = SettleWings.mix(was, st.files, st.me); st.files = m.files; if (m.err.length) showErr(m.err); if (!st.files.length) { $("files").innerHTML = ""; return; } SettleWings.askPw($("wPw"), st.files, st.me, async () => { $("errs").innerHTML = ""; await calc(); }); }   // 결정 519: 같은 종류만 바뀜
+    { const m = SettleWings.mix(was, st.files, st.me); st.files = m.files; if (m.err.length) showErr(m.err); if (!st.files.length) { $("files").innerHTML = ""; return; } SettleWings.askPw($("wPw"), st.files, st.me, async () => { $("errs").innerHTML = ""; await calc(); }); }   // 결정 519: 윙스와 나머지를 따로 바꿈
     await new Promise(r => setTimeout(r, 30));
     st.picks = { say: SettleInfile.recall() }; await calc();
   }
@@ -561,7 +561,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const src = st.loaded && st.loaded.source === "sync" ? "연동 자료" : "올린 파일";
     const w3 = r.wings ? SettleWings.rowTxt(p, r.wings) : "", ev = A.evidence(["칸", "예약표", "플랫폼 파일", "차이"].concat(w3 ? ["윙스"] : []), [
       ["예약번호 뒤 4자리", A.last4(p.resNo), A.last4(p.resNo), ""], ["객실", roomTxt(p.rooms) || "—", "", ""], ["체크인 ~ 체크아웃", (p.checkin || "—") + (p.checkout ? " ~ " + p.checkout : ""), "", ""],
-      [r.M + " 귀속 금액", won(p.sheet), won(p.plat), p.diff ? signWon(p.diff) : ""], ["판정", p.label + (p.boundary ? " · 월 경계" : ""), "", ""]].concat(w3 ? SettleWings.evRows(p, r.wings) : []),
+      [r.M + " 귀속 금액", p.wings && !p.sheet && !p.plat ? "—" : won(p.sheet), p.wings && !p.sheet && !p.plat ? "—" : won(p.plat), p.diff ? signWon(p.diff) : ""], ["판정", p.label + (p.boundary ? " · 월 경계" : ""), "", ""]].concat(w3 ? SettleWings.evRows(p, r.wings) : []).map(x => (w3 ? x.concat(["", ""]).slice(0, 5) : x)),
       "예약표 " + src + " · " + (p.ch || "채널 없음") + " 파일" + (p.why ? " · 엔진 근거: " + p.why : ""));
     return `<li data-i="${id}" class="pl-sub${p.soft ? " soft" : ""}">
         <div class="av-row"><span class="c c1">└ ${esc((p.checkin || "—").slice(5).replace("-", "/"))} · ${esc(roomTxt(p.rooms) || "—")}</span><span class="c c2">${esc(kindOf(p)[0])}${p.boundary ? " · 월 경계" : ""}</span><span class="c c3">${esc(A.last4(p.resNo))}</span>

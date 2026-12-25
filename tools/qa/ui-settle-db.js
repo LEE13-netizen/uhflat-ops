@@ -156,8 +156,8 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
       const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(rows), 'Sheet1'); return { bytes: Array.from(new Uint8Array(X.write(wb, { type: 'array', bookType: 'xlsx' }))), n: rows.length - 4 }; });
     await p4.evaluate(async f => { await window.__settleDbTake([new File([new Uint8Array(f)], 'wings-big.xlsx')]); }, big.bytes);
     await p4.waitForSelector('#qcCard:not([hidden])', { timeout: 15000 }).catch(() => {}); await p4.waitForTimeout(800);
-    const pos = await p4.evaluate(() => { const bs = [...document.querySelectorAll('#qcList [data-qcopy]')]; return { n: document.querySelectorAll('#qcList .qc-r').length, maxY: Math.max(...bs.map(x => x.getBoundingClientRect().bottom + scrollY)), vh: innerHeight, rc: (document.getElementById('rcCard').getBoundingClientRect().top + scrollY), qc: document.getElementById('qcCard').getBoundingClientRect().top + scrollY }; });
-    rec(`(12/22) ${vw.nm}: 윙스 ${big.n}줄 · 6일 → 맨 위 「날짜별 DB 복사」 6줄, 모든 날짜 복사 단추가 첫 화면~한 번 내린 안(아래 끝 ≤ 화면 2장) · ② 틀린 줄보다 위`, big.n > 600 && pos.n === 6 && pos.maxY <= pos.vh * 2 && pos.qc < pos.rc, JSON.stringify(pos));
+    const pos = await p4.evaluate(() => { const bs = [...document.querySelectorAll('#qcList [data-qcopy]')]; return { n: document.querySelectorAll('#qcList .qc-r').length, maxY: Math.max(...bs.map(x => x.getBoundingClientRect().bottom + scrollY)), vh: innerHeight, rc: (document.getElementById('cmpOld').getBoundingClientRect().top + scrollY), shut: !document.getElementById('cmpOld').open, qc: document.getElementById('qcCard').getBoundingClientRect().top + scrollY }; });
+    rec(`(12/22) ${vw.nm}: 윙스 ${big.n}줄 · 6일 → 맨 위 「날짜별 DB 복사」 6줄, 모든 날짜 복사 단추가 첫 화면~한 번 내린 안(아래 끝 ≤ 화면 2장) · 예전 대조는 맨 아래 접힘`, big.n > 600 && pos.n === 6 && pos.maxY <= pos.vh * 2 && pos.qc < pos.rc && pos.shut, JSON.stringify(pos));
     if (vw.nm === 'PC') {
       await p4.click('#qcList [data-qcopy="main"][data-ci="2026-12-19"]'); await p4.waitForTimeout(300);
       const t1 = await p4.evaluate(() => navigator.clipboard.readText()), L1 = t1.split('\n').filter(Boolean);

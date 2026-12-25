@@ -43,7 +43,7 @@ const V = page => page.evaluate(() => {
   rec('②-1 가짜 서버: 카드 보임 · 묶음 린넨 · 기타(비품 묶음 없음)', v.card && v.grp.join('|') === '린넨|기타' && !(await page.locator('#stkCard [data-stk="cat|supply"]').count()), v.grp.join('|'));
   rec('②-2 바스 타월 = 총재고 1,200 · 마지막 실사 1,200(날짜)', v.large && /^1,200 /.test(v.large[2]) && v.large[1] === '1,200', JSON.stringify(v.large));
   rec('②-3 비품(생수)은 서버에 기록이 있어도 표에 없음(대표 지시 2026-12-25)', v.water === null, JSON.stringify(v.water));
-  rec('②-4 아래 린넨실 수 칸은 보기만(입력은 [실사 적기] 한 곳)', v.stockCard && !v.stockForm && /실사 적기/.test(await page.evaluate(() => document.getElementById('stockCard').innerText)), String(v.stockForm));
+  rec('②-4 「린넨실 수」 카드 없음(결정 507) · 청소 기록 합계만 남음 · [기타 품목 더하기] 없음 · 순서 칩 ① 실사 적기', !v.stockCard && !v.stockForm && await page.locator('#lnAutoCard').count() === 1 && !/기타 품목 더하기/.test(v.t) && /① 실사 적기/.test(await page.evaluate(() => (document.querySelector('.deskflow') || {}).innerText || '')), String(v.stockCard));
   // ③ 실사
   await page.click('#stkCard [data-stk="form|count"]'); await page.waitForTimeout(400);
   await page.fill('#stkCard [data-stkq="large"]', '1180'); await page.fill('#stkCard [data-stkq="small"]', '700'); await page.waitForTimeout(200);
@@ -52,26 +52,32 @@ const V = page => page.evaluate(() => {
   await page.click('#stkCard [data-stk="save|count"]'); await page.waitForTimeout(1200);
   const call = await page.evaluate(() => window.__stk.calls.filter(c => c[0] === 'stock_put').pop());
   rec('③-2 서버: stock_put count · 본관 · 바스 1180(계산 값 1200) · 페이스 700(기준 없음 → 계산 값 없음)', call && call[1].p_kind === 'count' && call[1].p_b === 'main' && call[1].p_lines.length === 2 && call[1].p_lines[0].qty === 1180 && call[1].p_lines[0].calc === 1200 && call[1].p_lines[1].item === 'small' && !('calc' in call[1].p_lines[1]), JSON.stringify(call));
-  const after = await page.evaluate(() => ({ msg: (document.querySelector('#stkCard .msg') || {}).textContent || '', sc: document.getElementById('stockCard').innerText }));
-  rec('③-3 한 줄 결과 "✓ 본관 실사 2품목 저장 · 린넨실 수도 맞춤" · 린넨실 수 칸 바스 1180 · 페이스 700(999 넘어도 그대로)', /✓ 본관 실사 2품목 저장 · 린넨실 수도 맞춤/.test(after.msg) && /바스 타월\s*1180장 · 페이스 타월\s*700장/.test(after.sc), after.msg + ' / ' + after.sc.slice(80, 400));
-  // ③-4 시트 줄 붙여 넣기(505): 칸 수 · 수가 맞을 때만 전부, 아니면 아무 칸도 안 바꿈
+  const after = await page.evaluate(() => ({ msg: (document.querySelector('#stkCard .msg') || {}).textContent || '', st: localStorage.getItem('opsFrame:v1:stock') || '' }));
+  rec('③-3 한 줄 결과 "✓ 본관 실사 2품목 저장" · 합계를 린넨실 선반 수로 복사하지 않음(결정 507)', /✓ 본관 실사 2품목 저장 →/.test(after.msg) && !/린넨실/.test(after.msg) && !/1180/.test(after.st), after.msg + ' / ' + after.st.slice(0, 200));
+  // ③-4 시트 표 붙여 넣기(505 · 507): 이름으로 맞춤, 하나라도 이상하면 채우지도 저장하지도 않음
+  const HD = '품목\t구매\t"현재\n장부재고"\t비고\n', row = (n, v) => `${n}\t5\t${v}\t\n`;
   await page.click('#stkCard [data-stk="form|count"]'); await page.waitForTimeout(300);
-  const paste = txt => page.evaluate(txt => { const q = k => document.querySelector(`#stkCard [data-stkq="${k}"]`), dt = new DataTransfer(); dt.setData('text/plain', txt); const e = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }); q('small').dispatchEvent(e); return { stop: e.defaultPrevented, v: ['large', 'small', 'pc', 'xshampoo1'].map(k => q(k).value), d: (document.querySelector('[data-stkd="large"]') || {}).textContent, m: document.getElementById('stkPaste').textContent }; }, txt);
-  const p1 = await paste('1,150\t640\t80\n'), p2 = await paste('1\n2'), p3 = await paste('7\tabc\t9'), p4 = await paste('5\t\t6'), p5 = await paste('33');
-  rec('③-4 가로 3칸 붙여 넣기 → 린넨 1150 · 640 · 80(쉼표 뗌) · 차이 −50 · 기타 칸은 빈칸', p1.stop && p1.v.join() === '1150,640,80,' && p1.d === '-50' && /3칸을 채웠습니다/.test(p1.m), JSON.stringify(p1));
-  rec('③-5 칸 수 다름 · 글자 · 빈칸 → 아무 칸도 안 바뀌고 이유를 알림 · 한 칸은 보통 붙여 넣기', [p2, p3, p4].every(x => x.stop && x.v.join() === '1150,640,80,' && /붙여 넣지 않았습니다/.test(x.m)) && /2칸을 복사/.test(p2.m) && /2번째 칸/.test(p3.m) && /비어/.test(p4.m) && !p5.stop, JSON.stringify([p2.m, p3.m, p4.m]));
+  const paste = async txt => { await page.evaluate(txt => { const dt = new DataTransfer(); dt.setData('text/plain', txt); document.getElementById('stkPasteIn').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, txt); await page.waitForTimeout(400);
+    return page.evaluate(() => ({ v: ['large', 'small', 'pc'].map(k => document.querySelector(`#stkCard [data-stkq="${k}"]`).value).join(), d: (document.querySelector('[data-stkd="large"]') || {}).textContent, m: (document.querySelector('#stkCard .stkpst') || {}).textContent || '', over: document.documentElement.scrollWidth - innerWidth })); };
+  const puts = () => page.evaluate(() => window.__stk.calls.filter(c => c[0] === 'stock_put').length), n1 = await puts();
+  const bad = await paste(HD + row('바스 타올', 7) + row('바스 타올', 8) + row('가운', 3)); await page.click('#stkCard [data-stk="save|count"]'); await page.waitForTimeout(400);
+  const er = await page.evaluate(() => (document.querySelector('#stkCard .msg.err') || {}).textContent || '');
+  rec('③-4 두 번 나온 품목 · 못 읽은 줄 · 빠진 품목을 모두 보이고 채우지 않음 · 저장도 막음', bad.v === ',,' && /두 번 나온 품목: 바스 타월/.test(bad.m) && /못 읽은 줄: "가운"/.test(bad.m) && /빠진 품목: 페이스 타월 · 베개 커버/.test(bad.m) && (await puts()) === n1 && /저장하지 않았습니다/.test(er) && bad.over <= 2, JSON.stringify([bad, er]));
+  const good = await paste(HD + row('베개피', 80) + row('페이스 타올', 640) + row('바스 타올', '1,200') + row('합계', 1920));
+  rec('③-5 순서가 달라도 이름으로 맞춤(베개피 = 베개 커버 · 타올 = 타월) · 「현재 장부재고」 칸만 읽음 · 동 이름을 보임', good.v === '1200,640,80' && good.d === '0' && /3품목을 이름으로 맞췄습니다/.test(good.m) && /현재 장부재고/.test(good.m) && /본관에 넣습니다/.test(good.m), JSON.stringify(good));
+  await page.click('#stkCard [data-stk="pclear|1"]'); await page.waitForTimeout(300); const clr = await page.evaluate(() => document.querySelector('#stkCard [data-stkq="large"]').value + '|' + document.querySelectorAll('#stkCard .stkpst').length);
+  rec('③-5b [붙여 넣은 것 지우기] → 칸 비움', clr === '|0', clr); await paste(HD + row('베개피', 80) + row('페이스 타올', 640) + row('바스 타올', '1,200'));
   await page.click('#stkCard [data-stk="save|count"]'); await page.waitForTimeout(900);
-  const cp = await page.evaluate(() => window.__stk.calls.filter(c => c[0] === 'stock_put').pop()[1].p_lines.map(l => l.item + l.qty).join());
-  rec('③-6 붙여 넣은 수 그대로 저장', cp === 'large1150,small640,pc80', cp);
+  const cp = await page.evaluate(() => [window.__stk.calls.filter(c => c[0] === 'stock_put').pop()[1].p_lines.map(l => l.item + l.qty).sort().join(), (document.querySelector('#stkCard .msg') || {}).textContent]);
+  rec('③-6 붙여 넣은 수 그대로 저장 · 저장 뒤 화면 숫자와 비교(가짜 서버는 바스만 돌려줌 → 다른 2품목을 밝힘)', cp[0] === 'large1200,pc80,small640' && /⚠ 확인/.test(cp[1]) && /페이스 타월\(시트 640 \/ 화면 —\)/.test(cp[1]) && /베개 커버\(시트 80 \/ 화면 —\)/.test(cp[1]) && !/바스 타월\(시트/.test(cp[1]), JSON.stringify(cp));
+  const rs = await page.evaluate(() => { const I = [['a', '이불 커버 S'], ['b', '이불 커버 Q'], ['c', '이불솜 S']].map(([id, name]) => ({ id, name })), f = t => { const r = OPS.Stock.readSheet(t, I); return r.ok ? Object.keys(r.vals).sort().map(k => k + r.vals[k]).join() : 'X ' + r.errs[0]; };
+    return [f('\t이불 커버 S\t이불 커버 Q\t이불솜 S\n현재 장부재고\t1\t2\t3'), f('이불커버(퀸)\t2\n이불 솜 싱글\t3\n이불 커버 S\t1'), f('1\n2\n3'), f('이불 커버 S\t1\t9\n이불 커버 Q\t2\t9\n이불솜 S\t3\t9'), f('품목\t현재 장부재고\t현재 장부재고\n이불 커버 S\t1\t9'), f('이불 커버 S\t1.5\n이불 커버 Q\t2\n이불솜 S\t3')]; });
+  rec('③-7 가로 표 · 표기 차이는 읽고, 이름 없음 · 제목 없는 여러 칸 · 두 동 · 소수는 거절', rs[0] === 'a1,b2,c3' && rs[1] === 'a1,b2,c3' && /이름을 찾지 못/.test(rs[2]) && /어느 칸이 재고인지/.test(rs[3]) && /둘 이상/.test(rs[4]) && /읽을 수 없는 수/.test(rs[5]), JSON.stringify(rs));
   // ④ 입고 · 기타 · 전환
   await page.click('#stkCard [data-stk="form|in"]'); await page.waitForTimeout(300);
   await page.fill('#stkCard [data-stkq="xshampoo1"]', '120'); await page.click('#stkCard [data-stk="save|in"]'); await page.waitForTimeout(900);
   const c2 = await page.evaluate(() => window.__stk.calls.filter(c => c[0] === 'stock_put').pop());
   rec('④-1 입고: stock_put in · 샴푸 리필 120(계산 값 없음)', c2 && c2[1].p_kind === 'in' && c2[1].p_lines[0].item === 'xshampoo1' && c2[1].p_lines[0].qty === 120 && !('calc' in c2[1].p_lines[0]), JSON.stringify(c2));
-  await page.click('#stkCard [data-stk="form|item"]'); await page.waitForTimeout(300);
-  await page.fill('#stkName', '린스 리필'); await page.selectOption('#stkUnit', '통'); await page.click('#stkCard [data-stk="save|item"]'); await page.waitForTimeout(900);
-  const c3 = await page.evaluate(() => [window.__stk.calls.filter(c => c[0] === 'stock_item_put').pop(), (document.querySelector('#stkCard .msg') || {}).textContent]);
-  rec('④-2 기타 품목: stock_item_put 린스 리필 · 통 · 한 줄 결과', c3[0] && c3[0][1].p_name === '린스 리필' && c3[0][1].p_unit === '통' && /✓ 「린스 리필」 품목을 더했습니다/.test(c3[1]), JSON.stringify(c3));
   const n0 = await page.evaluate(() => window.__stk.calls.filter(c => c[0] === 'stock_moves_list').length);
   await page.click('#stkCard [data-stk="b|annex"]'); await page.waitForTimeout(700); await page.click('#stkCard [data-stk="view|m"]'); await page.waitForTimeout(900);
   const sw = await page.evaluate(() => [window.__stk.calls.filter(c => c[0] === 'stock_moves_list').map(c => c[1].p_from + '~' + c[1].p_to).slice(-3), document.querySelector('#stkCard h2').textContent]);

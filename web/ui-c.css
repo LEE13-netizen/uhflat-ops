@@ -563,3 +563,6 @@ header .mark[data-home]:focus-visible{outline:3px solid var(--accent);outline-of
 .gdates input[type=date],.chaday input[type=date]{min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);color:var(--ink);font:inherit}
 .gdates>button[type=submit],#gFind>button[type=submit]{min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);color:var(--ink);font:600 14px/1 var(--font-ui);cursor:pointer}
 @media (max-width:760px){.gdates input[type=date],.chaday input[type=date],.gdates>button[type=submit],#gFind>button[type=submit]{min-height:44px}}
+/* 시트 표 붙여 넣기(결정 505 · 507) */
+.stkcard .stkform textarea{width:100%;box-sizing:border-box;min-height:52px;font-size:16px}
+.stkcard .stkpst ul{margin:6px 0;padding-left:18px}

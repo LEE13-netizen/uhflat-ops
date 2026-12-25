@@ -10,7 +10,6 @@
   const OPS = G.OPS = G.OPS || {};
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmt = n => (n == null || n === "" ? "—" : Number(n).toLocaleString("ko-KR"));
-  const UNITS = ["장", "개", "병", "롤", "박스", "통", "세트", "ea", "pcs"];
   const CATS = [["all", "전체"], ["linen", "린넨"], ["etc", "기타"]];
   // 2026-12-25 대표 지시 "하단에 비품관리는 뺴버려": 비품(생수 · 롤휴지 …)은 이 화면에서만 뺀다 — 품목 줄 · 지난 재고 사건 · 불출 기록은 서버에 그대로
   const shown = () => (S.items || []).filter(it => it.on && it.cat !== "supply");
@@ -60,7 +59,6 @@
   const LOST_REQ = "연결이 끊겨 저장됐는지 모릅니다 — 그대로 다시 저장을 눌러 주세요. 이미 저장됐어도 두 번 저장되지 않습니다.";
   // 창을 닫으면 번호를 버린다(진짜 두 번째 입고가 막히지 않게) → 닫았다 다시 열면 기록을 먼저 보라고 10분 동안 알린다. 저장에 성공하면 지움
   const LOST_OPEN = "조금 전 연결이 끊겨 저장됐는지 모릅니다 — 아래 「최근 실사 · 입고」 맨 위를 먼저 보세요.";
-  const LOST_ITEM = "연결이 끊겨 저장됐는지 모릅니다 — 위 품목 표에 없을 때만 다시 더해 주세요.";
   const lostOn = () => !!(S.lost && S.lost.b === S.b && Date.now() - S.lost.at < 600000);
   // 불러오기: 기간 사건 + "지금" 기준(내일부터 본 기준 = 지금까지 마지막 실사 + 그 뒤 입고)
   async function load(force, done) {
@@ -177,7 +175,7 @@
     const lastAny = C.rows.map(r => r.last).filter(Boolean).sort((a, c) => (a.at < c.at ? 1 : -1))[0];
     const top = `<p class="sub stkwhere">${esc(bn)} · 마지막 실사 ${lastAny ? `<b data-noi18n>${esc(dayOf(lastAny.at).slice(5).replace("-", "/"))}</b> ${esc(lastAny.by || "")}` : mgr ? "<b>아직 없음</b> — [실사 적기]로 처음 센 값을 넣어 주세요" : "<b>아직 없음</b>"} · 투입 · 회수 · 불출(바스 · 페이스) · 폐기는 이미 있는 기록에서 저절로 셉니다</p>`;
     const bar = `<div class="stkbar">${seg("b", BLDS, S.b)}${seg("view", VIEWS, S.view)}<span class="seg" role="group" aria-label="기간 옮기기"><button type="button" data-stk="off|-1" aria-label="이전">◀</button><button type="button" data-stk="off|0" aria-pressed="${S.off === 0}" data-noi18n>${esc(p.label)}</button><button type="button" data-stk="off|1" aria-label="다음"${S.off >= 0 ? " disabled" : ""}>▶</button></span>${cats.length > 2 ? seg("cat", cats, S.cat) : ""}</div>
-      <div class="acts stkacts">${mgr ? `<button type="button" class="btn main" data-stk="form|count">실사 적기</button><button type="button" class="btn" data-stk="form|in">입고 적기</button>${S.loss && OPS.LinenLedger && OPS.LinenLedger.flowOn() ? `<button type="button" class="btn" data-lgnew="out">타지점 불출 적기</button>` : ""}<button type="button" class="btn" data-stk="form|item">기타 품목 더하기</button>` : ""}${OPS.Csv && OPS.Csv.allowed() ? `<button type="button" class="btn" data-stk="csv|1">CSV</button>` : ""}</div>`;
+      <div class="acts stkacts">${mgr ? `<button type="button" class="btn main" data-stk="form|count">실사 적기</button><button type="button" class="btn" data-stk="form|in">입고 적기</button>${S.loss && OPS.LinenLedger && OPS.LinenLedger.flowOn() ? `<button type="button" class="btn" data-lgnew="out">타지점 불출 적기</button>` : ""}` : ""}${OPS.Csv && OPS.Csv.allowed() ? `<button type="button" class="btn" data-stk="csv|1">CSV</button>` : ""}</div>`;
     // 품목 한 줄(대표: 청소표 「린넨」 탭처럼 한눈에) — 왼쪽 = 지금 재고(실사 · 장부 · 차이), 오른쪽 = 고른 기간에 움직인 수
     const pct = x => (x == null ? "—" : (Math.round(x * 1000) / 10).toLocaleString("ko-KR") + "%"), sg = n => (n == null ? "—" : (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n)));
     // 0096이 있으면 폐기율 자리에 로스율 · 분실 · 타지점 불출 · 오염
@@ -204,7 +202,7 @@
       + (Z && C.none ? `<p class="lnwarn" role="status">린넨을 안 적고 끝낸 방 <b>${C.none}</b>실 — 투입 · 회수 합계에 없습니다.</p>` : "")
       + (Z && !L0 && ctx.lgFull === false ? `<p class="sub hint stknolg">폐기 기록을 모두 읽지 못했습니다 — 총재고에서 폐기가 덜 빠졌을 수 있습니다(폐기 장부는 키핑 부서장 · 책임 매니저 · OWNER 등만 봅니다).</p>` : "");
     const autoL = Z && C.auto ? `<p class="stkauto">투입 · 회수 가운데 <b data-noi18n>${pct(C.auto.pct)}</b>는 룸메이드가 [이상 없음]으로 남긴 <b>기본값</b>(실제로 센 수가 아님) — 맞는지는 실사 차이로 확인합니다.${C.auto.days < C.bbDays ? ` <span class="sub">표시가 있는 ${C.auto.days}일 기준</span>` : ""}</p>` : "";
-    const note = `<p class="sub hint">총재고 = 마지막 실사 + 그 뒤 입고 − 그 뒤 ${L0 ? "확인된 폐기 · 분실 · 타지점 불출(린넨)" : "폐기(린넨, 확인된 것)"}. 투입 · 회수는 도는 양이라 총재고에서 빼지 않습니다. <b>차이</b> = 센 값 − 그때 장부, 괄호 = 차이 ÷ 그때 장부. ${L0 ? "<b>로스율</b> = 이 기간 (폐기 + 분실) ÷ 기간 시작 장부재고(확인된 것만). <b>오염률</b> = 이 기간 오염 ÷ 이 기간 회수 — 오염은 세탁해 다시 쓰므로 총재고에서 빼지 않습니다." : "<b>폐기율</b> = 이 기간 폐기 ÷ 이 기간 투입(확인된 폐기만)."}${C.live ? " 오늘은 지금까지의 청소 기록입니다." : ""}${Z && Z.matt ? ` 매트리스 커버 폐기 ${fmt(Z.matt)}장은 폐기 장부에 퀸 · 싱글 구분이 없어 합계에만 넣고 품목 총재고에서는 빼지 못했습니다.` : ""}${Z && Z.dirty ? ` 폐기 가운데 오염 사유 ${fmt(Z.dirty)}장.` : ""}</p>`;
+    const note = `<p class="sub hint">총재고(창고 + 사용 중 + 오염 + 세탁 중) = 마지막 실사 + 그 뒤 입고 − 그 뒤 ${L0 ? "확인된 폐기 · 분실 · 타지점 불출(린넨)" : "폐기(린넨, 확인된 것)"}. 투입 · 회수는 도는 양이라 총재고에서 빼지 않습니다. <b>차이</b> = 센 값 − 그때 장부, 괄호 = 차이 ÷ 그때 장부. ${L0 ? "<b>로스율</b> = 이 기간 (폐기 + 분실) ÷ 기간 시작 장부재고(확인된 것만). <b>오염률</b> = 이 기간 오염 ÷ 이 기간 회수 — 오염은 세탁해 다시 쓰므로 총재고에서 빼지 않습니다." : "<b>폐기율</b> = 이 기간 폐기 ÷ 이 기간 투입(확인된 폐기만)."}${C.live ? " 오늘은 지금까지의 청소 기록입니다." : ""}${Z && Z.matt ? ` 매트리스 커버 폐기 ${fmt(Z.matt)}장은 폐기 장부에 퀸 · 싱글 구분이 없어 합계에만 넣고 품목 총재고에서는 빼지 못했습니다.` : ""}${Z && Z.dirty ? ` 폐기 가운데 오염 사유 ${fmt(Z.dirty)}장.` : ""}</p>`;
     return `<section class="card stkcard" id="stkCard"><h2>재고 <small>${esc(bn)} · ${esc(p.label)}</small></h2>${top}${bar}${S.form ? form(C) : ""}${S.msg ? `<p class="msg" role="status">${esc(S.msg)}</p>` : ""}${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ""}${S.form ? "" : warn}${autoL}${tbl}${log(mgr)}${note}</section>`;
   }
   // 최근 실사 · 입고(고치기 · 취소 = 재고 관리자, 서버 stock_fix). 지우지 않고 고침 · 취소 줄이 더해진다
@@ -225,45 +223,87 @@
           : `<span class="stked"><button type="button" class="btn sm" data-stk="edit|${m.id}"${S.saving ? " disabled" : ""}>고치기</button><button type="button" class="btn sm" data-stk="void|${m.id}"${S.saving ? " disabled" : ""}>취소</button></span>`}</li>`; };
     return `<div class="stklog"><h3>최근 실사 · 입고 <small>${esc(bNm(S.b))}</small></h3>${mgr ? `<p class="sub hint">잘못 적었으면 그 줄에서 [고치기] · [취소] — 지워지지 않고 고친 사람이 남습니다.</p>` : ""}<ul>${L.slice(0, S.logN).map(li).join("")}</ul>${L.length > S.logN ? `<button type="button" class="btn sm" data-stk="more|1">더 보기 (<span data-noi18n>${L.length - S.logN}</span>)</button>` : ""}</div>`;
   }
-  // 시트 줄(가로 · 세로) 한 번에 붙여 넣기: 린넨 줄 수와 칸 수가 같고 모두 0~99,999일 때만 채운다. 하나라도 다르면 아무 칸도 바꾸지 않고 알린다(원칙 5 · 8)
-  const linRows = C => C.rows.filter(r => r.cat === "linen");
-  function pasteCells(text) { const L = String(text || "").replace(/\r/g, "").replace(/\n+$/, "").split(/[\n\t]/).map(x => x.trim()); return L.length > 1 ? L : null; }
-  function onPaste(t, text) {   // 돌려줌 true = 처리함(기본 붙여 넣기를 막음). 한 칸짜리는 그대로 둔다
-    if (!t.dataset || t.dataset.stkq == null || S.saving) return false;
-    const L = pasteCells(text); if (!L) return false;
-    const IN = shown().filter(it => it.cat === "linen").map(it => G.document.querySelector(`#stkCard [data-stkq="${it.id}"]`)), V = L.map(x => x.replace(/,/g, "")), bad = V.findIndex(x => !/^\d{1,5}$/.test(x));
-    if (IN.length !== L.length || IN.some(x => !x)) S.pmsg = `붙여 넣지 않았습니다 — 린넨은 ${IN.length}칸인데 ${L.length}칸을 복사했습니다. 시트에서 ${IN.length}칸만 골라 다시 복사해 주세요.`;
-    else if (bad >= 0) S.pmsg = `붙여 넣지 않았습니다 — ${bad + 1}번째 칸${L[bad] ? `("${L[bad].slice(0, 12)}")이 수가 아닙니다` : "이 비어 있습니다"}. 안 센 품목이 있으면 칸마다 직접 적어 주세요.`;
-    else { IN.forEach((x, i) => { x.value = String(+V[i]); onInput(x); }); S.pmsg = `${IN.length}칸을 채웠습니다 — 품목과 수가 맞는지 확인한 뒤 저장을 누르세요.`; }
-    const m = G.document.getElementById("stkPaste"); if (m) { m.textContent = S.pmsg; m.hidden = false; }
-    return true;
+  // ---------- 시트 표 붙여 넣기(결정 505 · 507, 대표 "정확성은 실수 가능성없어 ?") ----------
+  //   순서가 아니라 품목 이름으로 맞춘다. 못 읽은 줄 · 빠진 품목 · 두 번 나온 품목 · 수가 아닌 칸이 하나라도 있으면 아무 칸도 채우지 않고 저장도 막는다(원칙 5 · 8).
+  //   읽는 칸 = 제목이 「현재 장부재고」(없으면 「재고(전체 실사)」)인 칸. 제목 줄이 없으면 수 칸이 하나뿐일 때만. 표가 가로로 누워 있어도(품목이 제목 줄) 읽는다
+  const nmKey = t => String(t || "").toLowerCase().replace(/[\s()\[\]·._/-]/g, "").replace(/매트리스/g, "매트").replace(/타월|수건/g, "타올").replace(/베개커버/g, "베개피").replace(/싱글/g, "s").replace(/퀸/g, "q").replace(/^(바스|페이스)$/, "$1타올");
+  const COLS_OK = ["현재장부재고", "재고전체실사"], SKIP = /^(합계|총계|계|total)$/;
+  function tsv(text) {   // 구글 시트 · 엑셀 복사 글(칸 안 줄바꿈은 따옴표로 감싸 옴)
+    const R = [[]]; let c = "", q = false; const t = String(text || "").replace(/\r\n?/g, "\n");
+    for (let i = 0; i < t.length; i++) { const x = t[i];
+      if (q) { if (x === '"') { if (t[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += x; }
+      else if (x === '"' && c === "") q = true; else if (x === "\t" || x === "\n") { R[R.length - 1].push(c.trim()); c = ""; if (x === "\n") R.push([]); } else c += x; }
+    R[R.length - 1].push(c.trim()); return R.filter(r => r.some(x => x !== ""));
+  }
+  const numOf = x => { const v = String(x || "").replace(/,/g, "").replace(/ ?장$/, ""); return /^\d{1,5}$/.test(v) ? +v : null; };
+  // items = [{ id, name }] → { ok, col, vals: {id: 수}, from: {id: 시트 이름}, errs: [글] }
+  function readSheet(text, items) {
+    let R = tsv(text); const K = {}, errs = [], vals = {}, from = {}; items.forEach(x => { K[nmKey(x.name)] = x.id; });
+    const bad = m => ({ ok: false, errs: [m], vals: {}, from: {} }), W = Math.max(0, ...R.map(r => r.length)), hit = (rows, c) => rows.filter(r => K[nmKey(r[c])]).length;
+    const best = rows => { let b = [0, 0]; for (let c = 0; c < Math.max(0, ...rows.map(r => r.length)); c++) { const n = hit(rows, c); if (n > b[1]) b = [c, n]; } return b; };
+    const T = Array.from({ length: W }, (_, c) => R.map(r => r[c] || "")); if (best(T)[1] > best(R)[1]) R = T;
+    const [nc, n] = best(R); if (!n) return bad("품목 이름을 찾지 못했습니다 — 품목 이름이 있는 줄까지 함께 복사해 주세요.");
+    const first = R.findIndex(r => K[nmKey(r[nc])]), head = R.slice(0, first), body = R.slice(first); let cols = [], col = "";
+    for (const w of COLS_OK) { cols = []; head.forEach(r => r.forEach((x, c) => { if (nmKey(x) === w && !cols.includes(c)) cols.push(c); })); if (cols.length) { col = w === COLS_OK[0] ? "현재 장부재고" : "재고(전체 실사)"; break; } }
+    if (!cols.length) { for (let c = 0; c < R[first].length || c < W; c++) if (c !== nc && body.some(r => numOf(r[c]) != null)) cols.push(c); if (cols.length > 1) return bad("어느 칸이 재고인지 모릅니다 — 「현재 장부재고」가 적힌 제목 줄까지 함께 복사해 주세요."); }
+    if (cols.length > 1) return bad("「" + col + "」 칸이 둘 이상입니다 — 한 동의 표만 복사해 주세요."); if (!cols.length) return bad("수가 있는 칸을 찾지 못했습니다 — 품목 이름과 「현재 장부재고」 칸을 함께 복사해 주세요.");
+    const vc = cols[0], nm = id => items.find(x => x.id === id).name;
+    body.forEach(r => { const raw = r[nc] || "", id = K[nmKey(raw)], v = r[vc] || "";
+      if (!id) { if (!SKIP.test(nmKey(raw)) && r.some((x, c) => c !== nc && numOf(x) != null)) errs.push(`못 읽은 줄: "${(raw || "(이름 없음)").slice(0, 20)}"`); return; }
+      if (id in from) { errs.push(`두 번 나온 품목: ${nm(id)}`); return; } from[id] = raw;
+      const q = numOf(v); if (q == null) errs.push(`${nm(id)}: ${v ? `"${v.slice(0, 12)}"은(는) 읽을 수 없는 수입니다` : "수가 비어 있습니다"}`); else vals[id] = q; });
+    const miss = items.filter(x => !(x.id in from)).map(x => x.name); if (miss.length) errs.push("빠진 품목: " + miss.join(" · "));
+    return { ok: !errs.length, col, vals, from, errs };
+  }
+  const linItems = () => shown().filter(it => it.cat === "linen");
+  // 돌려줌 true = 처리함(기본 붙여 넣기를 막음). 수 칸에 한 값만 붙이는 것은 그대로 둔다
+  function onPaste(t, text, h) {
+    if (!t.dataset || S.saving || S.form !== "count" || !(t.dataset.stkpaste || (t.dataset.stkq != null && /[\t\n]/.test(String(text || "").trim())))) return false;
+    S.pst = readSheet(text, linItems()); S.req = null;
+    if (S.pst.ok) linItems().forEach(it => { S.draft[it.id] = String(S.pst.vals[it.id]); });
+    putInputs(); S.err = ""; S.msg = ""; h.render(); return true;
+  }
+  // 다시 그리기는 적던 칸(DOM 값)을 되살린다(data-keep) → 그리기 전에 칸을 먼저 새 값으로
+  function putInputs() { G.document.querySelectorAll("#stkCard [data-stkq]").forEach(x => { const v = S.draft[x.dataset.stkq]; x.value = v == null ? "" : v; }); }
+  function pasteBox() {
+    const P = S.pst, L = linItems(), bn = bNm(S.b);
+    const box = `<label class="f">시트 표 붙여 넣기(선택)<textarea id="stkPasteIn" data-stkpaste="1" rows="2" placeholder="제목 줄과 품목 이름까지 복사해 여기에 붙여 넣으세요"></textarea></label>`;
+    if (!P) return box;
+    const x = `<button type="button" class="btn sm" data-stk="pclear|1">붙여 넣은 것 지우기</button>`;
+    if (!P.ok) return box + `<div class="lnwarn stkpst" role="alert"><b>채우지 않았습니다 — 저장할 수 없습니다</b><ul>${P.errs.slice(0, 12).map(e => `<li>${esc(e)}</li>`).join("")}</ul>${x}</div>`;
+    const ch = L.filter(it => String(S.draft[it.id] == null ? "" : S.draft[it.id]).trim() !== String(P.vals[it.id]));
+    return box + `<div class="stkpst" role="status"><p class="okline"><b>${L.length}품목을 이름으로 맞췄습니다</b>${P.col ? ` · 시트 「${esc(P.col)}」 칸` : ""} · <b>${esc(bn)}</b>에 넣습니다</p><ul>${L.map(it => `<li>${esc(P.from[it.id])} → ${esc(it.name)} <b data-noi18n>${fmt(P.vals[it.id])}</b></li>`).join("")}</ul>${ch.length ? `<p class="lnwarn">붙여 넣은 뒤 고친 품목: ${esc(ch.map(it => it.name).join(" · "))}</p>` : ""}${x}</div>`;
+  }
+  // 저장 뒤 확인: 서버에서 다시 읽은 「총재고」 = 붙여 넣은 수
+  function pasteCheck(P, ctx) {
+    const R = calc(ctx, "all").rows, ids = Object.keys(P.vals), bad = ids.filter(id => (R.find(r => r.id === id) || {}).now !== P.vals[id]);
+    return bad.length ? ` · ⚠ 확인: 화면 숫자가 붙여 넣은 숫자와 다른 품목 ${bad.map(id => `${itOf(id).name}(시트 ${fmt(P.vals[id])} / 화면 ${fmt((R.find(r => r.id === id) || {}).now)})`).join(" · ")}` : ` · ✓ 확인: 화면 숫자 ${ids.length}품목 = 붙여 넣은 숫자 ${ids.length}품목`;
   }
   function form(C) {
-    if (S.form === "item") return `<div class="stkform" data-keep><h3>기타 품목 더하기</h3><div class="row2"><label class="f">이름(2~20자)<input id="stkName" maxlength="20" placeholder="예: 샴푸 리필" autocomplete="off"></label><label class="f">단위<select id="stkUnit">${UNITS.map(u => `<option>${u}</option>`).join("")}</select></label></div>
-      <p class="sub hint">손님 정보 · 호수 · 번호는 적지 마세요.</p><div class="acts"><button type="button" class="btn main" data-stk="save|item"${S.saving ? " disabled" : ""}>${S.saving ? "저장 중…" : "더하기"}</button><button type="button" class="btn" data-stk="form|">닫기</button></div></div>`;
     const cnt = S.form === "count", bn = bNm(S.b), hid = typed().filter(k => !C.rows.some(r => r.id === k));
     const dif = r => { const q = parseInt(S.draft[r.id], 10); return !cnt || r.now == null || isNaN(q) ? null : q - r.now; };   // 다시 그려도 차이가 남게
     const rowIn = r => `<tr><td>${esc(r.name)} <small class="sub">${esc(r.unit)}</small></td>${cnt ? `<td>${fmt(r.now)}</td>` : ""}<td><input type="number" inputmode="numeric" min="0" max="99999" id="stkq-${S.b}-${S.form}-${esc(r.id)}" data-stkq="${esc(r.id)}" value="${esc(S.draft[r.id] == null ? "" : S.draft[r.id])}" aria-label="${esc(r.name)} 수"></td>${cnt ? `<td data-stkd="${esc(r.id)}"${dif(r) ? ` class="bad"` : ""}>${dif(r) == null ? "" : (dif(r) > 0 ? "+" : "") + dif(r)}</td>` : ""}</tr>`;
     return `<div class="stkform" data-keep><h3>${cnt ? "실사 적기" : "입고 적기"} · ${esc(bn)} · ${esc(today().slice(5).replace("-", "/"))}</h3>
-      <p class="sub">${cnt ? "선반에서 센 값을 넣은 품목만 저장합니다. 옆에 지금 계산 값이 보이고, 다르면 차이가 남습니다." : "새로 산 것만 넣습니다(세탁에서 돌아온 것은 적지 않음 — 원래 우리 재고라 두 번 세어집니다)."}</p>
-      <p class="sub hint">시트의 린넨 ${linRows(C).length}칸을 복사해 아무 칸에나 붙여 넣으면 위에서부터 한 번에 채워집니다. 저장 전에 수를 확인하세요.</p><p class="lnwarn" id="stkPaste" role="status"${S.pmsg ? "" : " hidden"}>${esc(S.pmsg || "")}</p>
+      <p class="sub">${cnt ? "<b>창고 + 사용 중 + 오염 + 세탁 중</b>을 모두 더한 수를 넣습니다(선반 수만 넣으면 총재고가 작아집니다). 넣은 품목만 저장하고, 옆에 지금 계산 값이 보이고, 다르면 차이가 남습니다." : "새로 산 것만 넣습니다(세탁에서 돌아온 것은 적지 않음 — 원래 우리 재고라 두 번 세어집니다)."}</p>
+      ${cnt ? pasteBox() : ""}
       <div class="tscroll"><table class="stktbl"><tr><th>품목</th>${cnt ? "<th>지금 계산</th>" : ""}<th>${cnt ? "센 값" : "들어온 수"}</th>${cnt ? "<th>차이</th>" : ""}</tr>${C.rows.map(rowIn).join("")}</table></div>${hid.length ? `
       <p class="lnwarn" role="status">다른 묶음에 적은 수도 함께 저장됩니다: <b>${esc(hid.map(k => `${itOf(k).name} ${S.draft[k]}`).join(" · "))}</b></p>` : ""}
       <label class="f">메모(선택, 40자 · 손님 정보 · 긴 숫자 안 됨)<input id="stkNote-${S.b}-${S.form}" data-stknote="1" maxlength="40" value="${esc(S.note)}"></label>
       <div class="acts"><button type="button" class="btn main" data-stk="save|${cnt ? "count" : "in"}"${S.saving ? " disabled" : ""}>${S.saving ? "저장 중…" : `${bn}에 ${cnt ? "실사 저장" : "입고 저장"}`}</button><button type="button" class="btn" data-stk="form|">닫기</button></div></div>`;
   }
-  // 누름 처리: 돌려줌 true = 처리함. h = { render, toast, setStockDoc(b, big, small) — 린넨실 수(ops_docs stock) 함께 맞춤(397 = 가) }
+  // 누름 처리: 돌려줌 true = 처리함. h = { render, ctx() } — 린넨실 선반 수(ops_docs stock)는 더 맞추지 않는다(결정 507: 실사 = 합계라 선반 수와 다른 값)
   async function onClick(t, h) {
     const v = t.dataset.stk; if (!v) return false;
     const [k, x] = v.split("|");
     if (S.saving) return true;   // 저장 중 — 두 번 누름 · 저장 도중 동 바꾸기로 다른 값이 섞이지 않게
     if (k === "b" && x !== S.b) {   // 적던 수는 그 동에서 센 값 — 다른 동으로 옮겨 가지 않게 먼저 묻고 비운다
-      if (S.form && S.form !== "item" && (typed().length || S.note.trim()) && !G.confirm(`${bNm(S.b)}에 적던 수가 있습니다(${typed().length}품목). ${bNm(x)}으로 바꾸면 지워집니다. 바꿀까요?`)) return true;
-      S.draft = {}; S.note = ""; S.pmsg = ""; S.edit = null; S.logN = 5; S.req = null;
+      if (S.form && (typed().length || S.note.trim()) && !G.confirm(`${bNm(S.b)}에 적던 수가 있습니다(${typed().length}품목). ${bNm(x)}으로 바꾸면 지워집니다. 바꿀까요?`)) return true;
+      S.draft = {}; S.note = ""; S.pst = null; S.edit = null; S.logN = 5; S.req = null;
     }
     if (k === "b" || k === "view" || k === "cat") { S[k] = x; if (k !== "cat") { S.off = 0; S.at = 0; } S.msg = ""; h.render(); return true; }
     if (k === "off") { S.off = x === "0" ? 0 : Math.min(0, S.off + +x); S.at = 0; h.render(); return true; }
-    if (k === "form") { S.pmsg = ""; S.form = x || null; S.req = null; S.draft = {}; S.note = ""; S.msg = ""; S.err = x !== "item" && lostOn() ? LOST_OPEN : ""; h.render(); return true; }
+    if (k === "form") { S.pst = null; S.form = x || null; S.req = null; S.draft = {}; S.note = ""; S.msg = ""; S.err = lostOn() ? LOST_OPEN : ""; h.render(); return true; }
+    if (k === "pclear") { S.pst = null; S.draft = {}; S.req = null; S.err = ""; putInputs(); h.render(); return true; }
     if (k === "more") { S.logN += 15; h.render(); return true; }
     if (k === "edit") { S.req = null; const m = x && logRows().find(y => String(y.id) === x); S.edit = m ? { id: m.id, v: String(m.fx ? m.fx.qty : m.qty) } : null; S.err = ""; h.render(); return true; }
     if (k === "fix" || k === "void") {
@@ -280,42 +320,27 @@
           S.at = 0; await load(true); const z = logRows().find(y => y.id === m.id);   // 서버가 거절한 것도 여기서 읽어 둔다(그리기가 다시 읽으면서 안내를 지우지 않게)
           if (!netErr(e) || !z || !(k === "void" ? z.vd : z.fx && z.fx.qty === +raw)) throw e;
         }
-        // 오늘 센 바스 · 페이스를 고쳤으면 오늘 린넨실 수(397 = 가)도 같은 값으로. 그 뒤에 다시 센 기록이 있으면 그대로
-        const later = logRows().some(y => y.kind === "count" && !y.vd && y.item === m.item && (y.at > m.at || (y.at === m.at && y.id > m.id)));
-        let also = "";
-        if (m.kind === "count" && dayOf(m.at) === today() && !later && (m.item === "large" || m.item === "small") && h.setStockDoc) {
-          if (k === "fix") { try { await h.setStockDoc(m.b, m.item === "large" ? +raw : null, m.item === "small" ? +raw : null); also = " · 린넨실 수도 맞춤"; } catch (e) { also = " · 린넨실 수는 못 맞춤(" + (e.message || e) + ")"; } }
-          else also = " · 오늘 린넨실 수는 그대로(다시 세면 바뀝니다)";
-        }
         S.edit = null; S.req = null; S.at = 0; await load(true);
-        S.msg = k === "fix" ? `✓ ${KN[m.kind]} ${it.name} ${fmt(+raw)}(으)로 고쳤습니다${also} → 총재고가 다시 계산됩니다` : `✓ ${KN[m.kind]} ${same.length}품목을 취소했습니다${also} → 총재고에서 빠집니다`;
+        S.msg = k === "fix" ? `✓ ${KN[m.kind]} ${it.name} ${fmt(+raw)}(으)로 고쳤습니다 → 총재고가 다시 계산됩니다` : `✓ ${KN[m.kind]} ${same.length}품목을 취소했습니다 → 총재고에서 빠집니다`;
       } catch (e) { S.err = netErr(e) ? !chat && !e.noReq ? LOST_REQ.replace("저장을", k === "fix" ? "[저장]을" : "[취소]를") : "연결이 끊겨 저장됐는지 모릅니다 — 아래 줄이 바뀌었는지 먼저 확인해 주세요." : e.message || String(e); }
       S.saving = false; h.render(); return true;
     }
     if (k === "csv") { csv(h); return true; }
     if (k === "save") {
       // 단추를 누른 순간의 값(동 · 이름 · 적은 수)을 먼저 잡고 잠근다 — 저장하는 동안 다시 눌러도 한 번만
-      const b = S.b, nm = ((G.document.getElementById("stkName") || {}).value || "").trim(), u = (G.document.getElementById("stkUnit") || {}).value || "개", note = S.note.trim(), D = Object.assign({}, S.draft), keys = typed();
-      if (x !== "item" && !keys.length) { S.msg = ""; S.err = "수를 하나 이상 넣어 주세요."; h.render(); return true; }
+      const b = S.b, pst = x === "count" ? S.pst : null, note = S.note.trim(), D = Object.assign({}, S.draft), keys = typed();
+      if (pst && !pst.ok) { S.msg = ""; S.err = "붙여 넣은 표에 고칠 것이 있어 저장하지 않았습니다 — 다시 붙여 넣거나 [붙여 넣은 것 지우기]를 누르세요."; h.render(); return true; }
+      if (!keys.length) { S.msg = ""; S.err = "수를 하나 이상 넣어 주세요."; h.render(); return true; }
       S.saving = true; S.err = ""; S.msg = ""; h.render();
       let msg = "";
       try {
-        if (x === "item") {
-          await rpc("stock_item_put", { p_id: null, p_name: nm, p_unit: u, p_on: true });
-          msg = `✓ 「${nm}」 품목을 더했습니다 → 이제 실사 · 입고 · 채팅에서 고를 수 있습니다`;
-        } else {
           const C = calc(h.ctx(), "all"), lines = keys.map(id => { const r = C.rows.find(y => y.id === id);
             return Object.assign({ item: id, qty: Math.max(0, Math.min(99999, parseInt(D[id], 10) || 0)) }, x === "count" && r && r.now != null ? { calc: r.now } : {}, note ? { note } : {}); });
           await rpcReq("stock_put", { p_kind: x, p_b: b, p_lines: lines }, ["put", x, b, keys.map((id, i) => [id, lines[i].qty]), note]);   // 「지금 계산」 값은 다시 읽으면 바뀌므로 같은 저장인지 볼 때 빼고 본다(서버도 같음)
-          // 397 = 가: 린넨실 수 적기를 실사에 합침 — 바스 · 페이스를 셌으면 오늘 린넨실 수(기존 기록)도 같은 값으로
-          const big = lines.find(l => l.item === "large"), small = lines.find(l => l.item === "small");
-          let also = "";
-          if (x === "count" && (big || small) && h.setStockDoc) { try { await h.setStockDoc(b, big ? big.qty : null, small ? small.qty : null); also = " · 린넨실 수도 맞춤"; } catch (e) { also = " · 린넨실 수는 못 맞춤(" + (e.message || e) + ")"; } }
-          msg = `✓ ${bNm(b)} ${x === "count" ? "실사" : "입고"} ${lines.length}품목 저장${also} → 표의 「총재고」가 새 값으로 바뀝니다 · 잘못 적었으면 아래 「최근 실사 · 입고」에서 고칩니다`;
-        }
-        S.form = null; S.draft = {}; S.note = ""; S.pmsg = ""; S.req = null; if (x !== "item") S.lost = null;
-        S.at = 0; await load(true); S.msg = msg;
-      } catch (e) { const lost = netErr(e); if (lost) { S.at = 0; await load(true); } if (lost && x !== "item") S.lost = { b, at: Date.now() }; S.err = lost ? x === "item" ? LOST_ITEM : e.noReq ? LOST_NET : LOST_REQ : e.message || String(e); }
+          msg = `✓ ${bNm(b)} ${x === "count" ? "실사" : "입고"} ${lines.length}품목 저장 → 표의 「총재고」가 새 값으로 바뀝니다 · 잘못 적었으면 아래 「최근 실사 · 입고」에서 고칩니다`;
+        S.form = null; S.draft = {}; S.note = ""; S.pst = null; S.req = null; S.lost = null;
+        S.at = 0; await load(true); S.msg = msg + (pst ? pasteCheck(pst, h.ctx()) : "");
+      } catch (e) { const lost = netErr(e); if (lost) { S.at = 0; await load(true); } if (lost) S.lost = { b, at: Date.now() }; S.err = lost ? e.noReq ? LOST_NET : LOST_REQ : e.message || String(e); }
       S.saving = false; h.render(); return true;
     }
     return false;
@@ -348,5 +373,5 @@
     } catch (e) { S.err = e.message || String(e); }
     h.render();
   }
-  OPS.Stock = { S, period, settle, calc, card, onClick, onInput, onPaste, load, canMgr, stale, staleTxt, needDays, CHECK_DAYS, DELIV_KEY, LG_KEY };
+  OPS.Stock = { S, period, settle, calc, card, onClick, onInput, onPaste, readSheet, load, canMgr, stale, staleTxt, needDays, CHECK_DAYS, DELIV_KEY, LG_KEY };
 })(typeof window !== "undefined" ? window : globalThis);

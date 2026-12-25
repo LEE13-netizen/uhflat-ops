@@ -57,7 +57,7 @@
     { id: "tpl-extend", ko: "연장 안내 문구", en: "Extend-stay message", roles: FO, to: { tab: "tpl", tq: "연장" }, sub: ["찾기: 연장(날짜는 예약표에서 고침)", "Search: extend (change dates in the reservation sheet)"], w: ["연장", "숙박 연장", "연박 연장", "하루 더", "extend", "extension", "extend stay"] },
     // ---- 분실물(보관함 한 곳, 2026-12-17) · 린넨 · 세탁 ----
     { id: "lost", ko: "분실물", en: "Lost & found", to: { tab: "rooms", ak: "lost", at: "lostCard" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득물", "잃어버린", "두고 간", "놓고 간", "발견된 것", "lost", "found", "lost item", "left behind", "forgotten"] },
-    { id: "stock", ko: "린넨실 수 적기", en: "Linen room count", to: { tab: "desk", at: "stockCard" }, sub: ["① 린넨실 수 적기", "① Linen room count"], w: ["재고", "수건 재고", "린넨", "린넨실", "수건 수량", "재고 수량", "세탁", "세탁 대조", "폐기", "폐수건", "laundry", "towel stock", "linen", "stock", "inventory"] },
+    { id: "stock", ko: "재고 실사 적기", en: "Count stock", to: { tab: "desk", at: "stkCard" }, sub: ["실사 적기", "Count stock"], w: ["재고", "수건 재고", "린넨", "린넨실", "수건 수량", "재고 수량", "세탁", "세탁 대조", "폐기", "폐수건", "laundry", "towel stock", "linen", "stock", "inventory"] },
     // ---- 교대·인수인계 ----
     { id: "handover", ko: "인수인계", en: "Shift handover", to: { tab: "shift" }, sub: ["인수인계 기록", "Handover records"], w: ["교대", "인계", "인수", "인수인계 기록", "인수인계 받기", "다음 근무자", "전달 사항", "넘겨받은 일", "handover", "hand over", "shift notes", "next shift"] },
     { id: "shift-close", ko: "근무 시작 · 근무 끝", en: "Start · end my shift", to: { tab: "shift" }, sub: ["지금 남은 것 · 근무 끝", "Left to do · End shift"], w: ["근무 시작", "근무 끝", "마감", "퇴근", "출근", "남은 것", "지금 남은 것", "end shift", "start shift", "close shift", "clock out", "left to do"] },

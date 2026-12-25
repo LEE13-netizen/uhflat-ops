@@ -756,7 +756,6 @@
         if (nz && nz.kind === "stock" && nz.sup) { const pz = Object.assign({}, nz); delete pz.sup; await D.edit(id, pz); m.parse = pz; m.parse_src = "edit"; }
         const r = await D.stockConfirm(id);
         S.msg = r && r.done ? `✓ 두 쪽 확정 — 재고에 ${r.kind === "count" ? "실사" : "참고"}로 남았습니다(「재고」 화면)` : `✓ 확정했습니다 → 다음: ${(r && r.wait || []).map(w => SIDE[w] || w).join(" · ")} 확정 기다림`;
-        if (r && r.done && r.kind === "count" && m && m.parse) await linenSync(m.parse);
       } else if (kind === "undo") {
         const r = await D.stockUndo(id); S.msg = r && r.voided ? "되돌렸습니다 — 재고 기록을 「취소」로 남겼습니다(감사 기록)" : "내 확정을 취소했습니다";
       } else if (kind === "not") {
@@ -773,17 +772,6 @@
       await stockRefresh(); refreshNeed();
     } catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "처리하지 못했습니다. 다시 눌러 주세요."; if (btn) btn.disabled = false; }
     paint();
-  }
-  // 실사로 남은 바스 · 페이스 = 그 동 오늘 린넨실 수(기존 기록)도 같은 값(397 = 가 — 「재고」 화면 [실사 적기]와 같은 규칙: 둘 다 알 때만)
-  async function linenSync(p) {
-    try {
-      if (!OPS.Desk || !OPS.Store || !p.b) return;
-      const big = (p.lines || []).find(l => l.id === "large"), small = (p.lines || []).find(l => l.id === "small"); if (!big && !small) return;
-      const date = OPS.ymd(Date.now()), cur = await OPS.Store.get("stock", date + "__" + p.b) || null;
-      if ((!big && !(cur && cur.big != null)) || (!small && !(cur && cur.small != null))) { S.msg += " · 린넨실 수는 바스 · 페이스를 함께 셀 때 맞춥니다"; return; }
-      const a = A(); await OPS.Desk.setStock(date, p.b, { big: big ? big.qty : cur.big, small: small ? small.qty : cur.small, dry: cur && cur.dry || "" }, { name: a && a.name || "", uid: a && a.uid || "", role: a && (a.owner ? "MG" : a.dept) }, cur);
-      S.msg += " · 린넨실 수도 맞춤";
-    } catch (e) { S.msg += " · 린넨실 수는 못 맞춤"; }
   }
   function resLine(m) {
     { const sp = supOf(m); if (sp) return `<div class="chres">→ ${esc(supTxt(sp))}</div>`; }

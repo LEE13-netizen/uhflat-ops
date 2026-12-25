@@ -828,7 +828,7 @@
   }
   document.addEventListener("input", e => { if (e.target.closest && e.target.closest("#rcForm")) tplPaint(); });
   document.addEventListener("input", e => { if (OPS.Stock && e.target.closest && e.target.closest("#stkCard")) OPS.Stock.onInput(e.target); });   // [web] 2026-12-21 재고 실사 차이
-  document.addEventListener("paste", e => { if (OPS.Stock && e.clipboardData && e.target.closest && e.target.closest("#stkCard") && OPS.Stock.onPaste(e.target, e.clipboardData.getData("text/plain"))) e.preventDefault(); });   // [web] 2026-12-25 시트 줄 한 번에(505)
+  document.addEventListener("paste", e => { if (OPS.Stock && e.clipboardData && e.target.closest && e.target.closest("#stkCard") && OPS.Stock.onPaste(e.target, e.clipboardData.getData("text/plain"), stockH())) e.preventDefault(); });   // [web] 2026-12-25 시트 표를 품목 이름으로(505 · 507)
   document.addEventListener("change", e => { if (e.target.closest && e.target.closest("#rcForm")) tplPaint(); });
   document.addEventListener("change", e => { if (e.target.id === "acdIn" && e.target.value) { const t = OPS.ymd(Date.now()); st.acd = e.target.value > t ? t : e.target.value; st.acr = null; st.chaMsg = ""; render(); } });   // 보관함 「업무 대화」 날짜 고르기
   document.addEventListener("click", async e => {
@@ -5201,8 +5201,7 @@
     return { render, ctx: () => ({ snaps: st.snaps || [], deliv: st.delivAll || [], lgOk: OPS.LinenLedger && st.lg && st.lg.rows ? OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "ok") : [],
       // 폐기 장부를 다 읽었나(확인하는 사람만 모든 줄을 봄 · 서버가 한 번에 2000줄까지) · 오늘 지금까지의 투입 · 회수(하루 마감과 같은 계산)
       lgFull: !!(OPS.LinenLedger && lgCan().review && st.lg && st.lg.at && !st.lg.err && (st.lg.dd || 45) >= OPS.Stock.needDays() && st.lg.rows.length < 2000),
-      live: OPS.HkLinen && st.svcDate === OPS.ymd(Date.now()) ? { date: st.svcDate, bb: OPS.HkLinen.snapFields(Object.values(st.svc || {}), null).hk.bb } : null }),
-      setStockDoc: async (b, big, small) => { const cur = st.stock[b] || {}; if ((big == null && cur.big == null) || (small == null && cur.small == null)) throw new Error("오늘 린넨실 수는 바스 · 페이스를 함께 셀 때 맞춥니다"); await OPS.Desk.setStock(OPS.ymd(Date.now()), b, { big: big == null ? cur.big : big, small: small == null ? cur.small : small, dry: cur.dry || "" }, actor(), st.stock[b]); } };
+      live: OPS.HkLinen && st.svcDate === OPS.ymd(Date.now()) ? { date: st.svcDate, bb: OPS.HkLinen.snapFields(Object.values(st.svc || {}), null).hk.bb } : null }) };
   }
   function deskView() {
     const M = boardM();
@@ -5216,7 +5215,7 @@
     const stockRow = b => {
       const x = st.stock[b.id];
       return `<div class="srow"><div class="sh"><b class="sn">${esc(b.name)}</b>${x ? `<span>바스 타월 <b>${x.big}</b>장 · 페이스 타월 <b>${x.small}</b>장</span>${x.dry ? `<span class="w" style="display:inline">${esc(x.dry)}</span>` : ""}<span class="w ${mins(x.at) > 180 ? "warnt" : ""}" style="display:inline">${esc(whoLine(x, { short: true }))} (${mins(x.at)}분 전)</span>` : `<span class="w" style="display:inline">오늘 아직 안 셈</span>`}</div>
-        ${hk && stkOn && myDong(b.id) ? `<p class="sub hint">${OPS.Stock.canMgr(b.id) ? "이 동 린넨실 수는 위 「재고」의 [실사 적기]에서 바스 · 페이스를 세면 함께 바뀝니다." : "키핑 부서장이 「재고」의 [실사 적기]로 셉니다."}</p>` : ""}${hk && !stkOn && myDong(b.id) ? `<form class="acts" data-keep data-stock="${esc(b.id)}" style="display:flex;align-items:center;gap:6px;margin:6px 0 0;flex-wrap:wrap"><label class="tw">바스(장)<input type="number" id="sb-${esc(b.id)}" min="0" max="99999" style="width:64px" value="${x ? x.big : ""}"></label><label class="tw">페이스(장)<input type="number" id="ss-${esc(b.id)}" min="0" max="99999" style="width:64px" value="${x ? x.small : ""}"></label><input id="sd-${esc(b.id)}" maxlength="40" placeholder="세탁·건조 중 (예: 203호 바스 10)" value="${esc(x && x.dry || "")}" style="flex:1;min-width:140px;max-width:100%;box-sizing:border-box"><button class="btn sm main" type="submit">저장</button></form>` : ""}</div>`;
+        ${hk && !stkOn && myDong(b.id) ? `<form class="acts" data-keep data-stock="${esc(b.id)}" style="display:flex;align-items:center;gap:6px;margin:6px 0 0;flex-wrap:wrap"><label class="tw">바스(장)<input type="number" id="sb-${esc(b.id)}" min="0" max="99999" style="width:64px" value="${x ? x.big : ""}"></label><label class="tw">페이스(장)<input type="number" id="ss-${esc(b.id)}" min="0" max="99999" style="width:64px" value="${x ? x.small : ""}"></label><input id="sd-${esc(b.id)}" maxlength="40" placeholder="세탁·건조 중 (예: 203호 바스 10)" value="${esc(x && x.dry || "")}" style="flex:1;min-width:140px;max-width:100%;box-sizing:border-box"><button class="btn sm main" type="submit">저장</button></form>` : ""}</div>`;
     };
     // [web] 2026-12-17 대표 결정(업무 흐름 명확화 3 · 5번): 숫자 두 칸을 나눠 보인다 — 린넨실 선반 수(직접 센 값) / 청소 기록 자동 합계. 단위(장) · 기준 글자를 늘 붙인다
     const P = lnCard(M, "parts");
@@ -5225,20 +5224,23 @@
       <h3 class="hvoh">린넨실 선반에 지금 있는 수 <small>직접 센 값 · 장</small></h3>
       <p class="sub hint">키핑이 린넨실 선반을 세어 적으면 모두에게 보입니다. 3시간 넘게 갱신이 없으면 시간이 붉게 보입니다.</p><div class="slist">${(M.buildings || []).map(stockRow).join("")}</div><div class="msg" aria-live="polite">${esc(st.sMsg)}</div>
       ${autoLine}${csvBox("stock", "린넨실 수 기록")}</section>`;   // [web] 2026-12-19 C2
+    // 2026-12-25 대표 결정 507 = 가: 「린넨실 수」 카드를 뺀다(재고는 위 [실사 적기] = 창고 + 사용 중 + 오염 + 세탁 중 한 곳). 청소 기록 자동 합계만 남김. 0092가 없는 DB(시험판)에서는 예전 카드 그대로
+    const autoCard = `<section class="card" id="lnAutoCard"><h2>오늘 청소 기록 합계 <small>장 · 따로 적지 않음</small></h2>${P.tot || `<p class="sub">오늘 아직 청소 기록이 없습니다.</p>`}${P.warn}</section>`;
+    const old = cnt && stkOn ? OPS.Stock.stale(homeB()) : [];   // 2026-12-22 실사가 오래된 동(실사는 기본값 자동 기록의 빠진 것을 잡는 수단)
     // 하루 순서 ① 수 적기 → ② 세탁 대조 → ③ 폐기 확인 — 지금 할 일 하나를 맨 위에(원칙 6)
     const lw = lwCard(), lg = lgCard();
-    const noCount = (M.buildings || []).filter(b => !st.stock[b.id] && myDong(b.id) && (!hk || canCnt(b.id) || !cnt)).length;   // 못 적는 다른 동(키핑은 담당 동만, 결정 200)은 내 할 일로 세지 않는다
+    const noCount = stkOn ? old.length : (M.buildings || []).filter(b => !st.stock[b.id] && myDong(b.id) && (!hk || canCnt(b.id) || !cnt)).length;   // 못 적는 다른 동(키핑은 담당 동만, 결정 200)은 내 할 일로 세지 않는다
     const lgWait = OPS.LinenLedger && st.lg && st.lg.rows && lgCan().review ? OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "wait").length : 0;
-    const steps = [cnt ? ["stockCard", "① 수 적기", noCount ? `${noCount}동 남음` : "끝"] : null, lw ? ["lwCard", "② 세탁 대조", "명세 올 때"] : null, lg ? ["lgCard", "③ 폐기 확인", lgWait ? `${lgWait}건 대기` : "없음"] : null].filter(Boolean);
-    const now = cnt && noCount ? ["stockCard", `① 린넨실 수 적기 (${noCount}동)`, "② 세탁 대조"] : lgWait ? ["lgCard", `③ 폐기 확인 ${lgWait}건`, "끝 — 내일 아침 ① 수 적기"] : lw ? ["lwCard", "② 세탁 대조 (업체 명세가 왔으면)", "③ 폐기 확인"] : null;
+    const S1 = stkOn ? "① 실사 적기" : "① 린넨실 수 적기", S1c = stkOn ? "stkCard" : "stockCard";
+    const steps = [cnt ? [S1c, stkOn ? S1 : "① 수 적기", noCount ? `${noCount}동 남음` : "끝"] : null, lw ? ["lwCard", "② 세탁 대조", "명세 올 때"] : null, lg ? ["lgCard", "③ 폐기 확인", lgWait ? `${lgWait}건 대기` : "없음"] : null].filter(Boolean);
+    const now = cnt && noCount ? [S1c, `${S1} (${noCount}동)`, "② 세탁 대조"] : lgWait ? ["lgCard", `③ 폐기 확인 ${lgWait}건`, stkOn ? `끝 — ① 실사는 ${OPS.Stock.CHECK_DAYS}일마다` : "끝 — 내일 아침 ① 수 적기"] : lw ? ["lwCard", "② 세탁 대조 (업체 명세가 왔으면)", "③ 폐기 확인"] : null;
     // [web] 2026-12-19 디자인 교정 C(전수표 7장 ④ "판정 한 줄"): 맨 위에 정상 / 확인 필요를 먼저 — 새 계산 · 새 읽기 없음.
     //   값 = 위 단계 칩과 같은 noCount · lgWait + 세탁 대조 카드가 이미 불러온 기록(st.lw.rows)의 7일 누적(OPS.Laundry.sumDays, ② 카드 「7일 누적 차이」와 같은 함수)
     const lwOk = !!(lw && OPS.Laundry && st.lw && st.lw.at && !st.lw.err), lwBad = !!(lw && st.lw && st.lw.at && st.lw.err);   // 불러오는 중 · 못 불러옴이면 "업체 숫자 없음"으로 잘못 말하지 않게
     const L7 = lwOk && st.lw.rows ? OPS.Laundry.sumDays(OPS.Laundry.latest(st.lw.rows.filter(r => r.period.length === 10)), 7, OPS.ymd(Date.now())) : null;
     const sg = n => (n > 0 ? "+" + n : "−" + Math.abs(n));
     const lwDiff = L7 && L7.filled ? OPS.Laundry.K3.filter(k => L7.dq[k]).map(k => `${OPS.Laundry.NAME[k]} ${sg(L7.dq[k])}장`) : [];
-    const old = cnt && stkOn ? OPS.Stock.stale(homeB()) : [];   // 2026-12-22 실사가 오래된 동(실사는 기본값 자동 기록의 빠진 것을 잡는 수단)
-    const jud = [old.length ? [true, old.map(OPS.Stock.staleTxt).join(" / ")] : null, hk ? [cnt && !!noCount, noCount ? `오늘 안 센 동 ${noCount}` : "오늘 린넨실 수 다 셈"] : null,
+    const jud = [old.length ? [true, old.map(OPS.Stock.staleTxt).join(" / ")] : null, hk && !stkOn ? [cnt && !!noCount, noCount ? `오늘 안 센 동 ${noCount}` : "오늘 린넨실 수 다 셈"] : null,
       L7 ? [!!lwDiff.length || !L7.filled, !L7.filled ? "세탁: 최근 7일 업체 숫자 없음" : lwDiff.length ? `세탁 7일 누적 차이(업체 − 우리) ${lwDiff.join(" · ")}` : L7.part.length ? "세탁: 적은 품목은 7일 누적 같음" : "세탁 7일 누적 일치"] : null,
       lwBad ? [true, "세탁 기록을 불러오지 못함 — 아래 ② 세탁 대조 확인"] : null,
       L7 && L7.filled && L7.missing.length ? [true, `업체 숫자 안 적은 날 ${L7.missing.length}일`] : null,
@@ -5246,7 +5248,7 @@
       lgWait ? [true, `폐기 확인 대기 ${lgWait}건`] : null].filter(Boolean);
     const judN = jud.filter(x => x[0]).length;
     const judLine = jud.length ? `<p class="dfjud ${judN ? "s-warn" : "s-ok"}" role="status"><b>${judN ? `확인 필요 ${judN}` : "정상"}</b> <span>${jud.map(x => esc(x[1])).join(" · ")}</span></p>` : "";
-    const bar = steps.length > 1 && now ? `<section class="card deskflow" aria-label="이 화면 순서"><p class="sub"><b>이 화면: 재고</b> — 린넨실 수를 세고, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳</p>${judLine}
+    const bar = steps.length > 1 && now ? `<section class="card deskflow" aria-label="이 화면 순서"><p class="sub"><b>이 화면: 재고</b> — ${stkOn ? "린넨 총재고를 세고" : "린넨실 수를 세고"}, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳</p>${judLine}
       <div class="chips">${steps.map(([id, n, v]) => `<button type="button" data-deskgo="${id}"${id === now[0] ? ` aria-current="step"` : ""}>${esc(n)} <small>${esc(v)}</small></button>`).join("")}</div>
       <p class="dfnow">지금 할 일 ▶ <button type="button" class="btn sm main" data-deskgo="${now[0]}">${esc(now[1])}</button> <span class="sub">→ 다음: ${esc(now[2])}</span></p></section>` : "";
     // [web] 불출 요청·처리는 작업대로 옮겼다. 분실물은 보관함으로(2026-12-17)
@@ -5259,7 +5261,7 @@
     // [web] 2026-12-21 결정 397 = 가: 맨 위 「재고」(전 품목 · 동별 · 일/주/월). 0092가 없는 DB면 카드가 비고 아래는 지금 그대로
     const H = stockH(), stk = OPS.Stock ? OPS.Stock.card(Object.assign({ render: () => soon() }, H.ctx())) : "";
     if (lgCan().see && OPS.LinenLedger && (!(st.lg && st.lg.at) || (stkOn && lgCan().review && !st.lg.err && OPS.Stock.needDays() > (st.lg.dd || 45)))) lgLoad();   // 폐기(확인된 것)를 재고 셈에 쓰려고 — 폐기 칸을 보는 사람만
-    return bar + stk + stock + lw + lg + usage + toHub + csvBox("deliv", "불출 기록") + sets;
+    return bar + stk + (stkOn ? autoCard : stock) + lw + lg + usage + toHub + csvBox("deliv", "불출 기록") + sets;
   }
   async function deskSubmit(f) {
     const D = OPS.Desk, a = actor();

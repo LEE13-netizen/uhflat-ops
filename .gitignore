@@ -15,3 +15,4 @@ node_modules
 
 # 전체 자동 점검 결과(tools/qa/sweep-buttons.js — 만들 때마다 새로 생김)
 tools/qa/out/
+docs/사용가이드/책자/보기-*.pdf

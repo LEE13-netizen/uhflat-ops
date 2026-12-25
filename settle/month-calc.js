@@ -5,7 +5,7 @@
    - 지급 내역(통장 · 플랫폼 지급 명세, na/에서도 선택)은 이번 판에 없다. */
 (function (G) {
   "use strict";
-  const ENGINE_VER = "recon-20261206";
+  const ENGINE_VER = "recon-20261206+fee-20261225";
   const R = () => G.OPS.Settle.recon;
   const YEAR_SHEET = /^\d{4}(\([^)]*\))?$/;
   function isSheet(bytes) { try { return G.XLSX.read(bytes, { type: "array", bookSheets: true }).SheetNames.some(n => YEAR_SHEET.test(String(n).trim())); } catch (e) { return false; } }
@@ -125,28 +125,12 @@
     });
     const channels = Object.keys(ch).sort().map(k => Object.assign(ch[k], { diff: ch[k].sheet_total - ch[k].platform_total }));
     // 예외 목록: 정상 · 자료 부족 이외(자료 부족은 채널 묶음으로 따로). 이름 · 결제 칸은 옮기지 않는다
-    // ③(2026-12-22 독립 검수 · Ops 11기 = 가 — 계산 기준은 그대로, 대표 질문 458 답 전): 월 대조는 파일 수수료 기준이라, 일일 정산(부킹 · 익스피디아 = 예약표 메모
-    //   「결제 − 계좌이체」 실제 수수료 기준, 엔진 cmCompare)과 같은 예약이 다르게 보일 수 있다 → 금액 차이 줄에 "그 기준으로는 맞음/다름" 한 줄(엔진 cmPayOf를 부르기만)
-    const st = E.state(), nk = E.normKey, memoNote = r => {
-      if (r.status !== "AMT" || (r.ch !== "부킹닷컴" && r.ch !== "익스피디아") || !r.resNo) return "";
-      const k = nk(r.resNo), fd = d => (d && d.toISOString ? d.toISOString().slice(0, 10) : String(d || "").slice(0, 10));
-      // 시트 쪽 = 칸(sheetCells — 파일 · 연동 방식 모두 있음, 월 대조가 쓰는 것). 연동 방식은 sheetRows가 비어 있어 칸으로 찾는다(검수 재검토)
-      const cells = (st.sheetCells && st.sheetCells.length ? st.sheetCells : st.sheetRows) || [], memo = g => g.rawComment || g.comment || "";
-      let gs = cells.filter(g => g.reservationNo && nk(g.reservationNo) === k);
-      // 번호로 못 찾으면(오기입 · 뒤섞인 값): 같은 방 · 숙박 기간 · 같은 플랫폼 칸 — 엔진 월 대조가 이미 이 칸들을 이 예약에 붙였음
-      if (!gs.length && r.rooms && r.rooms.length && r.checkin) { const nr = x => String(E.normRoom ? E.normRoom(x) : x), rs = r.rooms.map(nr), co = r.checkout || r.checkin;
-        gs = cells.filter(g => rs.includes(nr(g.room)) && fd(g.date) >= r.checkin && (fd(g.date) < co || fd(g.date) === r.checkin) && (E.findChannelDef(g.channel) || g.channel) === r.ch); }
-      if (!gs.length) return "";
-      let cm = null; for (const g of gs) { cm = E.cmPayOf(memo(g), r.ch); if (cm) break; } if (!cm) return "";
-      let raw = 0; (st.platformFilesData || []).forEach(e => { if (e.channelType === r.ch) (e.rows || []).forEach(x => { if (!x.cancelled && (nk(x.resNo) === k || nk(x.resNoFull) === k)) raw += Number(x.rawAmount) || 0; }); });
-      const net = cm.f !== null && raw ? Math.round(raw) - cm.f : cm.n, sh = gs.reduce((a, g) => a + (Number(g.amount) || 0), 0);
-      if (net === null || net === undefined) return "";
-      return Math.abs(sh - net) <= Math.max(1, tol || 0) ? "일일 정산은 메모 계좌이체(실제 수수료) 기준 — 그 기준으로는 맞음" : `일일 정산은 메모 계좌이체(실제 수수료) 기준 — 그 기준으로도 다름(시트 ${Math.round(sh).toLocaleString("ko-KR")}원 ↔ 메모 지불금 ${Math.round(net).toLocaleString("ko-KR")}원)`;
-    };
+    // 부킹 · 익스피디아 = 실제 요율(대표 결정 517, settle/plat-defs.js — 일일과 같은 함수). 요율과 안 맞는 예약에는 메모 금액 · 총지불금과는 맞는지 한마디
+    const PD = G.SettlePlatDefs, rateNote = r => (PD && (r.status === "AMT" || r.status === "SPLIT_ERR") && r.resNo ? PD.rateNote(r.ch, r.resNo, tol, { rooms: r.rooms, ci: r.checkin, co: r.checkout }) : ""), tidy = x => (PD ? PD.tidy(x) : x);
     const problems = rows.filter(r => r.status !== "OK" && r.status !== "LACK").map(r => ({
       status: r.status, label: r.status === "NUM" ? "예약번호 고치기" : L[r.status] || r.status, ch: r.ch || "", bld: bldOf(r) === "none" ? "" : bldOf(r), resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"),
       checkin: r.checkin || "", checkout: r.checkout || "", sheet: r.S_M || 0, plat: r.C_M || 0, diff: r.diff || 0, boundary: !!r.boundary,
-      why: maskLong((B ? B.clean : String)((r.issues || []).map(i => i.msg).filter(Boolean).concat(memoNote(r) || []).join(" · ")))
+      why: maskLong((B ? B.clean : String)([rateNote(r)].concat((r.issues || []).map(i => tidy(i.msg))).filter(Boolean).join(" · ")))
     }));
     // 결정 477: 대조 방법이 없는 플랫폼은 「자료 부족」이 아니라 직접 확인(settle/direct.js) — 파일을 올려도 풀리지 않으므로
     const nm = c => !!(G.SettleDirect && G.SettleDirect.noMethod(E.findChannelDef(c) || c));
@@ -185,6 +169,7 @@
     const JV = J.verdict ? J.verdict({ problems: problems.length, compared: nCmp, lines, miss: CV.miss.length, more, days: D ? G.SettleDaily.daysOf(D).filter(s => s.d.slice(0, 7) === M && s.cover) : [] }) : null;
     const verdict = (JV ? JV.k === "ok" : engOk && J.status(Object.assign({ problems: problems.length, compared: nCmp }, lines, { miss: CV.miss.length })) === "정상 완료") ? "ok" : "bad";
     return {
+      rates: PD ? PD.rateSum((L => x => L.has(E.normKey(x.resNoFull || x.resNo)))(new Set(U.map(r => E.normKey(r.resNo))))) : null,
       M, verdict, J: JV, uns: UN, s1: blank ? !problems.length : m.s1 || !problems.length, s2, rounds: rounds.map(r => ({ ch: r.ch, v: r.diff || 0 })), s3: blank ? Object.assign({}, m.stage3, { diffOk: true, lackOk: false }) : s3x, nCmp, blank, lines, lacks, miss: CV.miss, items: CV.items, moves: CV.moves, book: PARTS,
       totals: { sheet: T.sheetCmp - prevS, platform: T.platC, diff: dif, sheetAll: T.sheetAllM, tol: T.tolTotal, coverPct: T.coverPct, book: T.book ? { formula: T.book.formula, gap: T.book.gap } : null, identityGap: T.identityGap },
       channels, problems, lack, nRows: rows.length,

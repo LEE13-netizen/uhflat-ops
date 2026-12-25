@@ -110,7 +110,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       <div><span class="av-k">예약표</span><span class="av-v" id="srcSheet"><span class="av-dot n"></span>확인 중…</span></div>
       <div><span class="av-k">플랫폼 파일</span><span class="av-v" id="srcPlat"><span class="av-dot n"></span>아직 없음</span></div>
       <div><span class="av-k">대조 범위</span><span class="av-v" id="srcRange"><span class="av-dot n"></span>파일에서 자동</span></div>
-      <div><span class="av-k">계산 기준</span><span class="av-v" id="srcRule"><span class="av-dot n"></span>허용차 <span id="tolTxt">0</span>원 · 플랫폼 비교 기준 = 코드 기본값</span></div>
+      <div><span class="av-k">계산 기준</span><span class="av-v" id="srcRule"><span class="av-dot n"></span>허용차 <span id="tolTxt">0</span>원</span></div>
       <div class="av-upload"><label class="btn main" id="drop">파일 올리기<input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.csv,.xlsm"></label></div>
     </div>
     <div class="av-more"><p class="sub" id="syncLine" aria-live="polite">예약표 연동 확인 중…</p><p class="sub f-sum" id="filesSum"></p><ul class="files" id="files"></ul></div>
@@ -385,7 +385,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   function drawResult(r) {
     const nAll = r.channels.reduce((s, c) => s + c.n_all, 0), nOk = r.channels.reduce((s, c) => s + c.n_ok, 0);
     $("srcRange").innerHTML = r.range ? `<span class="av-dot"></span>${A.esc(r.range.from)} ~ ${A.esc(r.range.to)}` : `<span class="av-dot w"></span>플랫폼 파일 없음`;
-    $("srcRule").innerHTML = `<span class="av-dot"></span>허용차 <span id="tolTxt">${st.tol.toLocaleString("ko-KR")}</span>원 · 플랫폼 비교 기준 = 코드 기본값(설정 plat_rules · expedia_rate는 아직 계산에 안 씀) · 엔진 ${A.esc(r.engine_ver || "")}`;
+    $("srcRule").innerHTML = `<span class="av-dot"></span>허용차 <span id="tolTxt">${st.tol.toLocaleString("ko-KR")}</span>원 · ${A.esc(SettlePlatDefs.rateText(r.rates))} · 엔진 ${A.esc(r.engine_ver || "")}`;
     // 판정 한 줄(기간 전체)
     const skipN = r.skipped.reduce((s, x) => s + x.n, 0);
     const LN = r.lines, lineTxt = SettleJudge.text(LN);   // 재검수 ③: 대조하지 못한 파일 줄을 늘 밝힘
@@ -460,7 +460,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const r = st.res; if (!r) return;
     setSave("saving");
     try {
-      const hashes = r.files.map(f => f.sha256).concat(r.source === "sync" && st.sync ? st.sync.fps : []).concat(r.pick && r.pick.sign ? [r.pick.sign] : []).concat(SettleInfile.sign(SettleInfile.used(r.files)), SettleDirect.sign(st.dx)).sort();   // 연동 자료면 그 묶음 지문도(예약표가 바뀌면 새 실행)
+      const hashes = r.files.map(f => f.sha256).concat(r.source === "sync" && st.sync ? st.sync.fps : []).concat(r.pick && r.pick.sign ? [r.pick.sign] : []).concat(SettleInfile.sign(SettleInfile.used(r.files)), SettleDirect.sign(st.dx), SettlePlatDefs.sign(r.files)).sort();   // 연동 자료면 그 묶음 지문도(예약표가 바뀌면 새 실행)
       const key = await SettleStore.sha256(new TextEncoder().encode(hashes.join(",")));
       const prev = !retry && await S.api.findRun("daily", r.period, key);
       if (prev) { st.runId = prev.id; setSave("dup", prev); return; }

@@ -167,6 +167,46 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   const nb = world({ stays: null }); nb.makeTry(); ok(/예약표를 못 읽어 견주지 못함/.test(nb.log.slice(-1)[0]), '맞춰 보기: 예약표를 못 읽으면 맞다고 하지 않음');
   const mm = world({ google: (w, u, m) => { if (m === 'post' && /:batchUpdate/.test(u) && !/values:/.test(u)) { const T = w.F[w.last].tabs[A], r = Object.keys(T.v).find(k => k[0] === 'H' && /★고정★/.test(T.v[k])); T.v[r] = '★고정★ 다른 글'; } } }); mm.tick(); ok(mm.marks[0].code === 'verify' && live(mm, '1225 청소표').length === 1, '다시 읽어 고정 메모가 다르면 쓰지 않고 버림'); }
 
+// ---- ⑨ 계속 묵는 방의 연락처(2026-12-25 연습: 계속 묵는 38실이 빈칸) — 같은 손님이 확실할 때만 전날 표 값을 옮기고, 손님이 바뀐 방에는 절대 옮기지 않는다 ----
+{ const cell = (s, e, ids, x) => Object.assign({ s: '2026-12-' + s, e: '2026-12-' + e, ids: ids || [], _cm: 'x' }, x), room = (...c) => ({ cells: Object.fromEntries(c.map((v, i) => ['c' + i, v])) });
+  // 만들 날 12/25 · 전날 표 12/24. 본관은 모두 전날 재실 + 연락처 있음(208만 객실청소), 오늘은 모두 재실청소
+  const T = [   // 호수 · 예약표 · 옮겨야 하나 · 까닭
+    [301, room(cell('20', '29')), 1, '같은 칸'],
+    [302, room(cell('20', '24', ['n김가', 'p01000000001']), cell('25', '28', ['n박나', 'p01000000002'])), 0, '어제 퇴실 · 오늘 새 손님'],
+    [303, room(cell('20', '23', ['n김가']), cell('24', '28', ['n박나'])), 0, '전날 표를 만든 뒤 어제 손님이 바뀜'],
+    [304, room(cell('20', '24', ['n김가', 'b1']), cell('25', '28', ['b1'], { ext: true })), 1, '나뉜 칸 · 예약번호 같음'],
+    [305, room(cell('20', '24', ['q김가']), cell('25', '28', ['n김가'])), 1, '나뉜 칸 · 이름 같음'],
+    [306, room(cell('20', '24', ['n김가']), cell('25', '28', [], { ext: true })), 1, '연장 칸 · 사람 정보 없음(부딪히지 않음)'],
+    [307, room(cell('20', '24', ['n김가']), cell('25', '28', ['n박나'], { ext: true })), 0, '연장이라 적혔지만 이름이 다름'],
+    [308, room(cell('20', '24', ['n김가']), cell('25', '28')), 0, '나뉜 칸 · 단서 없음'],
+    [309, room(cell('20', '23', ['n김가']), cell('24', '24', [], { txt: 'Miss' }), cell('25', '28', ['n김가'])), 0, '사이에 빈 밤'],
+    [310, room(cell('20', '24', ['n김가']), cell('24', '28', ['n김가'])), 0, '칸이 겹침'],
+    [311, null, 0, '예약표에 없는 방'],
+    [208, room(cell('20', '29')), 0, '전날 줄이 객실청소(나간 손님 번호일 수 있음)'],
+    [312, room(cell('24', '29', ['n박나'])), 0, '어제 들어온 손님인데 전날 표는 재실'],
+    [313, room(cell('20', '29', [], { _cm: '김가짜 010-9999-0313' })), 1, '둘 다 있고 같음'],
+    [314, room(cell('20', '29', [], { _cm: '김가짜 010-1111-2222' })), 1, '둘 다 있고 다름 → 전날 표(na/ 규칙)'],
+    [315, room(cell('20', '29', [], { _cm: '라인 ID: fakeline5' })), 2, '전날 칸이 "연락처 없음" → 예약표'] ];
+  const S = { main: { rooms: Object.fromEntries(T.filter(t => t[1]).map(t => [t[0], t[1]])) }, annex: { rooms: { 308: room(cell('20', '29')), 309: room(cell('20', '29')), 401: room(cell('20', '24', ['n김가']), cell('25', '29', ['n박나'])) } } };
+  const files = F => { const t = F.Y1.tabs; [M, A].forEach(k => Object.keys(t[k].v).forEach(c => { if (+c.replace(/\D/g, '') >= 13) delete t[k].v[c]; }));
+    T.forEach(([no], i) => Object.assign(t[M].v, { ['F' + (13 + i)]: no, ['H' + (13 + i)]: no === 208 ? '객실청소' : '재실청소', ['M' + (13 + i)]: no === 315 ? '연락처 없음' : '010-9999-0' + no, ['N' + (13 + i)]: '왓츠앱' }));
+    [308, 309, 401].forEach((no, i) => Object.assign(t[A].v, { ['D' + (13 + i)]: no, ['E' + (13 + i)]: '1111', ['G' + (13 + i)]: '재실청소', ['L' + (13 + i)]: 'fakeid' + no, ['M' + (13 + i)]: '카톡2' })); };
+  const rows = { main: T.map(t => R(t[0], '재실청소')), annex: [308, 309, 401].map(n => R(n, '재실청소')) };
+  const w = world({ files, rows, stays: S }); w.tick(); const t = live(w, '1225 청소표').find(([id]) => id !== 'OLD'), m = t && t[1].tabs[M], a = t && t[1].tabs[A];
+  ok(!!m, '⑨ 만들어짐', JSON.stringify(w.marks));
+  if (m) { T.forEach(([no, , want, why]) => { const r = rowOf(m, no, 'main'), got = (m.v['M' + r] || '') + '|' + (m.v['N' + r] || ''), exp = want === 1 ? '010-9999-0' + no + '|왓츠앱' : want === 2 ? 'fakeline5|라인' : '|'; ok(r && got === exp, `⑨ ${no} ${want === 1 ? '전날 연락처를 옮김' : want === 2 ? '예약표에서' : '옮기지 않고 비움'} — ${why}`, got); });
+    const ax = n => { const r = rowOf(a, n, 'annex'); return (a.v['L' + r] || '') + '|' + (a.v['M' + r] || ''); };
+    ok(ax(308) === 'fakeid308|카톡2' && ax(309) === 'fakeid309|카톡2' && ax(401) === '|' && a.bg['M' + rowOf(a, 308, 'annex')], '⑨ 신관: 전날 "카톡2" 그대로(2가 두 번 붙지 않음) + 색, 바뀐 손님은 빈칸', [308, 309, 401].map(ax).join(' '));
+    ok(rowOf(m, 315, 'main') === 13, '⑨ 본관 줄 순서(192)는 옮긴 연락수단까지 본 뒤 정함(라인 → 왓츠앱 → 빈칸)');
+    ok(!/010-|fakeid|fakeline|왓츠앱|카톡/.test(JSON.stringify(w.ops)) && !/010-|fakeid|fakeline/.test(w.log.join()), '⑨ 서버로 보낸 것 · 로그에 연락처 · 연락수단 없음');
+    const k = MK.readMade(w.marks[0].msg).k; ok(k.n === 10 && k.rooms.includes('302') && k.rooms.includes('401'), '⑨ OPS에는 연락처가 빈 방의 호수만', JSON.stringify(k)); }
+  const y = world({ files, rows, stays: S }); y.makeTry(); const L = y.log.slice(-1)[0];
+  ok(/연락처 빈 재실 10실 \/ 19\(그중 전날 표에 있던 방 9\(/.test(L) && /전날 표에서 옮김 8 · 옮긴 것이 예약표와 다름 1\(314\)/.test(L) && !SECRET.test(L), '⑨ 맞춰 보기: 빈 방 · 그중 전날 표에 있던 방 · 예약표와 다른 방을 건수와 호수로', L.split('\n').find(x => /연락처 빈 재실/.test(x)));
+  const n0 = world({ files, rows, stays: null }); n0.tick(); const m0 = live(n0, '1225 청소표').find(([id]) => id !== 'OLD')[1].tabs[M]; ok(!Object.keys(m0.v).some(c => /^[MN]\d+$/.test(c) && +c.slice(1) >= 13) && MK.readMade(n0.marks[0].msg).c, '⑨ 예약표를 못 읽으면 같은 손님인지 모르므로 모두 비우고 알림');
+  const yr = world({ files, rows, stays: Object.assign({ old: { main: { rooms: { 301: room(cell('20', '24', ['n김가'])), 302: room(cell('20', '24', ['n김가'])) } }, annex: { rooms: {} } } }, { main: { rooms: { 301: room(cell('25', '29', ['n김가'])), 302: room(cell('25', '29', ['n박나'])) } }, annex: { rooms: {} } }) }); yr.tick(); const my = live(yr, '1225 청소표').find(([id]) => id !== 'OLD')[1].tabs[M];
+  ok(my.v['M' + rowOf(my, 301, 'main')] === '010-9999-0301' && !my.v['M' + rowOf(my, 302, 'main')], '⑨ 새해 예약표로 바뀌는 날: 어젯밤은 지난해 예약표에서 찾아 이름이 같을 때만 옮김');
+  const vf = world({ files, rows, stays: S, google: (x, u, me) => { if (me === 'post' && /:batchUpdate/.test(u) && !/values:/.test(u)) { const v = x.F[x.last].tabs[M].v, c = Object.keys(v).find(q => q[0] === 'M' && /010-/.test(v[q])); v[c] = '010-9999-9999'; } } }); vf.tick(); ok(vf.marks[0].code === 'verify', '⑨ 다시 읽어 연락처가 다른 호수에 있으면 쓰지 않고 버림', JSON.stringify(vf.marks)); }
+
 // ---- ④ 규칙 사본이 화면과 같은지 · 서버 엔진 ----
 { const W = world(), memos = ['', '11:00~13:00', '★고정메모★\n수건만', 'x\n*청소고정 매일\n12:00', '[고정] a\n오늘만', '고정★ b\n12/3 c', '<고정>\n14시 ~', '<고정>\n매일 14시 ~'];
   ok(memos.every(m => W.fixedOf_(m) === OPS.CtMake.fixedOf(m) && W.fixedSusp_(OPS.CtMake.fixedOf(m)) === (OPS.SeochoCT.fixedSusp(OPS.CtMake.fixedOf(m)).length > 0)), '고정 메모 규칙(표시 · 한 번짜리로 보이는 줄) = 화면과 같음');

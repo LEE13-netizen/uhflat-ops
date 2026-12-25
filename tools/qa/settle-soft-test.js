@@ -1,0 +1,28 @@
+// 돈이 다른 예약(빨강)과 돈은 맞고 예약표 글자만 고칠 예약(주황)을 나누는지(2026-12-25 Ops 11기). 이름 · 번호 · 금액은 모두 지어낸 값
+//   쓰는 법: node settle-soft-test.js <저장소> <xlsx 모듈>
+const ROOT = process.argv[2], X = require(process.argv[3] || 'xlsx'), L = require('./settle-case-lib.js')(ROOT, X), { AG, memo } = L;
+let fail = 0; const ok = (c, m) => { if (!c) fail++; console.log((c ? '[PASS] ' : '[FAIL] ') + m); };
+const run = (main, rows) => { const s = L.sync({ main, start: '2026-10-25', days: 75 }, ['2026-10', '2026-11', '2026-12']), f = [L.file('아고다.xlsx', rows)], w = L.scr(), r = w.SettleDaily.run(f, 0, s), w2 = L.scr(), l = w2.SettleMonth.load(f, s); return { w, r, m: l.errors.length ? null : w2.SettleMonth.month('2026-11', 0) }; };
+const show = P => P.map(p => `${p.soft ? '주황' : '빨강'} ${p.status} ${p.diff} 「${p.fix}」`).join(' | ') || '없음';
+const all = (n, y, soft, re) => ok(y.r.problems.length && y.m.problems.length && y.r.status === '불일치 있음' && y.m.status === '불일치 있음' && y.r.problems.concat(y.m.problems).every(p => p.soft === soft && (!re || re.test(p.fix))), `${n}: 일일 ${show(y.r.problems)} / 월 ${show(y.m.problems)}`);
+const A = ['1800005678', 50000, '2026-11-05', '2026-11-06'], G = [503, '2026-11-05', 1, 70000, AG, memo('1800009999')], H = ['1800009999', 70000, '2026-11-05', '2026-11-06'];
+
+all('메모 번호가 틀림', run([[501, '2026-11-05', 1, 50000, AG, memo('1800001234') + '\nX Y'], G], [A, H]), true, /^메모 번호 …1234 → …5678$/);
+{ const N = L.HEAD.map(h => ({ [L.HEAD[0]]: '1800005678', [L.HEAD[1]]: 50000, Customer_Name: 'Testname Kim', Total_inclusive_rate: 50000, StayDateFrom: '2026-11-05', StayDateTo: '2026-11-06', Status: '확정' })[h]); all('메모 번호가 틀림(이름은 같음)', run([[501, '2026-11-05', 1, 50000, AG, memo('1800001234') + '\nTestname Kim'], G], [{ raw: N }, H]), true, /^메모 번호 …1234 → …5678$/); }
+all('메모에 번호가 없음', run([[501, '2026-11-05', 1, 50000, AG, '아고다 - 시험\nX Y'], G], [A, H]), true, /번호 …5678 적기|^$/);
+all('메모 플랫폼이 틀림', run([[501, '2026-11-05', 1, 50000, null, memo('1800005678', '여기어때')], G], [A, H]), true, /^메모 플랫폼 여기어때 → 아고다$/);
+all('박수가 다름(금액은 같음)', run([[501, '2026-11-05', 2, 50000, AG, memo('1800005678')], G], [A, H]), true, /확인: 예약표|^$/);
+all('금액이 다름', run([[501, '2026-11-05', 1, 60000, AG, memo('1800005678')], G], [A, H]), false);
+all('파일에만 있음', run([G], [A, H]), false);
+all('예약표에만 있음', run([[501, '2026-11-05', 1, 50000, AG, memo('1800005678')], G], [H, ['1800009998', 70000, '2026-11-20', '2026-11-21', '취소']]), false);
+{ const y = run([[501, '2026-11-05', 1, 50000, AG, memo('1800005678')], [502, '2026-11-05', 1, 50000, AG, memo('1800005678')], G], [A, H]); ok(y.r.problems.length && y.r.problems.every(p => !p.soft) && y.m.problems.every(p => !p.soft), '같은 예약을 두 방에 적어 금액이 두 번: 빨강 — ' + show(y.r.problems) + ' / ' + show(y.m.problems)); }
+// 두 달 합은 맞고 달마다 나눈 금액만 다름
+{ const y = run([[501, '2026-11-29', 2, 150000, AG, memo('1800005678')], [501, '2026-12-01', 2, 50000, AG, memo('1800005678')], G], [['1800005678', 200000, '2026-11-29', '2026-12-03'], H]); ok(y.r.problems.length === 0 && y.m.problems.length === 1 && y.m.problems[0].soft && y.m.problems[0].fix === '달마다 나눈 금액만 확인', '두 달 합은 맞음 → 주황: ' + show(y.m.problems));
+  const z = run([[501, '2026-11-29', 2, 150000, AG, memo('1800005678')], [501, '2026-12-01', 2, 60000, AG, memo('1800005678')], G], [['1800005678', 200000, '2026-11-29', '2026-12-03'], H]); ok(z.m.problems.length && z.m.problems.every(p => !p.soft), '두 달 합도 다름 → 빨강: ' + show(z.m.problems)); }
+// 취소된 예약이 두 달 칸으로 남음 = 한 줄
+{ const y = run([[501, '2026-11-29', 2, 100000, AG, memo('1800005678')], [501, '2026-12-01', 2, 90000, AG, memo('1800005678')], G], [['1800005678', 190000, '2026-11-29', '2026-12-03', '취소'], H]), P = y.r.problems; ok(P.length === 1 && !P[0].soft && P[0].sheetAmount === 190000 && /2칸 합: 11\/29 100,000원 \+ 12\/01 90,000원/.test(P[0].reason), '취소된 예약 두 칸 → 한 줄 · 빨강: ' + show(P) + ' ' + (P[0] || {}).reason);
+  const R = y.w.SettleDaily.daysOf(y.r); ok(!R.some(s => s.rest.length), '한 줄로 합쳐도 「설명 안 됨」이 생기지 않음: ' + JSON.stringify(R.filter(s => s.rest.length).map(s => [s.d, s.rest]))); }
+// 날짜 상태 · 판정 말
+{ const y = run([[501, '2026-11-05', 1, 50000, AG, memo('1800001234') + '\nX Y'], G], [A, H]), D = y.w.SettleDayState, s = D.of({ d: '2026-11-05', r: y.r, bld: 'all', issues: [], direct: [] }); ok(s.k === 'left' && s.soft && D.vkind(s) === 'wait' && D.sum([s]).kind === 'wait' && s.text === '금액은 맞음 · 고칠 것 1건' && y.w.SettleJudge.tally(y.r.problems).text === '금액은 맞음 · 예약표 고칠 것 1건', '표기만 남은 날: 막지만 주황 — ' + s.text);
+  const z = run([[501, '2026-11-05', 1, 60000, AG, memo('1800005678')], G], [A, H]), t = D.of({ d: '2026-11-05', r: z.r, bld: 'all', issues: [], direct: [] }); ok(!t.soft && D.vkind(t) === 'bad', '돈이 다른 날은 빨강'); }
+console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

@@ -317,7 +317,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 재검수 ③ C8 · C12: 풀이 = 불일치 예약 + 대조 못 한 예약표 예약 + 합계는 맞는데 날짜로 나뉜 차이
     const mine = x => (all || x.d === one) && (B === "all" || x.bld === B), missOf = a => (r && r.miss || []).filter(x => mine(x) && x.ch === a.ch);
     const why = a => (r ? r.problems.filter(p => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch).map(p => V.gap(p)).concat((r.items || []).filter(x => mine(x) && x.ch === a.ch).map(x => [x.k, x.v])) : []);
-    const grp = (a, ps) => { const g = F.groups(ps, { kind: ([p]) => kindOf(p)[0], gap: ([p]) => V.gap(p)[1], tol: st.tol, li: ([p, i]) => probLi(p, i, r) }); if (a) a.gr = g.n; return g.html; };
+    const grp = (a, ps) => { const g = F.groups(ps, { soft: ([p]) => p.soft, kind: ([p]) => kindOf(p)[0], gap: ([p]) => V.gap(p)[1], tol: st.tol, li: ([p, i]) => probLi(p, i, r) }); if (a) a.gr = g.n; return g.html; };
     if (r) { list.forEach(a => SettleExplain.mark(a, why(a))); SettleInfile.tag(list, r.files, chKey); }
     const dxB = alone || (r && !away ? st.dx.filter(b => inSel({ date: b.d }) && inB(b)) : null); SettleDirect.mark(list, dxB); st.dxB = dxB;
     const after = a => { if (!r) return dxB ? SettleDirect.html(dxB, a.ch, "x", st.iss.names, st.me) : ""; const ps = r.problems.map((p, i) => [p, i]).filter(([p]) => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch); return SettleExplain.line(a, why(a)) + grp(a, ps) + SettleExplain.missLi(missOf(a)) + SettleDirect.html(dxB || [], a.ch, "x", st.iss.names, st.me); };   // C: 차이 풀이 한 줄이 맨 앞
@@ -395,13 +395,13 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       : r.status === "확인 대기" && r.nCompared ? ["wait", "확인 대기", `대조한 ${nOk}건은 일치 — ${r.J.why} 때문에 정상 완료가 아닙니다`]
       : r.status === "확인 대기" && !r.noPlatform ? ["wait", "대조한 예약 0건 — 확인 대기", "맞춰 본 예약이 없어 판정하지 않았습니다" + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
       : r.status === "확인 대기" ? ["wait", "대조하지 못했습니다", "플랫폼 파일이 없어 금액을 비교하지 못했습니다 — 플랫폼 파일을 함께 올려 주세요."]
-      : ["bad", `불일치 ${r.problems.length}건`, `맞음 ${nOk}건 · ⚠ 플랫폼 줄을 눌러 예약을 확인하고 [특이사항 남기기]로 기록하세요`];
+      : [SettleJudge.tally(r.problems).hard ? "bad" : "wait", SettleJudge.tally(r.problems).text, `맞음 ${nOk}건 · ⚠ 플랫폼 줄을 눌러 예약을 확인하고 [특이사항 남기기]로 기록하세요`];
     if (lineTxt) V[2] += " · " + lineTxt;
     if (r.outRows) V[2] += " · " + r.outRows.text;   // 독립 검수 ①: 범위 밖 n건은 판정 줄에
     if (r.status === "정상 완료") steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음");
     else if (r.open && r.base === "정상 완료") steps(1, "파일 올림", `직접 확인 ${r.open}건 — 표에서 [직접 확인함]`, "정상 완료");
     else if (r.status === "확인 대기") steps(r.nCompared ? 1 : 0, ...(r.nCompared ? ["파일 올림"] : []), r.noPlatform ? "플랫폼 파일을 함께 다시 올리기" : r.J.fix, "결과 확인");   // 다음 할 일도 같은 판정(settle/judge.js)에서
-    else steps(2, "파일 올림", `불일치 ${r.problems.length}건 확인`, "줄마다 [특이사항 남기기]로 원인 · 조치 적기");
+    else steps(2, "파일 올림", `${r.problems.length}건 확인`, "줄마다 [특이사항 남기기]로 원인 · 조치 적기");
     st.V = V;
     const notes = [];
     const fold = []; if (r.skipped.length) fold.push("대조하지 않은 예약(그 플랫폼 파일이 없거나 파일 기간 밖): " + r.skipped.map(s => `${s.channel} ${s.n}건`).join(" · ") + " — 그 플랫폼 파일을 함께 올리거나 그 날짜까지 든 파일로 다시 올리면 대조합니다.");
@@ -423,7 +423,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       else {
         const pb = r.problems.filter(p => p.bld === B).length, pn = r.problems.filter(p => !p.bld).length;
         diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = `${nm} 대조한 것끼리 금액 차 합(예약표 − 플랫폼)`;
-        whole = `${nm} 불일치 ${pb ? pb + "건" : "없음"}` + (pn ? ` · 동 모름 ${pn}건은 표 아래` : "") + (st.lineTxt ? " · 파일 전체 " + st.lineTxt : "") + " · 전체 판정은 [전체]에서";
+        whole = `${nm} ${pb ? SettleJudge.tally(r.problems.filter(p => p.bld === B)).text : "불일치 없음"}` + (pn ? ` · 동 모름 ${pn}건은 표 아래` : "") + (st.lineTxt ? " · 파일 전체 " + st.lineTxt : "") + " · 전체 판정은 [전체]에서";
       }
       if (one && st.days.length > 1) { whole = "올린 파일 전체: " + whole; if (diff !== undefined) { diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = `${D.md(one.d)}${nm ? " " + nm : ""} 대조한 것끼리 금액 차 합(예약표 − 플랫폼)`; } }   // 하루만 볼 때는 그날 표 합계와 같은 차이
     }
@@ -444,7 +444,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     try {
       OPS.Csv.download({ kind: "settle-daily", title: "일일 정산 불일치", from: r.range && r.range.from, to: r.range && r.range.to,
         cols: [{ k: "date", h: "날짜" }, { k: "kind", h: "종류", v: p => kindOf(p)[0] }, { k: "channel", h: "플랫폼" }, { k: "room", h: "객실", v: p => p.roomText }, { k: "r4", h: "예약번호 뒤 4자리", v: p => A.last4(p.resNo).replace("…", "") },
-          { k: "s", h: "예약표 금액", v: p => p.sheetAmount, num: true }, { k: "p", h: "플랫폼 금액", v: p => p.platformAmount, num: true }, { k: "d", h: "차이", v: p => p.diff, num: true }, { k: "fix", h: "고칠 곳", v: p => kindOf(p)[1] }],
+          { k: "s", h: "예약표 금액", v: p => p.sheetAmount, num: true }, { k: "p", h: "플랫폼 금액", v: p => p.platformAmount, num: true }, { k: "d", h: "차이", v: p => p.diff, num: true }, { k: "fix", h: "고칠 곳", v: p => p.fix || kindOf(p)[1] }, { k: "sf", h: "금액", v: p => (p.soft ? "맞음" : "확인") }],
         rows: r.problems });
     } catch (e) { showErr([e.message || String(e)]); }
   });

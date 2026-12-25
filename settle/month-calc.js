@@ -127,7 +127,9 @@
     // 예외 목록: 정상 · 자료 부족 이외(자료 부족은 채널 묶음으로 따로). 이름 · 결제 칸은 옮기지 않는다
     // 부킹 · 익스피디아 = 실제 요율(대표 결정 517, settle/plat-defs.js — 일일과 같은 함수). 요율과 안 맞는 예약에는 메모 금액 · 총지불금과는 맞는지 한마디
     const PD = G.SettlePlatDefs, rateNote = r => (PD && (r.status === "AMT" || r.status === "SPLIT_ERR") && r.resNo ? PD.rateNote(r.ch, r.resNo, tol, { rooms: r.rooms, ci: r.checkin, co: r.checkout }) : ""), tidy = x => (PD ? PD.tidy(x) : x);
+    const s4 = x => String(B ? B.disp(x || "") : x || "").replace(/[^A-Za-z0-9]/g, "").slice(-4), sf = r => (G.SettleJudge.softMonth ? G.SettleJudge.softMonth(r, s4) : null);
     const problems = rows.filter(r => r.status !== "OK" && r.status !== "LACK").map(r => ({
+      soft: !!sf(r), fix: (sf(r) || {}).fix || "",
       status: r.status, label: r.status === "NUM" ? "예약번호 고치기" : L[r.status] || r.status, ch: r.ch || "", bld: bldOf(r) === "none" ? "" : bldOf(r), resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"),
       checkin: r.checkin || "", checkout: r.checkout || "", sheet: r.S_M || 0, plat: r.C_M || 0, diff: r.diff || 0, boundary: !!r.boundary,
       why: maskLong((B ? B.clean : String)([rateNote(r)].concat((r.issues || []).map(i => tidy(i.msg))).filter(Boolean).join(" · ")))
@@ -151,9 +153,12 @@
     const s3x = Object.assign({}, m.stage3, { lackOk: (m.stage3.lackOk && !prevs.length) || !lacks.length, diffOk: prevs.length || rounds.length ? Math.abs(dif) <= T.tolTotal + rdA : m.stage3.diffOk }), engOk = m.s1 && s2 && s3x.diffOk && s3x.identityOk && s3x.bookOk !== false && s3x.settleOk !== false && s3x.lackOk;   // 엔진 판정과 같은 식, 자료 부족에서 직접 확인할 플랫폼만 뺌
     // 한 판정(N3 · N7): 월 대조 + 같은 파일의 일일 대조(이 달 날짜). 일일에서만 다른 예약도 이 달 불일치로 센다
     const J = G.SettleJudge, D = DAY && !DAY.outRange && DAY.range ? DAY : null, l4 = no => String(no || "").replace(/[^A-Za-z0-9]/g, "").slice(-4);
+    if (D && J.twin) D.problems.filter(q => q.soft && q.rno).forEach(q => { const i = problems.findIndex(p => p.status === "PLAT_MISS" && J.twin(q, p)), j = problems.findIndex(p => p.status === "SHEET_MISS" && p.checkin === q.date && l4(p.resNo) === l4(q.resNo)); if (i < 0 || j < 0 || Math.abs(problems[i].sheet - problems[j].plat) >= 1) return;
+      const a = problems[i], b = problems[j], k = E.findChannelDef(b.ch) || b.ch; problems[j] = Object.assign({}, b, { status: "NUM", label: "예약번호 고치기", bld: a.bld || b.bld, rooms: a.rooms, sheet: a.sheet, diff: 0, soft: true, fix: q.fix, why: maskLong(q.reason) }); problems.splice(i, 1);
+      [channels, chB[a.bld || "none"]].forEach(T => { const c = (Array.isArray(T) ? T : Object.values(T || {})).find(y => (E.findChannelDef(y.channel) || y.channel) === k); if (c && c.n_missing > 1) { c.n_missing -= 2; c.n_mismatch++; } }); });
     if (D && J.same) D.problems.filter(p => p.date.slice(0, 7) === M).forEach(p => { const k = G.SettleDaily.pk(p);
       if (problems.some(q => J.same({ d: q.checkin, room: q.rooms.split("·").map(x => (Number(x) >= 3000 ? "신관 " + (+String(x).slice(1)) : x)).join(" · "), l4: l4(q.resNo) }, k))) return;
-      problems.push({ status: "DAY", dst: p.status, label: "일일 대조에서 다름", ch: p.channel || "", bld: p.bld || "", resNo: p.resNo, rooms: String(p.room || "").replace(/\s*[·,]\s*/g, "·"), checkin: p.date, checkout: "", sheet: p.sheetAmount || 0, plat: p.platformAmount || 0, diff: 0, boundary: false, why: maskLong(p.reason) });
+      problems.push({ status: "DAY", dst: p.status, label: "일일 대조에서 다름", ch: p.channel || "", bld: p.bld || "", resNo: p.resNo, rooms: String(p.room || "").replace(/\s*[·,]\s*/g, "·"), checkin: p.date, checkout: "", sheet: p.sheetAmount || 0, plat: p.platformAmount || 0, diff: 0, boundary: false, soft: !!p.soft, fix: p.fix || "", why: maskLong(p.reason) });
       [channels, chB[p.bld || "none"]].forEach(T => { const c = Array.isArray(T) ? T.find(y => (E.findChannelDef(y.channel) || y.channel) === p.chKey) : T && Object.values(T).find(y => (E.findChannelDef(y.channel) || y.channel) === p.chKey); if (c) { c.n_mismatch++; if (c.n_ok) c.n_ok--; } }); });
     const more = [], UN = PARTS && G.SettleLedger ? G.SettleLedger.unsorted(PARTS, x => x.slice(0, 7) === M, "all", "night") : { n: 0 }, w0 = n => Math.round(n).toLocaleString("ko-KR") + "원";
     if (UN.t) more.push({ t: `글자로 적힌 금액 ${UN.t}칸`, fix: "예약표 칸을 숫자로 고치기" });

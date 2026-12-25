@@ -385,18 +385,18 @@ details.opt{margin-top:var(--sp-3)}
     drawRc();
   }
   // 「정상 완료」를 막는 까닭(다 읽고 다 맞춰 봤을 때만): 못 읽은 파일 · 모르는 상태 · 상태 칸 없음 — 판정 · 저장 · 다음 할 일이 같이 씀
-  const unkN = () => (st.rc && st.rc.res && st.rc.res.unk || []).length;
+  const unkN = num => (st.rc && st.rc.res && st.rc.res.unk || []).filter(u => (u.why === "numck") === !!num).length;
   function holds() {
     const u = st.un || {}, q = (k, t) => u[k] && u[k].length ? t.replace("n", u[k].length) : "";
     const W = st.wings ? st.wings.rows : [], uk = W.filter(w => SettleDb.stOf(w) === "unknown").length;
     return [st.unread ? `읽지 못한 파일 ${st.unread}개` : "", uk ? `모르는 상태 ${uk}건 확인` : "", W.some(w => w.noSts) ? "상태 칸 없음 — 취소 확인 못 함" : "",
-      unkN() ? `칸이 나뉜 예약 ${unkN()}건 박수 확인 못 함` : "",
+      unkN() ? `칸이 나뉜 예약 ${unkN()}건 박수 확인 못 함` : "", unkN(1) ? `1일 칸 예약번호 확인 ${unkN(1)}건` : "",
       q("date", "날짜를 못 읽은 줄 n건"), q("resno", "예약번호가 빈 줄 n건"), q("late", "입실일이 됐는데 객실이 빈 줄 n건"), q("multi", "여러 방 줄 n건 — 복사에서 뺌"), q("same", "완전히 같은 줄 n묶음")].filter(Boolean);
   }
-  // 달을 걸친 예약 중 맞는지 틀린지 알 수 없는 줄 — 무엇을 하면 되는지까지
+  // 달을 걸친 예약 중 맞는지 틀린지 알 수 없는 줄 · 1일 칸 번호만 다른 줄 — 무엇을 하면 되는지까지
   function unkHtml(r) {
     const u = r.unk || []; if (!u.length) return "";
-    return `<details class="opt" id="rcUnk"><summary>확인 못 함 ${u.length}건 보기 — 예약표에서 칸이 나뉜 예약</summary>${["unread", "nono"].filter(k => u.some(x => x.why === k)).map(k => `<p class="sub"><b>할 일: ${esc(R().UNK_FIX[k])}</b><br>${u.filter(x => x.why === k).map(x => esc([x.room, "입실 " + R().md(x.ci), x.wNo ? (/^윙스 /.test(x.wNo) ? x.wNo : "윙스 " + x.wNo) : "", `예약표 ${x.s}박까지 확인 · 윙스 ${x.w}박`].filter(Boolean).join(" · "))).join("<br>")}</p>`).join("")}</details>`;
+    return `<details class="opt" id="rcUnk"><summary>확인할 예약 ${u.length}건 보기 — 예약표에서 칸이 나뉜 예약</summary>${["numck", "unread", "nono"].filter(k => u.some(x => x.why === k)).map(k => `<p class="sub"><b>할 일: ${esc(R().UNK_FIX[k])}</b><br>${u.filter(x => x.why === k).map(x => esc([x.room, "입실 " + R().md(x.ci), x.wNo ? (/^윙스 /.test(x.wNo) ? x.wNo : "윙스 " + x.wNo) : "", x.text].filter(Boolean).join(" · "))).join("<br>")}</p>`).join("")}</details>`;
   }
   // 못 읽은 줄 목록(까닭마다) — 이름 없이 예약번호 · 객실 · 날짜만
   function drawLost() {
@@ -466,7 +466,7 @@ details.opt{margin-top:var(--sp-3)}
     }
     const cnt = []; [0, 1, 2, 3, 4, 5].forEach(k => { const n = probs.filter(p => p.kind === k).length; if (n) cnt.push(R().kindName(k) + " " + n); });
     const okN = Math.max(0, r.nPairs - unkOnly(r, probs) - probs.filter(p => p.wi >= 0 && p.li >= 0).length);
-    $("rcVerdict").innerHTML = `<div class="verdict bad">⚠ 틀린 줄 ${probs.length}건<small>${esc(cnt.join(" · "))} — 윙스 ${r.nWLive}건 중 ${okN}건은 맞음${(r.unk || []).length ? ` · 확인 못 함 ${r.unk.length}건` : ""}</small></div>` + unkHtml(r) + basisLine(r);
+    $("rcVerdict").innerHTML = `<div class="verdict bad">⚠ 틀린 줄 ${probs.length}건<small>${esc(cnt.join(" · "))} — 윙스 ${r.nWLive}건 중 ${okN}건은 맞음${(r.unk || []).length ? ` · 확인할 예약 ${r.unk.length}건` : ""}</small></div>` + unkHtml(r) + basisLine(r);
     let html = "", last = -1;
     probs.forEach(p => {
       if (p.kind !== last) { if (last >= 0) html += "</ul>"; html += `<h3 class="rcg">${esc(R().kindName(p.kind))}</h3><ul class="rcl">`; last = p.kind; }

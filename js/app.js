@@ -3831,7 +3831,7 @@
     const vd = (c, b, s) => `<div class="ctm-vd ${c}" role="status"><i class="vd"></i><b>${esc(b)}</b>${s ? `<span>${esc(s)}</span>` : ""}</div>`;
     // 2026-12-24 대표 원문 "이거 청소표 만들기 맞음? 진짜 최악인데" → 처음 보이는 것 = 날짜 · 단추 하나 · 한 줄(Ops 정리)
     const btn = l => `<button type="button" class="ctm-big" data-ctm="make"${one.sending || one.for !== T ? " disabled" : ""}>${one.sending ? "보내는 중" : esc(l)}</button>`, h = new Date().getHours();
-    const line = h >= 7 && h < 20 ? "지금 만들면 아직 완료를 적지 않은 방은 내일 전체재실로 넘어갑니다" : `${yw} 표의 정산 · 린넨 탭을 다 적은 뒤 누르세요`;
+    const line = h >= 7 && h < 20 ? "지금 만들면 아직 완료를 적지 않은 방은 내일 전체재실로 넘어갑니다" : `${yw} 표의 정산 · 린넨 탭과 예약표 메모의 연락처를 다 적은 뒤 누르세요`;
     const no = one.no ? vd("bad", one.no) : "";
     if (one.err) return vd("bad", one.err, "잠시 뒤 다시 읽습니다") + no;
     if (r && r.status === "made") {

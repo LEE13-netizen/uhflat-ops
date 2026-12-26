@@ -110,7 +110,8 @@
   //    → SheetJS 통합 문서. 받은 칸만 원래 좌표에 둔다. 받지 않은 칸은 없다(빈칸으로 읽힘).
   //    메모 칸(대표 결정 Q1 = 가): 판정 전에 전화번호 꼴(숫자 8자리 이상 덩어리)을 "(연락처)"로 바꾼다 — 정산 scrub(settle/clean-calc.js)과 같은 규칙.
   //    시간(14:00 · 3시 · 11~13)은 그대로. 청소 칸도 같은 처리(scrub과 같음).
-  const maskPhone = t => String(t).replace(/\+?\d[\d\- ().]{6,}\d/g, m => m.replace(/\D/g, "").length >= 8 ? "(연락처)" : m);
+  // 시간 범위 뒤에 호수가 띄어쓰기로 이어진 메모("13-21 1208")는 앞의 시간만 남기고 뒤는 그대로 가린다(2026-12-27)
+  const maskPhone = v => String(v).replace(/\+?\d[\d\- ().]{6,}\d/g, m => { if (m.replace(/\D/g, "").length < 8) return m; const t = /^(\d{1,2})\s*-\s*(\d{1,2})(?=\s+[1-9]\d{2,3}(?!\d))/.exec(m); return (t && +t[1] < +t[2] && +t[2] <= 24 ? t[0] + " " : "") + "(연락처)"; });
   function toWorkbook(resp, XLSX, layout) {
     layout = layout || LAYOUT;
     const maskCols = {};

@@ -678,7 +678,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
         rows += `<tr class="${over ? "over" : ""}"><td>${tl(t)}${over ? `<small>정산 탭 이 유형 합계 ${sTot} &gt; 객실 ${cap}실 — 다른 줄과 바뀌었는지 확인</small>` : ""}</td>${cells}<td class="mut">${xn || ""}</td><td><b>${cc.청소 + cc.전체 + cc.재실 || ""}</b></td></tr>`;
       });
       // 배달 줄
-      if (!C.delivOn(book, b)) rows += `<tr><td>배달(문앞) <span class="pill">꺼짐</span></td><td colspan="4" class="l"><span class="mut">${NAME[b]} 배달 정산 꺼짐 — 배달 횟수를 세지 않습니다.</span> <button type="button" class="btn sm" data-dvon="${b}:1">${NAME[b]} 배달 정산 켜기</button></td><td></td></tr>`;
+      if (!C.delivOn(book, b)) rows += `<tr><td>배달(문앞) <span class="pill">꺼짐</span></td><td colspan="4" class="l"><span class="mut">${NAME[b]} 배달 정산 꺼짐 — 배달 횟수를 세지 않습니다.</span>${dvBtn(b, true)}</td><td></td></tr>`;
       else {
         const dv = C.delivery(book, curDay, b), man = (book.delivery[curDay] || {})[b], hasM = man !== undefined && man !== null && man !== "";
         const guess = (rec.issues || []).filter(x => x.code === "delivery");
@@ -689,7 +689,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
           <span class="mut">${hasM ? "직접 입력" : rec.src === "ops" ? `더티룸 표시 ${rec.delivSum || 0}실(퇴실 청소 완료 때 [더티룸]) → ${b === "main" ? "D 재실" : "신관 배달"}` : rec.delivWait ? "다시 읽는 중 — 정산 탭을 새로 읽으면 저절로 채워집니다" : rec.delivNeg ? `◆ 다름 — 배달을 셀 수 없음(정산 탭 D 재실 ${rec.delivEst.tab} · 방별 ${rec.delivEst.rooms})` : rec.delivEst ? `정산 탭에서 계산한 배달(추정) ${rec.delivSum}회 = 정산 탭 D 재실 ${rec.delivEst.tab} − 방별 ${rec.delivEst.rooms}${rec.delivEst.om ? ` − 완료 칸 글로 뺀 방 ${rec.delivEst.om}` : ""}${estOff ? ` · <span class="badt">이 날은 다른 칸도 다름</span>` : ""}` : rec.delivSrc === "tab" ? `정산 탭 배달 줄 ${rec.delivSum}회` : rec.hasDelivCol ? "청소표 배달 칸" : rec.src === "sheet" ? "배달 안 적힘 — 정산 탭이 비어 있음" + (rec.dirty ? ` · OPS 더티룸 표시 ${rec.dirty}(참고)` : "") : "미입력"}</span>
           ${guess.length ? `<span class="pill warn">메모로 본 후보 ${guess.length}회: ${esc(guess.map(g => g.room + " " + (g.kw || "")).join(" · "))}</span>` : ""}
           ${b !== "main" && sd && sdv !== dv ? `<span class="badt">정산 탭 ${sdv}</span>` : ""}
-          <button type="button" class="btn sm" data-dvon="${b}:0">${NAME[b]} 배달 정산 끄기</button></td><td><b>${b === "main" ? (dv ? "→ D 재실" : "") : (dv || "")}</b></td></tr>`;
+         ${dvBtn(b, false)}</td><td><b>${b === "main" ? (dv ? "→ D 재실" : "") : (dv || "")}</b></td></tr>`;
       }
       tot[b] = sumK.청소 + sumK.전체 + sumK.재실;
       const di = C.doneInfo(book, curDay, b), amt = C.dayAmount(book, curDay, b);
@@ -885,33 +885,47 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   }
   // 단가 · 업체는 서버 기준값 한 곳(settle_config 'clean_prices' · 'clean_vendor', DB 규칙 0036)에 둔다. 고치기 = 상세 등급, 바꾼 기록은 서버가 남김
   // 새 단가는 "적용 시작일"부터의 새 판으로 덧붙임(지난 판은 지우지 않음, 서버 한도 200판)
-  async function savePriceDoc(patch, msg) {
+  //   patch = { vendor } | { add: 새 단가 판 } | { delivOn: { 동: 켬 } }. 저장 직전에 서버 값을 다시 읽어 그 위에 바꾼 것만 얹는다(2026-12-26)
+  //   — 배달만 바꿀 때 단가 판이 지워지거나, 화면이 단가를 못 읽은 채 빈 판으로 덮어쓰는 일이 없게. 읽지 못하면 저장하지 않는다
+  async function savePriceDoc(patch, msg, tell) {
+    const say = tell || ((m, k) => { $("priceMsg").innerHTML = `<span class="${k ? "saved" : "failed"}">${k ? "✓" : "!"} ${esc(m)}</span>`; });
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
     try {
-      if ("vendor" in patch && !patch.vendor) { $("priceMsg").innerHTML = '<span class="failed">! 업체 이름을 적어 주세요</span>'; return; }
+      if ("vendor" in patch && !patch.vendor) { say("업체 이름을 적어 주세요", false); return; }
+      if (!priceDoc) throw new Error("지금 단가를 읽지 못했습니다. 새로고침한 뒤 다시 눌러 주세요");
       await moveLegacy(S);
-      if ("vendor" in patch) {
-        await S.api.putCleanCfg("clean_vendor", patch.vendor);
-      } else {
-        const hist = patch.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200);
-        await S.api.putCleanCfg("clean_prices", { hist, delivOn: Object.assign(C.DELIV_DEFAULT(), priceDoc && priceDoc.delivOn) });
+      if ("vendor" in patch) await S.api.putCleanCfg("clean_vendor", patch.vendor);
+      else {
+        const cur = (await S.api.cleanCfg()).prices;
+        if (cur ? !Array.isArray(cur.hist) : (priceDoc.hist || []).length) throw new Error("저장된 단가를 읽지 못했습니다. 새로고침한 뒤 다시 눌러 주세요");
+        const old = cur ? cur.hist : [], hist = patch.add ? old.filter(h => h.from !== patch.add.from).concat([patch.add]).sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200) : old;
+        await S.api.putCleanCfg("clean_prices", { hist, delivOn: Object.assign(C.DELIV_DEFAULT(), cur && cur.delivOn, patch.delivOn) });
       }
-      priceDoc = Object.assign({}, priceDoc, patch); $("priceMsg").innerHTML = `<span class="saved">✓ ${esc(msg)}</span>`; await loadMonth(loadedYm);
-    } catch (e) { $("priceMsg").innerHTML = `<span class="failed">! ${esc(e.message)}</span>`; }
+    } catch (e) { say(tell ? "저장하지 못했습니다 — " + (e.message || e) : e.message || String(e), false); return; }
+    say(msg, true); await loadMonth(loadedYm);
   }
+  // 배달 정산 켜기 · 끄기: 누른 자리 바로 옆에 결과를 보인다(예전에는 아래 접힌 「단가」 칸에만 나와 "눌러도 무반응"으로 보였다)
+  let dvBusy = false, dvNote = null;
+  async function setDeliv(b, on) {
+    if (dvBusy) return; const done = NAME[b] + " 배달 정산을 " + (on ? "켰습니다" : "껐습니다");
+    if (view === "file") { file.delivOn[b] = on; dvNote = { b, k: true, m: done + "(이 기기 대조 자료만)" }; keep(); render(); return; }
+    dvBusy = true; dvNote = { b, k: null, m: "저장 중…" }; renderDay();
+    try { await savePriceDoc({ delivOn: { [b]: on } }, done + " — 모든 날짜에 적용", (m, k) => { dvNote = { b, k, m }; }); } finally { dvBusy = false; renderDay(); }
+  }
+  const dvTell = b => dvNote && dvNote.b === b ? ` <span class="${dvNote.k ? "saved" : dvNote.k === false ? "failed" : "saving"}" data-dvmsg="${b}" role="status">${dvNote.k ? "✓ " : dvNote.k === false ? "! " : ""}${esc(dvNote.m)}</span>` : "";
+  const dvBtn = (b, on) => (canPrice || view === "file" ? ` <button type="button" class="btn sm" data-dvon="${b}:${on ? 1 : 0}"${dvBusy ? " disabled" : ""}>${NAME[b]} 배달 정산 ${on ? "켜기" : "끄기"}(모든 날짜)</button>` : "") + dvTell(b);
   $("priceSave").addEventListener("click", async () => {
     const from = $("priceFrom").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) { $("priceMsg").innerHTML = '<span class="failed">! 적용 시작일을 골라 주세요</span>'; return; }
     const P = JSON.parse(JSON.stringify(C.prices(opsBook, from)));
     document.querySelectorAll("[data-price]").forEach(el => { const [b, t, k] = el.dataset.price.split("|"), v = Math.max(0, Number(el.value) || 0); if (k) { P[b][t] = P[b][t] || {}; P[b][t][k] = v; } else P[b][t] = v; });
     const S = await SettleStore.ready();
-    const hist = (opsBook.priceHist || []).filter(h => h.from !== from).concat([{ from, prices: P, by: (S.me && S.me.name) || "", at: Date.now() }]);
-    await savePriceDoc({ hist }, from + "부터 새 단가를 저장했습니다");
+    await savePriceDoc({ add: { from, prices: P, by: (S.me && S.me.name) || "", at: Date.now() } }, from + "부터 새 단가를 저장했습니다");
   });
   // 예전 자리 값을 기준값으로 옮김(예전 값은 지우지 않음). 새 단가 · 업체를 저장할 때도 먼저 옮겨, 한쪽만 옮겨지고 나머지가 안 보이게 되는 일을 막는다
   async function moveLegacy(S) {
-    if (!legacy) return;
-    if (legacy.hist.length) await S.api.putCleanCfg("clean_prices", { hist: legacy.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200), delivOn: Object.assign(C.DELIV_DEFAULT(), legacy.delivOn) });
-    if (legacy.vendor) await S.api.putCleanCfg("clean_vendor", legacy.vendor);
+    if (!legacy) return; const now = await S.api.cleanCfg();   // 그 사이 다른 사람이 저장한 값은 덮지 않는다
+    if (legacy.hist.length && !now.prices) await S.api.putCleanCfg("clean_prices", { hist: legacy.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200), delivOn: Object.assign(C.DELIV_DEFAULT(), legacy.delivOn) });
+    if (legacy.vendor && !now.vendor) await S.api.putCleanCfg("clean_vendor", legacy.vendor);
     legacy = null;
   }
   $("legacyMove").addEventListener("click", async () => {
@@ -934,7 +948,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     if (dcDown) addEventListener("pointerup", () => setTimeout(go, 0), { once: true }); else go(); });
   $("dcList").addEventListener("keydown", e => { const x = e.key === "Enter" && e.target.closest("[data-dcdv]"); if (!x) return; e.preventDefault(); const L = [...document.querySelectorAll(`[data-dcdv="${x.dataset.dcdv}"]`)], n = L.slice(L.indexOf(x) + 1).find(y => y.value === ""); if (n) n.focus(); else x.blur(); });
   ["dcFrom", "dcTo"].forEach(id => $(id).addEventListener("change", e => { dcS[id === "dcFrom" ? "from" : "to"] = e.target.value; $("dcMsg").textContent = ""; renderCopy(); }));
-  $("daySel").addEventListener("change", e => { curDay = e.target.value; render(); });
+  $("daySel").addEventListener("change", e => { dvNote = null; curDay = e.target.value; render(); });
   $("monSel").addEventListener("change", e => { curMon = e.target.value; renderMonth(); renderLocal(); });
   document.addEventListener("change", e => {
     const dv = e.target.closest("[data-dv]");
@@ -942,7 +956,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   });
   document.addEventListener("click", e => {
     const on = e.target.closest("[data-dvon]");
-    if (on) { const [b, v] = on.dataset.dvon.split(":"); if (view === "file") { file.delivOn[b] = v === "1"; keep(); render(); return; } savePriceDoc({ delivOn: Object.assign({}, opsBook.delivOn, { [b]: v === "1" }) }, NAME[b] + " 배달 정산을 " + (v === "1" ? "켰습니다" : "껐습니다")); return; }
+    if (on) { const [b, v] = on.dataset.dvon.split(":"); setDeliv(b, v === "1"); return; }
     const vw = e.target.closest("[data-view]"); if (vw) { setView(vw.dataset.view); return; }
     // [web] 2026-12-09 건수표: 동 바꾸기 · 날짜 누르면 그날 상세 · 휴대폰 ◀ ▶ · CSV · 인쇄
     const sb2 = e.target.closest("[data-shb]"); if (sb2) { shB = sb2.dataset.shb; renderMonth(); return; }

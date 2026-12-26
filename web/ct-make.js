@@ -179,7 +179,7 @@
 
   // ---- 연락처 · 연락수단 · 발송확인 · 색(결정 445 · 446 · 447 = 가, 2026-12-22) — 야간 검수(na/) 「청소표 만들기」 contactFor · copyContactHtml · copyKindHtml과 같은 값 · 같은 색 ----
   //   연락처 출처 = OPS 손님 목록(guest_contacts 0071 · 0083, 화면이 부를 때마다 조회 기록 1번). 저장하지 않는다(화면 · 클립보드에만)
-  //   고르기(446 = na/와 같게): 퇴실 · 준비완료(새 손님) 줄 = 빈칸 / 전화번호가 있으면(해외 번호도) 번호 → "문자" / 없으면 메신저 아이디 → 종류 / 신관은 끝 숫자(카톡2) / 이메일 · "연락처 없음" 넣지 않음
+  //   고르기(446 = na/와 같게): 퇴실 · 준비완료(새 손님) 줄 = 빈칸 / 한국 휴대폰 → "문자" / 없으면 메신저 아이디 → 종류 / 그것도 없으면 해외 번호 → "문자"(2026-12-26 사실 정정) / 신관은 끝 숫자(카톡2) / 이메일 · "연락처 없음" 넣지 않음
   //   발송확인(447): 어제(만들 날짜 전날) OPS 재실 안내 [보냄] 기록이 있고 그 손님이 어제 전부터 묵던 손님이면 "발송완료"
   const KIND_BG = { "객실청소": "#CFE2F3", "전체재실": "#00FFFF", "재실청소": "#F7CAAC" };   // na/ KIND_BG 그대로(준비완료는 na/에 없음 → 흰색)
   const CONTACT_BG = { "문자": "#999999", "왓츠앱": "#93C47D", "위챗": "#A2C4C9", "카톡": "#FFFF00", "라인": "#00FF00", "아고다": "#EA9999", "트립": "#45818E", "익스피디아": "#FFF2CC", "부킹": "#A4C2F4", "에어비엔비": "#C6E0B4", "이메일": "#F4CCCC" };
@@ -197,7 +197,7 @@
       if (!(day > 0)) return { id: "", type: "", sent: "", src: "none" };
       const ci = MK().addDays(T, -day), g = map.get(x.id + "|" + ci);
       let id = "", type = "";
-      if (g && g.phone1) { id = fmtPhone(g.phone1); type = "문자"; }
+      if (g && g.phone1 && (/^01[016789]/.test(g.phone1) || !g.msgId)) { id = fmtPhone(g.phone1); type = "문자"; }   // 한국 휴대폰 → 메신저 → 해외 번호(na/ 실제 순서, 2026-12-26)
       else if (g && g.msgId) { id = String(g.msgId); type = String(g.msgKind || ""); }
       if (type && b === "annex") type += ANNEX_SUF;
       const sv = (svcY || {})[x.id], sent = sv && sv.sent && ci < Y ? "발송완료" : "";

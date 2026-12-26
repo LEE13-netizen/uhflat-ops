@@ -65,8 +65,12 @@ function world(o) {
       if (/values:batchGet/.test(url)) return res(200, { valueRanges: [...du.matchAll(/ranges=([^&]+)/g)].map(x => { const v = read(x[1], /UNFORMATTED/.test(du)); return v && v.length ? { values: v } : {}; }) });
       if (/values:batchClear/.test(url)) { for (const a of body.ranges) { const g = parse(a), t = T[g.t]; if (g.r2 > t.rows || g.c2 > t.cols) return res(400, {}); for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) delete t.v[colL(c) + r]; } return res(200, {}); }
       if (/values:batchUpdate/.test(url)) { for (const d of body.data) { const g = parse(d.range), t = T[g.t]; d.values.forEach((row, i) => row.forEach((v, j) => { const k = colL(g.c1 + j) + (g.r1 + i); if (g.r1 + i > g.r2 || g.c1 + j > g.c2) throw new Error('범위 밖 값 ' + d.range); if (v === '' || v == null) delete t.v[k]; else t.v[k] = v; })); } return res(200, {}); }
-      if (/:batchUpdate/.test(url)) { for (const r of body.requests) { const op = Object.keys(r)[0], x = r[op], g = x.range || (x.filter && x.filter.range) || {}, t = Object.values(T).find(z => z.id === (g.sheetId !== undefined ? g.sheetId : x.sheetId)); if (!t || !grid(t, g)) return res(400, {});
-        if (op === 'repeatCell' && /background/.test(x.fields)) t.bg = {}; if (op === 'updateDimensionProperties') t.hid = {}; if (op === 'clearBasicFilter') t.filter = null; if (op === 'setBasicFilter') t.filter = x.filter;
+      if (/pixelSize/.test(du)) { if (o.fmtFail) return res(500, {}); const by = {}; [...du.matchAll(/ranges=([^&]+)/g)].forEach(x => { const g = parse(x[1]), t = T[g.t], rows = []; for (let r = g.r1; r <= g.r2; r++) { const vs = []; for (let c = g.c1; c <= g.c2; c++) { const f = (t.f || {})[colL(c) + r]; vs.push(f ? { userEnteredFormat: clone(f) } : {}); } rows.push({ values: vs }); } by[g.t] = { properties: { title: g.t }, data: [{ rowData: rows, rowMetadata: rows.map((_, i) => ({ pixelSize: (t.h || {})[g.r1 + i] || 21 })) }] }; }); return res(200, { sheets: Object.values(by) }); }
+      if (/:batchUpdate/.test(url)) { for (const r of body.requests) { const op = Object.keys(r)[0], x = r[op], g = x.range || (x.filter && x.filter.range) || {}, t = Object.values(T).find(z => z.id === (x.dimensions ? x.dimensions.sheetId : g.sheetId !== undefined ? g.sheetId : x.sheetId)); if (!t || !grid(t, g)) return res(400, {});
+        if (op === 'repeatCell' && /background/.test(x.fields)) t.bg = {};
+        if (op === 'repeatCell' && /fontSize|Alignment|wrapStrategy/.test(x.fields)) { t.f = t.f || {}; const uf = x.cell.userEnteredFormat; for (let r = g.startRowIndex + 1; r <= g.endRowIndex; r++) for (let c = g.startColumnIndex + 1; c <= g.endColumnIndex; c++) { const k = colL(c) + r, z = t.f[k] = t.f[k] || {}; x.fields.split(',').forEach(q => { const w = q.split('.').slice(1); if (w.length === 2) (z.textFormat = z.textFormat || {})[w[1]] = uf.textFormat[w[1]]; else z[w[0]] = uf[w[0]]; }); } }
+        if (op === 'autoResizeDimensions') { if (o.fitFail) return res(400, {}); const d = x.dimensions, tt = Object.values(T).find(z => z.id === d.sheetId); for (let r = d.startIndex + 1; r <= d.endIndex; r++) delete (tt.h || {})[r]; continue; }
+        if (op === 'updateDimensionProperties') t.hid = {}; if (op === 'clearBasicFilter') t.filter = null; if (op === 'setBasicFilter') t.filter = x.filter;
         if (op === 'updateCells') x.rows.forEach((row, i) => row.values.forEach((c, j) => { const b = c.userEnteredFormat.backgroundColor; if (b) t.bg[colL(g.startColumnIndex + 1 + j) + (g.startRowIndex + 1 + i)] = [b.red, b.green, b.blue].map(n => Math.round(n * 255)).join(','); })); } return res(200, {}); }
       if (/\?fields=/.test(url)) return res(200, { sheets: Object.entries(T).map(([title, t]) => ({ properties: { sheetId: t.id, title, gridProperties: { rowCount: t.rows } }, basicFilter: t.filter || undefined })) });
     }
@@ -86,7 +90,7 @@ function world(o) {
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, ScriptApp: { getOAuthToken: () => 'g' }, Utilities: {}, console: { log: x => log.push(String(x)), error: x => log.push(String(x)) },
     Date: class extends Date { constructor(...a) { super(...(a.length ? a : [W.now])); } static now() { return W.now; } },
     UrlFetchApp: { fetch: (url, q) => /supabase\.co/.test(url) ? (r => res(r.code || 200, r))(server(JSON.parse(q.payload))) : google(url, q || {}) } };
-  const api = new Function(...Object.keys(env), '__stays', src + '\nresvStays_ = function () { return __stays; };\nreturn { sync, makeTry, fixedOf_, fixedSusp_, makeTick_ };')(...Object.values(env), o.stays);
+  const api = new Function(...Object.keys(env), '__stays', src + '\nresvStays_ = function () { return __stays; };\nreturn { sync, makeTry, fixedOf_, fixedSusp_, makeTick_, api11: { naContact_, makeContact_ } };')(...Object.values(env), o.stays);
   W.tick = () => api.makeTick_(props.SYNC_SECRET); return Object.assign(W, api);
 }
 const asks = W => W.ops.filter(b => b.step === 'makeq').length;
@@ -206,6 +210,31 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   const yr = world({ files, rows, stays: Object.assign({ old: { main: { rooms: { 301: room(cell('20', '24', ['n김가'])), 302: room(cell('20', '24', ['n김가'])) } }, annex: { rooms: {} } } }, { main: { rooms: { 301: room(cell('25', '29', ['n김가'])), 302: room(cell('25', '29', ['n박나'])) } }, annex: { rooms: {} } }) }); yr.tick(); const my = live(yr, '1225 청소표').find(([id]) => id !== 'OLD')[1].tabs[M];
   ok(my.v['M' + rowOf(my, 301, 'main')] === '010-9999-0301' && !my.v['M' + rowOf(my, 302, 'main')], '⑨ 새해 예약표로 바뀌는 날: 어젯밤은 지난해 예약표에서 찾아 이름이 같을 때만 옮김');
   const vf = world({ files, rows, stays: S, google: (x, u, me) => { if (me === 'post' && /:batchUpdate/.test(u) && !/values:/.test(u)) { const v = x.F[x.last].tabs[M].v, c = Object.keys(v).find(q => q[0] === 'M' && /010-/.test(v[q])); v[c] = '010-9999-9999'; } } }); vf.tick(); ok(vf.marks[0].code === 'verify', '⑨ 다시 읽어 연락처가 다른 호수에 있으면 쓰지 않고 버림', JSON.stringify(vf.marks)); }
+
+// ---- ⑩ 서식 · 줄 높이(2026-12-26 대표 "숫자 위치 당일 옆에 청소기준 자리 랑 사이즈 안맞는거"): 전날 빈칸이던 칸의 작은 글자 · 혼자 높은 줄이 새 줄에 남지 않는다 ----
+{ const g = (size, al, ex) => Object.assign({ horizontalAlignment: al, verticalAlignment: 'MIDDLE', textFormat: { fontSize: size, bold: true, fontFamily: 'Calibri' } }, ex);
+  const files = F => { const m = F.Y1.tabs[M], a = F.Y1.tabs[A]; m.f = {}; a.f = {}; m.h = { 15: 66 }; a.h = { 14: 66, 17: 40 };
+    for (let r = 13; r <= 17; r++) { 'BCDEFGH'.split('').forEach(L => { m.f[L + r] = g(14, 'CENTER'); }); m.f['I' + r] = g(14, 'LEFT', { wrapStrategy: 'WRAP' }); 'BCDEFG'.split('').forEach(L => { a.f[L + r] = g(14, 'CENTER'); }); a.f['H' + r] = g(14, 'LEFT'); a.f['K' + r] = r === 13 ? g(9, 'RIGHT') : {}; }
+    m.f.C14 = { verticalAlignment: 'MIDDLE', textFormat: { fontFamily: 'Arial' } }; m.f.C16 = { textFormat: { fontFamily: 'Arial' } }; a.f.H15 = { textFormat: { fontSize: 14, bold: true } }; ['O13', 'O14', 'O15'].forEach(k => { m.f[k] = g(14, 'CENTER'); }); ['O16', 'O17'].forEach(k => { m.f[k] = g(14, 'LEFT'); }); };
+  const w = world({ files }), y0 = JSON.stringify(w.F.Y1); w.tick(); const t = live(w, '1225 청소표').find(([id]) => id !== 'OLD')[1].tabs, m = t[M], a = t[A], all = (T, L, n) => Array.from({ length: n }, (_, i) => T.f[L + (13 + i)]);
+  ok('BCDEFGH'.split('').every(L => all(m, L, 6).every(f => f && f.textFormat.fontSize === 14 && f.horizontalAlignment === 'CENTER' && f.textFormat.bold && f.textFormat.fontFamily === 'Calibri')), '⑩ 본관 B~H: 만든 줄 모두 글자 14 · 가운데(전날 빈칸이던 청소기준 자리 · 전날보다 늘어난 줄 포함)', JSON.stringify(all(m, 'C', 6)));
+  ok(all(m, 'I', 6).every(f => f.horizontalAlignment === 'LEFT' && f.wrapStrategy === 'WRAP') && all(m, 'O', 6).every(f => f.horizontalAlignment === 'CENTER') && all(a, 'H', 5).every(f => f.horizontalAlignment === 'LEFT'), '⑩ 메모 = 왼쪽 · 줄바꿈, 섞여 있던 발송확인 = 많은 쪽 하나로, 신관 비고도');
+  ok(a.f.K13.textFormat.fontSize === 9 && !(a.f.K14 || {}).textFormat, '⑩ 직접 정해 둔 줄이 넷 중 하나보다 적은 칸은 건드리지 않음(혼자 다른 값이 번지지 않음)');
+  ok(!Object.keys(m.h).length && !Object.keys(a.h).length, '⑩ 혼자 높던 줄은 내용에 맞춤으로 되돌림', JSON.stringify([m.h, a.h]));
+  ok(JSON.stringify(w.F.Y1) === y0 && w.writes.every(x => !/spreadsheets\/Y1/.test(x)), '⑩ 전날 표의 서식 · 높이는 그대로(읽기만)');
+  const y = world({ files }); y.makeTry(); ok(/서식 어긋난 칸 0 · 전날 혼자 높던 줄 3\(내용에 맞춤 200\) · 지금 높이 다른 줄 0/.test(y.log.slice(-1)[0]), '⑩ 맞춰 보기: 다시 읽어 서식 어긋난 칸 · 높이 다른 줄을 셈', y.log.slice(-1)[0].split('\n').slice(-2)[0]);
+  const ff = world({ files, fitFail: 1 }); ff.makeTry(); ok(/내용에 맞춤 400\) · 지금 높이 다른 줄 3\(본관 15행 66px, 신관 14행 66px, 신관 17행 40px\)/.test(ff.log.slice(-1)[0]), '⑩ 높이 맞춤이 거절돼도 표는 만들고, 남은 줄을 알림', ff.log.slice(-1)[0].split('\n').slice(-2)[0]);
+  const nf = world({ files, fmtFail: 1 }); ok(/만듦\(.*서식 못 맞춤/.test(nf.tick()) && live(nf, '1225 청소표').length === 2, '⑩ 서식을 못 읽어도 표는 만들고 "서식 못 맞춤"을 남김'); }
+
+// ---- ⑪ 연락처 해석 = 야간 검수 na/(결정 446). 규칙 글이 원본과 글자까지 같고, 여러 꼴의 메모에서 na/와 같은 결과 ----
+{ const sdb = fs.readFileSync(path.join(ROOT, 'js/settle/sdb.js'), 'utf8'), na = fs.readFileSync(path.join(ROOT, 'na/index.html'), 'utf8'), re = (t, n) => (new RegExp('^(?:const|var) ' + n + ' = (/.*);$', 'm').exec(t) || [])[1];
+  ok([['CHANNEL_RE', 'NA_CHANNEL_'], ['MSG_RE', 'NA_MSG_'], ['MSG_KO_RE', 'NA_MSG_KO_']].every(([a, b]) => re(sdb, a) && re(sdb, a) === re(src, b)) && re(na, 'MSG_ID_RE') === re(src, 'NA_MSG_ID_'), '⑪ 규칙 글 4개가 원본(sdb.js · na/index.html)과 같음');
+  require(path.join(ROOT, 'js/settle/sdb.js')); const X = OPS.Settle.sdb.extractGuest, ID = eval(re(na, 'MSG_ID_RE')), STD = { whatsapp: '왓츠앱', 와츠앱: '왓츠앱', 왓츠업: '왓츠앱', wechat: '위챗', line: '라인', 카카오톡: '카톡', 카카오: '카톡', kakaotalk: '카톡', kakao: '카톡', telegram: '텔레그램' };
+  const naOf = cm => { const g = X(cm); if (g.phone) return [g.phone, '문자']; const q = g.messenger && ID.exec(g.messenger); return q ? [q[2].trim(), STD[q[1].toLowerCase().replace(/\s/g, '')] || q[1]] : ['', '']; };
+  const api = world().api11, tail = '\n아고다 - 직원\n1800000101\n투숙객 이름 : FAKE GUEST';
+  const T = [['라인2-あいう', 'あいう', '라인'], ['라인: 漢', '漢', '라인'], ['위챗2-漢漢漢', '漢漢漢', '위챗'], ['Wechat2:fakewx999', 'fakewx999', '위챗'], ['카톡2:홍길', '홍길', '카톡'], ['카톡:ab', 'ab', '카톡'], ['라인2-fake name', 'fake name', '라인'], ['왓츠앱-+1 (999) 999-0000', '+1 (999) 999-0000', '왓츠앱'], ['+81 90 9999 0000\n왓츠앱2: Fake One', 'Fake One', '왓츠앱'], ['010-9999-0000\n카톡: 가짜', '010-9999-0000', '문자'], ['라인: .', '', ''], ['카톡: 없음', '', ''], ['위챗2:', '', ''], ['4111 1111 1111 1111', '', ''], ['메모만 있음', '', '']];
+  T.forEach(([t, v, k]) => { const a = api.naContact_(t + tail), b = naOf(t + tail); ok(a.join('|') === v + '|' + k && a.join('|') === b.join('|'), `⑪ "${t.split('\n').join(' ⏎ ')}" → ${v ? k + ' · ' + v : '빈칸'} (na/와 같음)`, JSON.stringify([a, b])); });
+  ok(api.makeContact_('라인 ID: fakeline1' + tail).join() === 'fakeline1,라인' && api.makeContact_('+81 90 9999 0000' + tail).join() === '+819099990000,문자', '⑪ "ID:" 글자는 떼고, 메신저도 한국 번호도 없으면 해외 번호(446)'); }
 
 // ---- ④ 규칙 사본이 화면과 같은지 · 서버 엔진 ----
 { const W = world(), memos = ['', '11:00~13:00', '★고정메모★\n수건만', 'x\n*청소고정 매일\n12:00', '[고정] a\n오늘만', '고정★ b\n12/3 c', '<고정>\n14시 ~', '<고정>\n매일 14시 ~'];

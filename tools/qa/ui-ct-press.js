@@ -31,10 +31,10 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     rec('① 서버에 묻기: 켜짐 · 꺼짐 · 이상한 값 = 꺼짐 · 옛 서버 401 = 꺼짐 · 끊김 = 못 물음', got.join('|') === 'on|off|off|off|err|err|gsheet-sync,{"step":"switch"}', got.join('|')); await ctx.close(); }
   for (const w of [1440, 390]) { const { ctx, page, log } = await run(w, true); let v = await txt(page);
     rec(`② ${w}: 큰 단추 하나 [1203 청소표 만들기] · 손으로 만들기는 접힘`, v.big.length === 1 && v.big[0].t === '1203 청소표 만들기' && v.big[0].h >= 44 && v.man && !v.open, JSON.stringify(v.big));
-    rec(`② ${w}: 누르기 전 할 일 한 줄(정산 · 린넨 먼저)`, /정산 · 린넨 탭을 다 적은 뒤/.test(v.t), '');
+    rec(`② ${w}: 누르기 전 할 일 한 줄(정산 · 린넨 먼저)`, /정산 · 린넨 탭과 예약표 메모의 연락처를 다 적은 뒤/.test(v.t), '');
     // 2026-12-24 대표 "진짜 최악인데" → 처음 보이는 글 = 제목 · 날짜 · 단추 · 한 줄 · 닫힌 손 방식 한 줄뿐
     const first = await page.evaluate(() => { const c = document.getElementById('ctmCard'); return { t: c.innerText.replace(/\s+/g, ' ').trim(), h: c.getBoundingClientRect().height }; });
-    rec(`② ${w}: 처음 보이는 것 = 날짜 · 단추 하나 · 한 줄 · 「안 될 때 손으로 만들기」 닫힌 한 줄뿐`, first.t.replace(/[▾]/g, '').trim() === '내일 청소표 만들기 ‹ 12/3(목) › 닫기 1203 청소표 만들기 오늘 표의 정산 · 린넨 탭을 다 적은 뒤 누르세요 안 될 때 손으로 만들기' && first.h < 320, first.h + ' ' + first.t);
+    rec(`② ${w}: 처음 보이는 것 = 날짜 · 단추 하나 · 한 줄 · 「안 될 때 손으로 만들기」 닫힌 한 줄뿐`, first.t.replace(/[▾]/g, '').trim() === '내일 청소표 만들기 ‹ 12/3(목) › 닫기 1203 청소표 만들기 오늘 표의 정산 · 린넨 탭과 예약표 메모의 연락처를 다 적은 뒤 누르세요 안 될 때 손으로 만들기' && first.h < 320, first.h + ' ' + first.t);
     await page.click('.ctm-big'); await page.waitForTimeout(500); v = await txt(page);
     const n = await page.evaluate(() => [window.__ctmFakeMake.n, window.__ctmFakeMake.date]);
     rec(`③ ${w}: 누름 1번 → 요청 1번(12/3) · "만드는 중 · 최대 5분" · 단추가 사라져 두 번 못 누름`, n[0] === 1 && n[1] === T && /1203 청소표 만드는 중 · 최대 5분/.test(v.t) && !v.big.length, v.t.slice(0, 160));

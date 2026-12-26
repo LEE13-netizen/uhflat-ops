@@ -137,6 +137,7 @@ begin
   perform t.ck(r like 'ok%' and (select data ->> 'nights' = '3' and data -> 'pre' ? 'seen' from public.ops_docs where col = 'manualStays' and id = 'main-9702__' || d) and (select data -> 'pre' ? 'seen' from public.ops_docs where col = 'manualStays' and id = 'main-9703__' || d)
     and (select data -> 'pre' ? 'conf' from public.ops_docs where col = 'manualStays' and id = 'main-9704__' || d), '파일 올리기: 앞 줄 퇴실일이 바뀌어도 뒤 줄 표시까지 모두 됨', r);
   perform t.who(fo); r := t.x('update public.ops_docs set data = data || ''{"memo":"x"}'' where col = ''manualStays'' and id = ''main-9702__' || d || ''''); perform t.ck(r like '42501%', '올린 뒤에도 화면이 직접 고치기는 거절(표시가 켜진 채 남지 않음)', r); perform t.who(null);
+  perform t.who(fo); r := t.put(X || jsonb_build_object('key', 'u9', 'room', 'main-9717', 'name', repeat('가', 70))); perform t.ck(r = 'ok', '긴 성함(70자)도 날것의 오류 없이 60자까지 저장', r); perform t.x('select public.guest_first_cancel(''main-9717__' || d || ''')'); perform t.who(null);
   perform t.ck(coalesce(current_setting('ops.first', true), '') = '' and coalesce(current_setting('ops.first_doc', true), '') = '', '함수가 끝나면 안쪽 표시가 꺼짐');
   -- ③ 멈춤 장치: 먼저 입실 7명 + 예약표 줄 3개 중 1개가 사라짐 → 7명은 세지 않고 1개만 정상 정리
   perform t.who(fo); foreach i7 in array array[13, 14, 19] loop perform t.put(X || jsonb_build_object('key', 'w' || i7, 'room', 'main-97' || i7, 'name', '가짜많음' || i7)); end loop; perform t.who(null);

@@ -129,6 +129,9 @@ ok(ready.length > 5 && ready.every(x => x.status === 'skip') && !files.some(f =>
 const td = files.map(f => ['main', 'annex'].map(b => C.dayDiff(auto, f.day, b).cells.length));
 ok(JSON.stringify(td) === '[[0,0],[0,0],[1,0],[0,0],[0,0]]' && !C.settleDay(auto, 'main', DAY(5)), '② 정산 탭 대조: 일부러 다르게 한 1칸만 다름 · 빈 날은 비교하지 않음', td);
 
+// 결정 525로 뺀 방을 도로 넣은 건수(= na/ 계산 + 515 · 518) · 그 방이 있는 칸 수
+function rawCnt(B, d, b) { const c = JSON.parse(JSON.stringify(B.days[d][b].counts)); B.days[d][b].list.forEach(x => { if (x.reason === C.BLANK.why) c[x.type][x.kind]++; }); return c; }
+function blankCells(B, d, b) { return new Set(B.days[d][b].list.filter(x => x.reason === C.BLANK.why).map(x => x.type + x.kind)).size; }
 // ⑥ 정산 탭 모양(2026-12-25: 같은 날짜 표 두 벌을 더해 배달 · ◆가 틀림). 두 경로(구글 · 파일 올리기)가 같은 값이고, 모르는 모양은 더하지도 고르지도 않는다
 { const DS = [1, 2, 3, 4, 5, 6].map(DAY), F = how => Object.assign({}, files[0], { sheets: Object.assign({}, files[0].sheets, { '정산': tab(DS, cnt, how) }) });
   const one = how => { const f = F(how), w = world({ files: [f] }); w.props.CS_QUEUE = '2026-12'; w.props.CS_QVER = 'c2'; w.ctx.cleanSettleNow(); const S = (w.srv.staging || {})[DAY(1)], B = C.emptyBook(); B.delivOn = { main: true, annex: true };
@@ -143,7 +146,7 @@ ok(JSON.stringify(td) === '[[0,0],[0,0],[1,0],[0,0],[0,0]]' && !C.settleDay(auto
   // 옛 판(v1) 자료: 두 배일 수 있는 탭 값은 쓰지 않음(되돌려 계산하지도 않음). 방별 건수는 그대로
   { const r = one('two'), rows = r.S.map(x => ({ date: x.date, bld: x.bld, payload: Object.assign({}, x.payload, { v: 1, tab: Object.fromEntries(Object.entries(x.payload.tab).map(([d, o]) => [d, Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v * 2]))])) }), src_modified: 'x', code: null })), B = C.emptyBook(); B.delivOn = { main: true, annex: true };
     C.fromSheet(B, { list: { days: [DAY(1)], dup: [], checked_at: '' }, rows }, '2026-12', [DAY(1)], null, '2026-12-20'); const nd = C.needs(B, DAY(1)).map(x => x.code);
-    ok(!B.settle && nd.filter(x => x === 'reread').length === 2 && !nd.includes('extra') && C.delivery(B, DAY(1), 'main') === 0 && C.delivWhy(B, DAY(1)).includes('다시 읽는 중') && !C.dayDiff(B, DAY(1), 'main').cells.length && JSON.stringify(B.days[DAY(1)].main.counts) === JSON.stringify(r.B.days[DAY(1)].main.counts), '⑥ 옛 판 자료: 배달 「다시 읽는 중」 · ◆ 없음 · 방별 건수는 같음', nd);
+    ok(!B.settle && nd.filter(x => x === 'reread').length === 2 && !nd.includes('extra') && C.delivery(B, DAY(1), 'main') === 0 && C.delivWhy(B, DAY(1)).includes('다시 읽는 중') && !C.dayDiff(B, DAY(1), 'main').cells.length && JSON.stringify(B.days[DAY(1)].main.counts) === JSON.stringify(rawCnt(r.B, DAY(1), 'main')), '⑥ 옛 판 자료: 배달 「다시 읽는 중」 · ◆ 없음 · 방별 건수는 완료 빈칸을 빼기 전(525 전)과 같음', nd);
     B.delivery[DAY(1)] = { main: 1, annex: 0 }; ok(!C.needs(B, DAY(1)).some(x => x.code === 'reread') && C.delivery(B, DAY(1), 'main') === 1, '⑥ 옛 판 자료여도 직접 입력은 먼저'); } }
 // ⑧ 완료 칸 글(결정 515 · 518): 두 경로 같음, 다른 글자 · 빈칸은 예전 그대로 세고 무슨 글인지만 보임
 { const word = W2 => { const f = JSON.parse(JSON.stringify(files[0])), G = f.sheets['청소표(신관)'], H = G[11], k = H.indexOf('청소'), at = n => H.indexOf(n), rows = []; let i = 0;
@@ -162,6 +165,29 @@ ok(JSON.stringify(td) === '[[0,0],[0,0],[1,0],[0,0],[0,0]]' && !C.settleDay(auto
   // 본관 D 재실: 완료 칸 글로 뺀 방을 배달(추정)로 지어내지 않는다
   const dv = tab => { const B = C.emptyBook(); B.delivOn = { main: true, annex: true }; C.fromSheet(B, { list: { days: [DAY(1)], dup: [], checked_at: '' }, rows: [{ date: DAY(1), bld: 'main', src_modified: 'x', code: null, payload: { v: 2, rows: 3, dcol: 0, dsum: 0, dm: 0, list: [['1301', 'D', '재실', 1, '', 0, 1, 0, 13], ['1302', 'D', '재실', 0, 'canc', 0, 0, 0, 14]], iss: [['canc', '1302', 14]], tab: { [DAY(1)]: { 'D|재실': tab } } } }] }, '2026-12', [DAY(1)], null, '2026-12-20'); return [C.delivery(B, DAY(1), 'main'), C.dayDiff(B, DAY(1), 'main').cells.length, !!B.days[DAY(1)].main.delivNeg]; };
   ok(JSON.stringify([dv(4), dv(2), dv(1), dv(0)]) === '[[2,1,false],[0,1,false],[0,0,false],[0,1,true]]', '⑧ 본관 배달(추정)에 뺀 방 몫을 넣지 않고 ◆로 남김', [dv(4), dv(2), dv(1), dv(0)]); }
+// ⑨ 대표 결정 525 = 가("확인 전엔 빼기"): 요청 시간이 있어 세던 재실 · 전체 중 완료 칸이 빈칸인 방은 뺌. na/ 계산과 다른 것은 이 결정 때문(515 · 518과 같은 갈래)
+{ const why = C.BLANK.why, all = files.flatMap(f => ['main', 'annex'].map(b => ({ f, b })));
+  const pure = f => { const w = toXlsx(f.sheets); C.scrub(w); const r = E.readWorkbook(w); ['main', 'annex'].forEach(b => web.OPS.Settle.cleanTab.omit(w.Sheets['청소표(' + (b === 'main' ? '본관' : '신관') + ')'], r[b], XLSX)); return r; };
+  const bad = [], n = { off: 0 }; files.forEach(f => { const P = pure(f); ['main', 'annex'].forEach(b => { const U = upload.days[f.day][b]; if (JSON.stringify(rawCnt(upload, f.day, b)) !== JSON.stringify(P[b].counts)) bad.push(f.day + b); U.list.forEach((x, i) => { const p = P[b].list[i], want = p.status === 'count' && p.kind !== '청소' && ['재실', '전체'].includes(p.kind) && !p.done && p.mark === 0 && p.reason !== '추가건 표시(시간 없음)'; if ((x.reason === why) !== want || (!want && x.status !== p.status)) bad.push([f.day, b, x.room]); if (want) n.off++; }); }); });
+  ok(!bad.length && n.off > 20, '⑨ na/ 계산(+ 515 · 518)과 다른 방 = 완료 빈칸인 재실 · 전체뿐(' + n.off + '실)', bad.slice(0, 5));
+  ok(all.every(({ f, b }) => [auto, upload].every(B => { const L = B.days[f.day][b].list.filter(x => x.reason === why), I = C.needs(B, f.day).filter(x => x.b === b && x.code === 'blank'); return L.length === I.length && L.every((x, i) => x.status === 'skip' && I[i].room === x.room && I[i].type === x.type && I[i].kind === x.kind); })), '⑨ 뺀 방은 모두 「확인 필요」에 호수 · 객실구분 · 종류로(두 경로 같음)');
+  const P2 = (list, tab, v) => ({ v: v || 2, rows: list.length, dcol: false, dsum: 0, dm: 0, list, iss: [], tab: tab || {} }), L0 = [['1301', 'A', '재실', 1, '', 0, 0, 0, 13], ['1302', 'A', '전체', 1, 'part', 1, 0, 0, 14], ['1303', 'A', '재실', 1, 'add', 0, 0, 0, 15], ['1304', 'A', '재실', 1, '', 0, 3, 0, 16], ['1305', 'A', '재실', 1, '', 0, 1, 0, 17], ['1306', 'A', '청소', 1, '', 0, 0, 0, 18], ['1307', 'A', '재실', 0, 'time', 0, 0, 0, 19]];
+  const mk = (list, tab, v, today, bk) => { const B = bk || C.emptyBook(); B.delivOn = { main: true, annex: true }; B.priceHist = price.hist; C.fromSheet(B, { list: { days: [DAY(1)], dup: [], checked_at: '' }, rows: [{ date: DAY(1), bld: 'main', src_modified: 'x', code: null, payload: P2(list, tab, v) }] }, '2026-12', [DAY(1)], null, today || '2026-12-20'); return B; }, tabA = { [DAY(1)]: { 'A|재실': 4, 'A|전체': 1, 'A|청소': 1 } };
+  const a = mk(L0, tabA), c = C.dayCounts(a, DAY(1), 'main').A, nd = C.needs(a, DAY(1)).filter(x => x.code === 'blank');
+  ok(c['재실'] === 3 && c['전체'] === 0 && c['청소'] === 1 && nd.map(x => x.room).join() === '1301,1302', '⑨ 그대로 세는 것: 시간 없는 추가건 · 다른 글 · 완료 · 객실청소 빈칸 / 빼는 것: 빈칸 재실 · 전체', [c, nd.map(x => x.room)]);
+  ok(C.dayDiff(a, DAY(1), 'main').cells.length === 2 && C.cellNote(a, DAY(1), 'main', 'A', '재실') === '완료 안 적혀 뺀 방 1실(1301호)' && C.cellNote(a, DAY(1), 'main', 'A', '청소') === '완료 안 적힌 방(셌음) 1실(1306호)', '⑨ 정산 탭과 다른 칸 옆에 그 방 호수', [C.cellNote(a, DAY(1), 'main', 'A', '재실'), C.cellNote(a, DAY(1), 'main', 'A', '청소')]);
+  const m0 = C.dayAmount(a, DAY(1), 'main'); a.ovr[C.rkey(DAY(1), 'main', '1301')] = 'count'; ok(C.dayAmount(a, DAY(1), 'main') > m0 && C.needs(a, DAY(1)).filter(x => x.code === 'blank').length === 1 && C.dayCounts(a, DAY(1), 'main').A['재실'] === 4 && C.localEdits(a, [DAY(1)]).n === 1, '⑨ [인정]하면 세고 목록에서 빠짐(이 기기에서 바꾼 값으로 밝힘)');
+  const dn = mk(L0.map(x => x[0] === '1301' ? x.map((v, i) => i === 6 ? 1 : v) : x), tabA); ok(C.dayCounts(dn, DAY(1), 'main').A['재실'] === 4, '⑨ 청소표에 「완료」를 적으면 다음 읽기 때 저절로 셈');
+  const td = mk(L0, tabA, 2, DAY(1)), tn = C.needs(td, DAY(1)); ok(C.dayCounts(td, DAY(1), 'main').A['재실'] === 3 && !tn.some(x => x.code === 'blank') && tn.filter(x => x.code === 'today').length === 1 && /2실은 아직 안 셈/.test(tn.find(x => x.code === 'today').text), '⑨ 오늘 표는 방마다 묻지 않고 한 줄로', tn.map(x => x.text));
+  const v1 = mk(L0, tabA, 1); ok(C.dayCounts(v1, DAY(1), 'main').A['재실'] === 4 && !C.needs(v1, DAY(1)).some(x => x.code === 'blank'), '⑨ 빈칸과 다른 글을 구분 못 하는 옛 판 자료는 그대로');
+  const D = [['1401', 'D', '재실', 1, '', 0, 1, 0, 13], ['1402', 'D', '재실', 1, '', 0, 0, 0, 14]], dv = t => { const B = mk(D, { [DAY(1)]: { 'D|재실': t } }); return [C.delivery(B, DAY(1), 'main'), C.dayDiff(B, DAY(1), 'main').cells.length]; };
+  ok(JSON.stringify([dv(1), dv(2), dv(4)]) === '[[0,0],[0,1],[2,1]]', '⑨ 본관 배달(추정)에 뺀 방 몫을 넣지 않음', [dv(1), dv(2), dv(4)]);
+  // 완료를 통째로 안 적은 날: 525대로 빼되 「확인 필요」는 한 줄(방마다 쏟아지지 않게)
+  const LW = []; for (let k = 0; k < 20; k++) LW.push([String(1201 + k), 'A', '청소', 1, '', 0, 0, 0, 13 + k]); for (let k = 0; k < 5; k++) LW.push([String(1301 + k), 'A', '재실', 1, '', 0, 0, 0, 40 + k]);
+  const lw = mk(LW, tabA), ln = C.needs(lw, DAY(1)).filter(x => /blank/.test(x.code)), lc = C.dayCounts(lw, DAY(1), 'main').A;
+  ok(ln.length === 1 && ln[0].code === 'blankday' && /는 완료를 적지 않은 표 — 재실 · 전체 5실 뺌, 청소표에 「완료」를 적으면 저절로 셈$/.test(ln[0].text) && C.needCount(ln) === 1 && lc['재실'] === 0 && lc['청소'] === 20, '⑨ 완료를 통째로 안 적은 날은 한 줄로 묶음(5실 빼고 객실청소는 그대로)', [ln, lc]);
+  C.dayCounts(lw, DAY(1), 'main'); LW.slice(20).forEach(x => { lw.ovr[C.rkey(DAY(1), 'main', x[0])] = 'count'; }); ok(!C.needs(lw, DAY(1)).some(x => /blank/.test(x.code)), '⑨ 다 [인정]하면 그 줄도 사라짐');
+  ok(/blank-20261226/.test(C.ENGINE_VER), '⑨ 저장 실행의 엔진 판 이름이 예전과 다름', C.ENGINE_VER); }
 // ⑦ 판을 올리면 끝난 달도 다시 · 1분 읽기 한도
 { const w = world({ files }); w.props.CS_QUEUE = ''; w.ctx.csTick_(); ok(w.props.CS_QVER === 'c2' && w.props.CS_QUEUE === '' && Object.keys(w.srv.staging).length === 5, '⑦ 옛 판에서 끝난 달(줄이 빔)도 새 판이면 처음부터 다시 줄 세움', [w.props.CS_QUEUE, w.props.CS_QVER]); }
 { const many = Array.from({ length: 31 }, (_, i) => { const d = '2026-10-' + String(i + 1).padStart(2, '0'); return { id: 'OCTFILE' + i, name: '10' + d.slice(8) + ' 청소표', c: iso(d, -1), m: iso(d, 20), sheets: files[1].sheets }; });
@@ -176,7 +202,7 @@ const leak = W1.flatMap(({ f, asked }) => asked.filter(a => a[3] >= 13).flatMap(
 ok(!leak.length && W1.every(x => x.asked.some(a => a[3] === 13)), '③ 본문에서 비번 · 연락처 · 연락수단 · 발송확인 칸은 요청하지 않음', leak);
 const sent = JSON.stringify(W.posts.filter(p => p.b.step === 'clean-put').map(p => [p.b.parts, p.b.codes]));
 ok(!/비밀|9911|010|5678|침실|화장실|꼼꼼|이불|문고리|확인함|객실점검|모름|45678|메모|1C/.test(sent), '③ 보낸 묶음에 이름 · 비번 · 전화 · 메모 · 모르는 종류의 글자 · 금액이 없음', sent.match(/비밀|9911|010|5678|침실|화장실|이불|객실점검|45678|1C/));
-ok(W1.every(x => !x.posts.length) && /청소표 \d+ · 다른 칸 0/.test(W1[0].log.join()) && /비교표\][\s\S]*annex FS\|청소: \d+ \/ 0/.test(W1[0].log.join()) && /^▶ 합계 2026-12: 같은 날 2\/2\(날짜 × 동\) · 다른 칸 0$/.test(W1[0].log[W1[0].log.length - 1]), '③ cleanSettleDry는 보내지 않고 건수만 찍음', W1[0].log);
+ok(W1.every(x => !x.posts.length) && ['main', 'annex'].every(b => W1[0].log.join().includes(b + ': 청소표') && new RegExp(b + ': 청소표 \\d+ · 다른 칸 ' + blankCells(auto, DAY(1), b)).test(W1[0].log.join())) && /비교표\][\s\S]*annex FS\|청소: \d+ \/ 0/.test(W1[0].log.join()) && /^▶ 합계 2026-12: 같은 날 \d\/2\(날짜 × 동\) · 다른 칸 \d+$/.test(W1[0].log[W1[0].log.length - 1]), '③ cleanSettleDry는 보내지 않고 건수만 찍음(다른 칸 = 화면에서만 빼는 완료 빈칸 방, 525)', W1[0].log);
 ok(W.google.every(g => g.m === 'get'), '③ 구글에는 읽기 요청만(쓰기 0)');
 { const f = JSON.parse(JSON.stringify(files[1])), H = f.sheets['청소표(신관)'][11]; H[8] = '연락처'; const w = world({ files: [f] }); w.props.CS_QUEUE = ''; w.props.CS_QVER = 'c2'; w.ctx.cleanSettleNow(); const r = w.srv.staging[DAY(2)]; ok(r[1].code === 'header' && !r[1].payload && r[0].payload, '③ 완료 자리에 연락처가 오면 그 동은 읽지 않고 멈춤(다른 동은 저장)', r.map(x => x.code)); }
 

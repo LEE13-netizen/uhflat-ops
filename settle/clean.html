@@ -672,7 +672,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
         const cells = KINDS.map(k => {
           sumK[k] += cc[k]; const sv = sd ? sd[t + "|" + k] || 0 : null, diff = sd && sv !== cc[k]; if (diff) dfN++;
           const dvIn = b === "main" && t === C.DV_TYPE && k === "재실" ? C.delivery(book, curDay, b) : 0;
-          return `<td class="${diff ? "bad" : ""}">${cc[k] || ""}${dvIn ? `<small>배달${rec.delivEst && !(book.delivery[curDay] || {})[b] ? "(추정)" : ""} ${dvIn} 포함</small>` : ""}${diff ? `<small>정산 탭 ${sv || 0}${C.omitted(book, curDay, b, t, k) ? ` · 완료 칸 글 때문에 뺌 ${C.omitted(book, curDay, b, t, k)}실` : ""}</small>` : ""}</td>`;
+          return `<td class="${diff ? "bad" : ""}">${cc[k] || ""}${dvIn ? `<small>배달${rec.delivEst && !(book.delivery[curDay] || {})[b] ? "(추정)" : ""} ${dvIn} 포함</small>` : ""}${diff ? `<small>정산 탭 ${sv || 0}${(n => n ? " · " + esc(n) : "")(C.cellNote(book, curDay, b, t, k))}</small>` : ""}</td>`;
         }).join("");
         const xn = xBy[t] || 0; sumX += xn;
         rows += `<tr class="${over ? "over" : ""}"><td>${tl(t)}${over ? `<small>정산 탭 이 유형 합계 ${sTot} &gt; 객실 ${cap}실 — 다른 줄과 바뀌었는지 확인</small>` : ""}</td>${cells}<td class="mut">${xn || ""}</td><td><b>${cc.청소 + cc.전체 + cc.재실 || ""}</b></td></tr>`;
@@ -717,8 +717,10 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("dayGrid").innerHTML = runT(tot.main, "본관 정비") + runT(tot.annex, "신관 정비")
       + t6("정산 탭과 다른 칸", book.settle ? (hasSd ? String(dfN) : "기입 전") : "탭 없음", book.settle && hasSd ? "칸" : "", (book.settle ? (hasSd ? "청소표 정산 탭과 비교" : "정산 탭에 이 날짜 값 없음") : "청소표에 정산 탭 없음") + (ovN ? ` · 객실 수 초과 ${ovN}줄` : ""), dfN || ovN ? "bad" : (book.settle && hasSd ? "good" : ""))
       + t6("정비X", String(skips.length), "건", "횟수에서 뺌" + (skips.filter(x => x.ready).length ? " · 준비완료 " + skips.filter(x => x.ready).length + "실 · 청구 없음" : "")) + t6("배달(문앞)", String(dTot), "회", C.delivWhy(book, curDay)) + t6("확인 필요", String(C.needCount(need)), "건", need.length ? "아래 목록에서 확인" : "없음", need.length ? "chk" : "");
-    const lab = { norecb: isSheet() ? "청소표 자료 없음" : "기록 없음", nodeliv: "배달 안 적힘", reread: "배달 다시 읽는 중", tabshape: "탭 모양 확인", delivdiff: "배달 수 다름", extra: "계산에 안 들어간 줄", dmark: "날짜 칸 다름", stale: "앞서 읽은 자료", nosheet: "청소표 자료 없음", sparse: "완료 기록 거의 없음", today: "진행 중", annexdirty: "신관 더티룸(배달 정산 꺼짐)", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료", ...Object.fromEntries(OPS.Settle.cleanTab.OMITS.map(x => [x.code, x.why])) };
-    $("needs").innerHTML = need.length ? `<ul class="probs">${need.map(x => x.rooms ? `<li><div class="t">${NAME[x.b]} ${x.code === "nodone" ? "청소표에 있는데 완료 없음" : "청소표와 종류 다름"} ${x.n}실</div><div class="r">${esc(x.text)}</div><details class="ndr"><summary>호수 보기</summary><div class="r">${esc(x.rooms.map(r => r.no + "호 " + r.t).join(" · "))}</div></details></li>`
+    const lab = { norecb: isSheet() ? "청소표 자료 없음" : "기록 없음", nodeliv: "배달 안 적힘", reread: "배달 다시 읽는 중", tabshape: "탭 모양 확인", delivdiff: "배달 수 다름", extra: "계산에 안 들어간 줄", dmark: "날짜 칸 다름", stale: "앞서 읽은 자료", nosheet: "청소표 자료 없음", sparse: "완료 기록 거의 없음", today: "진행 중", blankday: "완료 안 적은 표", annexdirty: "신관 더티룸(배달 정산 꺼짐)", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료", ...Object.fromEntries(OPS.Settle.cleanTab.OMITS.map(x => [x.code, x.why])) };
+    // 결정 525: 완료 칸이 빈칸이라 뺀 방은 동마다 한 줄로 묶고, 방마다 [인정] 1번
+    const blk = BL.map(b => need.filter(x => x.b === b && x.code === C.BLANK.code)).filter(L => L.length).map(L => `<li><div class="t">${NAME[L[0].b]} 완료 칸 빈칸 ${L.length}실 <span class="sub">청구에서 뺌</span></div><div class="r">청소했으면 청소표 완료 칸에 「완료」를 적으세요 — 다음에 읽을 때 저절로 셉니다. [인정]은 이 기기에서만 셉니다.</div><div class="act">${L.map(x => `<button type="button" class="btn sm" data-ovr="${esc(C.rkey(curDay, x.b, x.room))}|count">${esc(x.room)}호 ${esc(ABBR[x.type] || x.type)} ${esc(x.kind)} 인정</button>`).join("")}</div></li>`).join("");
+    $("needs").innerHTML = need.length ? `<ul class="probs">${blk}${need.filter(x => x.code !== C.BLANK.code).map(x => x.rooms ? `<li><div class="t">${NAME[x.b]} ${x.code === "nodone" ? "청소표에 있는데 완료 없음" : "청소표와 종류 다름"} ${x.n}실</div><div class="r">${esc(x.text)}</div><details class="ndr"><summary>호수 보기</summary><div class="r">${esc(x.rooms.map(r => r.no + "호 " + r.t).join(" · "))}</div></details></li>`
       : `<li><div class="t">${NAME[x.b]} ${x.room ? esc(x.room) + "호" : ""} <span class="sub">${x.row ? `청소표 ${x.row}행 · ` : ""}${esc(lab[x.code] || x.code)}</span></div><div class="r">${esc(x.text)}</div></li>`).join("")}</ul>` : '<p class="okline">✓ 확인 필요 항목 없음</p>';
     renderReview();
   }
@@ -754,7 +756,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
         const x = cellOf(b, d, L);
         if (x.tv !== null) tt += x.tv; if (x.sv !== null) ss += x.sv; if (x.diff) diffCells++;
         const v = (x.tv !== null ? x.tv : x.sv) || "";
-        return `<td class="${x.diff ? "bad" : x.tv === null && x.sv !== null ? "mut" : ""}" title="${x.diff ? `정산 탭 ${x.sv} / ${isSheet() ? "청소표" : "OPS"} ${x.tv}${L.t && C.omitted(book, d, b, L.t, L.k) ? ` · 완료 칸 글 때문에 뺌 ${C.omitted(book, d, b, L.t, L.k)}실` : ""}` : x.tv === null && x.sv !== null ? `${SRC()} 없음 — 정산 탭 기입값` : ""}">${v}</td>`;   // ◆는 CSS(td.bad::after) — 칸 글자는 숫자만(na/ 대조 · 복사 그대로)
+        return `<td class="${x.diff ? "bad" : x.tv === null && x.sv !== null ? "mut" : ""}" title="${x.diff ? `정산 탭 ${x.sv} / ${isSheet() ? "청소표" : "OPS"} ${x.tv}${(n => n ? " · " + esc(n) : "")(L.t ? C.cellNote(book, d, b, L.t, L.k) : "")}` : x.tv === null && x.sv !== null ? `${SRC()} 없음 — 정산 탭 기입값` : ""}">${v}</td>`;   // ◆는 CSS(td.bad::after) — 칸 글자는 숫자만(na/ 대조 · 복사 그대로)
       }).join("");
       return `<tr><td class="l nw">${esc(L.label)}${b === "main" && !L.t && !forPrint ? "<small>D 재실에 포함(참고)</small>" : ""}</td>${tds}<td><b>${tt || ""}</b></td>${forPrint ? "" : `<td class="mut">${book.settle ? ss || "" : ""}</td>`}</tr>`;
     }).join("");
@@ -966,7 +968,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     if (e.target.closest("#shPrint")) { sheetPrint(); return; }
     if (e.target.closest("#locReset")) { locReset(); return; } if (e.target.closest("#locBack")) { locBack(); return; }
     const ov = e.target.closest("[data-ovr]");
-    if (ov) { const s = ov.dataset.ovr, i = s.lastIndexOf("|"), k = s.slice(0, i), v = s.slice(i + 1); if (v) book.ovr[k] = v; else delete book.ovr[k]; keep(); render(); $("revWrap").open = true; return; }
+    if (ov) { const s = ov.dataset.ovr, i = s.lastIndexOf("|"), k = s.slice(0, i), v = s.slice(i + 1); if (v) book.ovr[k] = v; else delete book.ovr[k]; keep(); render(); if (ov.closest("#rev")) $("revWrap").open = true; return; }
     const cp = e.target.closest("[data-copy]");
     if (cp && curDay) {
       const d = cp.dataset.day, b = cp.dataset.copy;

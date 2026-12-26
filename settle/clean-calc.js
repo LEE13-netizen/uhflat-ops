@@ -10,7 +10,7 @@
   "use strict";
   const CL = () => G.OPS.Settle.clean;
   const BL = ["main", "annex"], KINDS = ["청소", "전체", "재실"], DV_TYPE = "D";
-  const ENGINE_VER = "clean-20261206";
+  const ENGINE_VER = "clean-20261206+blank-20261226";   // 뒤쪽 = 대표 결정 525(완료 칸 빈칸인 재실 · 전체는 확인 전까지 뺌). 예전에 저장한 실행과 구분
 
   // ---------- 청소표 파일 → 하루 기록(na/ handleFiles와 같은 저장 모양) ----------
   //   book: 작업 장부 { days:{날짜:{main,annex}}, delivery:{날짜:{b:n}}, settle, prices, priceSrc, ovr:{}, delivOn:{main,annex} }
@@ -64,6 +64,22 @@
   // 화면 · 기록에 나가는 안내 글의 긴 숫자(전화 · 비밀번호처럼 보이는 4자리 이상 숫자 덩어리, 호수 제외)를 가린다
   const maskNum = (s, room) => String(s || "").replace(/\+?\d[\d\- ]{2,}\d/g, m => (room && m.replace(/\D/g, "") === String(room)) ? m : (m.replace(/\D/g, "").length >= 4 ? "…" : m));
 
+  // 대표 결정 525 = 가(2026-12-26 "확인 전엔 빼기"): 요청 시간이 있어 세던 재실 · 전체 중 완료 칸이 빈칸인 방은 확인 전까지 빼고 「확인 필요」로.
+  //   엔진(na/ 원본)은 그대로 두고 그 결과에 얹는다 — na/ 계산과 다른 것은 이 결정 때문(515 · 518과 같은 갈래). 구글 · 파일 올리기가 이 함수 하나를 쓴다
+  //   그대로 세는 것: 완료 대신 다른 글(mark), 객실청소, 시간 없는 「추가건」. 완료 칸 글을 모르는 옛 판(v1) 자료에는 쓰지 않는다
+  const BLANK = { code: "blank", why: "완료 칸 빈칸", text: "완료 칸이 빈칸이라 청구에서 뺌" };
+  function blankOff(rec, isToday) {
+    const L = rec.list.filter(x => x.status === "count" && (x.kind === "재실" || x.kind === "전체") && !x.done && x.mark === 0 && x.reason !== SH_WHY.add);
+    L.forEach(x => {
+      x.status = "skip"; x.reason = BLANK.why; x.review = false;
+      if (rec.counts[x.type]) { rec.counts[x.type][x.kind]--; rec.skipped[x.type][x.kind]++; }
+      if (!isToday) rec.issues.push({ code: BLANK.code, room: x.room, row: x.row, type: x.type, kind: x.kind, text: BLANK.text });
+    });
+    if (!isToday) return;   // 오늘은 아직 적는 중 — 방마다 묻지 않고 한 줄로
+    const t = "오늘 청소표는 아직 적는 중 — 끝난 뒤 다시 확인" + (L.length ? ` · 완료 안 적힌 재실 · 전체 ${L.length}실은 아직 안 셈` : ""), i = rec.issues.find(x => x.code === "today");
+    if (i) i.text = t; else if (L.length) rec.issues.push({ code: "today", room: "", row: "", text: t });
+  }
+
   function readFile(book, wb, fileName) {
     scrub(wb);
     const E = CL(), tn = wb.SheetNames.find(n => /^정산$/.test(String(n).trim()) && wb.Sheets[n]), pk = tn ? G.OPS.Settle.cleanTab.pick(wb.Sheets[tn], E, G.XLSX) : null;   // 같은 날짜 표가 두 벌인 정산 탭: 나눈 표 하나만(js/settle/clean-tab.js)
@@ -93,6 +109,7 @@
       if (book.delivery[dt]) delete book.delivery[dt][b];
       book.days[dt][b] = { src: "file", file: String(fileName).slice(0, 200), counts: d.counts, noShow: d.noShow, skipped: d.skipped, list: d.list, hasDelivCol: !!d.hasDelivCol, delivSum: d.delivSum || 0, rows: d.rows, other: Object.fromEntries(Object.entries(d.other || {}).map(([k, v]) => [maskNum(k), v])),
         issues: d.issues.map(x => ({ code: x.code, room: x.room, row: x.row, text: maskNum(x.text, x.room), type: x.type, kind: x.kind, kw: x.kw ? maskNum(x.kw, x.room) : x.kw })) };   // 메모 원문은 넣지 않는다(na/와 같음)
+      blankOff(book.days[dt][b], dt === new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10));
       msgs.push(`${nm} ${dt} · ${d.rows}행`);
       lastDay = dt;
     });
@@ -193,11 +210,25 @@
     return { cells, over };
   }
   // 완료 칸 글(누락 · 청소취소 …) 때문에 뺀 방 수: 정산 탭과 다른 칸의 까닭으로 보인다. [인정]한 방은 빠짐
-  const isOm = x => x.status === "skip" && CT().OMITS.some(o => o.why === x.reason);
+  const offs = () => CT().OMITS.concat(BLANK), isOm = x => x.status === "skip" && offs().some(o => o.why === x.reason);
   function omitted(book, day, b, t, k) { return (((book.days[day] || {})[b] || {}).list || []).filter(x => x.type === t && x.kind === k && isOm(x) && finalStatus(book, day, b, x) === "skip").length; }
+  // 정산 탭과 다른 칸 옆에 보일 글: 완료 칸 때문에 뺀 방 · 빈칸인데 센 방(객실청소)의 호수. "이 방 때문"이라고 단정하지 않는다
+  function cellNote(book, day, b, t, k) {
+    const L = (((book.days[day] || {})[b] || {}).list || []).filter(x => x.type === t && x.kind === k && !x.ready), fin = x => finalStatus(book, day, b, x), no = R => R.length ? ` ${R.length}실(${R.slice(0, 4).map(x => x.room + "호").join(" · ")}${R.length > 4 ? ` 외 ${R.length - 4}` : ""})` : "";
+    const off = L.filter(x => isOm(x) && fin(x) === "skip"), bl = no(off.filter(x => x.reason === BLANK.why)), wd = no(off.filter(x => x.reason !== BLANK.why)), cn = no(L.filter(x => !x.done && x.mark === 0 && fin(x) === "count" && k === "청소"));
+    return [bl && "완료 안 적혀 뺀 방" + bl, wd && "완료 칸 글로 뺀 방" + wd, cn && "완료 안 적힌 방(셌음)" + cn].filter(Boolean).join(" · ");
+  }
   // 확인 필요(na/와 같은 묶음: 배달 후보 · 정비 미실시 설명은 따로)
+  //   완료 칸이 거의 통째로 빈 표(예: 하루 전체를 안 적은 날)는 방마다 묻지 않고 한 줄로 — 빼는 것은 같다(2026-12-26 타워 정리)
   function needs(book, day) {
-    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !((x.code === "nodeliv" || x.code === "reread") && (!delivOn(book, b) || ![undefined, null, ""].includes((book.delivery[day] || {})[b]))) && !((x.code === "skipdone" || CT().OMITS.some(o => o.code === x.code)) && book.ovr[rkey(day, b, x.room)]) && !(x.code === "dlv" && ![undefined, null, ""].includes((book.delivery[day] || {})[b]))).map(x => Object.assign({ b }, x)).concat(((book.gaps || {})[day] || {})[b] ? [Object.assign({ b, code: "norecb", room: "", row: "" }, book.gaps[day][b])] : []));
+    const all = needsAll(book, day);
+    return BL.reduce((R, b) => {
+      const m = x => x.b === b && x.code === BLANK.code, L = R.filter(m), i = doneInfo(book, day, b); if (!L.length || !i.low) return R;
+      return R.filter(x => !m(x)).concat({ b, code: "blankday", room: "", row: "", text: `${+day.slice(5, 7)}/${+day.slice(8)}는 완료를 ${i.n ? "거의 " : ""}적지 않은 표 — 재실 · 전체 ${L.length}실 뺌, 청소표에 「완료」를 적으면 저절로 셈` });
+    }, all);
+  }
+  function needsAll(book, day) {
+    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !((x.code === "nodeliv" || x.code === "reread") && (!delivOn(book, b) || ![undefined, null, ""].includes((book.delivery[day] || {})[b]))) && !((x.code === "skipdone" || offs().some(o => o.code === x.code)) && book.ovr[rkey(day, b, x.room)]) && !(x.code === "dlv" && ![undefined, null, ""].includes((book.delivery[day] || {})[b]))).map(x => Object.assign({ b }, x)).concat(((book.gaps || {})[day] || {})[b] ? [Object.assign({ b, code: "norecb", room: "", row: "" }, book.gaps[day][b])] : []));
   }
   // 확인 필요 "실 · 건" 수: 묶은 줄(호수 여러 개)은 방 수만큼 센다
   const needCount = list => (list || []).reduce((a, x) => a + (x.n || 1), 0);
@@ -343,6 +374,7 @@
       const dirty = opsDirty ? opsDirty(day, b) || 0 : 0, rec = { src: "sheet", counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: L, hasDelivCol: !!P.dcol, delivSum: P.dcol ? P.dsum : 0, delivSrc: P.dcol ? "col" : "none", dirty, rows: P.rows, other: {}, issues, modified: r.src_modified };
       L.forEach(x => { if (x.type && KINDS.includes(x.kind) && x.status === "count") rec.counts[x.type][x.kind]++; else if (x.status === "count") issues.push({ code: "other", room: x.room, row: x.row, text: "모르는 종류 · 객실구분이라 세지 못함" }); });
       (book.days[day] = book.days[day] || {})[b] = rec;
+      if (P.v >= 2) blankOff(rec, day === today);
       if (!book.src[day] || book.src[day] < r.src_modified) book.src[day] = r.src_modified;
       // 판 1 자료의 탭 값은 쓰지 않는다: 같은 날짜 표 두 벌을 더한 값일 수 있다(2026-12-25). 고쳐 계산하지 않고 다시 읽을 때까지 「다시 읽는 중」
       if (!(P.v >= 2)) { if (day > oldTab) oldTab = day; return; }
@@ -413,5 +445,5 @@
   }
   const copyCount = (book, day, b) => { const c = dayCounts(book, day, b); return c ? CL().BLDG[b].types.reduce((a, t) => a + KINDS.reduce((q, k) => q + c[t][k], 0), 0) : 0; };
 
-  G.SettleClean = { copyStop, copyAsk, tabState, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { copyStop, copyAsk, tabState, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, cellNote, BLANK, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

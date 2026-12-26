@@ -40,6 +40,7 @@ const WORK = /퇴실 완료|\[입실\]|입실 처리|노쇼 처리|룸체인지|
   { const { ctx, page, log } = await start(false);
     await pick(page, 'main-201|2026-11-10'); let w = await win(page);
     rec('① 손님 창: 성함 · 예약번호 · 연락처 · 메신저 · 룸타입 · 날짜 · 특이사항 · 기록', ['PASTGUEST', 'ZZ-PASTGUEST', '010-0000-1111', 'fakeline', '룸타입', '11/10', '11/13', '3박', '높은 층 요청', '이 투숙 기간 기록', '지난 손님'].every(x => w.t.includes(x)), w.t);
+    rec('① 날짜 · 룸타입은 한 번씩(해는 투숙 날짜 줄에)', (w.t.split('이 투숙 기간 기록')[0].match(/11\/10/g) || []).length === 1 && /2026년 11\/10/.test(w.t), '');
     rec('① 오늘 업무 단추 · 지금 상태 없음 · [객실 창 열기] 없음', !w.b.some(x => WORK.test(x) || /객실 창/.test(x)) && !/도어락|열린 업무|박째|오늘 퇴실/.test(w.t), w.b.join(' | '));
     rec('② 같은 방 지금 손님(NOWGUEST) 값이 창에 없음', !/NOWGUEST|0000-2222/.test(w.t), '');
     let v = await inv(page);

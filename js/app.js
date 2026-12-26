@@ -1480,7 +1480,7 @@
   }
   const gwPaint = () => { if (st.gw && $("dlg").open && $("gwBox")) gwDraw(); };   // 받아 온 것이 오면 창만 다시 그림(다른 창으로 바뀌었으면 안 그림)
   function gwDraw() {
-    const { x, list, edit } = st.gw, R = gwRow(x), r = R.r, room = gRoom(x.room) || {}, s = G_STATE[x.state] || [x.state, ""];
+    const { x, list, edit } = st.gw, R = gwRow(x), r = R.r, s = G_STATE[x.state] || [x.state, ""];
     const old = $("gwForm"), foc = old && old.contains(document.activeElement) ? $("gwNote") : null, sel = foc && [foc.selectionStart, foc.selectionEnd];
     const sp = { start: x.ci, co: r ? r.out : x.out };
     const who = { out: "지난 손님", stay: "투숙 중 손님", future: "들어올 손님" }[x.state] || s[0];
@@ -1494,9 +1494,9 @@
         <div class="acts"><button class="btn main" type="submit">저장</button><button type="button" class="btn" data-gwedit="">취소</button></div></form>`
         : `<div class="acts gwacts">${invBtn(x.room, sp, R.qd, false, x.ci)}${noteOk(r) ? `<button type="button" class="btn sm" data-gwedit="1">특이사항 ${r.note ? "수정" : "적기"}</button>` : ""}</div>`}`;
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>
-      <h3>${esc(gRoomTxt(x.room))} <span class="meta" style="font-weight:400" data-noi18n>${esc(gTypeFull(x.room))}</span></h3>
+      <h3>${esc(gRoomTxt(x.room))}</h3>
       <div class="gsbox" id="gwBox"><h4>예약자 정보</h4><p class="sub gsub">성함 · 연락처는 프론트 · 관리만 봄 · 퇴실 1년(연락처 3개월) 뒤 자동 삭제</p>
-        <div class="gwho"><span class="chip ${s[1]}">${esc(who)}</span><b>${esc(sp.start.slice(0, 4))}년 ${esc(dLabel(sp.start))} ~ ${esc(dLabel(sp.co))}</b>${x.state === "stay" ? `<button type="button" class="btn sm" data-gwroom="${esc(x.room)}">지금 객실 창 열기</button>` : ""}</div>${warn}
+        <div class="gwho"><span class="chip ${s[1]}">${esc(who)}</span>${x.state === "stay" ? `<button type="button" class="btn sm" data-gwroom="${esc(x.room)}">지금 객실 창 열기</button>` : ""}</div>${warn}
         ${body}</div>
       ${r ? gsStay(x, r, list) : ""}`;
     const nf = $("gwForm");
@@ -7448,7 +7448,7 @@
     const b = e.target.closest && e.target.closest("button[data-gside]"); if (!b || !st.openRoomId) return; e.preventDefault();
     st.gSide = { id: st.openRoomId, date: st.rdate, side: b.dataset.gside }; st.gEdit = null; openRoom(st.openRoomId, true);
   });
-  function stayRows(id, date, sp) {
+  function stayRows(id, date, sp) {   // date가 비면(손님 장부 창) 해를 붙이고 "n박째 · 오늘 퇴실"은 없음
     const idx = st.stayIdx, M = boardM(), r = M && M.rooms[id], t = OPS.Stays.dayN(date);
     const tp = `<div class="gl"><span class="gk">룸타입</span><span class="gtv">${esc((r && r.type) || "—")}</span></div>`;
     let d;
@@ -7456,7 +7456,7 @@
     else {
       const s0 = OPS.Stays.dayN(sp.start), c0 = OPS.Stays.dayN(sp.co), n = c0 - s0, k = t - s0 + 1;
       const now = c0 === t ? "오늘 퇴실" : s0 <= t && t < c0 ? `${k}박째` + (n - k ? ` · ${n - k}박 남음` : " · 오늘 밤이 마지막") : "";
-      d = `<span class="sdt${sp.mark ? " mk" : ""}"><b>${esc(dLabel(sp.start))}</b> 입실 → <b>${esc(dLabel(sp.co))}</b> 퇴실 <span class="w" style="display:inline">${n}박${now ? " · " + now : ""}${sp.src === "manual" ? " · 직접 추가" : ""}${sp.mark ? " · 예약표 표기 칸(UHC·Miss 등)" : ""}${sp.memo ? " · " + esc(sp.memo) : ""}</span></span>`;
+      d = `<span class="sdt${sp.mark ? " mk" : ""}"><b>${date ? "" : esc(sp.start.slice(0, 4)) + "년 "}${esc(dLabel(sp.start))}</b> 입실 → <b>${esc(dLabel(sp.co))}</b> 퇴실 <span class="w" style="display:inline">${n}박${now ? " · " + now : ""}${sp.src === "manual" ? " · 직접 추가" : ""}${sp.mark ? " · 예약표 표기 칸(UHC·Miss 등)" : ""}${sp.memo ? " · " + esc(sp.memo) : ""}</span></span>`;
     }
     return tp + `<div class="gl"><span class="gk">투숙 날짜</span><span class="gv">${d}</span></div>` + (idx && !idx.borders ? `<p class="w">월 경계 표시를 읽지 못한 파일이라 월말·월초에 걸친 숙박은 둘로 나뉘어 보일 수 있습니다.</p>` : "");
   }

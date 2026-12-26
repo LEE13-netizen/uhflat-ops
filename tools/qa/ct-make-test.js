@@ -285,5 +285,20 @@ ok(!/010|비번/.test(CM.copyText(C.rows, 'main') + CM.copyText(C.rows, 'annex',
   ok(JSON.stringify(na.KIND_BG) === JSON.stringify(CM.KIND_BG) && JSON.stringify(na.CONTACT_BG) === JSON.stringify(CM.CONTACT_BG), '⑦ 색표(청소 3색 · 연락수단 11색) = na/');
   const cc = CM.contactCopy(m7, 'main').text.split('\n');
   ok(cc.length === 5 && m7[4].type === '위챗' && m7[4].id === 'fakewx_05' && cc.every(l => l.split('\t').length === 3), '⑦ 연락처 복사 글 = 줄 수 그대로 · 3칸(연락처 · 연락수단 · 발송확인)');
+  // ⑧ 붙인 어제 표에서 계속 묵는 방의 연락처(2026-12-26): 같은 숙박이 확실한 방만 · 애매하면 비움 · 머리글 없이 붙이면 안 읽음
+  { const T8 = '2026-12-27', Y8 = '2026-12-26', hd = ['당일', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '연락처', '연락수단', '발송확인'].join('\t');
+    // 호수 · 어제 청소 · 어제 표 연락처 · 내일 roomDays · 오늘 roomDays · 옮겨야 하나 · 까닭
+    const C8 = [[201, '재실청소', '010-9999-0201', { day: 5 }, { day: 4 }, 1, '같은 입실일'], [202, '객실청소', '010-9999-0202', { day: 1 }, { day: 6 }, 0, '오늘 나가고 새 손님'], [203, '재실청소', '010-9999-0203', { day: 1 }, { day: 6 }, 0, '손님이 바뀜(표는 재실)'], [204, '재실청소', '010-9999-0204', { day: 5, ask: 1 }, { day: 4 }, 0, '성함 다름 표시'],
+      [205, '전체재실', '010-9999-0205', { day: 9 }, { day: 3 }, 0, 'OPS가 본 입실일이 오늘과 내일 다름'], [206, '재실청소', '010-9999-0206', { day: 2 }, { day: 1 }, 1, '그저께 밤부터 묵는 손님(내일 2일째)'], [207, '재실청소', '연락처 없음', { day: 5 }, { day: 4 }, 0, '「연락처 없음」은 옮기지 않음'], [208, '재실청소', '010-9999-0208', { day: 5 }, null, 0, '오늘 OPS 기록 없음'], [209, '재실청소', '010-9999-0209', { day: 5 }, { day: 4 }, 0, '어제 표에 같은 호수가 두 번']];
+    const ln = (n, k, c) => ['', 'B', 1, 'A', n, 'B(2인실)', k, '', '완료', '가짜직원', '', c, '카톡', '발송완료'].join('\t'), body = C8.map(x => ln(x[0], x[1], x[2])).concat(ln(209, '재실청소', '010-0000-0000')).join('\n');
+    const P8 = { rooms: Object.fromEntries(C8.map(x => ['main-' + x[0], { b: 'main', no: String(x[0]) }])) }, ps = CM.readSheet(hd + '\n' + body, 'main', P8), day = i => Object.fromEntries(C8.filter(x => x[i]).map(x => ['main-' + x[0], x[i]]));
+    const rows8 = C8.map(x => ({ id: 'main-' + x[0], room: String(x[0]), kind: '재실청소' })), inp8 = { date: T8, rooms: day(3) }, k8 = { ps, dT: day(3), dY: day(4) }, got = CM.contactRows(rows8, 'main', inp8, [], {}, k8);
+    C8.forEach((x, i) => ok(got[i].id === (x[5] ? x[2] : '') && got[i].type === (x[5] ? '카톡' : '') && got[i].src === (x[5] ? 'sheet' : 'none'), `⑧ ${x[0]} ${x[5] ? '어제 표에서 옮김' : '비움'} — ${x[6]}`, JSON.stringify(got[i])));
+    const gc8 = [{ room: 'main-201', ci: '2026-12-22', phone1: '01000000201' }, { room: 'main-203', ci: '2026-12-26', phone1: '01000000203' }], g2 = CM.contactRows(rows8, 'main', inp8, gc8, {}, k8);
+    ok(g2[0].id === '010-9999-0201' && g2[2].id === '010-0000-0203', '⑧ 둘 다 있으면 어제 표가 먼저(na/ 규칙), 손님이 바뀐 방은 OPS 손님 목록의 새 손님');
+    ok(CM.contactRows(rows8.map(r => Object.assign({}, r, { kind: '객실청소' })), 'main', inp8, [], {}, k8).every(c => !c.id), '⑧ 내일 나가는 방에는 옮기지 않음');
+    ok(['2027-01-01', '2027-01-02'].every(d => CM.contactRows(rows8, 'main', { date: d, rooms: day(3) }, [], {}, k8).every(c => !c.id)), '⑧ 달이 바뀌는 날(어제나 내일이 1일)은 옮기지 않음');
+    ok(!Object.keys(CM.readSheet(body, 'main', P8).ct).length, '⑧ 머리글 없이 붙이면(칸 자리 확인 못 함) 연락처를 읽지 않음');
+    ok(CM.contactRows(rows8, 'main', inp8, [], {}).every(c => !c.id), '⑧ 붙인 표가 없으면 예전과 같음'); }
   console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);
 })();

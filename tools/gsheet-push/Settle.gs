@@ -4926,7 +4926,8 @@ var CS_NEVER = /비번|비밀번호|도어락|연락처|연락수단|발송확�
 function csS_(v) { return (v === null || v === undefined ? '' : String(v)).trim(); }
 function csNm_(t) { return "'" + String(t).replace(/'/g, "''") + "'"; }
 // 전화번호처럼 보이는 숫자 덩어리는 판정 전에 바꾼다 — 파일 올리기(settle/clean-calc.js scrub)와 같은 식
-function csMask_(v) { return v.replace(/\+?\d[\d\- ().]{6,}\d/g, function (m) { return m.replace(/\D/g, '').length >= 8 ? '(연락처)' : m; }); }
+//   시간 범위 뒤에 호수가 띄어쓰기로 이어진 메모("13-21 1208")는 앞의 시간만 남기고 뒤는 그대로 가린다(2026-12-27)
+function csMask_(v) { return v.replace(/\+?\d[\d\- ().]{6,}\d/g, function (m) { if (m.replace(/\D/g, '').length < 8) return m; var t = /^(\d{1,2})\s*-\s*(\d{1,2})(?=\s+[1-9]\d{2,3}(?!\d))/.exec(m); return (t && +t[1] < +t[2] && +t[2] <= 24 ? t[0] + ' ' : '') + '(연락처)'; }); }
 // 머리글 줄 → 읽을 칸. { col, reads: [칸 번호…] } | { code }
 function csCols_(row) {
   var col = {}, reads = [], c;
@@ -4954,6 +4955,8 @@ function csBody_(p, cols) {
 function csCell_(v) { return typeof v === 'number' ? { t: 'n', v: v } : typeof v === 'boolean' ? { t: 'b', v: v } : { t: 's', v: String(v) }; }
 // 시트의 시각 값(하루 = 1) → 14:00
 function csHm_(v) { var m = Math.round(v * 1440) % 1440; return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
+// 메모에 "11-15"만 적으면 시트가 11월 15일(날짜 값)로 바꿔 둔다 → 시간 범위로 되돌림(시작 < 끝 ≤ 24일 때만). 파일 올리기 memoMd와 같은 식
+function csMd_(v) { if (v !== Math.floor(v) || v < 4e4 || v > 6e4) return ''; var d = new Date((v - 25569) * 864e5), a = d.getUTCMonth() + 1, b = d.getUTCDate(); return a < b && b <= 24 ? a + '-' + b : ''; }
 function csBlank_(v) { return v === '' || v === null || v === undefined; }
 // 한 동 → 엔진이 읽는 시트. body = [{ c, values }]
 function csSheet_(cols, headRow, dates, body) {
@@ -4967,6 +4970,7 @@ function csSheet_(cols, headRow, dates, body) {
     if (c >= cols.col.kind + 3 && c <= cols.col.kind + 5 && c !== cols.col.deliv && c !== cols.col.room && c !== cols.col.type && !/^\s*추가\s*(건|청소|정비|요청)?\s*$/.test(csS_(v))) return;
     if (x.t === 's' && (c === memo || c === cols.col.kind)) x.v = csMask_(x.v);
     if (c === memo && x.t === 'n' && v > 0 && v < 1) { timeval[r + 1] = 1; x = { t: 's', v: csHm_(v) }; }   // 메모에 시각 값(글자 아님)을 넣은 방 — 사람이 보는 대로 14:00으로 읽음(파일 올리기 scrub과 같은 식)
+    if (c === memo && x.t === 'n' && csMd_(v)) { timeval[r + 1] = 1; x = { t: 's', v: csMd_(v) }; }
     put(r, c, x);
   }); }); });
   ws['!ref'] = 'A1:' + stCell_(mr, mc);

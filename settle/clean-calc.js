@@ -23,6 +23,11 @@
   //   남기는 칸: 머리글 이름으로 찾은 호수 · 객실구분 · 청소 · 배달, 청소 바로 오른쪽 메모 · 완료(엔진 규칙), 그 오른쪽 3칸은 "추가"라고만 적힌 칸만,
   //   머리글 위 줄은 0~6열의 날짜만. 메모 글은 판정에만 쓰고 저장 · 화면에 내보내지 않는다. 정산 탭(건수 · 단가)은 그대로.
   const sv = v => (v === null || v === undefined ? "" : String(v)).trim();
+  // 전화번호 꼴 가리기 — 구글 자동(tools/gsheet-push/Settle.gs csMask_) · 청소표 연동(clean-adapter.js maskPhone)과 같은 식(시험 clean-settle-test ⑩이 대조)
+  //   시간 범위 뒤에 호수가 띄어쓰기로 이어진 메모("13-21 1208")는 앞의 시간만 남기고 뒤는 그대로 가린다(2026-12-27)
+  // 메모에 "11-15"만 적으면 시트가 11월 15일(날짜 값)로 바꿔 둔다 → 시간 범위로 되돌림(시작 < 끝 ≤ 24일 때만). 구글 자동 csMd_와 같은 식
+  const memoMd = v => { if (v !== Math.floor(v) || v < 4e4 || v > 6e4) return ""; const d = new Date((v - 25569) * 864e5), a = d.getUTCMonth() + 1, b = d.getUTCDate(); return a < b && b <= 24 ? a + "-" + b : ""; };
+  const maskMemo = v => v.replace(/\+?\d[\d\- ().]{6,}\d/g, m => { if (m.replace(/\D/g, "").length < 8) return m; const t = /^(\d{1,2})\s*-\s*(\d{1,2})(?=\s+[1-9]\d{2,3}(?!\d))/.exec(m); return (t && +t[1] < +t[2] && +t[2] <= 24 ? t[0] + " " : "") + "(연락처)"; });
   function scrub(wb) {
     const X = G.XLSX, out = { sheets: 0, dropped: 0 };
     wb.SheetNames.filter(n => /^청소표\s*\(\s*(본관|신관)\s*\)$/.test(String(n).trim())).forEach(n => {
@@ -50,9 +55,10 @@
           // 메모에 글자가 아니라 시각 값을 넣은 방: 사람이 보는 대로 "14:00"으로 읽는다(구글 자동 csHm_와 같은 식, 2026-12-23 Ops)
           const m = Math.round(c.v * 1440) % 1440; ws[k] = { t: "s", v: String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0") };
         }
+        else if (hr >= 0 && a.r > hr && a.c === col.kind + 1 && typeof c.v === "number" && memoMd(c.v)) ws[k] = { t: "s", v: memoMd(c.v) };
         else if (typeof c.v === "string" && (a.c === col.kind + 1 || a.c === col.kind)) {
           // 메모 · 청소 칸 안의 전화번호 · 메신저 ID처럼 보이는 것(숫자 8자리 이상 덩어리)은 판정 전에 "(연락처)"로 바꾼다. 시간(14:00 · 3시)은 그대로
-          const nv = c.v.replace(/\+?\d[\d\- ().]{6,}\d/g, m => m.replace(/\D/g, "").length >= 8 ? "(연락처)" : m);
+          const nv = maskMemo(c.v);
           if (nv !== c.v) { c.v = nv; out.masked = (out.masked || 0) + 1; }
           delete c.w; delete c.h; delete c.r;                           // 서식 글자 사본도 버림
         }
@@ -445,5 +451,5 @@
   }
   const copyCount = (book, day, b) => { const c = dayCounts(book, day, b); return c ? CL().BLDG[b].types.reduce((a, t) => a + KINDS.reduce((q, k) => q + c[t][k], 0), 0) : 0; };
 
-  G.SettleClean = { copyStop, copyAsk, tabState, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, cellNote, BLANK, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { copyStop, copyAsk, tabState, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, maskMemo, memoMd, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, cellNote, BLANK, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

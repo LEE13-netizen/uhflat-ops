@@ -7825,7 +7825,7 @@
       <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1])).join("") : `<span class="w" style="display:inline">${r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : ""}없음</span>`}</span></div>${r.msgId ? `
       <div class="gl gmsg"><span class="gk">메신저</span><span class="gv" data-noi18n>${esc(r.msgKind || "")} · ${esc(r.msgId)}</span></div>` : ""}`}
       ${sr}
-      <button type="button" class="btn sm" data-gedit="${esc(id)}">메모 수정</button>${invBtn(id, sp, gs.qd, !!dupLine)}</div>`;
+      <button type="button" class="btn sm" data-gedit="${esc(id)}">메모 수정</button>${invBtn(id, dupLine ? sp0 : sp, gs.qd, !!dupLine)}</div>`;   // 손님 줄이 여러 건이면 숙박 날짜도 손님 줄이 아니라 예약표 숙박(sp0)에서
   }
   // [web] 2026-12-15 [인보이스](결정 251~256, web/invoice.js): 이 방 · 이 날짜 예약자 정보로 채운 인보이스 창. 프론트 · 관리 · OWNER 개인 계정만(254)
   function invBtn(id, sp, qd, dup) {

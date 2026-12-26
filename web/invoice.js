@@ -106,11 +106,12 @@
     if (!can()) return;
     const id = b.dataset.inv, date = b.dataset.date;
     // [web] 2026-12-23 재검수 A6: 객실 창에 보이던 그 손님 줄만(qd = 그 줄을 부른 날짜). 입실일이 다르면 다른 손님이므로 쓰지 않는다
-    const x = OPS.Guest.peek(id, b.dataset.qd || date), r = (x && x.row && (!b.dataset.ci || x.row.ci === b.dataset.ci) && x.row) || {};
+    // 2026-12-26 손님 줄이 여러 건(dup): 객실 창도 이름 · 번호를 숨긴다 → 어느 줄도 쓰지 않고 직접 넣게 한다(틀린 손님 이름으로 발행 방지)
+    const dup = !!b.dataset.dup, x = dup ? null : OPS.Guest.peek(id, b.dataset.qd || date), r = (x && x.row && (!b.dataset.ci || x.row.ci === b.dataset.ci) && x.row) || {};
     const ci = r.ci || b.dataset.ci || "", co = r.out || b.dataset.out || "", n = nights(ci, co);
     S.d = {
       room: id, date: date || "", no: b.dataset.no || "", type: cleanType(b.dataset.type || ""), rooms: b.dataset.no || "",
-      name: r.name || "", resNo: r.resNo || "", phone: b.dataset.dup ? "" : contactOf(r), email: "", ci, co,   // 2026-12-26 손님 연락처 · 이메일. 손님 줄이 여러 건이면(객실 창도 번호를 숨김) 빈칸
+      name: r.name || "", resNo: r.resNo || "", phone: contactOf(r), email: "", dup, ci, co,   // 2026-12-26 손님 연락처 · 이메일
       company: issuer().dCompany || "", account: issuer().dAcct || "", addr: issuer().dAddr || "", cur: "KRW", paste: "",
       lines: [{ date: ci && co ? `${ymdS(ci)} ~ ${ymdS(co)}` : "", desc: n ? `Accommodation (${n} night${n > 1 ? "s" : ""})` : "Accommodation", amt: "" }]
     };
@@ -139,7 +140,8 @@
         ${D.lines.length > 1 ? `<button type="button" class="btn sm" data-invdel="${i}" aria-label="이 줄 빼기">빼기</button>` : ""}</div>`).join("");
     d.innerHTML = `<div class="invbox">
       <div class="invhead"><h3>인보이스 만들기</h3><button type="button" class="btn sm" data-invclose="1">닫기</button></div>
-      <p class="sub">손님 · 예약 · 객실은 예약자 정보에서 채웠습니다. <b>금액 · 통화</b>를 넣고(손님 이메일은 필요할 때만) → [PDF 저장](파일) 또는 [인쇄].</p>
+      ${D.dup ? `<p class="rhwarn" role="alert">손님 줄이 여러 건 — 이름과 예약번호를 직접 넣으세요(입실 · 퇴실 날짜도 확인).</p>` : ""}
+      <p class="sub">${D.dup ? "객실은 채웠습니다." : "손님 · 예약 · 객실은 예약자 정보에서 채웠습니다."} <b>금액 · 통화</b>를 넣고(손님 이메일은 필요할 때만) → [PDF 저장](파일) 또는 [인쇄].</p>
       ${iss}${setBox}
       <div class="invpaste"><label>결제 문구 붙여 넣기(선택)<textarea id="invPaste" rows="3" maxlength="4000" placeholder="예: Total paid USD 1,234.50 — 붙여 넣으면 금액 · 통화를 찾아 아래에 넣습니다" data-noi18n>${esc(D.paste)}</textarea></label>
         ${S.info ? `<p class="invinfo" role="status">${esc(S.info)}</p>` : ""}</div>

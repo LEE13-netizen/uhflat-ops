@@ -187,7 +187,7 @@
       ${R} .pg{width:${PAGE_W}mm;padding:1px;box-sizing:content-box;background:#fff}
       ${R} table.wd{width:${PAGE_W}mm;border-collapse:collapse;table-layout:fixed}
       ${R} table.wd td{padding:0 1.9mm;vertical-align:top;text-align:left;color:#000;overflow-wrap:anywhere;word-break:break-word}
-      ${R} table.wd td.logo{vertical-align:middle;text-align:center}${R} .logo img{max-width:30mm;max-height:30mm}
+      ${R} table.wd td.logo{vertical-align:middle;text-align:center}${R} .logo img{max-width:35.9mm;max-height:31.1mm}
       ${R} table.wd td.mid{vertical-align:middle}${R} table.wd td.bot{vertical-align:bottom}
       ${R} .nm{font-size:10pt;font-weight:700}${R} .nm2{font-size:7pt}
       ${R} .s8{font-size:8pt}${R} .s7{font-size:7pt}${R} .s9{font-size:9pt}${R} .s105{font-size:10.5pt}${R} .b{font-weight:700}
@@ -201,6 +201,14 @@
   // 칸별 선 = Word tcBorders 그대로("T12L0B0R12" = 위 · 왼쪽 · 아래 · 오른쪽, 숫자 = sz 1/8pt, 0 = 선 없음)
   const bs = sp => (sp.match(/[TLBR]\d+/g) || []).map(x => { const k = { T: "top", L: "left", B: "bottom", R: "right" }[x[0]], n = +x.slice(1);
     return n ? `border-${k}:${n / 8}pt solid #000` : `border-${k}:0`; }).join(";");
+  // 로고 크기(px) = 원본 양식 자리 35.9 × 31.0mm(135 × 117px) 안에 비율대로. Word는 CSS max-width를 안 지킬 수 있어 width · height로도 적는다(PNG 머리에서 크기를 읽음, 못 읽으면 CSS만)
+  function logoWH(u) {
+    try {
+      const b = atob(String(u).split(",")[1].slice(0, 32)), n = i => ((b.charCodeAt(i) << 24) | (b.charCodeAt(i + 1) << 16) | (b.charCodeAt(i + 2) << 8) | b.charCodeAt(i + 3)) >>> 0;
+      if (b.slice(1, 4) !== "PNG" || !n(16) || !n(20)) return "";
+      const k = Math.min(135 / n(16), 117 / n(20)); return ` width="${Math.round(n(16) * k)}" height="${Math.round(n(20) * k)}"`;
+    } catch (e) { return ""; }
+  }
   function docBody() {
     const D = S.d, I = issuer(), T = total(), rl = roomList();
     const td = (n, h, sp, cls, rs) => `<td${n > 1 ? ` colspan="${n}"` : ""}${rs ? ` rowspan="${rs}"` : ""}${cls ? ` class="${cls}"` : ""} style="${bs(sp || "")}">${h || ""}</td>`;
@@ -213,7 +221,7 @@
     const P = ["", `<b>Guest Name : </b><span class="s105 ivn">${esc(D.name)}</span>`, "", `Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}`, `Room No. ${esc(rl.join(", "))}`, "", "", "", "",
       `<span>Total Amount:</span><span class="tc">${esc(D.cur)}</span><span class="ta">${esc(fmt(T, D.cur))}</span>`, ""].map((t, i) => `<p${i === 9 ? ' class="tp"' : ""}>${t}</p>`).join("");
     return `<div class="pg"><table class="wd"><colgroup>${TW.map(w => `<col style="width:${mm(w)}">`).join("")}</colgroup>
-      ${tr(1020, td(3, I.logo ? `<img src="${esc(I.logo)}" alt="">` : "", "T12L12B4R12", "logo", 7) + td(7, `<div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}`, "T12L0B0R12", "mid"))}
+      ${tr(1020, td(3, I.logo ? `<img src="${esc(I.logo)}"${logoWH(I.logo)} alt="">` : "", "T12L12B4R12", "logo", 7) + td(7, `<div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}`, "T12L0B0R12", "mid"))}
       ${tr(176, td(7, "", "T0L0B0R12", "s9"))}
       ${tr(0, td(7, esc(I.addr), "T0L0B0R12", "s8"))}
       ${tr(0, td(4, esc(I.email || ""), Z, "s8") + td(1, "", Z) + td(1, "", Z) + td(1, "", "T0L0B0R12"))}

@@ -1,9 +1,9 @@
--- 0105 초안 시험 — **로컬 PostgreSQL 전용**. 저장소 맨 위에서:
---   bash tools/qa/sql/local-pg.sh docs/drafts/0105_first_checkin.local-test.sql
+-- 0107 시험 — **로컬 PostgreSQL 전용**. 저장소 맨 위에서:
+--   bash tools/qa/sql/0107-first-checkin-local.sh
 -- 이름 · 번호는 모두 지어낸 값. 시험 DB · 운영 DB에 돌리지 않는다.
 \set ON_ERROR_STOP 1
-\i docs/drafts/0105_first_checkin.draft.sql
-\i docs/drafts/0105_first_checkin.draft.sql
+\i supabase/migrations/0107_first_checkin.sql
+\i supabase/migrations/0107_first_checkin.sql
 create schema t;
 create or replace function t.who(u uuid, meta jsonb default null) returns void language plpgsql as $w$
 begin execute 'reset role';
@@ -93,6 +93,24 @@ begin
   perform t.sheet(jsonb_build_array(A || '{"room":"main-9706"}', X || '{"room":"main-9714","name":"가짜비","resNo":"ZZ3001"}'), '{"9706":"입실","9714":"입실"}');
   perform t.who(fo); r := t.x('select public.guest_first_cancel(''main-9713__' || d || ''')'); perform t.who(null);
   perform t.ck(r like 'ok%' and (select string_agg(room_id, ',') from public.guest_info where res_no = 'ZZ3001' and gone_at is null) = 'main-9714', '[예약표대로] → 예약표의 방 한 줄만 남음', r);
+  -- 238 그대로: 예약표에서 사라진 보통 예약은 사라짐 표시
+  j := t.sheet(jsonb_build_array(A || '{"room":"main-9706"}', jsonb_build_object('room','main-9716','ci',d,'out',d+1,'name','가짜보통','resNo','ZZ4001')), '{"9706":"입실","9716":"입실"}');
+  j := t.sheet(jsonb_build_array(A || '{"room":"main-9706"}'), '{"9706":"입실"}'); perform t.ck((j ->> 'goneCur')::int = 1 and (select gone_at is not null from public.guest_info where res_no = 'ZZ4001'), '보통 예약의 사라짐 처리(238)는 그대로', j ->> 'goneCur');
+  -- 파일 올리기 길(직원 로그인) · 청소표
+  perform t.who(fo); perform t.put(X || '{"key":"kF","room":"main-9717","name":"가짜파일"}');
+  r := t.x('select public.guest_put_many(''' || jsonb_build_array(X - 'key' || '{"room":"main-9717","name":"가짜파일"}')::text || ''', ''clean'')'); perform t.who(null);
+  select data into doc from public.ops_docs where col = 'manualStays' and id = 'main-9717__' || d; perform t.ck(r like 'ok%' and not doc -> 'pre' ? 'seen', '청소표 파일은 "예약표에 적힘"으로 보지 않음', r);
+  perform t.who(fo); r := t.x('select public.guest_put_many(''' || jsonb_build_array(X - 'key' || jsonb_build_object('room', 'main-9717', 'name', '가짜파일', 'out', d + 3))::text || ''', ''resv'')'); perform t.who(null);
+  select data into doc from public.ops_docs where col = 'manualStays' and id = 'main-9717__' || d; perform t.ck(r like 'ok%' and doc -> 'pre' ? 'seen' and doc ->> 'nights' = '3', '예약표 파일로 올려도 합쳐짐 · 박수도 같이', r || ' ' || doc::text);
+  perform t.sheet(jsonb_build_array(A || '{"room":"main-9706"}'), '{"9706":"입실"}'); select data into doc from public.ops_docs where col = 'manualStays' and id = 'main-9717__' || d;
+  perform t.ck(doc is not null and not doc -> 'pre' ? 'seen', '적혔다가 예약표에서 다시 지워지면 표시로 돌아감');
+  perform t.who(fo); perform t.x('select public.guest_first_cancel(''main-9717__' || d || ''')');
+  -- 어제 먼저 입실 · 오늘 퇴실, 퇴실 처리 전
+  perform t.who(null); insert into public.guest_info (branch_id, room_id, ci_date, plan_out, name, src, first_doc) values ('SEOCHO', 'main-9718', d - 1, d, '가짜어제', 'manual', 'main-9718__' || (d - 1));
+  insert into public.ops_docs (col, id, branch_id, data) values ('manualStays', 'main-9718__' || (d - 1), 'SEOCHO', jsonb_build_object('roomId', 'main-9718', 'start', d - 1, 'nights', 1, 'pre', '{"k":"new","at":1}'::jsonb));
+  perform t.who(fo); r := t.put(X || '{"key":"kG","room":"main-9718"}'); perform t.ck(r like '23P01%퇴실 처리 전%', '먼저 입실한 손님도 퇴실 처리 전에는 새 손님 거절', r); perform t.who(null);
+  delete from public.ops_docs where id like 'main-9718__%'; perform private.guest_first_tick(); perform t.ck((select first_doc is null from public.guest_info where room_id = 'main-9718'), '표시 문서가 없어지면 손님 줄 표시도 풀림');
+  perform t.ck(t.x(format('select private.guest_first_day(%L, %L)', '2026-12-26', '2026-12-26 20:59+00')) like 'ok%' and t.x(format('select private.guest_first_day(%L, %L)', '2026-12-26', '2026-12-26 21:01+00')) like '22023%', '05:59에는 어제 손님 됨 · 06:01에는 거절');
   -- 원래 방으로
   perform t.who(fo); perform t.x('select public.guest_first_move(''main-9706'', ''' || d || ''', ''main-9708'')'); r := t.x('select public.guest_first_move(''main-9708'', ''' || d || ''', ''main-9706'')');
   perform t.who(null); select count(*) into n from public.ops_docs where col = 'manualStays' and data ? 'pre'; select * into g from public.guest_info where room_id = 'main-9706' and gone_at is null;
@@ -116,6 +134,15 @@ end $t$;
 select t.who(null) \gset
 select t.ck(count(*) = 2 and count(*) filter (where note = 'ok') = 1 and count(*) filter (where note like '23P01%') = 1, '동시에 같은 방: 한 명만 됨', string_agg(note, ' / ')) from t.r where what = 'race' \gset
 delete from t.r where what = 'race';
+-- 되돌림: 연동이 그대로 돌고 예전 규칙(예약표에 없으면 사라짐)으로 돌아감
+select t.who((select id from t.u where k = 'FO')) \gset
+select t.put(jsonb_build_object('room','main-9719','ci',(now() at time zone 'Asia/Seoul')::date,'out',(now() at time zone 'Asia/Seoul')::date+1,'name','가짜되돌림','key','z')) \gset
+select t.who(null) \gset
+\i supabase/rollback/0107_first_checkin.down.sql
+select t.sheet(('[{"room":"main-9720","ci":"' || (now() at time zone 'Asia/Seoul')::date || '","out":"' || ((now() at time zone 'Asia/Seoul')::date + 1) || '","name":"가짜끝"}]')::jsonb, '{"9720":"입실"}') \gset
+select t.ck((select gone_at is not null from public.guest_info where name = '가짜되돌림') and not exists (select 1 from public.ops_docs where col = 'manualStays' and data ? 'pre') and to_regprocedure('public.guest_first_put(jsonb)') is null, '되돌림 파일 뒤 예전 규칙대로') \gset
+\i supabase/migrations/0107_first_checkin.sql
+select t.ck(to_regprocedure('public.guest_first_put(jsonb)') is not null, '되돌린 뒤 다시 적용됨') \gset
 \pset tuples_only on
 \pset format unaligned
 select case when ok then '[PASS] ' else '[FAIL] ' end || what || case when note <> '' then ' — ' || left(note, 170) else '' end from t.r order by n;

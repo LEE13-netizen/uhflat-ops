@@ -1,6 +1,7 @@
--- ⚠ 초안 — 어느 DB에도 적용하지 않았다. 질문 530의 정식 답 전에는 supabase/migrations 로 옮기지 않는다. 번호 0105는 예상.
--- 0105 금일 입실에서 먼저 입실(당일 손님 넣기 · 입실 전 방 바꾸기) — 예약표가 따라올 때까지 지우지 않기
---   설계: docs/당일입실-530-설계메모.md · 로컬 시험: docs/drafts/0105_first_checkin.local-test.sql
+-- 0107 금일 입실에서 먼저 입실(당일 손님 넣기 · 입실 전 방 바꾸기) — 예약표가 따라올 때까지 지우지 않기
+--   근거: 대표 결정 530 = 가(타워 채팅 2026-12-27 KST 원문 "530 가 진행") — 시험 DB 진행 · PR 합치기 승인. 운영 적용은 합친 뒤 백업하고 타워 신호 뒤.
+--   결정 239(예외 없이 최신 예약표만)를 이만큼 바꾼다: 「금일 입실」에서 넣거나 방을 바꾼 손님만 예약표가 따라올 때까지 남긴다. 나머지 238 · 239는 그대로.
+--   설계: docs/당일입실-530-설계메모.md · 시험: tools/qa/sql/0107-first-checkin-local-test.sql
 --
 -- 저장하는 곳(새 표 없음)
 --   · 판 상태  = ops_docs manualStays 문서(예전 「예약 추가」가 쓰던 모음 — 모든 화면이 이미 읽어 예약표 위에 덧입힌다, js/stays.js overlay).
@@ -13,7 +14,7 @@
 --   4) 예약표에 같은 손님이 그 방으로 적히면 저절로 끝난다(판 자료 roomDays까지 바뀐 뒤에만 — 확인 대기(결정 92) 중에 방이 비어 보이지 않게)
 --   5) 다른 방 · 다른 손님으로 적히면 어느 쪽도 지우지 않고 표시만(pre.other · pre.conf)
 --   6) 30분 지나도 그대로면 채팅 자동 글 1번, 다음 날부터는 아침 09:00에 하루 1번
--- 되돌리기(정식 파일 때): 트리거 · 함수 지움 → first_doc 칸 지움 → guest_info 고유 조건을 0028대로(살아 있는 줄이 겹치면 먼저 정리)
+-- 되돌리기: supabase/rollback/0107_first_checkin.down.sql. 여러 번 돌려도 같다.
 
 -- 0) 칸 · 고유 조건 --------------------------------------------------------------------------
 alter table public.guest_info add column if not exists first_doc text;
@@ -23,23 +24,148 @@ create unique index if not exists guest_info_live_key on public.guest_info (bran
 create index if not exists guest_info_room_ci on public.guest_info (branch_id, room_id, ci_date);
 create index if not exists guest_info_first on public.guest_info (branch_id) where first_doc is not null;
 
--- 위 때문에 "한 줄 고르기"는 살아 있는 줄 먼저. ⚠ 초안에서만 글자 바꾸기로 고친다 — 정식 파일에는 두 함수 전문을 적는다
-do $d$
-declare s text; o text;
+-- 위 때문에 "한 줄 고르기"는 살아 있는 줄 먼저. guest_upsert = 0099 본문 · guest_note_set = 0091 본문에서 그 한 줄만 바꿈
+create or replace function private.guest_upsert(a jsonb, p jsonb, p_version int)
+returns jsonb language plpgsql security definer set search_path = '' as $f$
+declare b text := coalesce(private.fb_branch(), case when auth.uid() is null then nullif(current_setting('ops.sync_branch', true), '') end);
+  g public.guest_info; old public.guest_info; ph jsonb; manual boolean; cur jsonb; chg boolean := false;
+  v_room text := nullif(btrim(p ->> 'room'), ''); v_ci date := (p ->> 'ci')::date; v_out date := (p ->> 'out')::date;
+  v_src text := coalesce(p ->> 'src', 'manual'); f text[] := '{}'; v text; fromclean boolean := p ->> 'from' is not distinct from 'clean';
+  redir boolean := false; mv public.guest_info;
+  v_mid text; v_mk text;   -- 0062 메신저 아이디 · 종류
 begin
-  o := pg_get_functiondef('private.guest_upsert(jsonb,jsonb,int)'::regprocedure);
-  if position('order by (x.gone_at is null) desc' in o) = 0 then
-    s := replace(o, 'where x.branch_id = b and x.room_id = v_room and x.ci_date = v_ci for update;',
-                    'where x.branch_id = b and x.room_id = v_room and x.ci_date = v_ci order by (x.gone_at is null) desc, x.updated_at desc limit 1 for update;');
-    if s = o then raise exception 'guest_upsert 본문이 바뀌었습니다'; end if; execute s;
+  if v_room is null or v_ci is null or v_out is null then raise exception '객실 · 입실일 · 퇴실일이 필요합니다.' using errcode = '22023'; end if;
+  manual := v_src = 'manual';
+  -- 0068(239 = 나): 0054의 "옮긴 손님을 옛 방에 되살리지 않기"(158)를 없앤다 — 예약표가 가리키는 방이 기준
+  select * into g from public.guest_info x where x.branch_id = b and x.room_id = v_room and x.ci_date = v_ci
+   order by (x.gone_at is null) desc, x.updated_at desc limit 1 for update;   -- 0107: 살아 있는 줄 먼저
+  if found then
+    old := g;
+    if manual and p_version is distinct from g.version then
+      raise exception '다른 기기에서 먼저 고쳤습니다. 다시 열어 확인해 주십시오.' using errcode = '40001';
+    end if;
+    if manual then
+      g.plan_out := v_out;
+    elsif fromclean then
+      g.plan_out := greatest(g.plan_out, v_out);                    -- 청소표: 지금처럼 늘기만
+    elsif g.co_at is null then
+      g.plan_out := v_out;                                          -- 0068(238 · 239): 예약표 값 그대로(짧아진 숙박도 반영, 잠금 없음)
+    end if;
+  else
+    g.branch_id := b; g.room_id := v_room; g.ci_date := v_ci; g.plan_out := v_out; g.src := v_src; g.version := 0; g.locked := '{}';
   end if;
-  o := pg_get_functiondef('public.guest_note_set(text,date,text,int)'::regprocedure);
-  if position('order by (x.gone_at is null) desc' in o) = 0 then
-    s := replace(o, 'x.room_id = p_room and x.ci_date = p_ci for update;',
-                    'x.room_id = p_room and x.ci_date = p_ci order by (x.gone_at is null) desc, x.updated_at desc limit 1 for update;');
-    if s = o then raise exception 'guest_note_set 본문이 바뀌었습니다'; end if; execute s;
+  if private.guest_row_due(g) <= now() then
+    raise exception '퇴실 1년이 지난 예약은 저장하지 않습니다.' using errcode = '22023';
   end if;
-end $d$;
+  -- 이름 · 예약번호: 사람이 고치면 잠금(locked), 연동 · 파일은 잠긴 칸 · 빈 값 · 청소표 값으로 덮지 않음
+  if p ? 'name' and (manual or (nullif(btrim(p ->> 'name'), '') is not null and not fromclean and not 'name' = any(g.locked))) then
+    v := nullif(btrim(p ->> 'name'), '');
+    if g.name is distinct from v then f := f || 'name'::text; g.name := v; end if;
+    if manual and 'name' = any(f) and not 'name' = any(g.locked) then g.locked := g.locked || 'name'::text; end if;
+  end if;
+  if p ? 'resNo' and (manual or (nullif(btrim(p ->> 'resNo'), '') is not null and not fromclean and not 'res_no' = any(g.locked))) then
+    v := nullif(btrim(p ->> 'resNo'), '');
+    if g.res_no is distinct from v then f := f || 'res_no'::text; g.res_no := v; end if;
+    if manual and 'res_no' = any(f) and not 'res_no' = any(g.locked) then g.locked := g.locked || 'res_no'::text; end if;
+  end if;
+  if p ? 'phones' then
+    if private.guest_phone_due(g) <= now() then
+      if jsonb_array_length(coalesce(p -> 'phones', '[]'::jsonb)) > 0 and manual then
+        raise exception '퇴실 3개월이 지나 연락처는 저장하지 않습니다.' using errcode = '22023';
+      end if;
+    else
+      cur := '[]'::jsonb;
+      if g.phone1 is not null then cur := cur || jsonb_build_array(jsonb_build_object('n', g.phone1, 's', g.phone1_src)); end if;
+      if g.phone2 is not null then cur := cur || jsonb_build_array(jsonb_build_object('n', g.phone2, 's', g.phone2_src)); end if;
+      ph := private.guest_phones(cur, p -> 'phones', manual);
+      if ph is distinct from cur then f := f || 'phone'::text; end if;
+      g.phone1 := ph -> 0 ->> 'n'; g.phone1_src := ph -> 0 ->> 's';
+      g.phone2 := ph -> 1 ->> 'n'; g.phone2_src := ph -> 1 ->> 's';
+    end if;
+  end if;
+  -- 0062(결정 211 · 210): 메신저 아이디 · 종류 — 예약표 연동(from resv)에서만 받는다. p에 'msg' 칸이 있으면(null 포함) 그 값으로 맞춘다 =
+  --   예약표에서 아이디가 사라지면 다음 연동 때 비운다. 기한은 연락처와 같다(3개월 — 지나면 받지 않고, 04:10 삭제가 지움). 모양이 틀리면 버림(줄은 받음)
+  if p ? 'msg' and not manual and not fromclean then
+    v_mid := nullif(btrim(p -> 'msg' ->> 'id'), ''); v_mk := nullif(btrim(p -> 'msg' ->> 'kind'), '');
+    if v_mid is null or not private.guest_msg_ok(v_mid, v_mk) or private.guest_phone_due(g) <= now() then v_mid := null; v_mk := null; end if;
+    if g.msg_id is distinct from v_mid or g.msg_kind is distinct from v_mk then f := f || 'msg'::text; g.msg_id := v_mid; g.msg_kind := v_mk; end if;
+  end if;
+  -- 손님 정보가 아닌 칸: 예약표 쪽에서만 받음(청소표 · 직접 고치기는 보내지 않음)
+  if not manual and not fromclean then
+    v := nullif(btrim(p ->> 'platform'), '');
+    if v is not null and g.platform is distinct from v then g.platform := left(v, 40); chg := true; end if;
+    v := nullif(btrim(p ->> 'sheetPos'), '');
+    if v is not null and g.sheet_pos is distinct from v then g.sheet_pos := left(v, 20); chg := true; end if;
+    if g.gone_at is not null then g.gone_at := null; chg := true; end if;   -- 예약표에 다시 나타남
+    -- 0054: 예약표가 옮긴 뒤 방을 가리키면 "예약표와 다름"이 풀림(옛 방을 가리키면 redir = 그대로 둠)
+    if not redir and g.moved_from is not null and g.id is not null then g.moved_from := null; chg := true; end if;
+  end if;
+  if g.id is null then
+    insert into public.guest_info (branch_id, room_id, ci_date, plan_out, name, res_no, phone1, phone1_src, phone2, phone2_src, src, updated_by, version,
+                                   platform, sheet_pos, locked, msg_id, msg_kind)
+    values (b, v_room, v_ci, g.plan_out, g.name, g.res_no, g.phone1, g.phone1_src, g.phone2, g.phone2_src, v_src, (a ->> 'uid')::uuid, 1,
+            g.platform, g.sheet_pos, g.locked, g.msg_id, g.msg_kind)
+    returning * into g;
+  elsif cardinality(f) > 0 or chg or g.plan_out is distinct from old.plan_out or g.locked is distinct from old.locked then
+    update public.guest_info x set plan_out = g.plan_out, name = g.name, res_no = g.res_no,
+           phone1 = g.phone1, phone1_src = g.phone1_src, phone2 = g.phone2, phone2_src = g.phone2_src,
+           platform = g.platform, sheet_pos = g.sheet_pos, gone_at = g.gone_at, locked = g.locked, moved_from = g.moved_from,
+           msg_id = g.msg_id, msg_kind = g.msg_kind,
+           updated_at = now(), updated_by = (a ->> 'uid')::uuid, version = x.version + 1
+     where x.id = g.id returning * into g;
+  end if;
+  -- 0091(결정 380 = 나): 같은 예약번호의 "사라진" 옛 줄(미래 줄 · 투숙 중 줄 모두 — 0068 gone_at 표시 길)에 특이사항이 있고 이 줄이 비었으면 옮긴다.
+  --   예약이 방 · 날짜를 옮겨도 특이사항이 따라간다. 아래 "지우기"보다 먼저. 옮긴 것은 이 update가 감사 기록(0039)에 남는다(note 칸 값 · 누가 = 연동)
+  if not manual and not fromclean and g.note is null and private.guest_reskey(g.res_no) is not null then
+    select x.* into mv from public.guest_info x
+     where x.branch_id = b and x.id <> g.id and x.gone_at is not null and x.note is not null
+       and private.guest_reskey(x.res_no) = private.guest_reskey(g.res_no)
+     order by x.note_at desc nulls last limit 1;
+    if found then
+      perform private.guest_note_carry(mv.id, g.id);   -- 0099: 베끼지 않고 옮긴다(옛 줄에 남으면 직원이 지운 글이 다음 연동에 되살아남)
+      select x.* into g from public.guest_info x where x.id = g.id;
+    end if;
+  end if;
+  -- 옮김: 같은 예약번호의 "사라진 미래 줄"이 다른 객실 · 날짜에 있으면 그 줄을 지운다(룸체인지 · 날짜 변경, 125 = 가)
+  --   0099: 지우기 전에 그 줄의 특이사항을 이 줄로 옮긴다(이 줄에 글이 있으면 둘 다). 옮기지 못한 줄(200자 넘음)은 지우지 않는다
+  if not manual and not fromclean and private.guest_reskey(g.res_no) is not null then
+    for mv in select x.* from public.guest_info x
+     where x.branch_id = b and x.id <> g.id and x.gone_at is not null and x.src <> 'manual' and x.ci_date > (now() at time zone 'Asia/Seoul')::date
+       and x.note is not null and private.guest_reskey(x.res_no) = private.guest_reskey(g.res_no)
+     order by x.note_at desc nulls last loop
+      perform private.guest_note_carry(mv.id, g.id);
+    end loop;
+    delete from public.guest_info x
+     where x.branch_id = b and x.id <> g.id and x.gone_at is not null and x.src <> 'manual' and x.ci_date > (now() at time zone 'Asia/Seoul')::date
+       and x.note is null and private.guest_reskey(x.res_no) = private.guest_reskey(g.res_no);
+    select x.* into g from public.guest_info x where x.id = g.id;   -- 옮긴 글 · 판을 돌려줄 줄에 반영
+  end if;
+  return jsonb_build_object('row', private.guest_row(g), 'fields', to_jsonb(f), 'redirected', redir);
+end $f$;
+revoke execute on function private.guest_upsert(jsonb, jsonb, int) from public, anon, authenticated;
+
+create or replace function public.guest_note_set(p_room text, p_ci date, p_note text, p_version int)
+returns jsonb language plpgsql security definer set search_path = '' as $f$
+declare a jsonb; b text; g public.guest_info; v text := private.guest_note_clean(p_note);
+begin
+  a := private.guest_actor(); b := private.fb_branch();
+  select * into g from public.guest_info x where x.branch_id = b and x.room_id = p_room and x.ci_date = p_ci
+   order by (x.gone_at is null) desc, x.updated_at desc limit 1 for update;   -- 0107
+  if not found then raise exception '예약자 정보가 없어 특이사항을 적을 수 없습니다.' using errcode = 'P0002'; end if;
+  if p_version is distinct from g.version then
+    raise exception '다른 기기에서 먼저 고쳤습니다. 다시 열어 확인해 주십시오.' using errcode = '40001';
+  end if;
+  if private.guest_row_due(g) <= now() then raise exception '퇴실 1년이 지난 예약입니다.' using errcode = '22023'; end if;
+  if g.note is not distinct from v then return private.guest_row(g); end if;
+  update public.guest_info x set note = v, note_at = case when v is null then null else now() end,
+         note_by = case when v is null then null else (a ->> 'uid')::uuid end,
+         updated_at = now(), updated_by = (a ->> 'uid')::uuid, version = x.version + 1
+   where x.id = g.id returning * into g;
+  perform private.guest_log(a, 'edit', p_room, p_ci, 1, array['note']);
+  return private.guest_row(g);
+end $f$;
+revoke execute on function public.guest_note_set(text, date, text, int) from public, anon;
+grant execute on function public.guest_note_set(text, date, text, int) to authenticated;
 
 -- 1) 막는 장치 ---------------------------------------------------------------------------------
 create or replace function private.guest_first_lock(b text)
@@ -57,6 +183,11 @@ begin
     return null;
   end if;
   if new.gone_at is not null and old.gone_at is null then return null; end if;
+  if new.plan_out is distinct from old.plan_out then   -- 퇴실일이 바뀌면(예약표 값 · [메모 수정]) 판에 덧입히는 박수도 같이
+    perform set_config('ops.first_doc', '1', true);
+    update public.ops_docs x set data = x.data || jsonb_build_object('nights', new.plan_out - new.ci_date) where x.col = 'manualStays' and x.id = old.first_doc;
+    perform set_config('ops.first_doc', '', true);
+  end if;
   return new;
 end $f$;
 drop trigger if exists guest_info_first_keep on public.guest_info;
@@ -66,7 +197,7 @@ create trigger guest_info_first_keep before update or delete on public.guest_inf
 create or replace function private.guest_first_docguard()
 returns trigger language plpgsql security definer set search_path = '' as $f$
 begin
-  if auth.uid() is not null and coalesce(current_setting('ops.first', true), '') <> '1'
+  if auth.uid() is not null and coalesce(current_setting('ops.first', true), '') <> '1' and coalesce(current_setting('ops.first_doc', true), '') <> '1'
      and ((tg_op <> 'INSERT' and old.col = 'manualStays' and old.data ? 'pre') or (tg_op <> 'DELETE' and new.col = 'manualStays' and new.data ? 'pre')) then
     raise exception '먼저 입실한 손님은 「금일 입실」에서 고치거나 뺍니다' using errcode = '42501';
   end if;
@@ -92,6 +223,8 @@ begin
    where g.branch_id = b and g.room_id = p_room and g.id is distinct from p_gid and g.gone_at is null and g.noshow_at is null and g.co_at is null
      and g.ci_date < p_out and g.plan_out > p_ci order by g.ci_date limit 1;
   if found then return case when x.ci < p_ci then '손님이 묵고 있는 방입니다' when x.ci = p_ci then '오늘 들어올 예약이 있는 방입니다' else to_char(x.ci, 'FMMM/FMDD') || '에 들어올 예약이 있는 방입니다' end; end if;
+  -- 먼저 입실한 손님이 오늘 나가는데 아직 퇴실 처리 전(예약표에 없어 판 자료로는 모름)
+  if exists (select 1 from public.guest_info g where g.branch_id = b and g.room_id = p_room and g.id is distinct from p_gid and g.first_doc is not null and g.gone_at is null and g.noshow_at is null and g.co_at is null and g.plan_out = p_ci and g.ci_date < p_ci) then return '아직 퇴실 처리 전인 방입니다'; end if;
   -- 예약표(판 자료). 먼저 다른 방으로 옮겨 비운 방이면 그 입실은 세지 않는다
   freed := exists (select 1 from public.ops_docs d where d.col = 'manualStays' and d.branch_id = b and d.data -> 'pre' ->> 'from' = p_room and (d.data ->> 'start')::date = p_ci);
   select d.data -> 'rooms' -> p_room ->> 'stay' into s from public.ops_docs d where d.col = 'roomDays' and d.id = p_ci::text and d.branch_id = b;
@@ -108,9 +241,9 @@ begin
 end $f$;
 
 -- 오늘, 그리고 06:00 전에는 어제(결정 286과 같은 경계)만
-create or replace function private.guest_first_day(p_ci date)
+create or replace function private.guest_first_day(p_ci date, p_now timestamptz default now())
 returns void language plpgsql stable set search_path = '' as $f$
-declare t timestamp := now() at time zone 'Asia/Seoul';
+declare t timestamp := p_now at time zone 'Asia/Seoul';
 begin
   if p_ci is null or not (p_ci = t::date or (p_ci = t::date - 1 and t::time < '06:00')) then
     raise exception '오늘 들어오는 손님만 넣고 옮길 수 있습니다(06:00 전에는 어제 손님까지)' using errcode = '22023';
@@ -228,32 +361,31 @@ returns boolean language sql immutable set search_path = '' as $f$
     else lower(regexp_replace(g.name, '[\s,.\-]', '', 'g')) = lower(regexp_replace(e ->> 'name', '[\s,.\-]', '', 'g')) end
 $f$;
 
-create or replace function private.guest_first_sync(b text, e jsonb)
+-- p_from = resv(예약표) | clean(청소표 파일). 청소표는 "적혔다"는 근거로 쓰지 않는다(표시를 끝내지 않음)
+create or replace function private.guest_first_sync(b text, e jsonb, p_from text default 'resv')
 returns jsonb language plpgsql security definer set search_path = '' as $f$
-declare r text := e ->> 'room'; c date := (e ->> 'ci')::date; o date := (e ->> 'out')::date; g public.guest_info; d public.ops_docs; pre jsonb; ms bigint := (extract(epoch from now()) * 1000)::bigint;
+declare r text := e ->> 'room'; c date := (e ->> 'ci')::date; g public.guest_info; pre jsonb; ms bigint := (extract(epoch from now()) * 1000)::bigint;
 begin
   if not exists (select 1 from public.guest_info x where x.branch_id = b and x.first_doc is not null and x.ci_date = c) then return e; end if;   -- 거의 모든 줄은 여기서 끝
   -- ① 옮기기 전 방에 그 손님이 아직 적힘 → 옮긴 줄을 고친다(옛 방에 되살리지 않음). 비운 방에 다른 손님을 넣었을 수도 있어 가장 먼저 본다
   select x.* into g from public.guest_info x join public.ops_docs y on y.col = 'manualStays' and y.id = x.first_doc
    where x.branch_id = b and x.ci_date = c and x.gone_at is null and y.data -> 'pre' ->> 'from' = r limit 1;
-  if found and private.guest_first_eq(g, e, null) then
-    select * into d from public.ops_docs x where x.col = 'manualStays' and x.id = g.first_doc;
-    if (d.data ->> 'nights')::int <> o - c then update public.ops_docs x set data = d.data || jsonb_build_object('nights', o - c) where x.col = d.col and x.id = d.id; end if;
-    return e || jsonb_build_object('room', g.room_id);
-  elsif g.id is not null then   -- 예약표가 비운 방에 다른 손님을 적음 → 그 방은 이제 그 손님 것(비운 방 표시만 끝냄)
+  if found and private.guest_first_eq(g, e, null) then return e || jsonb_build_object('room', g.room_id); end if;
+  if p_from = 'clean' then return e; end if;
+  if g.id is not null then   -- 예약표가 비운 방에 다른 손님을 적음 → 그 방은 이제 그 손님 것(비운 방 표시만 끝냄)
     update public.ops_docs x set data = x.data #- '{pre,from}' where x.col = 'manualStays' and x.id = g.first_doc;
   end if;
   -- ② 먼저 입실한 방에 적힘
   select * into g from public.guest_info x where x.branch_id = b and x.room_id = r and x.ci_date = c and x.first_doc is not null and x.gone_at is null;
   if found then
-    select * into d from public.ops_docs x where x.col = 'manualStays' and x.id = g.first_doc; pre := d.data -> 'pre';
+    select x.data -> 'pre' into pre from public.ops_docs x where x.col = 'manualStays' and x.id = g.first_doc;
     if private.guest_first_eq(g, e, (pre ->> 'same')::boolean) then
-      if pre ->> 'seen' is null or pre ? 'conf' or pre ? 'other' or (d.data ->> 'nights')::int <> o - c then
-        update public.ops_docs x set data = jsonb_set(d.data, '{pre}', (pre - 'conf' - 'other') || jsonb_build_object('seen', ms)) || jsonb_build_object('nights', o - c) where x.col = d.col and x.id = d.id;
+      if not pre ? 'seen' or pre ? 'conf' or pre ? 'other' then
+        update public.ops_docs x set data = jsonb_set(x.data, '{pre}', (pre - 'conf' - 'other') || jsonb_build_object('seen', ms)) where x.col = 'manualStays' and x.id = g.first_doc;
       end if;
       return e;
     end if;
-    if not pre ? 'conf' then update public.ops_docs x set data = jsonb_set(d.data, '{pre,conf}', to_jsonb(ms)) where x.col = d.col and x.id = d.id; end if;
+    if not pre ? 'conf' then update public.ops_docs x set data = jsonb_set(x.data #- '{pre,seen}', '{pre,conf}', to_jsonb(ms)) where x.col = 'manualStays' and x.id = g.first_doc; end if;
     return null;   -- 다른 손님: OPS 줄을 덮지 않고 표시만. 예약표에는 그대로 있으므로 정리되면 다음 연동 때 들어온다
   end if;
   -- ③ 같은 예약번호(없으면 같은 성함)가 제3의 방에 새로 적힘 → 둘 다 두고 표시
@@ -295,7 +427,7 @@ end $f$;
 drop trigger if exists ops_docs_first_day on public.ops_docs;
 create trigger ops_docs_first_day after insert or update on public.ops_docs for each row when (new.col = 'roomDays') execute function private.guest_first_day_saved();
 
--- 8) guest_put_sync(0100) — 바뀐 곳은 셋뿐: 잠금 · 줄마다 guest_first_sync · 제3의 방 표시 풀기. 예약표 파일 올리기(guest_put_many)도 정식 파일에서 같게
+-- 8) guest_put_sync(0100) — 바뀐 곳은 셋뿐: 잠금 · 줄마다 guest_first_sync · 표시 풀기. 파일 올리기 guest_put_many(0028)도 같은 두 줄
 create or replace function public.guest_put_sync(p_rows jsonb, p_branch text, p_seen jsonb default null)
 returns jsonb language plpgsql security definer set search_path = '' as $f$
 declare e jsonb; ok int := 0; skip int := 0; changed int := 0; held int := 0; r jsonb; a jsonb := jsonb_build_object('uid', null, 'dept', 'SYS');
@@ -308,10 +440,10 @@ begin
   end if;
   perform set_config('ops.sync_branch', p_branch, true);
   perform set_config('ops.system_actor', 'gsheet', true);
-  perform private.guest_first_lock(p_branch);   -- 0105
+  perform private.guest_first_lock(p_branch);   -- 0107
   for e in select x from jsonb_array_elements(p_rows) x loop
     begin
-      e := private.guest_first_sync(p_branch, e);   -- 0105
+      e := private.guest_first_sync(p_branch, e);   -- 0107
       if e is null then held := held + 1; continue; end if;
       r := private.guest_upsert(a, e - 'src' - 'from' || jsonb_build_object('src', 'sheet', 'from', 'resv',
              'phones', (select coalesce(jsonb_agg(jsonb_build_object('n', v, 's', 'resv')), '[]'::jsonb)
@@ -323,9 +455,13 @@ begin
   end loop;
 
   if p_seen is not null then
-    update public.ops_docs x set data = x.data #- '{pre,other}'   -- 0105: 예약표에서 제3의 방이 지워지면 표시도 풀림
+    -- 0107: 예약표에서 다시 지워지면 표시도 풀림(제3의 방 · 이 방에 적힌 것)
+    update public.ops_docs x set data = x.data #- '{pre,other}'
      where x.col = 'manualStays' and x.branch_id = p_branch and x.data -> 'pre' ? 'other'
        and not (p_seen -> 'keys' @> jsonb_build_array(jsonb_build_array(x.data -> 'pre' -> 'other', x.data -> 'start')));
+    update public.ops_docs x set data = x.data #- '{pre,seen}' #- '{pre,conf}'
+     where x.col = 'manualStays' and x.branch_id = p_branch and x.data -> 'pre' ?| array['seen', 'conf']
+       and not (p_seen -> 'keys' @> jsonb_build_array(jsonb_build_array(x.data -> 'roomId', x.data -> 'start')));
     w := private.guest_sweep(p_branch, p_seen);
   end if;
 
@@ -334,6 +470,34 @@ begin
     values (p_branch, null, 'SYS', 'import', changed + (w ->> 'gone')::int + (w ->> 'moved')::int + (w ->> 'goneCur')::int, array['resv']);
   end if;
   return jsonb_build_object('ok', ok, 'changed', changed, 'skipped', skip, 'held', held) || w;
+end $f$;
+
+create or replace function public.guest_put_many(p_rows jsonb, p_from text)
+returns jsonb language plpgsql security definer set search_path = '' as $f$
+declare a jsonb; e jsonb; ok int := 0; skip int := 0; changed int := 0; r jsonb;
+begin
+  a := private.guest_actor();
+  if p_from not in ('resv','clean') then raise exception 'p_from = resv | clean' using errcode = '22023'; end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 2000 then
+    raise exception '한 번에 2000건까지 올릴 수 있습니다.' using errcode = '22023';
+  end if;
+  perform private.guest_first_lock(private.fb_branch());   -- 0107
+  perform set_config('ops.first_doc', '1', true);
+  for e in select x from jsonb_array_elements(p_rows) x loop
+    begin
+      e := private.guest_first_sync(private.fb_branch(), e, p_from);   -- 0107
+      if e is null then skip := skip + 1; continue; end if;
+      r := private.guest_upsert(a, e - 'src' || jsonb_build_object('src', 'upload', 'from', p_from,
+             'phones', (select coalesce(jsonb_agg(jsonb_build_object('n', v, 's', p_from)), '[]'::jsonb)
+                          from jsonb_array_elements_text(coalesce(e -> 'phones', '[]'::jsonb)) v)), null);
+      ok := ok + 1;
+      if jsonb_array_length(r -> 'fields') > 0 then changed := changed + 1; end if;
+    exception when sqlstate '22023' or sqlstate '23514' or sqlstate '22007' or sqlstate '22008' then skip := skip + 1;   -- 기한 지남 · 형식 틀림은 건너뜀
+    end;
+  end loop;
+  perform set_config('ops.first_doc', '', true);
+  perform private.guest_log(a, 'import', null, null, changed, array[p_from]);
+  return jsonb_build_object('ok', ok, 'changed', changed, 'skipped', skip);
 end $f$;
 
 -- 9) 30분 알림 · 끝난 숙박 정리(5분마다). 글에는 호수 · 시각만(0028 조건 3)
@@ -359,14 +523,18 @@ begin
     update public.ops_docs x set data = jsonb_set(x.data, '{pre,al}', to_jsonb(t::date::text)) where x.col = 'manualStays' and x.id = r.id;
     n := n + 1;
   end loop;
+  -- 표시 문서가 다른 길로 없어졌으면(초기화 등) 손님 줄의 표시도 푼다 — 다음 연동부터 예약표 기준
+  update public.guest_info g set first_doc = null where g.first_doc is not null and not exists (select 1 from public.ops_docs x where x.col = 'manualStays' and x.id = g.first_doc);
   return n;
 end $f$;
 do $c$ begin perform cron.schedule('guest_first', '*/5 * * * *', 'select private.guest_first_tick()'); exception when undefined_function or invalid_schema_name then null; end $c$;
 
-revoke execute on function private.guest_first_lock(text), private.guest_first_keep(), private.guest_first_docguard(), private.guest_first_busy(text, text, date, date, uuid), private.guest_first_day(date),
-  private.guest_first_doc(text, jsonb, text, date, date, jsonb), private.guest_first_eq(public.guest_info, jsonb, boolean), private.guest_first_sync(text, jsonb), private.guest_first_close(text, text),
+revoke execute on function private.guest_first_lock(text), private.guest_first_keep(), private.guest_first_docguard(), private.guest_first_busy(text, text, date, date, uuid), private.guest_first_day(date, timestamptz),
+  private.guest_first_doc(text, jsonb, text, date, date, jsonb), private.guest_first_eq(public.guest_info, jsonb, boolean), private.guest_first_sync(text, jsonb, text), private.guest_first_close(text, text),
   private.guest_first_day_saved(), private.guest_first_tick() from public, anon, authenticated;
 revoke execute on function public.guest_first_put(jsonb), public.guest_first_move(text, date, text), public.guest_first_cancel(text), public.guest_first_same(text) from public, anon;
 grant execute on function public.guest_first_put(jsonb), public.guest_first_move(text, date, text), public.guest_first_cancel(text), public.guest_first_same(text) to authenticated;
 revoke execute on function public.guest_put_sync(jsonb, text, jsonb) from public, anon, authenticated;
 grant execute on function public.guest_put_sync(jsonb, text, jsonb) to service_role;
+revoke execute on function public.guest_put_many(jsonb, text) from public, anon;
+grant execute on function public.guest_put_many(jsonb, text) to authenticated;

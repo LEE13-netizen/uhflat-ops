@@ -94,7 +94,7 @@ const LIST = [
       { res: 'ZZ0098', room: '', name: '가짜빈칸만', ci: D, co: dplus(1), n: 1 }].filter(Boolean));   // 배정 전 + 예약표에도 없음
     c = await card(p); const w1 = rowOf(c, IN), w2 = IN2 && rowOf(c, IN2), wo = OI && rowOf(c, OI);
     const un = await p.evaluate(() => (document.querySelector('.arrun') || {}).textContent || '');
-    rec('③ 맞는 줄 ✓ · 호수만 다름 → "윙스 객실 배정 확인" · 윙스 객실 빈칸 → "윙스 배정 전"(다름 아님)', w1 && /✓ 윙스/.test(w1.w) && (!IN2 || /⚠ 윙스 객실 배정 확인/.test(w2.w)) && (!OI || (wo.w === '윙스 배정 전')), JSON.stringify({ w1: w1 && w1.w, w2: w2 && w2.w, wo: wo && wo.w }));
+    rec('③ 맞는 줄 ✓ · 호수만 다름 → "실제 들어간 방 확인 → 틀린 쪽 고치기" · 윙스 객실 빈칸 → "윙스 배정 전"(다름 아님)', w1 && /✓ 윙스/.test(w1.w) && (!IN2 || /⚠ 실제 들어간 방 확인 → 틀린 쪽\(예약표 · 윙스\) 고치기/.test(w2.w)) && (!OI || (wo.w === '윙스 배정 전')), JSON.stringify({ w1: w1 && w1.w, w2: w2 && w2.w, wo: wo && wo.w }));
     rec('③ 맨 위 크게 "배정 안 된 오늘 입실 2건 — 예약표에 아직 배정 안 됨 — 예약표에 적기"(호수 없는 줄은 예약번호 뒤 4자리)', /배정 안 된 오늘 입실 2건/.test(un) && /예약표에 적기/.test(un) && /…0098/.test(un) && /금일입실/.test(c.sync), un.slice(0, 160) + ' | ' + c.sync);
     const ss = await p.evaluate(() => Object.keys(sessionStorage).filter(k => /^opsArrWings:/.test(k)).map(k => sessionStorage.getItem(k)).join(''));
     const notes = await p.evaluate(() => window.__g.notes);

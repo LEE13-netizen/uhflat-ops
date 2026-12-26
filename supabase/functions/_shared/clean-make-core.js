@@ -193,16 +193,16 @@
     if (!/^[A-Za-z0-9_-]{15,80}$/.test(String(fid || ""))) return "";
     const L = {}, n = {}, x = chk && typeof chk === "object" ? chk : {};
     MADE_KEYS.forEach(k => { const a = (Array.isArray(x[k]) ? x[k] : []).map(String).filter(v => /^\d{3,4}$/.test(v)); if (a.length) { L[k] = a; n[k] = a.length; } });
-    const make = () => { const o = { f: String(fid) }; MADE_KEYS.forEach(k => { if (L[k]) { o[k] = L[k].join(","); if (n[k] > L[k].length) o[k + "n"] = n[k]; } }); if (x.c) o.c = 1; if (x.m) o.m = 1; return JSON.stringify(o); };
+    const make = () => { const o = { f: String(fid) }; MADE_KEYS.forEach(k => { if (L[k]) { o[k] = L[k].join(","); if (n[k] > L[k].length) o[k + "n"] = n[k]; } }); if (x.c) o.c = 1; if (x.m) o.m = 1; if (x.r) o.r = 1; return JSON.stringify(o); };
     let t = make();
     while (t.length > 300) { const k = MADE_KEYS.filter(q => L[q] && L[q].length).sort((a, b) => L[b].length - L[a].length)[0]; if (!k) return ""; L[k].pop(); t = make(); }
     return t;
   }
-  // 화면이 읽는 쪽(js/app.js) → { f, p: { rooms, n }, …, c, m } | null
+  // 화면이 읽는 쪽(js/app.js) → { f, p: { rooms, n }, …, c, m, r } | null
   function readMade(msg) {
     let o; try { o = JSON.parse(msg || ""); } catch (_e) { return null; }
     if (!o || !/^[A-Za-z0-9_-]{15,80}$/.test(String(o.f || ""))) return null;
-    const out = { f: o.f, c: !!o.c, m: !!o.m };
+    const out = { f: o.f, c: !!o.c, m: !!o.m, r: !!o.r };   // r = 만들기 직전에 전날 표를 다시 못 읽음
     MADE_KEYS.forEach(k => { const a = String(o[k] || "").split(",").filter(v => /^\d{3,4}$/.test(v)); out[k] = { rooms: a, n: Math.max(a.length, +o[k + "n"] || 0) }; });
     return out;
   }

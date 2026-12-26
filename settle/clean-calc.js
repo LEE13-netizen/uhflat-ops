@@ -393,7 +393,16 @@
   const nextDay = d => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
   function copyStop(book, day, b) {   // 복사를 막는 까닭(없으면 "")
     if (!((book.days[day] || {})[b])) return "자료 없음";
-    return needs(book, day).some(x => x.b === b && x.code === "reread") ? "배달 확인 전" : "";
+    return needs(book, day).some(x => x.b === b && x.code === "reread") ? "배달 확인 전" : copyAsk(book, day, b) && !hasMan(book, day, b) ? "배달 안 적힘" : "";
+  }
+  // 배달을 사람이 넣어야 붙일 수 있는 날. 모르는 채로 붙이면 다음에 OPS가 그 탭을 읽어 「배달 0」이 사실처럼 남는다(2026-12-26). 탭이 빈 날은 신관도 같다
+  const hasMan = (book, day, b) => ![undefined, null, ""].includes((book.delivery[day] || {})[b]);
+  function copyAsk(book, day, b) { const d = (book.days[day] || {})[b]; return !!d && d.src === "sheet" && delivOn(book, b) && !d.hasDelivCol && !d.delivWait; }
+  // 정산 탭의 그날 칸: empty 빈칸 · same 같음 · diff 다름 n칸 · none 비교할 탭 없음
+  function tabState(book, day, b) {
+    const d = (book.days[day] || {})[b]; if (!d || d.src !== "sheet" || d.delivWait || !book.settle || (d.issues || []).some(x => x.code === "tabshape")) return { k: "none", n: 0 };
+    if (!settleDay(book, b, day)) return { k: "empty", n: 0 };
+    const n = dayDiff(book, day, b).cells.length; return { k: n ? "diff" : "same", n };
   }
   function copyText(book, b, from, to) {
     const days = []; for (let d = from; d <= to && days.length < 62; d = nextDay(d)) days.push(d);
@@ -404,5 +413,5 @@
   }
   const copyCount = (book, day, b) => { const c = dayCounts(book, day, b); return c ? CL().BLDG[b].types.reduce((a, t) => a + KINDS.reduce((q, k) => q + c[t][k], 0), 0) : 0; };
 
-  G.SettleClean = { copyStop, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { copyStop, copyAsk, tabState, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

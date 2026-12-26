@@ -78,7 +78,7 @@ const BASE = process.env.QA_BASE || 'http://127.0.0.1:8765/';
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(BASE).origin });
   await run("R.rows.forEach(x => { if (x.bld === 'main' && +x.date.slice(8) % 2) x.payload.list = x.payload.list.slice(1); });");
   const last = await pg.evaluate(() => document.querySelector('[data-dcopy="main"]').dataset.day), md = d => +d.slice(5, 7) + '/' + +d.slice(8), back = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - n); return t.toISOString().slice(0, 10); };
-  let q = await DC(); rec('⑭ 날짜마다 한 줄 · 최근 날짜가 위 · 7일 + [모두 보기] · 단추 44px', q.rows.length === 7 && q.rows[0].startsWith(md(last)) && /본관 1[01]건 복사 신관 8건 복사/.test(q.rows[0]) && Math.min(...q.h) >= 44, JSON.stringify([q.rows, q.h]));
+  let q = await DC(); rec('⑭ 날짜마다 한 줄 · 최근 날짜가 위 · 7일 + [모두 보기] · 단추 44px', q.rows.length === 7 && q.rows[0].startsWith(md(last)) && /본관 1[01]건 복사 신관 8건 복사 정산 탭: 본관 (같음|1칸 다름) · 신관 같음/.test(q.rows[0]) && Math.min(...q.h) >= 44, JSON.stringify([q.rows, q.h]));
   await pg.evaluate(() => { window.__notes0 = ((JSON.parse(localStorage.getItem('opsSettleLocal:v1') || '{}')).notes || []).length; });
   await pg.click(`[data-dcopy="main"][data-day="${last}"]`); await pg.waitForTimeout(200); q = await DC();
   const one = await pg.evaluate(async d => ({ exp: OPS.Settle.clean.pasteColumn('main', SettleClean.dayCounts(window.__settleCleanBook(), d, 'main'), 0), clip: await navigator.clipboard.readText(), ls: localStorage.getItem('settleCleanCopied:v1'), notes: JSON.parse(localStorage.getItem('opsSettleLocal:v1')).notes.slice(window.__notes0) }), last);
@@ -95,7 +95,25 @@ const BASE = process.env.QA_BASE || 'http://127.0.0.1:8765/';
   await pg.selectOption('#dcFrom', back(last, 2)); await pg.selectOption('#dcTo', last); await run('cut(R.list.days[R.list.days.length - 2]);'); await pg.evaluate(() => { window.__lastCopy = ''; }); await pg.click('[data-dmulti="main"]'); await pg.waitForTimeout(100); q = await DC();
   rec('⑭ 자료 없는 날: 단추 대신 까닭 · 여러 날에 끼면 복사하지 않고 그 날짜를 알림(0으로 안 채움)', /\) 청소표 파일 없음$/.test(q.rows[1]) && !/복사/.test(q.rows[1]) && !q.copy && q.msg.includes(md(back(last, 1)) + ' 자료 없음'), JSON.stringify([q.rows[1], q.msg]));
   await run("R.rows.forEach(x => { x.payload.v = 1; });"); q = await DC(); rec('⑭ 배달을 다시 읽는 중인 날은 「배달 확인 전」 — 복사 막음', /본관 배달 확인 전/.test(q.rows[0]) && !(await pg.$('[data-dcopy="main"]')) && await pg.isDisabled('[data-copy="main"]'), q.rows[0]);
-  await run("R.rows.forEach(x => { delete x.payload.tab[R.list.days[R.list.days.length - 1]]; });"); await pg.click('[data-dcopy="main"]'); await pg.waitForTimeout(150); q = await DC(); rec('⑭ 배달이 안 적힌 날: 복사는 되고 「배달은 안 들어 있음」을 밝힘 · 확인 n', /배달은 안 들어 있음/.test(q.rows[0]) && /확인 \d/.test(q.rows[0]), q.rows[0]);
+  // ⑮ 되먹임 막기: 정산 탭이 빈 날은 배달을 넣어야(없으면 0) 복사가 켜진다
+  await pg.reload(); await pg.waitForFunction(() => window.__settleCleanLoad);
+  await run("const E14 = R.list.days.slice(-14); R.rows.forEach(x => { if (x.bld === 'main') E14.forEach(d => delete x.payload.tab[d]); });"); q = await DC();
+  const st = await pg.evaluate(() => ({ off: [...document.querySelectorAll('[data-dcopy="main"]')].map(x => x.disabled), an: document.querySelectorAll('[data-dcdv="annex"]').length, inp: document.querySelectorAll('[data-dcdv="main"]').length, from: document.getElementById('dcFrom').value, to: document.getElementById('dcTo').value }));
+  rec('⑮ 본관 14일 빈칸: 14줄이 다 보이고 배달 칸 14개 · 본관 복사 꺼짐 · 신관은 그대로 · 여러 날 = 그 14일', q.rows.length === 14 && st.off.length === 14 && st.off.every(x => x) && st.an === 0 && st.inp === 14 && st.from === back(last, 13) && st.to === last && /정산 탭: 본관 빈칸 · 신관 같음/.test(q.rows[0]) && Math.min(...q.h) >= 44, JSON.stringify([q.rows[0], st]));
+  await pg.evaluate(() => { window.__lastCopy = ''; }); await pg.click('[data-dmulti="main"]'); await pg.waitForTimeout(100); q = await DC(); rec('⑮ 배달 안 적힌 날이 섞이면 복사하지 않고 날짜를 알림', !q.copy && q.msg.includes(md(last)) && /배달 안 적힘 — 위 칸에 배달 횟수를 넣으세요\(없으면 0\)/.test(q.msg), q.msg);
+  await pg.click('[data-dcdv="main"]'); for (let i = 0; i < 14; i++) { await pg.keyboard.type(i === 1 ? '3' : '0'); await pg.keyboard.press('Enter'); }
+  await pg.click('[data-dmulti="main"]'); await pg.waitForTimeout(200); q = await DC(); const L15 = q.copy.split('\n').map(x => x.split('\t'));
+  rec('⑮ 14번 넣고(Enter로 다음 칸) 한 번에 복사: 14열 × 16줄 · 배달 3은 그날 D 재실에 더해짐', L15.length === 16 && L15.every(x => x.length === 14) && L15[14][12] === '4' && L15[14][13] === '1' && /14일|복사함/.test(q.msg), JSON.stringify([L15[14], q.msg]));
+  await pg.evaluate(ym => { window.__settleCleanBook().delivery = {}; window.__lastCopy = ''; return window.__settleCleanLoad(ym); }, last.slice(0, 7)); await pg.evaluate(() => scrollTo(0, 0));
+  await pg.click(`[data-dcdv="main"][data-day="${last}"]`); await pg.keyboard.type('2'); await pg.click(`[data-dcopy="main"][data-day="${last}"]`); await pg.waitForTimeout(200); q = await DC(); rec('⑮ 숫자를 넣고 바로 [복사]를 눌러도 빗나가지 않음(위에 알림 줄이 생겨도)', q.copy.split('\n')[14] === '3', JSON.stringify(q.rows[0]));
+  await pg.evaluate(() => scrollTo(0, 0)); await pg.fill(`[data-dcdv="main"][data-day="${last}"]`, ''); await pg.click('[data-dcdv="main"]'); for (let i = 0; i < 14; i++) { await pg.keyboard.type(i === 1 ? '3' : '0'); await pg.keyboard.press('Enter'); }
+  await pg.click('[data-dmulti="main"]'); await pg.waitForTimeout(200); q = await DC();
+  // 붙인 탭을 OPS가 다시 읽어도 같은 배달 · 같은 건수(되먹임 없음)
+  const lp = await pg.evaluate(async ([txt, ym]) => { const k = 'opsSettleLocal:cleanDrive', S = JSON.parse(localStorage.getItem(k)), R = S[ym], T = OPS.Settle.clean.BLDG.main.types, K = ['청소', '전체', '재실'], ds = R.list.days.slice(-14), col = {}; txt.split('\n').forEach((l, i) => l.split('\t').forEach((v, c) => { if (v && i < 15) (col[ds[c]] = col[ds[c]] || {})[T[Math.floor(i / 3)] + '|' + K[i % 3]] = +v; }));
+    const B0 = window.__settleCleanBook(), c0 = ds.map(d => SettleClean.copyCount(B0, d, 'main')); Object.keys(B0.delivery).forEach(d => delete B0.delivery[d]);
+    R.rows.forEach(x => { if (x.bld === 'main') Object.assign(x.payload.tab, col); }); localStorage.setItem(k, JSON.stringify(S)); await window.__settleCleanLoad(ym); const B = window.__settleCleanBook(); return { c0: c0.join(), c1: ds.map(d => SettleClean.copyCount(B, d, 'main')).join(), dv: ds.map(d => SettleClean.delivery(B, d, 'main')).join(), st: ds.map(d => SettleClean.tabState(B, d, 'main').k).join() }; }, [q.copy, last.slice(0, 7)]);
+  rec('⑮ 붙인 정산 탭을 다시 읽으면 배달 · 건수가 그대로(직접 입력 없이도) · 「같음」', lp.c0 === lp.c1 && lp.dv === '0,0,0,0,0,0,0,0,0,0,0,0,3,0' && /^same(,same)*$/.test(lp.st), JSON.stringify(lp));
+  await run("R.rows.forEach(x => { if (x.bld === 'annex') delete x.payload.tab[R.list.days[R.list.days.length - 1]]; });"); rec('⑮ 신관도 정산 탭이 빈 날은 배달을 넣어야 복사', await pg.isDisabled('[data-dcopy="annex"]') && !(await pg.isDisabled('[data-dcopy="main"]')), '');
   rec('지난 달 고르기: 9월까지 거슬러 볼 수 있게 6달', r.months === 6, r.months);
   await pg.evaluate(async () => { const S = await SettleStore.ready(); window.__cr = S.api.cleanRead; S.api.cleanRead = () => Promise.reject(new Error('읽기 실패')); });
   r = await run('');

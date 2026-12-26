@@ -5,6 +5,8 @@
    - 내보내기 = 인쇄(PDF로 저장) · Word(.doc) (252 = 가). 발행 기록 = audit_note 한 줄(객실 · 통화 · 금액 · 형식, 253 = 가).
      손님 이름 · 예약번호 · 파일은 서버 · 이 기기 저장(localStorage)에 남기지 않는다.
    - 발행처(숙소 이름 · 주소 · 대표자 · 사업자번호 등) = 설정 settings/main.invoice 한 곳(원칙 4). 고치는 사람 = SYSTEM OWNER(서버 규칙 0032).
+     2026-12-26 대표 지시 "인보이스에 고객님 메일이랑 연락처 넣는 칸 필요함": 「E-Mail Address」 · 「Contact No.」 = 손님 값.
+     연락처는 객실 창에 이미 보이는 그 손님 값으로 채우고(없으면 빈칸), 이메일은 직접 입력. 둘 다 어디에도 저장하지 않는다
    - 통화(255 = 가): 목록에서 고름, 원 · 엔 · 동 소수 없음 · 그 밖 둘째 자리, 환산 없음 */
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
@@ -15,7 +17,9 @@
   // [web] 2026-12-17 대표 "발행처 정보 자동으로 준 양식으로 반영해줘": 지금 쓰는 인보이스 템플릿(구글 문서)의 칸을 그대로 —
   //   머리 두 줄(상호 · 영문/한글 이름) · 부가세 안내 줄 · Account/Company/Address/E-Mail 기본값을 더함. 값은 설정(settings/main.invoice)에만
   const ISSUER = [["name", "숙소 이름(상호)"], ["name2", "둘째 줄(영문 · 한글 이름)"], ["addr", "주소"], ["email", "이메일"], ["tel", "전화"], ["fax", "팩스"], ["ceo", "대표자"], ["bizNo", "사업자등록번호"],
-    ["vat", "부가세 안내 줄(머리 아래)"], ["dAcct", "Account 기본값"], ["dCompany", "Company 기본값"], ["dAddr", "Address 기본값"], ["dEmail", "E-Mail 기본값"], ["dContact", "Contact No. 기본값"], ["note", "책임 문구(아래쪽)"]];
+    ["vat", "부가세 안내 줄(머리 아래)"], ["dAcct", "Account 기본값"], ["dCompany", "Company 기본값"], ["dAddr", "Address 기본값"], ["note", "책임 문구(아래쪽)"]];
+  // 2026-12-26 전에 쓰던 E-Mail · Contact No. 기본값(숙소 쪽): 이제 인보이스에 쓰지 않아 칸을 뺐다. 저장된 값은 지우지 않고 그대로 넘긴다(saveIssuer)
+  const KEEP = ["logo", "gdoc", "dEmail", "dContact"];
   const NEED = ["name", "addr", "ceo", "bizNo"];
   const MAXL = 6;
 
@@ -83,7 +87,7 @@
   const cleanType = t => { t = String(t || "").trim(); const i = t.lastIndexOf("["); return i > 0 && t.indexOf("]", i) < 0 ? t.slice(0, i).trim() : t; };
   function btn(id, sp, info) {
     if (!can()) return "";
-    return `<button type="button" class="btn sm" data-inv="${esc(id)}" data-ci="${esc((sp && sp.start) || "")}" data-out="${esc((sp && sp.co) || "")}" data-no="${esc((info && info.no) || "")}" data-type="${esc((info && info.type) || "")}" data-date="${esc((info && info.date) || "")}" data-qd="${esc((info && (info.qd || info.date)) || "")}">인보이스</button>`;
+    return `<button type="button" class="btn sm" data-inv="${esc(id)}" data-ci="${esc((sp && sp.start) || "")}" data-out="${esc((sp && sp.co) || "")}" data-no="${esc((info && info.no) || "")}" data-type="${esc((info && info.type) || "")}" data-date="${esc((info && info.date) || "")}" data-qd="${esc((info && (info.qd || info.date)) || "")}"${info && info.dup ? ' data-dup="1"' : ""}>인보이스</button>`;
   }
 
   function dlg() {
@@ -91,6 +95,13 @@
     if (!d) { d = document.createElement("dialog"); d.id = "invDlg"; d.className = "invdlg"; d.setAttribute("aria-label", "인보이스 만들기"); document.body.appendChild(d); }
     return d;
   }
+  // 손님 연락처 = 객실 창에 보이는 값 그대로: 번호(주 → 보조) → 없으면 메신저 "종류 아이디" → 없으면 빈칸. 새로 읽지 않는다(r = 이미 받은 줄)
+  const MSG = { "라인": "LINE", "왓츠앱": "WhatsApp", "위챗": "WeChat", "카톡": "KakaoTalk" };
+  function contactOf(r) {
+    const n = r.phone1 || r.phone2; if (n) return OPS.Guest.show ? OPS.Guest.show(n) : n;
+    return r.msgId ? `${MSG[r.msgKind] || r.msgKind || ""} ${r.msgId}`.trim() : "";
+  }
+  const mailOdd = v => { v = String(v || "").trim(); return !!v && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@.,;]{2,}$/.test(v); };
   function open(b) {
     if (!can()) return;
     const id = b.dataset.inv, date = b.dataset.date;
@@ -99,8 +110,8 @@
     const ci = r.ci || b.dataset.ci || "", co = r.out || b.dataset.out || "", n = nights(ci, co);
     S.d = {
       room: id, date: date || "", no: b.dataset.no || "", type: cleanType(b.dataset.type || ""), rooms: b.dataset.no || "",
-      name: r.name || "", resNo: r.resNo || "", phone: issuer().dContact || "", ci, co,   // [web] 2026-12-17 Word 양식: Contact No. = 숙소 쪽 값(설정)
-      company: issuer().dCompany || "", account: issuer().dAcct || "", addr: issuer().dAddr || "", email: issuer().dEmail || "", cur: "KRW", paste: "",
+      name: r.name || "", resNo: r.resNo || "", phone: b.dataset.dup ? "" : contactOf(r), email: "", ci, co,   // 2026-12-26 손님 연락처 · 이메일. 손님 줄이 여러 건이면(객실 창도 번호를 숨김) 빈칸
+      company: issuer().dCompany || "", account: issuer().dAcct || "", addr: issuer().dAddr || "", cur: "KRW", paste: "",
       lines: [{ date: ci && co ? `${ymdS(ci)} ~ ${ymdS(co)}` : "", desc: n ? `Accommodation (${n} night${n > 1 ? "s" : ""})` : "Accommodation", amt: "" }]
     };
     S.msg = ""; S.info = ""; S.dl = null; S.busy = false; S.gOff = !(gCan() && issuer().gdoc); S.setOpen = owner() && !NEED.every(k => issuer()[k]);
@@ -128,17 +139,18 @@
         ${D.lines.length > 1 ? `<button type="button" class="btn sm" data-invdel="${i}" aria-label="이 줄 빼기">빼기</button>` : ""}</div>`).join("");
     d.innerHTML = `<div class="invbox">
       <div class="invhead"><h3>인보이스 만들기</h3><button type="button" class="btn sm" data-invclose="1">닫기</button></div>
-      <p class="sub">손님 · 예약 · 객실은 예약자 정보에서 채웠습니다. <b>금액과 통화만</b> 넣고 → [PDF 저장](파일) 또는 [인쇄].</p>
+      <p class="sub">손님 · 예약 · 객실은 예약자 정보에서 채웠습니다. <b>금액 · 통화</b>를 넣고(손님 이메일은 필요할 때만) → [PDF 저장](파일) 또는 [인쇄].</p>
       ${iss}${setBox}
       <div class="invpaste"><label>결제 문구 붙여 넣기(선택)<textarea id="invPaste" rows="3" maxlength="4000" placeholder="예: Total paid USD 1,234.50 — 붙여 넣으면 금액 · 통화를 찾아 아래에 넣습니다" data-noi18n>${esc(D.paste)}</textarea></label>
         ${S.info ? `<p class="invinfo" role="status">${esc(S.info)}</p>` : ""}</div>
       <div class="invgrid">
         ${inp("name", "Guest Name(손님 이름)")}${inp("resNo", "Booking No.(예약번호)")}
+        <div class="invf">${inp("email", "손님 이메일(선택)", ' type="text" inputmode="email" maxlength="120" autocapitalize="off" spellcheck="false" aria-describedby="invMailW"')}<p class="invwarn" id="invMailW" role="status"${mailOdd(D.email) ? "" : " hidden"}>이메일 모양이 이상합니다 — 한 번 더 확인하세요(그대로 발행할 수 있습니다).</p></div>${inp("phone", "손님 연락처", ' type="text" inputmode="tel" maxlength="60" spellcheck="false"')}
         ${inp("ci", "Arrival(입실)", ' placeholder="YYYY-MM-DD"')}${inp("co", "Departure(퇴실)", ' placeholder="YYYY-MM-DD"')}
         ${inp("rooms", "Room No.(여러 객실이면 쉼표 — 예: 1203,1204)")}${inp("type", "Room Type(타입)")}
       </div>
-      <details class="invopt"><summary>숙소 쪽 칸(설정 값으로 채움): Account · Company · Address · E-Mail · Contact No.</summary><div class="invgrid">
-        ${inp("account", "Account")}${inp("company", "Company")}${inp("addr", "Address")}${inp("email", "E-Mail Address")}${inp("phone", "Contact No.")}</div></details>
+      <details class="invopt"><summary>숙소 쪽 칸(설정 값으로 채움): Account · Company · Address</summary><div class="invgrid">
+        ${inp("account", "Account")}${inp("company", "Company")}${inp("addr", "Address")}</div></details>
       <div class="invcur"><label>통화<select id="invCur">${CUR.map(c => `<option value="${c[0]}"${c[0] === D.cur ? " selected" : ""}>${esc(c[1])}</option>`).join("")}</select></label>
         <span class="sub">${dec(D.cur) ? "소수 둘째 자리까지" : "소수 없음"} · 환산하지 않습니다</span></div>
       <div class="invlines">${rows}${D.lines.length < MAXL ? `<button type="button" class="btn sm" data-invadd="1">+ 줄 추가</button>` : ""}</div>
@@ -147,7 +159,7 @@
       ${S.dl ? `<p class="invdl"><a class="btn" href="${esc(S.dl.url)}" download="${esc(S.dl.name)}" data-noi18n>${esc(S.dl.name)} 다시 받기</a></p>` : ""}
       ${S.gOff ? `<div class="acts"><button type="button" class="btn main" data-invgo="pdf"${S.busy ? " disabled" : ""}>PDF 저장</button><button type="button" class="btn" data-invgo="print">인쇄</button><button type="button" class="btn sm" data-invgo="word">Word 받기</button></div>`
         : `<div class="acts"><button type="button" class="btn main" data-invgo="gpdf"${S.busy ? " disabled" : ""}>원본 양식 PDF 받기</button><button type="button" class="btn" data-invgo="gdocx"${S.busy ? " disabled" : ""}>원본 양식 Word 받기</button></div>`}
-      <p class="sub">손님 이름 · 예약번호 · 파일은 OPS에 저장하지 않습니다. 발행했다는 사실(객실 · 통화 · 금액)만 감사 기록에 남습니다.</p>
+      <p class="sub">손님 이름 · 예약번호 · 이메일 · 연락처 · 파일은 OPS에 저장하지 않습니다. 발행했다는 사실(객실 · 통화 · 금액)만 감사 기록에 남습니다.</p>
     </div>`;
   }
   function refreshTotal() { const t = document.getElementById("invTotal"); if (t && S.d) t.textContent = S.d.cur + " " + fmt(total(), S.d.cur); }
@@ -179,6 +191,7 @@
       ${R} .s8{font-size:8pt}${R} .s7{font-size:7pt}${R} .s9{font-size:9pt}${R} .s105{font-size:10.5pt}${R} .b{font-weight:700}
       ${R} .gh td{background:#D9D9D9;font-size:9pt}${R} table.wd td.c{text-align:center}
       ${R} .big{font-weight:700;font-size:10pt}${R} .big .ivn{font-weight:400}${R} .tp .tc{font-size:10.5pt}${R} .big p{margin:0;min-height:1.25em}${R} .big p.tp{display:flex;align-items:baseline}${R} .tp .tc{margin-left:auto}${R} .tp .ta{margin-left:12mm;margin-right:4mm;white-space:nowrap}
+      ${R} .brk{word-break:break-all}
       ${R} .ivnote{font-size:8pt}`;
   }
   const ymdS = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.replace(/-/g, "/") : String(iso || ""));
@@ -191,6 +204,9 @@
     const td = (n, h, sp, cls, rs) => `<td${n > 1 ? ` colspan="${n}"` : ""}${rs ? ` rowspan="${rs}"` : ""}${cls ? ` class="${cls}"` : ""} style="${bs(sp || "")}">${h || ""}</td>`;
     const tr = (twH, cells, cls) => `<tr${cls ? ` class="${cls}"` : ""}${twH ? ` style="height:${mm(twH)}"` : ""}>${cells}</tr>`;
     const Z = "T0L0B0R0", cv = v => ": " + esc(v), cvs = (v, c) => `: <span class="${c}">${esc(v)}</span>`;   // 콜론 10pt + 값 크기(Word run 크기 그대로)
+    // 긴 이메일 · 번호: 한 줄에 들어가게 글자만 줄이고(10 → 9 → 8pt), 그래도 길면 칸 안에서 줄바꿈(자르지 않음)
+    const fit = (v, a, b) => { v = String(v || "").trim(); return v.length > b ? "s8" : v.length > a ? "s9" : ""; };
+    const cvf = (v, a, b) => { const c = fit(v, a, b); return c ? cvs(String(v).trim(), c === "s8" ? "s8 brk" : c) : cv(String(v || "").trim()); };
     // 내역 큰 칸(6칸 폭) 안 단락 11개 — Word 순서 그대로(빈 단락 포함), 모두 굵게 10pt
     const P = ["", `<b>Guest Name : </b><span class="s105 ivn">${esc(D.name)}</span>`, "", `Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}`, `Room No. ${esc(rl.join(", "))}`, "", "", "", "",
       `<span>Total Amount:</span><span class="tc">${esc(D.cur)}</span><span class="ta">${esc(fmt(T, D.cur))}</span>`, ""].map((t, i) => `<p${i === 9 ? ' class="tp"' : ""}>${t}</p>`).join("");
@@ -206,7 +222,7 @@
       ${tr(375, td(2, "Account", "T0L12B0R0") + td(4, cv(D.account), Z) + td(1, "", Z) + td(1, "", Z) + td(2, "", "T0L0B0R12"))}
       ${tr(496, td(2, "Company", "T0L12B0R0") + td(4, cv(D.company), Z) + td(1, "", Z) + td(1, "Arrival", Z) + td(2, cv(ymdS(D.ci)), "T0L0B0R12"))}
       ${tr(497, td(2, "Address", "T0L12B0R0") + td(3, cvs(D.addr, "s9"), Z) + td(1, "", Z) + td(1, "", Z) + td(1, "Departure", Z) + td(2, cv(ymdS(D.co)), "T0L0B0R12"))}
-      ${tr(824, td(2, "E-Mail Address", "T0L12B0R0") + td(4, cv(D.email), Z) + td(1, "", Z) + td(1, "Contact No.", Z) + td(2, ": " + `<b>${esc(D.phone)}</b>`, "T0L0B0R12"))}
+      ${tr(824, td(2, "E-Mail Address", "T0L12B0R0") + td(4, cvf(D.email, 34, 38), Z) + td(1, "", Z) + td(1, "Contact No.", Z) + td(2, ": " + `<b${fit(D.phone, 14, 16) ? ` class="${fit(D.phone, 14, 16)}"` : ""}>${esc(String(D.phone || "").trim())}</b>`, "T0L0B0R12"))}
       ${tr(191, td(1, "Date", "T0L12B0R0") + td(2, "Description", Z) + td(1, "", Z) + td(1, "", Z) + td(1, "", Z) + td(2, "Amount", Z, "c") + td(1, "Reference", Z) + td(1, "", "T0L0B0R12"), "gh")}
       ${tr(296, td(1, "", "T0L12B0R0") + td(1, "", Z) + td(3, "", Z) + td(1, "", Z) + td(1, "", Z) + td(1, "", Z) + td(1, "", Z) + td(1, "", "T0L0B0R12"))}
       ${tr(4783, td(1, "", "T0L12B0R0") + td(1, "", Z) + td(6, P, Z, "big") + td(1, "", Z) + td(1, "", "T0L0B0R12"))}
@@ -382,7 +398,7 @@
 
   async function saveIssuer(form) {
     if (!owner() || !G.OPS_SET || !G.OPS_SET.save) return;
-    const I0 = issuer(), v = {}; if (I0.logo) v.logo = I0.logo; if (I0.gdoc) v.gdoc = I0.gdoc;   // 로고 · 연결 스위치는 이 칸들과 따로
+    const I0 = issuer(), v = {}; KEEP.forEach(k => { if (I0[k]) v[k] = I0[k]; });   // 로고 · 연결 스위치 · 옛 기본값은 이 칸들과 따로
     form.querySelectorAll("[data-sk]").forEach(e => { const t = String(e.value || "").trim(); if (t) v[e.dataset.sk] = t.slice(0, e.dataset.sk === "note" ? 400 : 120); });
     try { await G.OPS_SET.save({ invoice: v }); S.msg = "✓ 발행처 정보를 저장했습니다 — 모든 인보이스에 같이 쓰입니다."; S.setOpen = false; }
     catch (e) { S.msg = "발행처 정보를 저장하지 못했습니다: " + ((e && e.message) || e); }
@@ -405,7 +421,7 @@
     document.addEventListener("input", e => {
       if (!S.d || !e.target.closest || !e.target.closest("#invDlg")) return;
       const el = e.target;
-      if (el.dataset.ik) { S.d[el.dataset.ik] = el.value; return; }
+      if (el.dataset.ik) { S.d[el.dataset.ik] = el.value; if (el.dataset.ik === "email") { const w = document.getElementById("invMailW"); if (w) w.hidden = !mailOdd(el.value); } return; }
       if (el.dataset.lk) { const i = +el.closest("[data-li]").dataset.li; S.d.lines[i][el.dataset.lk] = el.value; if (el.dataset.lk === "amt") refreshTotal(); return; }
       if (el.id === "invPaste") S.d.paste = el.value;
     });

@@ -7825,12 +7825,12 @@
       <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1])).join("") : `<span class="w" style="display:inline">${r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : ""}없음</span>`}</span></div>${r.msgId ? `
       <div class="gl gmsg"><span class="gk">메신저</span><span class="gv" data-noi18n>${esc(r.msgKind || "")} · ${esc(r.msgId)}</span></div>` : ""}`}
       ${sr}
-      <button type="button" class="btn sm" data-gedit="${esc(id)}">메모 수정</button>${invBtn(id, sp, gs.qd)}</div>`;
+      <button type="button" class="btn sm" data-gedit="${esc(id)}">메모 수정</button>${invBtn(id, sp, gs.qd, !!dupLine)}</div>`;
   }
   // [web] 2026-12-15 [인보이스](결정 251~256, web/invoice.js): 이 방 · 이 날짜 예약자 정보로 채운 인보이스 창. 프론트 · 관리 · OWNER 개인 계정만(254)
-  function invBtn(id, sp, qd) {
+  function invBtn(id, sp, qd, dup) {
     const X = window.OPS_INV, M = boardM(), rm = M && M.rooms[id];
-    return X && X.btn ? X.btn(id, sp, { no: rm ? rm.no : "", type: (rm && rm.type) || "", date: st.rdate, qd: qd || st.rdate }) : "";
+    return X && X.btn ? X.btn(id, sp, { no: rm ? rm.no : "", type: (rm && rm.type) || "", date: st.rdate, qd: qd || st.rdate, dup: dup }) : "";
   }
   // [web] 2026-12-08 「최근 내 기록 [되돌리기]」 자리(web/mine.js가 채움). 서버 함수(0047)가 없거나 공용 계정이면 빈 글자
   const mineRoom = rid => { const M = boardM(), r = M && M.rooms[rid]; return r ? (multiB() && r.building ? r.building + " " : "") + r.no + "호" : ""; };

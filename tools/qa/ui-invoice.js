@@ -3,6 +3,7 @@
 //   ② 발행처 정보 · 금액이 비면 발행 막음 · OWNER가 발행처 정보 저장(설정 한 곳)
 //   ③ 결제 문구 붙여 넣기 → 금액 · 통화 자동(USD 1,234.50) · 원은 소수 없음(255)
 //   ④ PDF(인쇄) · Word 문서에 값 · 파일 이름에 손님 이름 없음(252) · 감사 기록 = 객실 · 통화 · 금액 · 형식만(253)
+//   ⑨ 손님 이메일 · 연락처(2026-12-26 대표 지시): 늘 보이는 칸 · 연락처 자동 · 빈칸은 빈 줄(숙소 값으로 대신 안 함) · 긴 값 안 잘림 · 저장 안 됨
 //   ⑤ 키핑 · 공용 PIN: [인보이스] 없음(254) · ⑥ 360 넘침 없음 · 이 기기 저장에 손님 값 없음
 // 이름 · 번호 · 발행처 값은 모두 지어낸 값이다. 서버 함수는 화면 안 가짜.
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
@@ -79,7 +80,7 @@ const FAKE = (o) => {
   const id15of = p => p.evaluate(() => { const e = [...document.querySelectorAll('[data-room]')].find(x => /1215$/.test(x.dataset.room)); return e ? e.dataset.room : 'main-1215'; });
   const inv = p => p.evaluate(() => { const d = document.getElementById('invDlg'); if (!d || !d.open) return null; const v = k => { const e = d.querySelector(`[data-ik="${k}"]`); return e ? e.value : null; };
     const W = d.getBoundingClientRect(); const over = [...d.querySelectorAll('*')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > W.right + 1 || r.left < W.left - 1); }).length;
-    return { name: v('name'), resNo: v('resNo'), ci: v('ci'), co: v('co'), no: v('rooms'), phone: v('phone'), desc: (d.querySelector('[data-lk="desc"]') || {}).value, amt: (d.querySelector('[data-lk="amt"]') || {}).value, cur: (d.querySelector('#invCur') || {}).value, total: (d.querySelector('#invTotal') || {}).textContent, txt: d.innerText, over }; });
+    return { name: v('name'), resNo: v('resNo'), ci: v('ci'), co: v('co'), no: v('rooms'), phone: v('phone'), email: v('email'), desc: (d.querySelector('[data-lk="desc"]') || {}).value, amt: (d.querySelector('[data-lk="amt"]') || {}).value, cur: (d.querySelector('#invCur') || {}).value, total: (d.querySelector('#invTotal') || {}).textContent, txt: d.innerText, over }; });
   const clickInv = async (p, id) => { await p.evaluate(x => { const b = document.querySelector(`#dlg [data-inv="${x}"]`); if (b) b.click(); }, id); await p.waitForTimeout(300); };
   { const { ctx, p } = await open('fo', {});
     await upload(p); const id = await id15of(p);
@@ -87,7 +88,7 @@ const FAKE = (o) => {
     const hasBtn = await p.evaluate(x => !!document.querySelector(`#dlg [data-inv="${x}"]`), id);
     rec('① 프론트 객실 창에 [인보이스]', hasBtn, '');
     await clickInv(p, id); const a = await inv(p);
-    rec('① 손님 이름 · 예약번호 · 입퇴실 · 호수 · 6박 자동 · Contact No.는 숙소 값(손님 번호 안 넣음)', !!a && a.name === NM[0] && a.resNo === RN[0] && a.ci === '2026-11-29' && a.co === '2026-12-05' && a.no === '1215' && a.phone === '' && /6 nights/.test(a.desc), a && JSON.stringify({ n: a.name, r: a.resNo, ci: a.ci, co: a.co, no: a.no, d: a.desc }));
+    rec('① 손님 이름 · 예약번호 · 입퇴실 · 호수 · 6박 자동 · 연락처 = 객실 창에 보이는 그 손님 번호', !!a && a.name === NM[0] && a.resNo === RN[0] && a.ci === '2026-11-29' && a.co === '2026-12-05' && a.no === '1215' && a.phone === '010-0000-1111' && a.email === '' && /6 nights/.test(a.desc), a && JSON.stringify({ n: a.name, r: a.resNo, ci: a.ci, co: a.co, no: a.no, d: a.desc }));
     await p.evaluate(() => { window.__out = []; window.print = () => { const b = document.getElementById('invPrint'); window.__out.push({ k: 'pdf', h: b ? b.innerHTML : '', sync: !!window.__inClick }); };   // 실제 IO.print 경로(인쇄 칸 + window.print)를 그대로 돈다
       // 실제 IO.save 경로: 파일 주소를 만들 때 Blob을 잡고, 링크 누름은 내려받기 대신 기록만
       const mk = URL.createObjectURL.bind(URL); URL.createObjectURL = b => { window.__blob = b; return mk(b); };
@@ -181,7 +182,7 @@ const FAKE = (o) => {
       window.print = () => { window.__printed = true; };
       HTMLAnchorElement.prototype.click = function () { if (this.download) window.__dl.push({ n: this.download, inDlg: !!this.closest('#invDlg') }); }; });
     await p.evaluate(() => { window.__guardRole = 'MG'; window.OPS.Auth = Object.assign({}, window.OPS.Auth, { owner: true }); });
-    await p.evaluate(() => window.OPS_SET.save({ invoice: { name: 'FAKE HOTEL PDF', addr: 'FAKE ADDR', ceo: 'FAKE CEO', bizNo: '000-00-00000', dContact: '000-0000-0000' } }));
+    await p.evaluate(() => window.OPS_SET.save({ invoice: { name: 'FAKE HOTEL PDF', addr: 'FAKE ADDR', ceo: 'FAKE CEO', bizNo: '000-00-00000', dContact: '000-0000-0000', dEmail: 'hotel@example.invalid' } }));
     // 로고 올리기(OWNER): 그림 1장 → 설정 invoice.logo(작게 줄인 그림) · 다른 발행처 칸은 그대로
     await roomWin(p, id); await p.waitForTimeout(300); await clickInv(p, id);
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGNgYGD4z8DAwMDAwAAADgYBAVd2Ae0AAAAASUVORK5CYII=', 'base64');
@@ -194,7 +195,7 @@ const FAKE = (o) => {
     const btn = await p.evaluate(() => [...document.querySelectorAll('#invDlg [data-invgo]')].map(b => b.dataset.invgo + ':' + b.textContent.trim()).join('|'));
     rec('⑧ 단추 = [PDF 저장] · [인쇄] · [Word 받기](원본 양식 연결은 기본 꺼짐)', btn === 'pdf:PDF 저장|print:인쇄|word:Word 받기', btn);
     const ph = await p.evaluate(() => document.querySelector('[data-ik="phone"]').value);
-    rec('⑧ Contact No. = 숙소 설정 값(000-0000-0000)', ph === '000-0000-0000', ph);
+    rec('⑧ 숙소 설정에 옛 기본값(dContact)이 있어도 연락처 = 손님 번호', ph === '010-0000-1111', ph);
     await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '150000'; e.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('[data-invgo="pdf"]').click(); });
     await p.waitForTimeout(500);
     const r = await p.evaluate(() => ({ cap: window.__cap, dl: window.__dl, opt: window.__pdfOpt, img: window.__img, printed: !!window.__printed, left: !!document.getElementById('invPdf'), msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '', notes: (window.__g.notes || []).slice() }));
@@ -224,10 +225,10 @@ const FAKE = (o) => {
     await roomWin(p, id); await p.waitForTimeout(300); await clickInv(p, id);
     const btn = await p.evaluate(() => [...document.querySelectorAll('#invDlg [data-invgo]')].map(b => b.dataset.invgo + ':' + b.textContent.trim()));
     rec('⑦ 주 단추 = 원본 양식 PDF · Word(화면 인쇄 예비 단추는 안 보임 · 발행처 설정 칸 없음)', btn.join('|') === 'gpdf:원본 양식 PDF 받기|gdocx:원본 양식 Word 받기' && !(await p.evaluate(() => !!document.getElementById('invSetForm'))), btn.join('|'));
-    await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '5236000'; e.dispatchEvent(new Event('input', { bubbles: true })); const r = document.querySelector('[data-ik="rooms"]'); r.value = '1215, 1216,1219'; r.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '5236000'; e.dispatchEvent(new Event('input', { bubbles: true })); const r = document.querySelector('[data-ik="rooms"]'); r.value = '1215, 1216,1219'; r.dispatchEvent(new Event('input', { bubbles: true })); const m = document.querySelector('[data-ik="email"]'); m.value = 'guest@example.invalid'; m.dispatchEvent(new Event('input', { bubbles: true })); });
     await p.evaluate(() => document.querySelector('[data-invgo="gpdf"]').click()); await p.waitForTimeout(400);
     const f1 = await p.evaluate(() => window.__fn.slice()), v = f1[0] && f1[0].body.v;
-    rec('⑦ 서버 함수에 보낸 값: 이름 · 예약번호 · 월/일 · 여러 객실(3 ROOM · 목록) · Total KRW 5,236,000 · 객실 · 날짜 · pdf', !!v && f1[0].n === 'invoice-make' && f1[0].body.room === id && f1[0].body.date === '2026-12-02' && f1[0].body.fmt === 'pdf' && v.GUEST === NM[0] && v.BOOKING === RN[0] && v.ARRIVAL === '11/29' && v.DEPARTURE === '12/05' && v.ROOMNO === '3 ROOM' && v.ROOMS === '1215,1216,1219' && v.TOTAL === 'KRW 5,236,000' && v.RES_NAME === NM[0], f1[0] && JSON.stringify(Object.assign({}, f1[0].body, { v: v && { ROOMNO: v.ROOMNO, ROOMS: v.ROOMS, TOTAL: v.TOTAL, ARRIVAL: v.ARRIVAL } })));
+    rec('⑦ 서버 함수에 보낸 값: 이름 · 예약번호 · 월/일 · 손님 이메일 · 연락처 · 여러 객실(3 ROOM · 목록) · Total KRW 5,236,000 · 객실 · 날짜 · pdf', !!v && f1[0].n === 'invoice-make' && f1[0].body.room === id && f1[0].body.date === '2026-12-02' && f1[0].body.fmt === 'pdf' && v.GUEST === NM[0] && v.BOOKING === RN[0] && v.ARRIVAL === '11/29' && v.DEPARTURE === '12/05' && v.ROOMNO === '3 ROOM' && v.ROOMS === '1215,1216,1219' && v.TOTAL === 'KRW 5,236,000' && v.RES_NAME === NM[0] && v.CONTACT === '010-0000-1111' && v.EMAIL === 'guest@example.invalid', f1[0] && JSON.stringify(Object.assign({}, f1[0].body, { v: v && { ROOMNO: v.ROOMNO, ROOMS: v.ROOMS, TOTAL: v.TOTAL, ARRIVAL: v.ARRIVAL } })));
     const g1 = await p.evaluate(() => ({ dl: (window.__dl || []).slice(), again: !!document.querySelector('#invDlg .invdl a[download]'), msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '', notes: (window.__g.notes || []).slice() }));
     rec('⑦ 받은 PDF 내려받기 + [다시 받기] 링크 + 다음 할 일 한 줄 + 감사 기록(객실 · 통화 · 금액 · pdf, 손님 값 없음)', g1.dl[0] === 'Invoice_X.pdf' && g1.again && /원본 양식 PDF를 받았습니다/.test(g1.msg) && g1.notes.length === 1 && g1.notes[0].p.fmt === 'pdf' && g1.notes[0].p.n === 5236000 && !JSON.stringify(g1.notes).includes(NM[0]), JSON.stringify(g1.dl) + ' ' + g1.msg);
     await p.evaluate(() => document.querySelector('[data-invgo="gdocx"]').click()); await p.waitForTimeout(400);
@@ -237,6 +238,58 @@ const FAKE = (o) => {
     await p.waitForTimeout(400);
     const f3 = await p.evaluate(() => ({ b: window.__fn[2] && window.__fn[2].body, btn: [...document.querySelectorAll('#invDlg [data-invgo]')].map(b => b.dataset.invgo), msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '' }));
     rec('⑦ 값을 고치면 새로 만듦(값 보냄) · 연결 꺼짐(off)이면 예비 [화면 인쇄] 단추로 바뀌고 이유 한 줄', f3.b && f3.b.v && !f3.b.fileId && f3.btn.join(',') === 'pdf,print,word' && /원본 양식 연결이 아직 준비되지 않았습니다/.test(f3.msg), JSON.stringify(f3.btn) + ' ' + f3.msg);
+    await ctx.close(); }
+  // ⑨ 손님 이메일 · 연락처
+  { const { ctx, p } = await open('fo', {});
+    await upload(p); const id = await id15of(p);
+    await p.evaluate(() => { window.__guardRole = 'MG'; window.OPS.Auth = Object.assign({}, window.OPS.Auth, { owner: true }); });
+    await p.evaluate(() => window.OPS_SET.save({ invoice: { name: 'FAKE HOTEL', addr: 'FAKE ADDR', ceo: 'FAKE CEO', bizNo: '000-00-00000', email: 'front@example.invalid', tel: '02-000-0000', dContact: '000-0000-0000', dEmail: 'hotel@example.invalid' } }));
+    await roomWin(p, id); await p.waitForTimeout(300); const rpc0 = await p.evaluate(() => window.__g.calls.length); await clickInv(p, id);
+    const f = await p.evaluate(() => { const q = k => document.querySelector(`#invDlg [data-ik="${k}"]`), lab = e => e.closest('label').childNodes[0].textContent.trim(), vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      return { lab: ['email', 'phone'].map(k => lab(q(k))), vis: ['email', 'phone'].every(k => vis(q(k)) && !q(k).closest('details')), n: document.querySelectorAll('#invDlg [data-ik="email"],#invDlg [data-ik="phone"]').length, h: ['email', 'phone'].map(k => Math.round(q(k).getBoundingClientRect().height)), opt: document.querySelector('#invDlg .invopt').textContent, set: [...document.querySelectorAll('#invSetForm [data-sk]')].map(e => e.dataset.sk) }; });
+    rec('⑨ 「손님 이메일」 · 「손님 연락처」가 접히지 않은 칸에 하나씩 · 숙소 쪽 칸에는 없음 · 390 높이 44 이상', f.vis && f.n === 2 && /손님 이메일/.test(f.lab[0]) && /손님 연락처/.test(f.lab[1]) && !/E-Mail|Contact/.test(f.opt) && f.h.every(x => x >= 44), JSON.stringify(f));
+    rec('⑨ 연락처를 채우려고 새로 읽지 않음(인보이스를 열 때 서버 부름 0)', (await p.evaluate(() => window.__g.calls.length)) === rpc0, '');
+    // 발행처 정보를 다시 저장해도 옛 기본값은 지워지지 않음(칸만 뺌)
+    await p.evaluate(() => { document.querySelector('#invDlg .invset').open = true; document.querySelector('#invSetForm button[type=submit]').click(); }); await p.waitForTimeout(400);
+    const kept = await p.evaluate(() => { const i = window.OPS_SET.get().invoice; return [i.dContact, i.dEmail, i.name].join('|'); });
+    rec('⑨ 발행처 설정: 옛 E-Mail · Contact No. 기본값 칸은 없고, 다시 저장해도 저장된 값은 그대로', !f.set.includes('dEmail') && !f.set.includes('dContact') && kept === '000-0000-0000|hotel@example.invalid|FAKE HOTEL', kept);
+    const type = (k, v) => p.evaluate(([k, v]) => { const e = document.querySelector(`#invDlg [data-ik="${k}"]`); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, [k, v]);
+    const warn = () => p.evaluate(() => { const w = document.getElementById('invMailW'); return !!w && w.getBoundingClientRect().height > 0; });
+    const w0 = await warn(); await type('email', 'guest@@example'); const w1 = await warn(); await type('email', 'first.last+tag@mail.example.co.kr'); const w2 = await warn();
+    rec('⑨ 이메일 꼴이 이상할 때만 노란 한 줄(비었거나 맞으면 없음)', !w0 && w1 && !w2, [w0, w1, w2].join());
+    await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '150000'; e.dispatchEvent(new Event('input', { bubbles: true })); window.__pr = 0; window.print = () => { window.__pr++; }; });
+    const cells = async () => { await p.evaluate(() => document.querySelector('[data-invgo="print"]').click()); await p.waitForTimeout(150); await p.emulateMedia({ media: 'print' });
+      const o = await p.evaluate(() => { const t = document.querySelector('#invPrint table.wd'), row = [...t.rows].find(r => r.cells[0].textContent === 'E-Mail Address'), T = t.getBoundingClientRect();
+        const c = [row.cells[1], row.cells[4]].map(td => { const R = td.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(td); const b = [...g.getClientRects()]; return { t: td.textContent, inX: b.every(x => x.left >= R.left - .5 && x.right <= R.right + .5), inY: b.every(x => x.bottom <= R.bottom + .5), lines: new Set(b.map(x => Math.round(x.bottom / 6))).size }; });
+        return { c, lab: row.cells[3].textContent, h: Math.round(T.height), all: document.getElementById('invPrint').textContent, n: window.__pr }; });
+      await p.emulateMedia({ media: 'screen' }); return o; };
+    await type('email', 'guest@@example'); const odd = await cells();
+    rec('⑨ 이상한 이메일도 막지 않음(인쇄됨)', odd.n === 1 && odd.c[0].t === ': guest@@example', odd.c[0].t);
+    await type('email', ''); await type('phone', ''); const e0 = await cells();
+    rec('⑨ 비우면 빈 줄 — 숙소 옛 기본값으로 대신하지 않음 · 숙소 이메일 · 전화는 머리에 그대로', e0.c[0].t === ': ' && e0.c[1].t === ': ' && !/hotel@example|000-0000-0000/.test(e0.all) && /front@example\.invalid/.test(e0.all) && /02-000-0000/.test(e0.all), JSON.stringify(e0.c.map(x => x.t)));
+    const LM = 'averylongfirstname.averylonglastname+hotelbooking2026@international-mail.example.invalid', LP = '+000 (00) 0000-0000-0000 ext. 0000';
+    await type('email', LM); await type('phone', LP); const lg = await cells();
+    rec('⑨ 긴 이메일 · 국가번호 번호: 자르지 않고 칸 안에 다 들어감 · 문서 높이 그대로', lg.c[0].t === ': ' + LM && lg.c[1].t === ': ' + LP && lg.c.every(x => x.inX && x.inY) && lg.h === e0.h && lg.lab === 'Contact No.', JSON.stringify([lg.c.map(x => [x.inX, x.inY, x.lines]), lg.h, e0.h]));
+    await type('phone', '+82 10-0000-1111'); const one = await cells();
+    rec('⑨ 국가번호 있는 보통 번호는 한 줄', one.c[1].lines === 1 && one.c[1].inX, JSON.stringify(one.c[1]));
+    // 저장 안 됨: 이 기기 · 서버 부름 · 감사 기록 · 파일 이름
+    await type('phone', LP);
+    const sv = await p.evaluate(([m, t]) => { HTMLAnchorElement.prototype.click = function () { if (this.download) window.__fn1 = this.download; }; document.querySelector('[data-invgo="word"]').click();
+      const L = []; for (let i = 0; i < localStorage.length; i++) L.push(localStorage.getItem(localStorage.key(i))); for (let i = 0; i < sessionStorage.length; i++) L.push(sessionStorage.getItem(sessionStorage.key(i)));
+      const has = s => s.includes(m) || s.includes(t); return { ls: has(L.join('\n')), rpc: has(JSON.stringify(window.__g.calls)), note: JSON.stringify(window.__g.notes || []), nN: (window.__g.notes || []).length, file: window.__fn1, doc: window.OPS_INV.docHtml(true) }; }, [LM, LP]);
+    rec('⑨ 이메일 · 연락처는 이 기기 저장 · 서버 부름 · 감사 기록 · 파일 이름에 없음(Word 문서에만)', !sv.ls && !sv.rpc && sv.nN > 0 && !sv.note.includes(LM) && !sv.note.includes(LP) && sv.file === 'Invoice_1215_20261129.doc' && sv.doc.includes(LM) && sv.doc.includes(LP), sv.file + ' ' + sv.nN);
+    for (const w of [390, 360]) { await p.setViewportSize({ width: w, height: 780 }); await p.waitForTimeout(150); const s = await inv(p); rec(`⑨ ${w}: 긴 값이 있어도 창 넘침 0`, s.over === 0, s.over); }
+    // 다른 손님 값은 쓰지 않음 · 손님 줄이 여러 건이면 빈칸 · 번호가 없으면 메신저
+    const re = async (chg, row) => { await p.evaluate(() => document.querySelector('[data-invclose]').click()); await p.evaluate(([x, c, row]) => { const b = document.querySelector(`#dlg [data-inv="${x}"]`).cloneNode(true); Object.assign(b.dataset, c); b.id = 'tmpInv'; document.getElementById('dlg').appendChild(b);
+      const G = window.OPS.Guest, k = G.peek; if (row) G.peek = (...a) => { const o = k(...a); return Object.assign({}, o, { row: Object.assign({}, o.row, row) }); }; b.click(); G.peek = k; b.remove(); }, [id, chg, row || null]); await p.waitForTimeout(200); return inv(p); };
+    const o1 = await re({ ci: '2026-12-01' }), o2 = await re({ dup: '1' }), o3 = await re({}, { phone1: null, phone2: null, msgId: 'fake_id01', msgKind: '라인' }), o4 = await re({}, { phone1: null, phone2: null });
+    rec('⑨ 입실일이 다른 손님 = 빈칸 · 손님 줄이 여러 건 = 빈칸 · 번호 없으면 메신저(LINE 아이디) · 둘 다 없으면 빈칸', o1.phone === '' && o1.name === '' && o2.phone === '' && o2.name === '' && o2.resNo === '' && !/손님 줄이 여러 건/.test(o3.txt) && o3.phone === 'LINE fake_id01' && o4.phone === '', JSON.stringify([o1.phone, o2.phone, o3.phone, o4.phone]));
+    // 손님 줄이 여러 건: 진짜 객실 창 단추까지(현황판 자료에 dup을 넣음)
+    await p.evaluate(() => { document.querySelector('[data-invclose]').click(); const G = window.OPS.Guest, B = G.board; G.board = d => { const o = B.call(G, d) || {}; const m = new Proxy(o.map || {}, { get: (t, k) => Object.assign({ name: 'X' }, t[k], { dup: { in: 1, out: 1 } }) }); return Object.assign({}, o, { map: m }); }; });
+    await roomWin(p, id); await p.waitForTimeout(300); await clickInv(p, id); const d1 = await inv(p);
+    rec('⑨ 손님 줄이 여러 건: 이름 · 예약번호 · 연락처 빈칸 + 안내 한 줄 · 숙박 날짜(예약표) · 호수는 그대로', !!d1 && d1.name === '' && d1.resNo === '' && d1.phone === '' && d1.ci === '2026-11-29' && d1.co === '2026-12-05' && d1.no === '1215' && /손님 줄이 여러 건 — 이름과 예약번호를 직접 넣으세요/.test(d1.txt) && d1.over === 0, d1 && JSON.stringify([d1.name, d1.resNo, d1.phone, d1.ci, d1.co, d1.no]));
+    await type('phone', ''); await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '1000'; e.dispatchEvent(new Event('input', { bubbles: true })); window.__pr = 0; document.querySelector('[data-invgo="print"]').click(); });
+    const d2 = await inv(p); rec('⑨ 손님 줄이 여러 건 · 이름을 안 넣으면 발행 막음', (await p.evaluate(() => window.__pr)) === 0 && /먼저 채워 주세요: 손님 이름/.test(d2.txt), '');
     await ctx.close(); }
   for (const [tag, auth] of [['pin', { kind: 'legacy' }], ['hk', { dept: 'HK', allowed: ['HK'], uid: 'u-hk', name: '시험키' }]]) {
     const { ctx, p } = await open('fo', {}); await upload(p); await p.evaluate(a => { window.OPS.Auth = Object.assign({}, window.OPS.Auth, a); if (window.OPS.Guest.clear) window.OPS.Guest.clear(); }, auth);

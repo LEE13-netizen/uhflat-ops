@@ -55,7 +55,7 @@ function world(o) {
     if (o.google) { const r = o.google(W, du, meth, body); if (r) return res(r[0], r[1]); }
     if (/drive\/v3\/files\?/.test(url)) {
       const qs = /[?&]q=([^&]*)/.exec(url), s = decodeURIComponent(qs[1]), names = [...s.matchAll(/name = '([^']+)'/g)].map(x => x[1]), has = [...s.matchAll(/name contains '([^']+)'/g)].map(x => x[1]), dir = /folder/.test(s);
-      return res(200, { files: Object.entries(F).filter(([, f]) => !f.trashed && !!f.dir === dir && (names.includes(f.name) || has.some(h => f.name.includes(h)))).map(([id, f]) => ({ id, name: f.name, parents: f.parents, createdTime: f.createdTime, modifiedTime: 'm' })) });
+      return res(200, { files: Object.entries(F).filter(([, f]) => !f.trashed && !!f.dir === dir && (names.includes(f.name) || has.some(h => f.name.includes(h)))).map(([id, f]) => ({ id, name: f.name, parents: f.parents, createdTime: f.createdTime, modifiedTime: f.modifiedTime || 'm' })) });
     }
     if ((m = /drive\/v3\/files\/([^/?]+)\/copy/.exec(url))) { const id = 'NEW' + (++seq) + 'x'.repeat(20); F[id] = { name: body.name, parents: body.parents, createdTime: new Date(W.now).toISOString(), tabs: clone(F[m[1]].tabs), made: 1 }; W.last = id; return res(200, { id }); }
     if ((m = /drive\/v3\/files\/([^/?]+)\?/.exec(url))) { if (meth === 'patch') { Object.assign(F[m[1]], body); return res(200, {}); } return res(200, { parents: (F[m[1]] || {}).parents || [] }); }
@@ -68,7 +68,7 @@ function world(o) {
       if (/pixelSize/.test(du)) { if (o.fmtFail) return res(500, {}); const by = {}; [...du.matchAll(/ranges=([^&]+)/g)].forEach(x => { const g = parse(x[1]), t = T[g.t], rows = []; for (let r = g.r1; r <= g.r2; r++) { const vs = []; for (let c = g.c1; c <= g.c2; c++) { const f = (t.f || {})[colL(c) + r]; vs.push(f ? { userEnteredFormat: clone(f) } : {}); } rows.push({ values: vs }); } by[g.t] = { properties: { title: g.t }, data: [{ rowData: rows, rowMetadata: rows.map((_, i) => ({ pixelSize: (t.h || {})[g.r1 + i] || 21 })) }] }; }); return res(200, { sheets: Object.values(by) }); }
       if (/:batchUpdate/.test(url)) { for (const r of body.requests) { const op = Object.keys(r)[0], x = r[op], g = x.range || (x.filter && x.filter.range) || {}, t = Object.values(T).find(z => z.id === (x.dimensions ? x.dimensions.sheetId : g.sheetId !== undefined ? g.sheetId : x.sheetId)); if (!t || !grid(t, g)) return res(400, {});
         if (op === 'repeatCell' && /background/.test(x.fields)) t.bg = {};
-        if (op === 'repeatCell' && /fontSize|Alignment|wrapStrategy/.test(x.fields)) { t.f = t.f || {}; const uf = x.cell.userEnteredFormat; for (let r = g.startRowIndex + 1; r <= g.endRowIndex; r++) for (let c = g.startColumnIndex + 1; c <= g.endColumnIndex; c++) { const k = colL(c) + r, z = t.f[k] = t.f[k] || {}; x.fields.split(',').forEach(q => { const w = q.split('.').slice(1); if (w.length === 2) (z.textFormat = z.textFormat || {})[w[1]] = uf.textFormat[w[1]]; else z[w[0]] = uf[w[0]]; }); } }
+        if (op === 'repeatCell' && /fontSize|Alignment|wrapStrategy/.test(x.fields)) { t.f = t.f || {}; const uf = x.cell.userEnteredFormat; for (let r = g.startRowIndex + 1; r <= g.endRowIndex; r++) for (let c = g.startColumnIndex + 1; c <= g.endColumnIndex; c++) { const k = colL(c) + r, z = t.f[k] = t.f[k] || {}; x.fields.split(',').forEach(q => { const w = q.split('.').slice(1); if (w.length === 2) { const T = z.textFormat = z.textFormat || {}, v = (uf.textFormat || {})[w[1]]; if (v === undefined) delete T[w[1]]; else T[w[1]] = v; } else if (uf[w[0]] === undefined) delete z[w[0]]; else z[w[0]] = uf[w[0]]; }); } }
         if (op === 'autoResizeDimensions') { if (o.fitFail) return res(400, {}); const d = x.dimensions, tt = Object.values(T).find(z => z.id === d.sheetId); for (let r = d.startIndex + 1; r <= d.endIndex; r++) delete (tt.h || {})[r]; continue; }
         if (op === 'updateDimensionProperties') t.hid = {}; if (op === 'clearBasicFilter') t.filter = null; if (op === 'setBasicFilter') t.filter = x.filter;
         if (op === 'updateCells') x.rows.forEach((row, i) => row.values.forEach((c, j) => { const b = c.userEnteredFormat.backgroundColor; if (b) t.bg[colL(g.startColumnIndex + 1 + j) + (g.startRowIndex + 1 + i)] = [b.red, b.green, b.blue].map(n => Math.round(n * 255)).join(','); })); } return res(200, {}); }
@@ -82,6 +82,7 @@ function world(o) {
     if (b.step === 'makeq') return { status: 'ok', want: W.marks.length ? (W.marks[W.marks.length - 1].status === 'retry' ? o.want : '') : o.want, real: o.real, date };
     if (b.step === 'make') { const y = b.yfiles[0]; return { status: 'go', real: true, date, name: MK.fileNameOf(date), template: y.id, folder: y.parents[0], serial: MK.serialOf(date), writes: MK.writePlan(o.rows), main: o.rows.main.length, annex: o.rows.annex.length, carried: 1, resv_at: 'x' }; }
     if (b.step === 'made') { W.marks.push({ status: 'made', msg: MK.madeMsg(b.fid, b.chk), main: b.main, annex: b.annex }); return { status: 'ok', held: false }; }
+    if (b.step === 'file') return { status: 'nochange' };
     if (b.step === 'makefail') { const p = MK.failOf(b.code, b.n); W.marks.push(p); return { status: 'ok', held: p.status === 'held' }; }
     return { status: 'plan', q: 'x', fields: 'x' };
   }
@@ -90,7 +91,7 @@ function world(o) {
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, ScriptApp: { getOAuthToken: () => 'g' }, Utilities: {}, console: { log: x => log.push(String(x)), error: x => log.push(String(x)) },
     Date: class extends Date { constructor(...a) { super(...(a.length ? a : [W.now])); } static now() { return W.now; } },
     UrlFetchApp: { fetch: (url, q) => /supabase\.co/.test(url) ? (r => res(r.code || 200, r))(server(JSON.parse(q.payload))) : google(url, q || {}) } };
-  const api = new Function(...Object.keys(env), '__stays', src + '\nresvStays_ = function () { return __stays; };\nreturn { sync, makeTry, fixedOf_, fixedSusp_, makeTick_, api11: { naContact_, makeContact_ } };')(...Object.values(env), o.stays);
+  const api = new Function(...Object.keys(env), '__stays', src + '\nresvStays_ = function () { return __stays; };\nreturn { sync, makeTry, fixedOf_, fixedSusp_, makeTick_, PAINT, api11: { naContact_, makeContact_ } };')(...Object.values(env), o.stays);
   W.tick = () => api.makeTick_(props.SYNC_SECRET); return Object.assign(W, api);
 }
 const asks = W => W.ops.filter(b => b.step === 'makeq').length;
@@ -219,12 +220,39 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   const w = world({ files }), y0 = JSON.stringify(w.F.Y1); w.tick(); const t = live(w, '1225 청소표').find(([id]) => id !== 'OLD')[1].tabs, m = t[M], a = t[A], all = (T, L, n) => Array.from({ length: n }, (_, i) => T.f[L + (13 + i)]);
   ok('BCDEFGH'.split('').every(L => all(m, L, 6).every(f => f && f.textFormat.fontSize === 14 && f.horizontalAlignment === 'CENTER' && f.textFormat.bold && f.textFormat.fontFamily === 'Calibri')), '⑩ 본관 B~H: 만든 줄 모두 글자 14 · 가운데(전날 빈칸이던 청소기준 자리 · 전날보다 늘어난 줄 포함)', JSON.stringify(all(m, 'C', 6)));
   ok(all(m, 'I', 6).every(f => f.horizontalAlignment === 'LEFT' && f.wrapStrategy === 'WRAP') && all(m, 'O', 6).every(f => f.horizontalAlignment === 'CENTER') && all(a, 'H', 5).every(f => f.horizontalAlignment === 'LEFT'), '⑩ 메모 = 왼쪽 · 줄바꿈, 섞여 있던 발송확인 = 많은 쪽 하나로, 신관 비고도');
-  ok(a.f.K13.textFormat.fontSize === 9 && !(a.f.K14 || {}).textFormat, '⑩ 직접 정해 둔 줄이 넷 중 하나보다 적은 칸은 건드리지 않음(혼자 다른 값이 번지지 않음)');
+  ok(all(a, 'K', 5).every(f => !f || (!f.horizontalAlignment && !f.verticalAlignment && !Object.keys(f.textFormat || {}).length)), '⑩ 한 줄만 정해 둔 칸은 모두 기본 서식으로(혼자 다른 크기가 남지도 번지지도 않음)', JSON.stringify(all(a, 'K', 5)));
   ok(!Object.keys(m.h).length && !Object.keys(a.h).length, '⑩ 혼자 높던 줄은 내용에 맞춤으로 되돌림', JSON.stringify([m.h, a.h]));
   ok(JSON.stringify(w.F.Y1) === y0 && w.writes.every(x => !/spreadsheets\/Y1/.test(x)), '⑩ 전날 표의 서식 · 높이는 그대로(읽기만)');
   const y = world({ files }); y.makeTry(); ok(/서식 어긋난 칸 0 · 전날 혼자 높던 줄 3\(내용에 맞춤 200\) · 지금 높이 다른 줄 0/.test(y.log.slice(-1)[0]), '⑩ 맞춰 보기: 다시 읽어 서식 어긋난 칸 · 높이 다른 줄을 셈', y.log.slice(-1)[0].split('\n').slice(-2)[0]);
   const ff = world({ files, fitFail: 1 }); ff.makeTry(); ok(/내용에 맞춤 400\) · 지금 높이 다른 줄 3\(본관 15행 66px, 신관 14행 66px, 신관 17행 40px\)/.test(ff.log.slice(-1)[0]), '⑩ 높이 맞춤이 거절돼도 표는 만들고, 남은 줄을 알림', ff.log.slice(-1)[0].split('\n').slice(-2)[0]);
   const nf = world({ files, fmtFail: 1 }); ok(/만듦\(.*서식 못 맞춤/.test(nf.tick()) && live(nf, '1225 청소표').length === 2, '⑩ 서식을 못 읽어도 표는 만들고 "서식 못 맞춤"을 남김'); }
+
+// 신관 담당 칸(12/26 실제: 137줄 중 33줄만 14 굵게, 나머지는 기본 10) — 정해 둔 줄이 넷 중 하나가 안 돼도 하나로 맞춤
+{ const files = F => { const a = F.Y1.tabs[A]; a.f = {}; for (let i = 0; i < 20; i++) { a.v['D' + (13 + i)] = 301 + i; a.v['G' + (13 + i)] = '재실청소'; a.f['J' + (13 + i)] = i % 5 ? { verticalAlignment: 'BOTTOM', textFormat: { fontFamily: 'Arial' } } : { horizontalAlignment: 'CENTER', verticalAlignment: 'MIDDLE', textFormat: { fontSize: 14, bold: true, fontFamily: 'Calibri' } }; } };
+  const w = world({ files }); w.makeTry(); const a = w.F[w.last].tabs[A], f = [13, 14, 15, 16, 17].map(r => { const z = a.f['J' + r], x = z.textFormat || {}; return [x.fontSize, x.bold, x.fontFamily, z.horizontalAlignment, z.verticalAlignment].join(' '); });
+  ok(f.every(x => x === '14 true Calibri CENTER MIDDLE') && /서식 어긋난 칸 0/.test(w.log.slice(-1)[0]), '⑩ 20줄 중 4줄만 크기를 정해 둔 칸도 14 · 굵게 하나로', f.join(' / ')); }
+// 확인 기능이 모든 칸을 셈(12/26: 드문 서식 칸은 세지 않아 "0"으로 나왔음) — 지우기가 듣지 않은 것처럼 만들어 신관 K칸 1을 보고하는지
+{ const files = F => { F.Y1.tabs[A].f = { K13: { textFormat: { fontSize: 9 } } }; F.Y1.tabs[A].h = { 14: 66 }; }, w = world({ files, google: (x, u, me, bd) => { if (me === 'post' && /:batchUpdate/.test(u) && /autoResize/.test(JSON.stringify(bd))) x.F[x.last].tabs[A].f.K13 = { textFormat: { fontSize: 9 } }; } });
+  w.makeTry(); ok(/서식 어긋난 칸 신관 K칸 1 ·/.test(w.log.slice(-1)[0]), '⑩ 맞춰 보기: 드물게 정해 둔 칸도 셈', w.log.slice(-1)[0].split('\n').slice(-2)[0]); }
+// 연락수단 색 = 화면 · na/와 같은 표(12/26 「트립」 한 칸이 색 없이 나옴)
+{ const hex = c => '#' + [c.red, c.green, c.blue].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('').toUpperCase(), tb = f => eval('(' + /const CONTACT_BG = (\{[^}]*\})/.exec(fs.readFileSync(path.join(ROOT, f), 'utf8'))[1] + ')');
+  const mine = Object.fromEntries(Object.entries(world().PAINT.via).map(([k, c]) => [k, hex(c)])), so = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+  ok(so(mine) === so(tb('web/ct-make.js')) && so(mine) === so(tb('na/index.html')), '연락수단 색표가 화면 · na/와 같음(트립 · 익스피디아 · 부킹 · 에어비엔비 · 이메일 포함)', so(mine)); }
+
+// ---- ⑫ 만들기 직전에 전날 표를 한 번 더 OPS로(2026-12-26: 마지막 정시 연동 21시대 뒤에 적은 전체재실 「완료」가 빠짐) ----
+{ const RG = { head: ["'청소표(본관)'!A12:R12"], data: ["'청소표(본관)'!F13:J17"] }, need = (w, b) => b.step === 'file' ? { status: 'need', fileId: b.files[0].id, ranges: RG } : b.step === 'data' ? { status: 'ok' } : null, made = w => w.marks.length === 1 && w.marks[0].status === 'made' && live(w, '1225 청소표').length === 2, late = w => MK.readMade(w.marks[0].msg).r;
+  const get = (w, u) => /values:batchGet/.test(u) && /F13:J17/.test(u) ? [200, { valueRanges: [{ values: [['호수']] }, { values: [[1203, 'x']] }] }] : null;
+  const w = world({ server: need, google: get }), y0 = JSON.stringify(w.F.Y1), line = w.tick(), st = w.ops.map(b => b.step).join();
+  ok(st === 'makeq,file,data,make,made' && w.ops[1].files.length === 1 && w.ops[1].files[0].id === 'Y1' && w.ops[2].values.length === 2 && made(w) && !late(w) && /전날 표 다시 읽음/.test(line) && JSON.stringify(w.F.Y1) === y0, '⑫ 순서: 묻기 → 전날 표 보내기(서버가 정한 칸만) → 만들기. 전날 표는 그대로', st + ' ' + line);
+  const nc = world(); nc.tick(); ok(nc.ops.map(b => b.step).join() === 'makeq,file,make,made' && !late(nc), '⑫ 마지막 연동 뒤 바뀐 것이 없으면 서버에 한 번만 더 물음(시트를 읽지 않음)');
+  [['구글이 읽기를 거절', { server: need, google: (x, u) => /values:batchGet/.test(u) && /F13:J17/.test(u) ? [500, { error: {} }] : null }], ['서버가 반영을 거절', { server: (x, b) => b.step === 'file' ? { status: 'fail', code: 'shrunk' } : null }], ['서버 오류 500', { server: (x, b) => b.step === 'file' ? { code: 500 } : null }]].forEach(([nm, o]) => { const f = world(o), l = f.tick();
+    ok(made(f) && late(f) && /다시 못 읽음/.test(l) && !f.ops.some(b => b.step === 'fail'), `⑫ ${nm} → 마지막 연동 값으로 만들고 표시(연동 실패로는 알리지 않음)`, l + JSON.stringify(f.marks)); });
+  const CORE = require(path.join(ROOT, 'supabase/functions/_shared/clean-sync-core.js')), pick = t => CORE.pickFile([{ id: 'Y1', name: '1224 청소표', createdTime: '2026-12-23T18:16:00Z' }], K(t));
+  ok(pick('2026-12-24T23:05:00').ok && pick('2026-12-25T00:35:00').ok && !pick('2026-12-25T03:05:00').ok, '⑫ 서버(clean-sync-core)는 02시까지 전날 표를 받음 — 그 뒤에는 보내지 않음');
+  const early = world({ now: '2026-12-25T00:35:00' }); early.tick(); ok(early.ops.some(b => b.step === 'file') && made(early), '⑫ 00:35에 누름 → 다시 읽음');
+  const n3 = world({ now: '2026-12-25T03:05:00', google: (x, u) => null }); n3.tick(); ok(!n3.ops.some(b => b.step === 'file') && made(n3) && !late(n3), '⑫ 03:05에 누름 → 서버를 헛부르지 않음(연동 실패 경고 없음)');
+  const n4 = world({ now: '2026-12-25T03:05:00', files: F => { F.Y1.modifiedTime = '2026-12-24T17:30:00Z'; } }); n4.tick(); ok(made(n4) && late(n4), '⑫ 02:30에 고친 표를 03:05에 → 만들고 "다시 못 읽음" 표시');
+  const tr = world({ server: need, google: get }); tr.makeTry(); ok(tr.ops.some(b => b.step === 'data') && /전날 표 다시 읽음/.test(tr.log.slice(-1)[0]) && !tr.marks.length, '⑫ 연습(makeTry)도 같은 길로 확인'); }
 
 // ---- ⑪ 연락처 해석 = 야간 검수 na/(결정 446). 규칙 글이 원본과 글자까지 같고, 여러 꼴의 메모에서 na/와 같은 결과 ----
 { const sdb = fs.readFileSync(path.join(ROOT, 'js/settle/sdb.js'), 'utf8'), na = fs.readFileSync(path.join(ROOT, 'na/index.html'), 'utf8'), re = (t, n) => (new RegExp('^(?:const|var) ' + n + ' = (/.*);$', 'm').exec(t) || [])[1];

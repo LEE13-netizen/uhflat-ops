@@ -335,5 +335,24 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
     Deno.env.delete("CLEAN_MAKE_BUTTON"); q = await post({ step: "switch" }, me); ok(q.on === false, "비밀 없음 → on: false"); Deno.env.set("CLEAN_MAKE_BUTTON", "off"); q = await post({ step: "switch" }, me); ok(q.on === false, "비밀 = off → on: false"); Deno.env.delete("CLEAN_MAKE_BUTTON"); }
 }
 
+// 14) 매일 밤 OPS 완료 → 그날 청소표 완료 칸(대표 결정 506 = 가): 스위치 CLEAN_LEDGER 기본 꺼짐 · 자료 = 동별 호수와 종류뿐 · 결과는 서버 기록에 건수 · 호수만
+{ const kd = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), nm = kd.slice(5, 7) + kd.slice(8, 10) + " 청소표", iso = new Date().toISOString();
+  const lf = { id: "LED1", name: nm, createdTime: iso, modifiedTime: iso, parents: ["M12"] }, args = (x: any = {}) => Object.assign({ step: "ledger", date: kd, files: [lf], chains: { LED1: ["M12", "ROOT"] } }, x);
+  const rpc0 = calls.length; let q = await post({ step: "ledger", date: kd }); ok(q.mode === "off" && calls.length === rpc0, "506: 비밀 없음 → 꺼짐(DB도 안 부름)");
+  q = await post(args()); ok(q.mode === "off" && !q.done && !q.fileId, "506: 꺼져 있으면 파일을 보내도 자료를 주지 않음");
+  const kS = MKS.svc, kP = MKS.prop, rec = (id: string, kind?: string) => ({ id, data: { done: kind ? { kind, by: "가짜이름" } : { by: "가짜이름" } } });
+  MKS.prop = { buildings: [{ id: "B1", name: "본관" }, { id: "B2", name: "신관" }], rooms: { "B1-1203": { b: "B1", no: "1203" }, "B2-307": { b: "B2", no: 307 }, "B2-308": { b: "B2", no: 308 } } };
+  MKS.svc = [rec(kd + "__B1-1203", "재실청소"), rec(kd + "__B2-307", "객실청소"), rec(kd + "__B2-308"), rec(DAY(kd, -1) + "__B2-308", "전체재실")];
+  Deno.env.set("CLEAN_LEDGER", "dry"); q = await post(args()); const flat = JSON.stringify(q);
+  ok(q.status === "go" && q.mode === "dry" && q.fileId === "LED1" && JSON.stringify(q.done) === '{"main":{"1203":"재실청소"},"annex":{"307":"객실청소"}}' && !/가짜이름/.test(flat), "506: dry → 그날 완료를 동 · 호수 · 종류로만(종류 없는 완료 · 전날 완료는 뺌, 누른 사람 이름 없음): " + flat.slice(0, 160));
+  q = await post(args({ date: "2026-01-02" })); ok(q._status === 400, "506: 오늘 · 어제가 아닌 날짜 → 거절");
+  q = await post(args({ chains: { LED1: ["ELSE"] } })); ok(q.status === "held" && q.code === "nofile", "506: 정해 둔 폴더 밖 파일 → 멈춤");
+  inputFail = true; q = await post(args()); inputFail = false; ok(q.status === "retry" && q.code === "db", "506: 자료를 못 읽음 → 다시");
+  Deno.env.delete("CLEAN_LEDGER"); q = await post(args({ try: true })); ok(q.status === "go" && q.mode === "try", "506: 복사본 연습은 스위치와 상관없이 자료만");
+  MKS.svc = kS; MKS.prop = kP;
+  const L0 = console.log, out: string[] = []; console.log = (x: any) => { out.push(String(x)); }; q = await post({ step: "ledgered", date: kd, mode: "on", when: "pm", code: "ok", rows: 5, wrote: ["m1203", "가짜이름"], text: ["n307"], memo: "가짜 글" }); console.log = L0;
+  ok(q.status === "ok" && out.some(x => /"wrote":1/.test(x) && /m1203/.test(x)) && !/가짜/.test(out.join()), "506: 결과 기록 = 건수 · 호수만, 다른 글자는 버림");
+  const r401 = await post(args(), { "x-sync-secret": "wrong" }); ok(r401._status === 401 && Object.keys(r401).length === 2, "506: 비밀이 틀리면 401"); }
+
 console.log(fail ? "0041 서버 함수 연습 실행: 실패 " + fail : "0041 서버 함수 연습 실행: 통과");
 Deno.exit(fail ? 1 : 0);

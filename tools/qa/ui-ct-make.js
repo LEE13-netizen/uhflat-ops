@@ -15,7 +15,7 @@ const seed = page => page.evaluate(([D, T]) => {
   const days = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}'), rooms = {}, sheet = {};
   a.forEach((id, i) => { rooms[id] = { stay: i ? '연박' : '퇴실', clean: K[i], day: i + 1 }; sheet[id] = '재실청소'; });
   n.forEach((id, i) => { rooms[id] = { stay: '연박', clean: i ? '재실청소' : '전체재실', day: 2 }; sheet[id] = '재실청소'; });
-  days[T] = { id: T, rooms }; days[D] = Object.assign({}, days[D] || {}, { cleanSheet: sheet });
+  days[T] = { id: T, rooms }; days[D] = Object.assign({}, days[D] || {}, { cleanSheet: sheet }); { const a = Object.keys(rooms).filter(id => +rooms[id].day === 2 && id.startsWith('main'))[0]; days[D].rooms = Object.assign({}, days[D].rooms || {}); Object.keys(rooms).forEach(id => { if (id !== a && days[D].rooms[id]) days[D].rooms[id] = Object.assign({}, days[D].rooms[id], { day: 40 }); }); if (a) days[D].rooms[a] = { stay: '연박', day: 1 }; }
   delete days['2026-12-04'];   // ⑤ 자료 없는 날
   localStorage.setItem('opsFrame:v1:roomDays', JSON.stringify(days));
   return { a: a.map(id => m.rooms[id].no), n: n.map(id => m.rooms[id].no), ids: a, nIds: n };
@@ -101,6 +101,9 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
       await paste('main', H.join('\t') + '\n' + body); await page.waitForTimeout(400);
       const h1 = await view();
       rec('⑨ 12행 머리글부터 B~O 붙임 = 본관 칸 확인됨(머리글 없음 경고에서 본관 빠짐) · 막힘 없음 · 연락처 · 담당 글자 화면에 없음', h1.dis === 0 && /오늘 끝 줄\(16행\)까지 B~O/.test(h1.txt) && /머리글 없음 — 칸 위치 확인 못 함: 신관/.test(h1.txt) && !/본관\(연락처/.test(h1.txt) && !/가짜직원|010-9999/.test(h1.txt), h1.stop);
+      await page.click('[data-ctm-copy="main|CT"]'); await page.waitForTimeout(500);
+      const kc = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } }), kl = kc.split('\n').map(l => l.split('\t').slice(0, 2).join('|'));
+      rec('⑨ 붙인 표에서 계속 묵는 방(같은 입실일)만 연락처를 옮겨 복사 · 나머지는 빈칸 · 화면에 "붙인 표 그대로" 안내', kl.length === 4 && kl.filter(x => x === '010-9999-0000|카톡').length === 1 && kl.filter(x => x === '|').length === 3 && /계속 묵는 방은 붙인 표 그대로/.test(h1.txt), kl.length + '줄 · 채운 줄 ' + kl.filter(x => x !== '|').length);
       await paste('main', ['', ...H].join('\t') + '\n' + body.split('\n').map(l => '\t' + l).join('\n')); await page.waitForTimeout(400);
       const h2 = await view();
       rec('⑨ A열부터 복사(머리글 칸이 한 칸 밀림) = 본관 막힘 · "B열부터 복사했는지"', h2.m && /B열부터 복사했는지/.test(h2.stop), h2.stop);

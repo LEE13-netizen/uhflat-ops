@@ -120,13 +120,13 @@
     if (mid.length) return fail(`어제 시트 칸이 예상과 다릅니다(${say(mid)})`);
     return { hdr: hr, colErr: "" };
   }
-  //   머리글(12행)부터 붙이면 칸 위치를 확인하고(colErr), 13행부터 붙이면 hdr = -1(칸 위치 확인 못 함 — 화면 경고). 연락처 · 담당 값은 읽지 않는다. 완료 칸은 머리글로 자리를 확인한 때만 "완료"가 있는지(참/거짓)만 — 준비완료 판단(재검수 A12)
+  //   머리글(12행)부터 붙이면 칸 위치를 확인하고(colErr), 13행부터 붙이면 hdr = -1(칸 위치 확인 못 함 — 화면 경고). 담당 값은 읽지 않는다. 연락처 · 연락수단은 머리글로 자리를 확인한 때만(ct — 화면 메모리에만, contactRows가 같은 손님이 확실한 방에만 씀). 완료 칸은 머리글로 자리를 확인한 때만 "완료"가 있는지(참/거짓)만 — 준비완료 판단(재검수 A12)
   function readSheet(text, b, prop) {
     const R = (prop && prop.rooms) || {}, byNo = {};
     Object.entries(R).forEach(([id, r]) => { if (r && r.b === b) byNo[String(r.no)] = id; });
     const ix = b === "main" ? { room: 4, kind: 6, memo: 7, done: SHEET_COLS.main.완료 } : { room: 2, pw: 3, kind: 5, memo: 6, done: SHEET_COLS.annex.완료 };
     const cells = parseTsv(text), H = headerOf(cells, b);
-    const out = { n: 0, ids: [], kinds: {}, done: {}, memos: {}, pw: {}, pw0: [], unknown: [], dup: [], susp: [], hdr: H.hdr >= 0, colErr: H.colErr, last: 0 }, seen = {};
+    const out = { n: 0, ids: [], kinds: {}, done: {}, ct: {}, memos: {}, pw: {}, pw0: [], unknown: [], dup: [], susp: [], hdr: H.hdr >= 0, colErr: H.colErr, last: 0 }, seen = {};
     if (H.colErr) return out;
     cells.slice(H.hdr + 1).forEach((c, i) => {
       if (c.some(v => String(v == null ? "" : v).trim())) out.last = 13 + i;   // 어제 시트에서 값이 있는 끝 줄(지우는 안내용)
@@ -134,10 +134,11 @@
       if (!m) return;
       const id = byNo[String(+m[1])];
       if (!id) { out.unknown.push(m[1]); return; }
-      if (seen[id]) { out.dup.push(m[1]); return; }
+      if (seen[id]) { out.dup.push(m[1]); delete out.ct[id]; return; }   // 같은 호수가 두 번이면 어느 줄 연락처인지 모름
       seen[id] = 1; out.n++; out.ids.push(id);
       const k = String(c[ix.kind] == null ? "" : c[ix.kind]).trim(); if (k) out.kinds[id] = k;
       if (H.hdr >= 0 && /완료/.test(String(c[ix.done] == null ? "" : c[ix.done]))) out.done[id] = 1;
+      if (H.hdr >= 0) { const q = k2 => String(c[SHEET_COLS[b][k2]] == null ? "" : c[SHEET_COLS[b][k2]]).trim(), ct = q("연락처"); if (ct && !/^연락처\s*없음$/.test(ct)) out.ct[id] = [ct, q("연락수단")]; }
       const fx = fixedOf(c[ix.memo]);
       if (fx) { out.memos[id] = fx; if ((CT().fixedSusp ? CT().fixedSusp(fx) : []).length) out.susp.push(m[1]); }
       if (ix.pw != null) { const p = String(c[ix.pw] == null ? "" : c[ix.pw]).trim(); if (p) { out.pw[id] = p; if (/^0/.test(p)) out.pw0.push(m[1]); } }
@@ -187,7 +188,16 @@
   const contactBg = t => CONTACT_BG[String(t || "").trim().replace(/\d+$/, "")] || "";
   const fmtPhone = p => { const s = String(p || ""); if (/^01\d{9}$/.test(s)) return `${s.slice(0, 3)}-${s.slice(3, 7)}-${s.slice(7)}`; if (/^0\d{9}$/.test(s)) return `${s.slice(0, 3)}-${s.slice(3, 6)}-${s.slice(6)}`; return s; };   // settle/db-calc.js fmtPhone과 같음
   // rows = build().rows[b] · inp = inputFrom() · gc = guest_contacts 줄 [{ room, ci, phone1, msgId, msgKind }] · svcY = { 객실 id: 어제 roomSvc 문서 }
-  function contactRows(rows, b, inp, gc, svcY) {
+  // [web] 2026-12-26 타워 판단(가): 계속 묵는 방은 붙인 어제 표의 연락처 · 연락수단을 그대로(na/ contactFor · 구글 스크립트 makeReal_과 같은 뜻). 저장하지 않음(화면 · 클립보드에만).
+  //   다른 손님 번호가 들어가는 것이 빈칸보다 위험 → 확실할 때만: 어제 줄이 재실 · 전체재실이고, OPS가 어제와 내일 모두 같은 입실일로 보며 그 입실일이 어제보다 앞이고, 성함 다름 표시(ask)가 없고,
+  //   어제 · 내일이 1일이 아닐 때(달이 바뀌면 예약표 칸이 나뉘어 이 화면에서는 같은 손님인지 모름). 화면에는 손님 이름 단서가 없어 스크립트(sureGuest_)보다 좁게 본다
+  //   k = { ps: 붙인 표(readSheet), dT · dY: 내일 · 어제 roomDays.rooms }
+  function sameStay(id, T, k) {
+    const Y = MK().addDays(T, -1), t = ((k && k.dT) || {})[id] || {}, y = ((k && k.dY) || {})[id] || {};
+    if (T.slice(8) === "01" || Y.slice(8) === "01" || t.ask || y.ask || !(+t.day > 1) || !(+y.day > 0)) return false;
+    const ci = MK().addDays(T, -t.day); return ci === MK().addDays(Y, -y.day) && ci < Y;
+  }
+  function contactRows(rows, b, inp, gc, svcY, k) {
     const T = inp.date, Y = MK().addDays(T, -1), map = new Map();
     (gc || []).forEach(g => { if (g && g.room && g.ci) map.set(String(g.room) + "|" + String(g.ci).slice(0, 10), g); });
     return (rows || []).map(x => {
@@ -200,8 +210,10 @@
       if (g && g.phone1 && (/^01[016789]/.test(g.phone1) || !g.msgId)) { id = fmtPhone(g.phone1); type = "문자"; }   // 한국 휴대폰 → 메신저 → 해외 번호(na/ 실제 순서, 2026-12-26)
       else if (g && g.msgId) { id = String(g.msgId); type = String(g.msgKind || ""); }
       if (type && b === "annex") type += ANNEX_SUF;
+      const ps = (k && k.ps) || {}, old = (ps.ct || {})[x.id], keep = !!old && /^(재실청소|전체재실)$/.test((ps.kinds || {})[x.id] || "") && sameStay(x.id, T, k);
+      if (keep) { id = old[0]; type = old[1]; }
       const sv = (svcY || {})[x.id], sent = sv && sv.sent && ci < Y ? "발송완료" : "";
-      return { id, type, sent, src: id ? "ops" : "none" };
+      return { id, type, sent, src: keep ? "sheet" : id ? "ops" : "none" };
     });
   }
   const cellTxt = v => { const t = v === undefined || v === null ? "" : String(v); return /[\t\n"]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };

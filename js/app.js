@@ -3895,7 +3895,7 @@
     const cp = (C.copied || {}), cpb = (key, lab, b, part) => `<button type="button" class="ctm-cp" data-ctm-copy="${b}|${part}"${C.stop && C.stop[b] ? " disabled" : ""}>${esc(lab)}</button>${cp[key] ? `<span class="ctm-done">✓ 복사함 ${esc(cp[key])}</span>` : ""}`;
     // [web] 2026-12-22 결정 445 · 446 · 447 = 가: 연락처 · 연락수단 · 발송확인을 na/와 같은 규칙 · 같은 색으로, 청소 칸 색은 따로 단계(시트에 색 규칙이 있으면 건너뜀 — Ops 판단)
     const svcY = {}; (C.svc || []).forEach(x => { if (x && x.date === Y && x.roomId) svcY[x.roomId] = x; });
-    const CR = { main: CM.contactRows(R.rows.main, "main", inp, C.gc, svcY), annex: CM.contactRows(R.rows.annex, "annex", inp, C.gc, svcY) };
+    const kp = b => ({ ps: PS[b], dT: dT.rooms, dY: ((st.days || {})[Y] || {}).rooms || {} }), CR = { main: CM.contactRows(R.rows.main, "main", inp, C.gc, svcY, kp("main")), annex: CM.contactRows(R.rows.annex, "annex", inp, C.gc, svcY, kp("annex")) };
     const noC = b => R.rows[b].filter((x, i) => CR[b][i].src === "none").map(x => x.room);
     C.cr = CR;
     const vk = `<span class="ctm-key">${kbd("값만 Ctrl+Shift+V")}</span>`, fk = `<span class="ctm-key f">${kbd("일반 Ctrl+V")}</span>`;
@@ -3960,7 +3960,7 @@
         <li><b>B13</b> → ${cpb("annex1E", "신관 B~E 복사(비번 포함)", "annex", "1E")} ${vk} · <b>F13</b> → ${cpb("annex2", "신관 F~H 복사", "annex", 2)} ${vk}</li>
         <li><b>${CO.annex.contact}13</b> → ${cpb("annexCT", `신관 연락처 ${CO.annex.contact}~${CO.annex.contactEnd} 복사(색 포함)`, "annex", "CT")} ${fk}</li>
         <li class="ctm-opt">청소 칸 색(선택 — 시트에 색 규칙이 있으면 건너뜀): <b>H13</b> → ${cpb("mainCL", "본관 H열 색 복사", "main", "CL")} · <b>G13</b> → ${cpb("annexCL", "신관 G열 색 복사", "annex", "CL")} ${fk}</li></ol>
-      <div class="sub ctm-cnote">연락처 = OPS 손님 목록(예약표 연동). 퇴실 · 준비완료 줄은 빈칸, 발송확인 = 어제 OPS [보냄] 기록.${C.gcErr ? ` <b>${esc(C.gcErr)}</b>` : miss ? ` 손님 목록에 연락처가 없어 빈칸인 연박 방: ${miss} — 시트에서 직접.` : ""}</div>`;
+      <div class="sub ctm-cnote">연락처 = 계속 묵는 방은 붙인 표 그대로, 나머지는 OPS 손님 목록. 퇴실 · 준비완료 줄은 빈칸, 발송확인 = 어제 OPS [보냄] 기록.${C.gcErr ? ` <b>${esc(C.gcErr)}</b>` : miss ? ` 손님 목록에 연락처가 없어 빈칸인 연박 방: ${miss} — 시트에서 직접.` : ""}</div>`;
     const tbl = b => `<table class="ctm-tbl"><thead><tr><th>호수</th>${b === "main" ? "<th>동</th>" : ""}<th>객실구분</th><th>청소</th><th>메모</th></tr></thead><tbody>${R.rows[b].map(x => `<tr><td data-noi18n>${esc(x.room)}</td>${b === "main" ? `<td>${esc(x.dong || "")}</td>` : ""}<td>${esc(x.label || "")}</td><td>${kindChip(x.kind)}${x.today ? " 당일" : ""}</td><td class="m">${esc(String(x.memo || "").replace(/\n/g, " / "))}</td></tr>`).join("")}</tbody></table>`;
     const det = ctmRv(C, "det", `숫자 · 줄 보기 — 본관 ${nM} · 신관 ${nA}`, `${tiles}<h3>본관</h3>${tbl("main")}<h3>신관</h3>${tbl("annex")}`, "ctm-det");
     C.last = R;

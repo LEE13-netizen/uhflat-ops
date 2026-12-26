@@ -571,7 +571,8 @@ function ledTry() {
   if (!tf) { console.log('장부 연습: 시험 폴더를 찾지 못함'); return; }
   var name = MAKE_TEST_PREFIX + date + ' 완료 채우기 연습', cp = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(src.id) + '/copy?supportsAllDrives=true&fields=id', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ name: name, parents: [tf.parents[0]] }), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
   if (cp.getResponseCode() !== 200) { console.log('장부 연습: 복사 실패 ' + cp.getResponseCode()); return; }
-  var id = JSON.parse(cp.getContentText()).id, t0 = Date.now(), r = ledRun_(id, date, g.done, true, null), ms = Date.now() - t0;
+  var id = JSON.parse(cp.getContentText()).id; if (!id || F.files.some(function (x) { return x.id === id; })) { console.log('장부 연습: 복사본 번호가 실제 표와 같아 멈춤'); return; }   // 쓰는 곳 = 방금 만든 복사본뿐
+  var t0 = Date.now(), r = ledRun_(id, date, g.done, true, null), ms = Date.now() - t0;
   // 채운 칸 말고는 한 칸도 다르지 않은지: 완료 칸을 뺀 나머지(비번 · 연락처 칸은 안 읽음)와, 완료 칸 중 채우지 않은 방
   var other = ledSame_(src.id, id), A = ledRead_(src.id, date), C = ledRead_(id, date), odd = [];
   if (!A.bad && !C.bad) ['main', 'annex'].forEach(function (b) { Object.keys(A[b].room).forEach(function (no) { var k = LED_P[b] + no; if (r.wrote.indexOf(k) < 0 && (C[b].room[no] || {}).done !== A[b].room[no].done) odd.push(k); }); });

@@ -35,7 +35,7 @@ function world(o) {
     const du = decodeURIComponent(url), body = q.payload ? JSON.parse(q.payload) : null; let m;
     if (/drive\/v3\/files\?/.test(url)) { const s = decodeURIComponent(/[?&]q=([^&]*)/.exec(url)[1]), nm = [...s.matchAll(/name = '([^']+)'/g)].map(x => x[1]), has = [...s.matchAll(/name contains '([^']+)'/g)].map(x => x[1]);
       return res(200, { files: Object.entries(F).filter(([, f]) => !f.dir && !f.trashed && (nm.includes(f.name) || has.some(h => f.name.includes(h)))).map(([id, f]) => ({ id, name: f.name, parents: f.parents, createdTime: f.createdTime, modifiedTime: f.modifiedTime })) }); }
-    if ((m = /files\/([^/?]+)\/copy/.exec(url))) { W.writes.push('copy ' + m[1]); F.CP = { name: body.name, parents: body.parents, createdTime: new Date(W.now).toISOString(), t: clone(F[m[1]].t) }; return res(200, { id: 'CP' }); }
+    if ((m = /files\/([^/?]+)\/copy/.exec(url))) { W.writes.push('copy ' + m[1]); F.CP = { name: body.name, parents: body.parents, createdTime: new Date(W.now).toISOString(), t: clone(F[m[1]].t) }; return res(200, { id: o.copyId || 'CP' }); }
     if ((m = /files\/([^/?]+)\?/.exec(url)) && !q.method) return res(200, { parents: (F[m[1]] || {}).parents || [] });
     if ((m = /spreadsheets\/([^/?:]+)\/values:(\w+)/.exec(url))) {
       const f = F[m[1]]; W.n++; if (o.at && o.at[W.n]) { const r = o.at[W.n](f, W); if (r) return res(r, {}); }
@@ -101,4 +101,7 @@ for (const [nm, o, code] of [
   ok(diff(T0, W.mv) === '' && W.writes.every(x => /^copy S$|^CP /.test(x)) && W.F.CP.parents[0] === 'TESTD' && diff(T0, W.F.CP.t) === 'mJ13,mJ14,nI13', '연습: 실제 표는 읽고 복사만, 시험 폴더 복사본에만 씀(스위치 꺼짐과 상관없이)', W.writes.join());
   ok(/채움 3\(그중 재실 · 전체 1\) /.test(l) && /완료 칸 0 · 다른 칸 0/.test(l) && !/^\d{4} 청소표$/.test(W.F.CP.name) && !W.notes.length, '연습 결과 한 묶음: 채운 방 · 달라진 다른 칸 0', l);
   ok(!W.reads.some(r => /신관.*!E|본관.*!M|신관.*!L/.test(r)) && !/7788|010-|가짜담당/.test(l), '연습도 비번 · 연락처 칸은 읽지 않음'); }
+{ const W = world({ mode: 'on', now: D + 'T19:30:00', copyId: 'S' }); W.try_(); ok(W.writes.join() === 'copy S' && diff(T0, W.mv) === '' && /멈춤/.test(W.log[W.log.length - 1]), '연습: 복사가 실제 표 번호를 돌려주면 스위치가 켜져 있어도 한 칸도 쓰지 않음'); }
+{ const body = n => { const i = src.indexOf('function ' + n + '('); return src.slice(i, src.indexOf('\nfunction ', i + 5)); }, who = f => [...src.matchAll(/^function (\w+)\(/gm)].map(x => x[1]).filter(n => n !== f && body(n).includes(f + '(')).join();
+  ok(who('ledPut_') === 'ledRun_' && who('ledRun_') === 'ledTick_,ledTry,ledUndo' && (body('ledTry').match(/ledRun_\(id, /g) || []).length === 1 && !/ledRun_\((?!id, )|ledPut_|ledKeep_/.test(body('ledTry')), '연습(ledTry)이 쓰는 길은 복사본 번호(id)를 받은 ledRun_ 하나뿐: ' + who('ledPut_') + ' ← ' + who('ledRun_')); }
 console.log(fail ? `SOME FAIL (${fail})` : 'ALL PASS'); process.exit(fail ? 1 : 0);

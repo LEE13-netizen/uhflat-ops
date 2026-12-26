@@ -2710,3 +2710,5 @@ dialog#wkDlg::backdrop{background:var(--scrim,rgb(0 0 0/.5))}
 #wkDlg :is(.wkw.w,.wknote){background:var(--warn-bg);color:var(--ink)}#wkDlg :is(.wkw.w,.wknote) b{color:var(--warn)}#wkDlg .wknote{margin-top:12px}#wkDlg .wke{background:var(--hot-bg);color:var(--hot);font-weight:600}
 #wkDlg .wkgo{position:sticky;bottom:-18px;display:flex;gap:8px;margin:12px -18px -18px;padding:12px 18px 18px;background:var(--card)}#wkDlg .wkgo .btn{min-height:50px;font-size:15px}#wkDlg .wkgo .main{flex:1}
 @media (max-width:600px){#wkDlg .wkr{max-height:min(196px,24dvh)}#wkDlg .wkh{margin-top:10px}dialog#wkDlg{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:20px 20px 0 0;max-height:94dvh}}
+/* 결정 531: 윙스에만 있는 오늘 예약 줄 → [이 손님 입실] */
+.wkwl{margin-top:6px}.wkwl>div{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--hair)}.wkwl span{flex:1;min-width:0;overflow-wrap:anywhere}.wkwl b{color:var(--ink)!important}.wkwl small{display:block;color:var(--muted);font-size:12.5px}.wkwl .btn{min-height:44px;flex:none}

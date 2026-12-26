@@ -129,6 +129,26 @@ const calls = (p, fn) => p.evaluate(fn => window.__g.calls.filter(c => c[0] === 
     await click(p, '[data-wk="new"]'); await p.waitForTimeout(300); const d = await dlg(p); await click(p, `#wkDlg [data-id="${FREE}"]`); await p.fill('#wkName', NM); await click(p, '#wkDlg [data-wk="go"]'); await p.waitForTimeout(900);
     const c = await calls(p, 'guest_first_put'), s = await svcDoc(p, FREE);
     rec('⑪ 01:00: 처음 값 = 어젯밤 손님(어제 날짜 1박) → 어제 날짜로 넣고 입실', d && d.day === D && c.length === 1 && c[0].p.ci === D && c[0].p.out === dplus(1) && s && s.ci, JSON.stringify({ day: d && d.day, c })); await ctx.close(); }
+  { // ⑬ 결정 531 = 가: 윙스에만 있는 오늘 예약 → [이 손님 입실] → 채워진 창 → 사람이 [입실]
+    const { ctx, p } = await start('fo', true, FO, { width: 1280, height: 900 });
+    for (const u of ['js/settle/sdb.js', 'settle/db-recon.js']) await p.addScriptTag({ url: u });
+    const up = async () => { const b64 = await p.evaluate(async ([rows]) => { await window.OPS.Rooms.need('xlsx'); const X = window.XLSX, head = ['예약번호', 'OTA번호', '객실번호', '고객명', '입실일자', '퇴실일자', '박수', '거래처', '상태', '예약자전화'];
+      const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['입실 - 금일입실'], ['UH 서초(가짜)'], head].concat(rows)), 'S'); const u8 = new Uint8Array(X.write(wb, { type: 'array', bookType: 'xlsx' })); let s = ''; u8.forEach(c => { s += String.fromCharCode(c); }); return btoa(s); },
+      [[['WW0001', 'OT5550001', no(FREE), '가짜윙스일', D, dplus(3), 3, '아고다', 'RR', '01099998888'], ['WW0002', '', '', '가짜윙스이', D, dplus(1), 1, '부킹닷컴', 'RR', ''], ['WW0003', 'OT5550003', no(ids.find(k => rooms[k].stay === '연박')), '가짜윙스삼', D, dplus(1), 1, '아고다', 'RR', ''], ['WW0004', 'OT5550004', '', '가짜취소', D, dplus(1), 1, '아고다', 'CX', '']]]);
+      await p.setInputFiles('#arrWf', { name: 'w.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(b64, 'base64') }); await p.waitForTimeout(1500); };
+    const wl = () => p.evaluate(() => [...document.querySelectorAll('.wkwl > div')].map(e => e.textContent.replace(/\s+/g, ' ')));
+    await up(); let L = await wl(); const at = L.findIndex(x => /가짜윙스일/.test(x));
+    rec('⑬ 윙스에만 있는 오늘 예약마다 성함 · 박수 · 플랫폼 · 윙스 방 + [이 손님 입실](취소 줄에는 없음)', at >= 0 && /3박 · 아고다 · 윙스 .*\d호.*이 손님 입실/.test(L[at]) && L.some(x => /가짜윙스이.*방 배정 전/.test(x)) && !L.some(x => /가짜취소/.test(x)) && !(await p.evaluate(() => document.querySelector('.arrun').textContent)).includes('0004'), JSON.stringify(L));
+    const mem = await p.evaluate(() => Object.values(localStorage).concat(Object.values(sessionStorage)).join('') + JSON.stringify(window.__g.calls)); rec('⑬ 성함 · 전체 번호가 이 기기 저장 · 서버 호출(감사 기록 포함)에 없음', !/가짜윙스|OT5550001|0109999/.test(mem), '');
+    if (process.env.SHOT) { await p.evaluate(() => { const d = document.getElementById('dlg'); if (d.open) d.close(); const e = document.querySelector('.arrcard .arrun'); e.scrollIntoView({ block: 'center' }); }); await (await p.$('.arrcard .arrun')).screenshot({ path: process.env.SHOT + '/wk-wings-list.png' }); }
+    await click(p, `[data-wk="wings"][data-v="${at}"]`); await p.waitForTimeout(400); let d = await dlg(p); const f = await p.evaluate(() => [document.getElementById('wkRes').value, document.getElementById('wkPlat').value]);
+    rec('⑬ 창: 성함 · 퇴실일 · 플랫폼 번호 · 플랫폼이 채워지고 윙스 방이 골라짐 · 아직 아무것도 저장 안 함', d && d.name === '가짜윙스일' && /12\/5/.test(d.out) && f[0] === 'OT5550001' && /아고다/.test(f[1]) && d.on === FREE && !d.off && !(await calls(p, 'guest_first_put')).length, JSON.stringify({ d: Object.assign({}, d, { rooms: 0 }), f }));
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/wk-wings-form.png' });
+    await click(p, '#wkDlg [data-wk="go"]'); await p.waitForTimeout(1000); const c = await calls(p, 'guest_first_put'), s = await svcDoc(p, FREE), L2 = await wl();
+    rec('⑬ 사람이 [입실]을 누르면 넣고 입실 · 그 줄이 목록에서 빠짐 · 연락처는 보내지 않음', c.length === 1 && c[0].p.resNo === 'OT5550001' && c[0].p.out === dplus(3) && s && s.ci && L2.length === L.length - 1 && !/0109999/.test(JSON.stringify(c)), JSON.stringify({ c, L2 }));
+    await click(p, `[data-wk="wings"][data-v="${L2.findIndex(x => /가짜윙스이/.test(x))}"]`); await p.waitForTimeout(300); d = await dlg(p); rec('⑬ 윙스 방 배정 전 · 플랫폼 번호 없음 → 방을 골라야 하고 번호는 비움(윙스 자체 번호를 넣지 않음)', d && !d.on && d.off && (await p.evaluate(() => document.getElementById('wkRes').value)) === '', JSON.stringify(d && d.go)); await click(p, '#wkDlg [data-wk="close"]');
+    const i3 = L2.findIndex(x => /가짜윙스삼/.test(x)); if (i3 >= 0) { await click(p, `[data-wk="wings"][data-v="${i3}"]`); await p.waitForTimeout(300); d = await dlg(p); rec('⑬ 윙스 방에 들어갈 수 없으면 까닭 한 줄 · 고르지 않음', d && !d.on && /윙스에는/.test(await p.evaluate(() => document.getElementById('wkRooms').textContent)), ''); await click(p, '#wkDlg [data-wk="close"]'); } else rec('⑬ 윙스 방에 들어갈 수 없으면 까닭 한 줄', false, JSON.stringify(L2));
+    await p.reload(); await p.waitForTimeout(900); rec('⑬ 새로고침하면 성함 줄이 사라짐', !/가짜윙스/.test(await p.evaluate(() => document.body.innerHTML)), ''); await ctx.close(); }
   rec('화면 오류 없음', errs.length === 0, errs.slice(0, 3).join(' | ') || '0');
   await b.close();
   console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL');

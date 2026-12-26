@@ -7618,7 +7618,7 @@
     const gErr = G && G.err ? `<p class="sub">${esc(G.err)} — 성함 · 박수 없이 객실만 보입니다.</p>` : "";
     const head = `<div class="arrh"><h3 id="arrH">오늘 입실 <b>${L.length}</b>실 · 남음 <b>${todo.length}</b></h3>
         <label class="btn sm arrup">윙스 파일 올리기<input type="file" id="arrWf" accept=".xlsx,.xls" hidden></label></div>`;
-    const pc = { sync: `<p class="sub arrsync" role="status">${rv} · ${wv}</p>`, due: `${due ? `<div class="arrdue" role="status"><b>윙스 대조 시각입니다(${esc(due)})</b> — 윙스에서 금일입실 보고서를 받아 [윙스 파일 올리기]</div>` : ""}`, hint: `<p class="sub arrhint">결제 · 신분증은 윙스에서. 윙스 파일 = 금일입실 보고서 또는 전체 고객 목록(저장하지 않음).</p>`, un: `${W && W.unT && W.unT.length ? `<div class="arrun" role="alert"><b>배정 안 된 오늘 입실 ${W.unT.length}건</b> — 윙스에는 있고 예약표에 없음 → ${esc(ARR_FIX.wonly)}<p class="sub" data-noi18n>${esc(W.unT.join(", "))}</p></div>` : ""}`, err: `${gErr}`,
+    const pc = { sync: `<p class="sub arrsync" role="status">${rv} · ${wv}</p>`, due: `${due ? `<div class="arrdue" role="status"><b>윙스 대조 시각입니다(${esc(due)})</b> — 윙스에서 금일입실 보고서를 받아 [윙스 파일 올리기]</div>` : ""}`, hint: `<p class="sub arrhint">결제 · 신분증은 윙스에서. 윙스 파일 = 금일입실 보고서 또는 전체 고객 목록(저장하지 않음).</p>`, un: `${W && W.unT && W.unT.length ? `<div class="arrun" role="alert"><b>배정 안 된 오늘 입실 ${W.unT.length}건</b> — 윙스에는 있고 예약표에 없음 → ${esc(ARR_FIX.wonly)}${wkWings(W)}</div>` : ""}`, err: `${gErr}`,
       y: `${Y.length ? (arrNight()
         ? `<div class="arryd"><h4>어제 입실 · 자정 넘어 도착 ${Y.length}실 <span class="sub">06:00까지 [입실] · [노쇼]</span></h4><div class="arrlist" role="list">${Y.map(o => arrRow(o, K, G, W)).join("")}</div></div>`
         : `<div class="arrun" role="alert"><b>어제 입실 처리 안 된 방 ${Y.length}실 — 확인 필요</b> → 객실 창 · 예약표에서 확인하세요<p class="sub">${Y.map(o => `<button type="button" class="lnk" data-room="${esc(o.id)}">${esc(rLabel(o.r))}</button>`).join(" · ")}</p></div>`) : ""}`, list: `<div class="arrlist" role="list">${todo.length ? todo.map(o => arrRow(o, K, G, W)).join("") : `<p class="sub">남은 입실이 없습니다.</p>`}</div>`, done: `${done.length ? `<details class="arrdone"><summary>처리함 ${done.length}</summary><div class="arrlist" role="list">${done.map(o => arrRow(o, K, G, W)).join("")}</div></details>` : ""}`, wo: `${W && W.wonlyT && W.wonlyT.length ? `<details class="arrwonly"><summary>윙스에만 있는 다른 날 예약 ${W.wonlyT.length}건 — ${esc(ARR_FIX.wonly)}</summary><p class="sub" data-noi18n>${esc(W.wonlyT.join(", "))}</p></details>` : ""}`, new: wkBar(), miss: wkOff() ? `<div class="arrmiss"><button type="button" class="btn sm" data-arrmiss="1">목록에 없는 손님</button></div>` : "" };
@@ -7705,23 +7705,41 @@
     }).sort((a, b) => a.r.b === b.r.b ? +a.r.no - +b.r.no : M.buildings.findIndex(z => z.id === a.r.b) - M.buildings.findIndex(z => z.id === b.r.b));
   }
   const wkDlg = () => $("wkDlg");
-  function wkOpen(mode, id, date) {
+  // 결정 531 = 가: 윙스에만 있는 오늘 예약 줄(파일을 올린 사람의 이 화면에만, 새로고침하면 사라짐)
+  const wkWL = W => (st.wkW && W && st.wkW.at === W.at && st.wkW.T === st.rdate && wkOn() && st.wkW.uid === ((OPS.Auth || {}).uid || "") ? st.wkW.L : []);
+  function wkWings(W) {
+    const L = wkWL(W), used = L.map(x => x.t), rest = W.unT.filter(t => { const i = used.indexOf(t); if (i < 0) return true; used.splice(i, 1); return false; });
+    const say = x => [`${OPS.Stays.dayN(x.out) - OPS.Stays.dayN(x.ci)}박`, x.plat, x.room ? `윙스 ${wkRl(x.room)}호` : "방 배정 전"].filter(Boolean).join(" · ");
+    return (L.length ? `<div class="wkwl" role="list">${L.map((x, i) => `<div role="listitem"><span><b data-noi18n>${esc(x.name || "성함 없음")}</b><small>${esc(say(x))}</small></span><button type="button" class="btn sm" data-wk="wings" data-v="${i}" aria-label="${esc(x.name)} 이 손님 입실">이 손님 입실</button></div>`).join("")}</div>` : "")
+      + (rest.length ? `<p class="sub" data-noi18n>${esc(rest.join(", "))}</p>${!L.length && wkOn() ? `<p class="sub">윙스 파일을 다시 올리면 줄마다 [이 손님 입실]이 나옵니다.</p>` : ""}` : "");
+  }
+  // 넣은 뒤: 그 줄을 목록 · 건수에서 뺀다
+  function wkWDone(x) {
+    const W = arrWings(), Q = st.wkW; if (!x || !Q) return; Q.L = Q.L.filter(y => y !== x);
+    if (W && W.at === Q.at) { const i = W.unT.indexOf(x.t); if (i >= 0) W.unT.splice(i, 1); try { sessionStorage.setItem(AR_WK + Q.T, JSON.stringify(W)); } catch (e) {} }
+  }
+  function wkOpen(mode, id, date, w) {   // w = 윙스 줄(531): 성함 · 퇴실일 · 예약번호 · 플랫폼을 채워 연다
     if (!wkOn()) return;
-    const night = arrNight(), T = date || (mode === "new" && night ? arrYd() : st.rdate), G = mode === "move" ? arrGuests() : null, g = G && G.map && G.map[id + "|" + T], sp = mode === "move" ? roomSpans(id).find(x => x.start === T) : null;
+    const night = arrNight(), T = (w && w.ci) || date || (mode === "new" && night ? arrYd() : st.rdate), G = mode === "move" ? arrGuests() : null, g = G && G.map && G.map[id + "|" + T], sp = mode === "move" ? roomSpans(id).find(x => x.start === T) : null;
     const m0 = mode === "move" ? preOf(id, T) : null;
     const W = st.wk = { mode, id: id || "", T, out: mode === "move" ? (g && g.out) || (m0 && m0.start === T && wkOut(m0)) || (sp && sp.co) || OPS.Stays.addDays(T, 1) : OPS.Stays.addDays(T, 1), room: "", b: mode === "move" ? boardM().rooms[id].b : st.rb && st.rb !== "all" ? st.rb : (boardM().buildings[0] || {}).id || "", type: "", more: false,
       name: mode === "move" ? (g && G.full && g.name) || "" : "", res: "", plat: "", err: "", busy: false, key: (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2)).slice(0, 40), night };
+    if (w) {
+      Object.assign(W, { w, out: w.out, name: w.name, res: w.res, plat: w.plat, night: false });
+      if (w.room && boardM().rooms[w.room]) { W.b = boardM().rooms[w.room].b; const x = wkRooms(T, w.out, "").find(y => y.id === w.room); if (x && !x.no) W.room = w.room; else W.wno = w.room; }
+    }
     let d = wkDlg(); if (!d) { d = document.createElement("dialog"); d.id = "wkDlg"; document.body.appendChild(d); d.addEventListener("close", () => { st.wk = null; }); d.addEventListener("cancel", e => { if (st.wk && st.wk.busy) e.preventDefault(); }); }
     const big = mode === "new";
     d.innerHTML = `<h3>${big ? "당일 손님 입실" : `방 바꾸기 · <span data-noi18n>${esc(wkRl(id))}</span>호`}</h3>
-      <p class="sub">${big ? "예약표에 아직 없는 손님을 지금 바로 들입니다." : `${W.name ? `<span data-noi18n>${esc(W.name)}</span> · ` : ""}${OPS.Stays.dayN(W.out) - OPS.Stays.dayN(T)}박 · ${esc(dLabel(W.out))} 퇴실`}</p>
-      ${big && night ? `<div class="wkc" role="group" aria-label="입실 날짜"><button type="button" data-wk="day" data-v="${esc(arrYd())}">어젯밤 손님 ${esc(wkMd(arrYd()))}</button><button type="button" data-wk="day" data-v="${esc(st.rdate)}">오늘 ${esc(wkMd(st.rdate))}</button></div>` : ""}
+      <p class="sub">${big ? "예약표에 아직 없는 손님을 지금 바로 들입니다." + (w ? " 윙스에서 채웠습니다 — 맞는지 보고 방을 고르세요." : "") : `${W.name ? `<span data-noi18n>${esc(W.name)}</span> · ` : ""}${OPS.Stays.dayN(W.out) - OPS.Stays.dayN(T)}박 · ${esc(dLabel(W.out))} 퇴실`}</p>
+      ${big && night && !w ? `<div class="wkc" role="group" aria-label="입실 날짜"><button type="button" data-wk="day" data-v="${esc(arrYd())}">어젯밤 손님 ${esc(wkMd(arrYd()))}</button><button type="button" data-wk="day" data-v="${esc(st.rdate)}">오늘 ${esc(wkMd(st.rdate))}</button></div>` : ""}
       <div class="wkh"><b>방</b><span>지금 들어갈 수 있는 방만 보입니다</span></div><div id="wkRooms"></div>
       ${big ? `<label class="wkh" for="wkName"><b>성함</b></label><input id="wkName" maxlength="60" autocomplete="off" data-noi18n>
       <div class="wkh"><b>퇴실일</b><span id="wkOutT"></span></div><div class="wkc" role="group" aria-label="박수">${[1, 2, 3].map(n => `<button type="button" data-wk="n" data-v="${n}">${n}박</button>`).join("")}<label class="wkdt">날짜 고르기<input type="date" id="wkOut"></label></div>
       <details class="wkopt"><summary>예약번호 · 플랫폼(선택)</summary><input id="wkRes" maxlength="40" autocomplete="off" placeholder="예약번호" aria-label="예약번호" data-noi18n><input id="wkPlat" maxlength="40" autocomplete="off" placeholder="플랫폼" aria-label="플랫폼"></details>`
       : `<p class="wknote"><b>바꾼 뒤 할 일</b> — 예약표에서도 새 방으로 고쳐 주세요. 고치면 표시가 저절로 없어집니다.</p>`}
       <div class="wkgo" id="wkGo"></div>`;
+    if (w) { $("wkName").value = W.name; $("wkRes").value = W.res; $("wkPlat").value = W.plat; if (W.res || W.plat) d.querySelector(".wkopt").open = true; }
     wkDraw(); if (!d.open) d.showModal(); d.scrollTop = 0;
   }
   // 창 안 방 목록 · 단추만 다시 그린다(적던 성함은 그대로)
@@ -7733,9 +7751,10 @@
     const F = inB.filter(x => !W.type || x.r.type === W.type), ok = F.filter(x => !x.no), no = F.filter(x => x.no);
     if (no.some(x => x.id === W.room)) W.more = true;
     const tile = x => `<button type="button" data-wk="room" data-id="${esc(x.id)}" aria-pressed="${W.room === x.id}">${esc(x.r.no)}<small>${esc(x.home ? "원래 방" : x.no || x.r.type || "")}</small></button>`;
-    const wg = arrWings(), un = wg && wg.unT ? wg.unT.length : 0;
+    const wg = arrWings(), un = Math.max(0, (wg && wg.unT ? wg.unT.length : 0) - (W.w ? 1 : 0));
     const R = $("wkRooms"), top = R.querySelector(".wkr"), y = top ? top.scrollTop : 0;
-    R.innerHTML = `<p class="wkw${un ? " w" : ""}">${wg ? (un ? `<b>윙스에 배정 안 된 오늘 입실 ${un}건</b> — 그만큼 방을 남겨 두세요` : "윙스에 배정 안 된 오늘 입실 없음") : "윙스 대조 전 — 배정 안 된 예약이 있는지 아직 모릅니다"}</p>
+    R.innerHTML = `<p class="wkw${un ? " w" : ""}">${wg ? (un ? `<b>윙스에 배정 안 된 ${W.w ? "다른 " : ""}오늘 입실 ${un}건</b> — 그만큼 방을 남겨 두세요` : "윙스에 배정 안 된 오늘 입실 없음") : "윙스 대조 전 — 배정 안 된 예약이 있는지 아직 모릅니다"}</p>
+      ${W.wno && !W.room ? `<p class="wkw w">윙스에는 <b>${esc(wkRl(W.wno))}호</b>지만 지금 바로 들어갈 수 없습니다 — 다른 방을 고르세요</p>` : ""}
       ${W.err ? `<p class="wke" role="alert">${esc(W.err)}</p>` : ""}
       <div class="wkc">${M.buildings.length > 1 ? M.buildings.map(b => `<button type="button" data-wk="b" data-v="${esc(b.id)}" aria-pressed="${W.b === b.id}">${esc(b.name)} ${nB(b.id)}</button>`).join("") : ""}${types.length > 1 ? `<select id="wkType" aria-label="객실 타입"><option value="">타입 전체</option>${types.map(t => `<option${W.type === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>` : ""}</div>
       ${ok.length ? `<div class="wkr">${ok.map(tile).join("")}</div>` : `<p class="sub">지금 바로 들어갈 수 있는 방이 없습니다.</p>`}
@@ -7778,7 +7797,7 @@
       W.err = e.message || "저장하지 못했습니다."; if (e.taken) W.room = "";
       wkDraw(); const b = wkDlg().querySelector(".wke"); if (b) b.scrollIntoView({ block: "nearest" }); return;
     }
-    W.busy = false; if (wkDlg().open) wkDlg().close();
+    W.busy = false; if (W.w) wkWDone(W.w); if (wkDlg().open) wkDlg().close();
     const back = W.mode === "move" && !preOf(to, T), todo = back ? "" : ` 다음: 예약표에 ${wkNo(to)}호를 적어 주세요.`;
     if (!enter) { flash(`✓ ${no}호로 바꿨습니다 — 손님이 오면 [입실]을 누르세요.${todo}`); render(); return; }
     if (!(await ciDo(to, true, T, { pass: true, msg: `✓ ${no}호 입실 — 모든 직원 화면에 반영됐습니다.${todo}` }))) render();   // 입실 저장만 실패하면 줄이 "입실 대기"로 남아 [입실]을 다시 누르면 됨
@@ -7804,6 +7823,7 @@
     const b = e.target.closest && e.target.closest("[data-wk]"); if (!b || b.disabled) return; e.preventDefault();
     const k = b.dataset.wk, W = st.wk;
     if (k === "new") return wkOpen("new"); if (k === "move") return wkOpen("move", b.dataset.id, b.dataset.date || "");
+    if (k === "wings") { const x = st.wkW && st.wkW.L[+b.dataset.v]; return x ? wkOpen("new", "", "", x) : undefined; }
     if (["same", "back", "cancel", "other"].includes(k)) return void wkRow(k, b.dataset.doc);
     if (!W || W.busy) return;
     if (k === "close") return wkDlg().close(); if (k === "go") return void wkSave(true); if (k === "only") return void wkSave(false);
@@ -7814,18 +7834,18 @@
   });
   document.addEventListener("input", e => { const W = st.wk, t = e.target; if (!W || !t) return; if (t.id === "wkName") { W.name = t.value; wkGo(); } else if (t.id === "wkRes") W.res = t.value; else if (t.id === "wkPlat") W.plat = t.value; });
   document.addEventListener("change", e => { const W = st.wk, t = e.target; if (!W || !t) return; if (t.id === "wkType") { W.type = t.value; wkDraw(); } else if (t.id === "wkOut" && t.value > W.T && t.value <= OPS.Stays.addDays(W.T, 60)) { W.out = t.value; wkDraw(); } });
-  // 윙스 객실번호가 빈 줄(사람이 윙스에 객실 배정을 옮기기 전) — readWings는 이 줄을 버리므로 따로 읽는다. 예약번호 · 입실일 · 퇴실일만(성함 · 금액 · 전화 안 읽음)
+  // 윙스 객실번호가 빈 줄(사람이 윙스에 객실 배정을 옮기기 전) — readWings는 이 줄을 버리므로 따로 읽는다. 예약번호 · 입실일 · 퇴실일 · 성함 · 거래처(결정 531 — 이 화면 메모리에만). 금액 · 전화는 안 읽음
   function arrWingsNoRoom(wb, SDB) {
     const X = window.XLSX, ws = wb.Sheets[wb.SheetNames[0]], aoa = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
-    const H = { res: ["예약번호", "Rsvn No"], room: ["객실번호", "Room No"], ci: ["입실일자", "Arr Date"], co: ["퇴실일자", "Dep Date"] };
+    const H = { name: ["고객명", "Guest Name"], part: ["거래처", "Company"], sts: ["상태", "Status"], res: ["예약번호", "Rsvn No"], room: ["객실번호", "Room No"], ci: ["입실일자", "Arr Date"], co: ["퇴실일자", "Dep Date"] };
     const t = v => (v == null ? "" : String(v)).trim();
     const iso = v => typeof v === "number" && v > 2e4 && v < 8e4 ? SDB.isoOfSerial(v) : (m => m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : null)(t(v).match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/));
     for (let i = 0; i < Math.min(aoa.length, 15); i++) {
       const r = (aoa[i] || []).map(t), c = k => r.findIndex(x => H[k].includes(x));
       if (c("res") < 0 || c("room") < 0 || c("ci") < 0) continue;
-      const C = { res: c("res"), room: c("room"), ci: c("ci"), co: c("co") };
+      const C = { res: c("res"), room: c("room"), ci: c("ci"), co: c("co"), name: c("name"), part: c("part"), sts: c("sts") }, g = (x, k) => C[k] < 0 ? "" : t(x[C[k]]);
       return aoa.slice(i + 1).map(x => x || []).filter(x => t(x[C.res]) && !t(x[C.room]).replace(/\D/g, ""))
-        .map(x => ({ resNo: t(x[C.res]), ci: iso(x[C.ci]), co: iso(x[C.co]) })).filter(w => w.ci && w.co);
+        .map(x => ({ resNo: t(x[C.res]), ci: iso(x[C.ci]), co: iso(x[C.co]), name: g(x, "name"), partner: g(x, "part"), status: g(x, "sts") })).filter(w => w.ci && w.co);
     }
     return [];
   }
@@ -7839,7 +7859,7 @@
       const rd = SDB.readWings(wb);
       if (rd.error) { flash(rd.error); return; }
       const live = (ci, co) => ci === T || (ci < T && co > T);
-      const Wf = rd.rows.filter(w => live(w.ci, w.co)), pre = arrWingsNoRoom(wb, SDB).filter(w => live(w.ci, w.co));   // pre = 윙스 객실번호 빈칸(배정 전)
+      const Wf = rd.rows.filter(w => live(w.ci, w.co)), pre = arrWingsNoRoom(wb, SDB).filter(w => live(w.ci, w.co) && R.wState(w.status) === "live");   // pre = 윙스 객실번호 빈칸(배정 전)
       R.addOta(Wf, wb, window.XLSX); R.addOta(pre, wb, window.XLSX);   // 2026-12-22: 비교 번호 = 윙스 「OTA번호」(플랫폼 번호), 없으면 윙스 자체 번호 — DB 명단과 같은 함수(settle/db-recon.js)
       if (!Wf.length && !pre.length) { flash(`윙스 파일에 ${T.slice(5).replace("-", "/")} 입실 · 투숙 예약이 없습니다. 날짜를 확인해 주십시오.`); return; }
       const kind = Wf.concat(pre).every(w => w.ci === T) ? "today" : "all";
@@ -7853,10 +7873,12 @@
       const k4 = v => String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(-4);
       const wk4 = w => R.resKeysOf(w).map(k4).filter(Boolean), sameNo = (w, l) => { const a = l.resLast4 || k4(l.resKey); return !!a && wk4(w).includes(a); };
       const preHit = l => pre.find(w => w.ci === l.ci && sameNo(w, l));
-      const marks = {}, bad = new Set(), unT = [];
+      const marks = {}, bad = new Set(), unT = [], unG = [];
+      // 결정 531 = 가: 예약표에 없는 오늘 입실 줄 → [이 손님 입실]. 성함 · 번호는 st.wkW(메모리)에만 — sessionStorage · 서버 · 기록에 넣지 않음. 번호는 플랫폼 번호(OTA번호)만(윙스 자체 번호는 예약표 번호와 달라 비워 둠)
+      const unAdd = (t, w, id) => { unT.push(t); if (R.wState(w.status) === "live") unG.push({ k: unT.length - 1, t, room: id && boardM().rooms[id] ? id : "", ci: w.ci, out: w.co, name: String(w.name || "").slice(0, 60), res: w.ota ? String(R.resKeysOf(w)[0] || "").slice(0, 40) : "", plat: String((SDB.platformOf && SDB.platformOf(w.partner, "", {})) || w.partner || "").slice(0, 40) }); };
       const put = (id, fix, t) => { const m = marks[id]; marks[id] = m && m.fix ? { fix: m.fix === fix ? fix : ARR_FIX.other, t: [m.t, t].filter(Boolean).join(" / ") } : { fix, t }; };
       res.probs.forEach(p => {
-        if (p.li < 0) { if (p.ci === T) unT.push(p.room); return; }   // 윙스에만(예약표에 아직 배정 안 됨)
+        if (p.li < 0) { if (p.ci === T) { const w = Wf[p.wi]; unAdd(p.room, w || {}, w && w.dong ? OPS.Rooms.roomId(w.dong, w.room) : ""); } return; }   // 윙스에만(예약표에 아직 배정 안 됨)
         const l = Lf[p.li]; bad.add(p.li);
         if (p.wi < 0) { if (preHit(l)) { marks[l.room] = { pre: 1 }; return; } put(l.room, preOf(l.room, l.ci) ? ARR_FIX.first : ARR_FIX.lonly, ""); return; }
         p.lines.forEach(x => put(l.room, ARR_FIX[ARR_FIELD[x.f]] || ARR_FIX.other, `${x.f} 예약표 ${x.s} · 윙스 ${x.w}`));
@@ -7867,10 +7889,11 @@
         else if (preHit(g)) marks[g.room] = { pre: 1 };   // 윙스 파일 입실일 범위 밖이지만 객실 배정 전 줄로 있음
       });
       // 객실 배정 전 윙스 줄이 예약표에도 없으면 = 배정 안 된 오늘 입실(호수 모름 → 예약번호 뒤 4자리로만 보임)
-      pre.filter(w => w.ci === T && !Lf.some(l => l.ci === w.ci && sameNo(w, l))).forEach(w => unT.push("호수 없음 · 예약번호 …" + (wk4(w)[0] || "")));   // 끝 4자리 = OTA번호 끝(453 전체 표시는 DB 명단 비교 화면만)
+      pre.filter(w => w.ci === T && !Lf.some(l => l.ci === w.ci && sameNo(w, l))).forEach(w => unAdd("호수 없음 · 예약번호 …" + (wk4(w)[0] || ""), w));   // 끝 4자리 = OTA번호 끝(453 전체 표시는 DB 명단 비교 화면만)
       const wonlyT = res.probs.filter(p => p.li < 0 && p.ci !== T).map(p => p.room + " " + R.md(p.ci));
       const W = { at: Date.now(), kind, n: Wf.length + pre.length, diff: Object.values(marks).filter(m => m.fix).length, unT, wonlyT, marks };
       try { sessionStorage.setItem(AR_WK + T, JSON.stringify(W)); } catch (e) {}
+      st.wkW = { T, at: W.at, uid: (OPS.Auth || {}).uid || "", L: unG };
       if (OPS.Audit) OPS.Audit.note("wings_check", { kind: "arrivals-" + kind, rows: W.n, n: W.diff + unT.length });
       flash(`윙스 대조 끝 — ${unT.length ? `배정 안 된 오늘 입실 ${unT.length}건 · ` : ""}다름 ${W.diff}건${W.diff || unT.length ? " → ⚠ 줄의 문구대로 확인하세요" : " · 모두 맞습니다"}`);
       render();

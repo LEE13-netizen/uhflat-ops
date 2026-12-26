@@ -28,7 +28,7 @@ end $w$;
 do $s$
 declare k text; u uuid; dd uuid; d date := (now() at time zone 'Asia/Seoul')::date;
 begin
-  foreach k in array array['FO', 'FO2', 'HK'] loop
+  foreach k in array array['FO', 'FO2', 'HK', 'FM'] loop
     u := gen_random_uuid(); select id into dd from public.departments where code = left(k, 2) and branch_id = 'SEOCHO';
     insert into auth.users (id) values (u); insert into t.u values (k, u);
     insert into public.profiles (user_id, login_id, auth_email, name, dept_id, role, lead, must_change_pin, active) values (u, 't.' || lower(k), lower(k) || '@x', '시험' || k, dd, 'staff', false, false, true);
@@ -46,6 +46,8 @@ declare d date := (now() at time zone 'Asia/Seoul')::date; fo uuid := (select id
   X jsonb := jsonb_build_object('room', 'main-9701', 'ci', d, 'out', d + 1, 'name', '가짜당일', 'key', 'k1');
 begin
   perform t.sheet(jsonb_build_array(A), '{"9705":"입실","9709":"연박","9710":"퇴실"}');
+  perform t.who(hk); perform t.ck(not public.guest_first_can(), '키핑: 단추 안 보임'); perform t.who(fo); perform t.ck(public.guest_first_can(), '프론트 개인 계정: 단추 보임');
+  perform t.who((select id from t.u where k = 'FM')); perform t.ck(t.put(X) like '42501%', '시설은 손님을 넣을 수 없음', t.put(X));
   perform t.who(hk); perform t.ck(t.put(X) like '42501%', '키핑은 손님을 넣을 수 없음', t.put(X));
   perform t.who(gen_random_uuid(), '{"dept":"FO"}'); r := t.put(X); perform t.ck(r like '42501%', '공용 PIN은 손님을 넣을 수 없음', r);
   perform t.who(fo);

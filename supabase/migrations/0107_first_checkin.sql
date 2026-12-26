@@ -352,6 +352,12 @@ begin
   return jsonb_build_object('ok', found);
 end $f$;
 
+-- 이 계정이 쓸 수 있나(화면이 단추를 보일지 정함). 0107이 없는 서버 = 함수 없음 → 화면은 예전 안내 그대로
+create or replace function public.guest_first_can()
+returns boolean language plpgsql stable security definer set search_path = '' as $f$
+begin perform private.guest_actor(); return true;
+exception when insufficient_privilege then return false; end $f$;
+
 -- 6) 예약표 연동이 읽은 줄 하나를 먼저 본다. 돌려줌 = 넣을 줄(방을 바꿔서 돌려줄 수 있음) 또는 null(넣지 않음) ---------------------
 create or replace function private.guest_first_eq(g public.guest_info, e jsonb, same boolean)
 returns boolean language sql immutable set search_path = '' as $f$
@@ -532,8 +538,8 @@ do $c$ begin perform cron.schedule('guest_first', '*/5 * * * *', 'select private
 revoke execute on function private.guest_first_lock(text), private.guest_first_keep(), private.guest_first_docguard(), private.guest_first_busy(text, text, date, date, uuid), private.guest_first_day(date, timestamptz),
   private.guest_first_doc(text, jsonb, text, date, date, jsonb), private.guest_first_eq(public.guest_info, jsonb, boolean), private.guest_first_sync(text, jsonb, text), private.guest_first_close(text, text),
   private.guest_first_day_saved(), private.guest_first_tick() from public, anon, authenticated;
-revoke execute on function public.guest_first_put(jsonb), public.guest_first_move(text, date, text), public.guest_first_cancel(text), public.guest_first_same(text) from public, anon;
-grant execute on function public.guest_first_put(jsonb), public.guest_first_move(text, date, text), public.guest_first_cancel(text), public.guest_first_same(text) to authenticated;
+revoke execute on function public.guest_first_can(), public.guest_first_put(jsonb), public.guest_first_move(text, date, text), public.guest_first_cancel(text), public.guest_first_same(text) from public, anon;
+grant execute on function public.guest_first_can(), public.guest_first_put(jsonb), public.guest_first_move(text, date, text), public.guest_first_cancel(text), public.guest_first_same(text) to authenticated;
 revoke execute on function public.guest_put_sync(jsonb, text, jsonb) from public, anon, authenticated;
 grant execute on function public.guest_put_sync(jsonb, text, jsonb) to service_role;
 revoke execute on function public.guest_put_many(jsonb, text) from public, anon;

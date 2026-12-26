@@ -59,7 +59,7 @@ begin
   perform private.guest_log(a, 'import', null, null, changed, array[p_from]);
   return jsonb_build_object('ok', ok, 'changed', changed, 'skipped', skip);
 end $f$;
-drop function if exists public.guest_first_put(jsonb), public.guest_first_move(text, date, text), public.guest_first_cancel(text), public.guest_first_same(text);
+drop function if exists public.guest_first_can(), public.guest_first_put(jsonb), public.guest_first_move(text, date, text), public.guest_first_cancel(text), public.guest_first_same(text);
 drop function if exists private.guest_first_tick(), private.guest_first_day_saved(), private.guest_first_close(text, text), private.guest_first_sync(text, jsonb, text), private.guest_first_eq(public.guest_info, jsonb, boolean),
   private.guest_first_doc(text, jsonb, text, date, date, jsonb), private.guest_first_day(date, timestamptz), private.guest_first_busy(text, text, date, date, uuid), private.guest_first_docguard(), private.guest_first_keep(), private.guest_first_lock(text);
 drop index if exists public.guest_info_first;

@@ -55,7 +55,7 @@ function world(o) {
     if (o.google) { const r = o.google(W, du, meth, body); if (r) return res(r[0], r[1]); }
     if (/drive\/v3\/files\?/.test(url)) {
       const qs = /[?&]q=([^&]*)/.exec(url), s = decodeURIComponent(qs[1]), names = [...s.matchAll(/name = '([^']+)'/g)].map(x => x[1]), has = [...s.matchAll(/name contains '([^']+)'/g)].map(x => x[1]), dir = /folder/.test(s);
-      return res(200, { files: Object.entries(F).filter(([, f]) => !f.trashed && !!f.dir === dir && (names.includes(f.name) || has.some(h => f.name.includes(h)))).map(([id, f]) => ({ id, name: f.name, parents: f.parents, createdTime: f.createdTime, modifiedTime: 'm' })) });
+      return res(200, { files: Object.entries(F).filter(([, f]) => !f.trashed && !!f.dir === dir && (names.includes(f.name) || has.some(h => f.name.includes(h)))).map(([id, f]) => ({ id, name: f.name, parents: f.parents, createdTime: f.createdTime, modifiedTime: f.modifiedTime || 'm' })) });
     }
     if ((m = /drive\/v3\/files\/([^/?]+)\/copy/.exec(url))) { const id = 'NEW' + (++seq) + 'x'.repeat(20); F[id] = { name: body.name, parents: body.parents, createdTime: new Date(W.now).toISOString(), tabs: clone(F[m[1]].tabs), made: 1 }; W.last = id; return res(200, { id }); }
     if ((m = /drive\/v3\/files\/([^/?]+)\?/.exec(url))) { if (meth === 'patch') { Object.assign(F[m[1]], body); return res(200, {}); } return res(200, { parents: (F[m[1]] || {}).parents || [] }); }
@@ -82,6 +82,7 @@ function world(o) {
     if (b.step === 'makeq') return { status: 'ok', want: W.marks.length ? (W.marks[W.marks.length - 1].status === 'retry' ? o.want : '') : o.want, real: o.real, date };
     if (b.step === 'make') { const y = b.yfiles[0]; return { status: 'go', real: true, date, name: MK.fileNameOf(date), template: y.id, folder: y.parents[0], serial: MK.serialOf(date), writes: MK.writePlan(o.rows), main: o.rows.main.length, annex: o.rows.annex.length, carried: 1, resv_at: 'x' }; }
     if (b.step === 'made') { W.marks.push({ status: 'made', msg: MK.madeMsg(b.fid, b.chk), main: b.main, annex: b.annex }); return { status: 'ok', held: false }; }
+    if (b.step === 'file') return { status: 'nochange' };
     if (b.step === 'makefail') { const p = MK.failOf(b.code, b.n); W.marks.push(p); return { status: 'ok', held: p.status === 'held' }; }
     return { status: 'plan', q: 'x', fields: 'x' };
   }
@@ -237,6 +238,21 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
 { const hex = c => '#' + [c.red, c.green, c.blue].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('').toUpperCase(), tb = f => eval('(' + /const CONTACT_BG = (\{[^}]*\})/.exec(fs.readFileSync(path.join(ROOT, f), 'utf8'))[1] + ')');
   const mine = Object.fromEntries(Object.entries(world().PAINT.via).map(([k, c]) => [k, hex(c)])), so = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
   ok(so(mine) === so(tb('web/ct-make.js')) && so(mine) === so(tb('na/index.html')), '연락수단 색표가 화면 · na/와 같음(트립 · 익스피디아 · 부킹 · 에어비엔비 · 이메일 포함)', so(mine)); }
+
+// ---- ⑫ 만들기 직전에 전날 표를 한 번 더 OPS로(2026-12-26: 마지막 정시 연동 21시대 뒤에 적은 전체재실 「완료」가 빠짐) ----
+{ const RG = { head: ["'청소표(본관)'!A12:R12"], data: ["'청소표(본관)'!F13:J17"] }, need = (w, b) => b.step === 'file' ? { status: 'need', fileId: b.files[0].id, ranges: RG } : b.step === 'data' ? { status: 'ok' } : null, made = w => w.marks.length === 1 && w.marks[0].status === 'made' && live(w, '1225 청소표').length === 2, late = w => MK.readMade(w.marks[0].msg).r;
+  const get = (w, u) => /values:batchGet/.test(u) && /F13:J17/.test(u) ? [200, { valueRanges: [{ values: [['호수']] }, { values: [[1203, 'x']] }] }] : null;
+  const w = world({ server: need, google: get }), y0 = JSON.stringify(w.F.Y1), line = w.tick(), st = w.ops.map(b => b.step).join();
+  ok(st === 'makeq,file,data,make,made' && w.ops[1].files.length === 1 && w.ops[1].files[0].id === 'Y1' && w.ops[2].values.length === 2 && made(w) && !late(w) && /전날 표 다시 읽음/.test(line) && JSON.stringify(w.F.Y1) === y0, '⑫ 순서: 묻기 → 전날 표 보내기(서버가 정한 칸만) → 만들기. 전날 표는 그대로', st + ' ' + line);
+  const nc = world(); nc.tick(); ok(nc.ops.map(b => b.step).join() === 'makeq,file,make,made' && !late(nc), '⑫ 마지막 연동 뒤 바뀐 것이 없으면 서버에 한 번만 더 물음(시트를 읽지 않음)');
+  [['구글이 읽기를 거절', { server: need, google: (x, u) => /values:batchGet/.test(u) && /F13:J17/.test(u) ? [500, { error: {} }] : null }], ['서버가 반영을 거절', { server: (x, b) => b.step === 'file' ? { status: 'fail', code: 'shrunk' } : null }], ['서버 오류 500', { server: (x, b) => b.step === 'file' ? { code: 500 } : null }]].forEach(([nm, o]) => { const f = world(o), l = f.tick();
+    ok(made(f) && late(f) && /다시 못 읽음/.test(l) && !f.ops.some(b => b.step === 'fail'), `⑫ ${nm} → 마지막 연동 값으로 만들고 표시(연동 실패로는 알리지 않음)`, l + JSON.stringify(f.marks)); });
+  const CORE = require(path.join(ROOT, 'supabase/functions/_shared/clean-sync-core.js')), pick = t => CORE.pickFile([{ id: 'Y1', name: '1224 청소표', createdTime: '2026-12-23T18:16:00Z' }], K(t));
+  ok(pick('2026-12-24T23:05:00').ok && pick('2026-12-25T00:35:00').ok && !pick('2026-12-25T03:05:00').ok, '⑫ 서버(clean-sync-core)는 02시까지 전날 표를 받음 — 그 뒤에는 보내지 않음');
+  const early = world({ now: '2026-12-25T00:35:00' }); early.tick(); ok(early.ops.some(b => b.step === 'file') && made(early), '⑫ 00:35에 누름 → 다시 읽음');
+  const n3 = world({ now: '2026-12-25T03:05:00', google: (x, u) => null }); n3.tick(); ok(!n3.ops.some(b => b.step === 'file') && made(n3) && !late(n3), '⑫ 03:05에 누름 → 서버를 헛부르지 않음(연동 실패 경고 없음)');
+  const n4 = world({ now: '2026-12-25T03:05:00', files: F => { F.Y1.modifiedTime = '2026-12-24T17:30:00Z'; } }); n4.tick(); ok(made(n4) && late(n4), '⑫ 02:30에 고친 표를 03:05에 → 만들고 "다시 못 읽음" 표시');
+  const tr = world({ server: need, google: get }); tr.makeTry(); ok(tr.ops.some(b => b.step === 'data') && /전날 표 다시 읽음/.test(tr.log.slice(-1)[0]) && !tr.marks.length, '⑫ 연습(makeTry)도 같은 길로 확인'); }
 
 // ---- ⑪ 연락처 해석 = 야간 검수 na/(결정 446). 규칙 글이 원본과 글자까지 같고, 여러 꼴의 메모에서 na/와 같은 결과 ----
 { const sdb = fs.readFileSync(path.join(ROOT, 'js/settle/sdb.js'), 'utf8'), na = fs.readFileSync(path.join(ROOT, 'na/index.html'), 'utf8'), re = (t, n) => (new RegExp('^(?:const|var) ' + n + ' = (/.*);$', 'm').exec(t) || [])[1];

@@ -51,7 +51,7 @@ Tap [+ Linen] on that room. Choose only the extra pieces.
 === When something is wrong
 
 ## Torn or missing linen |disc
-Tap [Linen issue] at the bottom. "Discard" is for linen to throw away, "Soiled" is for linen that can be washed, and "Lost" is for missing linen. Choose the item and the number, then save.
+Tap [Linen issue] at the bottom. "Discard" is for linen to throw away, "Soiled" is for linen that can be washed, and "Lost" is for missing linen. Choose the item and the number, then save. S is single and Q is queen.
 
 ## Something is broken |prob
 Tap [Problem] at the bottom. Choose the room, then tap the picture that fits. Maintenance gets it at once.

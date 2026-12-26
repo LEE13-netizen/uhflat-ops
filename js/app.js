@@ -7696,7 +7696,7 @@
     return Object.keys(M.rooms).filter(id => {
       if (id === self || exclOf(id) || nsOf(id)) return false;
       if (roomSpans(id).some(x => dN(x.start) < o && dN(x.co) > t)) return false;
-      const s = roomState(id, T), d = (svcOn(T) || {})[id] || {}; if (!s || !s.stay) return !d.ext;
+      const s = roomState(id, T), d = (svcOn(T) || {})[id] || {}; if (d.ci) return false; if (!s || !s.stay) return !d.ext;
       return s.stay === "퇴실" ? !!d.co && !d.ext : s.stay === "공실" && !d.ext;
     }).map(id => {
       const r = M.rooms[id], bs = T === st.rdate ? boardSt(id, roomState(id, T), xs.get(id)) : null;

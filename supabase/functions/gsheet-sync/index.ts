@@ -370,12 +370,24 @@ Deno.serve(async (req) => {
     await admin.rpc("gsheet_make_mark", { p });
     return json(200, { status: "ok", held: (p as any).status === "held" });
   }
+  if (b.step === "ledger") {   // 506: OPS 완료를 그날 청소표 완료 칸에. 스위치 CLEAN_LEDGER(기본 꺼짐) — 꺼져 있으면 자료를 주지 않음. try = 복사본 연습(스위치와 상관없이 자료만, 쓰는 곳은 스크립트가 만든 복사본)
+    const mode = b.try === true ? "try" : CORE.ledgerMode(Deno.env.get("CLEAN_LEDGER"));
+    if (mode === "off" || !b.files) return json(200, { status: "ok", mode });
+    const d = String(b.date || "");
+    if (!CORE.ledgerDateOk(d, t0)) return json(400, { error: "오늘 · 어제 청소표만 됩니다" });
+    const f = CORE.ledgerFile(cleanFiles(b.files), b.chains, Deno.env.get("GDRIVE_CLEAN_FOLDER") || "", d);
+    if (!f.ok) return json(200, { status: "held", mode, code: f.code });
+    const { data: inp, error } = await admin.rpc("gsheet_make_input", { p_date: CORE.addDays(d, 1) });   // 그 함수의 완료 기록은 p_date 전날까지
+    if (error || !inp) return json(200, { status: "retry", mode, code: "db" });
+    return json(200, { status: "go", mode, date: d, fileId: f.id, done: CORE.ledgerDone(inp, d) });
+  }
+  if (b.step === "ledgered") { console.log(JSON.stringify(CORE.ledgerNote(b))); return json(200, { status: "ok" }); }   // 결과 = 건수 · 호수만 서버 기록에(DB 저장 없음)
   if (b.step === "fail") {   // 스크립트 쪽 구글 오류: 고정 목록의 종류만 받는다(스크립트가 보낸 글은 쓰지 않음)
     const code = Object.prototype.hasOwnProperty.call(CORE.PUSH_FAIL, b.code) ? b.code : "script";
     await admin.rpc("gsheet_sync_mark", { p: { status: "fail", code, msg: CORE.PUSH_FAIL[code], why: "push" } });
     return json(200, { status: "fail", code });
   }
-  if (b.step !== "file" && b.step !== "data") return json(400, { error: "step = plan · file · data · fail · makeq · make · made · makefail" });
+  if (b.step !== "file" && b.step !== "data") return json(400, { error: "step = plan · file · data · fail · makeq · make · made · makefail · ledger · ledgered" });
   if (b.step === "file") {   // 1분에 1번만 — DB가 판단(트리거가 겹쳐 돌아도)
     const { data: go } = await admin.rpc("gsheet_try_start", { p_why: "push" });
     if (!go) return json(200, { status: "skip" });

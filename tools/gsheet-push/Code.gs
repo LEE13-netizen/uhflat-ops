@@ -474,6 +474,124 @@ function status() {
   console.log('최근 ' + ms.length + '번 평균 ' + avg + 'ms · 최대 ' + (ms.length ? Math.max.apply(null, ms) : 0) + 'ms · 보낼 곳 ' + P.getProperty('OPS_TARGETS') + ' · 마지막 결과 ' + (P.getProperty('LAST') || '-'));
 }
 
+// ---- 매일 밤 OPS 완료 → 그날 「MMDD 청소표」 완료 칸(대표 결정 506 = 가, docs/청소표-장부채움-506-설계메모.md) ----
+//   쓰는 것 = 완전히 빈 완료 칸(본관 J · 신관 I)에 「완료」 두 글자뿐. 사람이 적은 칸은 덮지 않는다. 비번 · 연락처 · 담당 · 메모 칸은 읽지도 쓰지도 않는다.
+//   줄은 위치가 아니라 동 + 호수로 찾고, 청소 종류가 OPS와 글자까지 같을 때만. 스위치는 서버 비밀 CLEAN_LEDGER(기본 꺼짐 · dry = 세기만 · on = 씀)
+var LED_WORD = '완료', LED_IDLE_MS = 5 * 60e3, LED_KEEP = 30, LED_P = { main: 'm', annex: 'n' };
+// 읽기: 날짜 칸 · 12행 머리글 · 호수 · 청소 · 완료 칸만. 칸 자리가 다르면 { bad: 'cols' }, 날짜가 다르면 { bad: 'date' }
+function ledRead_(id, date) {
+  var out = { ranges: {} }, base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id) + '/values:batchGet?', bs = ['main', 'annex'];
+  var get = function (rs, opt) { return (gfetch_(base + rs.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).concat('valueRenderOption=' + opt, 'dateTimeRenderOption=SERIAL_NUMBER').join('&'), '장부 읽기').valueRanges || []).map(function (v) { return v.values || []; }); };
+  var q = function (b, a) { return "'" + MAKE_TAB[b].title + "'!" + a; }, col = function (b, c) { return q(b, colL_(c + 1) + '13:' + colL_(c + 1) + '300'); };
+  var hd = get(bs.map(function (b) { return q(b, 'A12:T12'); }).concat(bs.map(function (b) { return q(b, MAKE_TAB[b].date); })), 'UNFORMATTED_VALUE'), ser = Math.round((Date.parse(date + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5);
+  for (var i = 0; i < 2; i++) {
+    var T = MAKE_TAB[bs[i]], h = ((hd[i] || [])[0] || []).map(function (v) { return String(v || '').replace(/\s+/g, ''); });
+    if (h[T.no] !== '호수' || h[T.lab] !== '객실구분' || h[T.kind] !== '청소' || h[T.kind + 2] || h.indexOf('연락처') < T.kind + 5) return { bad: 'cols' };   // 완료 칸(청소 + 2)은 실제 표에서 머리글이 비어 있음
+    if (((hd[2 + i] || [])[0] || [])[0] !== ser) return { bad: 'date' };
+  }
+  var v = get(bs.reduce(function (a, b) { var T = MAKE_TAB[b]; return a.concat(col(b, T.no), col(b, T.kind), col(b, T.kind + 2)); }, []), 'FORMULA');   // FORMULA = 식이 든 칸을 빈칸으로 보지 않게
+  bs.forEach(function (b, i) {
+    var R = out[b] = { room: {}, twice: {}, n: 0 }, at = function (k, r) { var x = ((v[i * 3 + k] || [])[r] || [])[0]; return x === undefined || x === null ? '' : String(x); };
+    (v[i * 3] || []).forEach(function (_, r) { var m = at(0, r).trim().match(/^(\d{3,4})\s*호?$/); if (!m) return; var no = String(+m[1]); R.n++; if (R.room[no]) R.twice[no] = 1; else R.room[no] = { row: 13 + r, kind: at(1, r).trim(), done: at(2, r) }; });
+  });
+  return out;
+}
+// 무엇을 쓸지(순수 계산). S = 읽은 표, D = 서버가 준 완료 { main: { 호수: 종류 } }, mine = 우리가 전에 쓴 칸 { m1203: 1 }
+function ledPlan_(S, D, mine) {
+  var o = { write: [], clear: [], rows: 0, ops: 0, both: 0, blank: 0, text: [], kind: [], norow: [], twice: [], sheetonly: [] };
+  ['main', 'annex'].forEach(function (b) {
+    var R = S[b], O = D[b] || {}, p = LED_P[b]; o.rows += R.n;
+    Object.keys(O).forEach(function (no) { o.ops++; var x = R.room[no], k = p + no;
+      if (!x) o.norow.push(k); else if (R.twice[no]) o.twice.push(k); else if (x.kind !== O[no]) o.kind.push(k);
+      else if (x.done === '') o.write.push({ b: b, no: no }); else if (/완료/.test(x.done)) o.both++; else o.text.push(k); });
+    Object.keys(R.room).forEach(function (no) { var x = R.room[no], k = p + no; if (O[no]) return;
+      if (x.done === '') o.blank++; else if (x.done === LED_WORD && mine && mine[k] && !R.twice[no]) o.clear.push({ b: b, no: no }); else if (/완료/.test(x.done)) o.sheetonly.push(k); });
+  });
+  var lost = o.norow.length + o.twice.length; if (lost >= 5 && lost * 5 > o.ops) o.stop = 'many';   // OPS 완료 방의 20% 넘게 줄을 못 찾음 = 다른 표로 봄
+  return o;
+}
+function ledPut_(id, cells) {   // cells = [{ b, row, v }] — 완료 칸만
+  var data = cells.map(function (c) { var L = colL_(MAKE_TAB[c.b].kind + 3); return { range: "'" + MAKE_TAB[c.b].title + "'!" + L + c.row, values: [[c.v]] }; });
+  return UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id) + '/values:batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ valueInputOption: 'RAW', data: data }), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true }).getResponseCode();
+}
+// 한 표에 채우기. write = false면 세기만. mine = 우리가 전에 쓴 칸(되돌린 완료를 비울 때). 돌려주는 값 = 건수 · 호수
+function ledRun_(id, date, D, write, mine) {
+  var A = ledRead_(id, date); if (A.bad) return { code: A.bad };
+  var pl = ledPlan_(A, D, mine), key = function (x) { return LED_P[x.b] + x.no; }, r = { code: pl.stop || 'ok', rows: pl.rows, ops: pl.ops, both: pl.both, blank: pl.blank, text: pl.text, kind: pl.kind, norow: pl.norow, twice: pl.twice, sheetonly: pl.sheetonly, wrote: pl.write.map(key), cleared: pl.clear.map(key), missed: [] };
+  if (pl.stop) { r.wrote = []; r.cleared = []; return r; }
+  r.stay = pl.write.filter(function (x) { return A[x.b].room[x.no].kind !== '객실청소'; }).length;   // 결정 525: 요청 시간이 있는 재실 · 전체는 완료가 적히면 청소비에 들어감
+  if (!write || !(pl.write.length + pl.clear.length)) return r;
+  var B = ledRead_(id, date); if (B.bad) return { code: B.bad };   // 쓰기 직전에 다시 — 그 사이 사람이 적었거나 줄이 바뀌었으면 새로 계산
+  pl = ledPlan_(B, D, mine); if (pl.stop) return { code: pl.stop };
+  r.stay = 0;
+  var want = {}, cells = pl.write.map(function (x) { want[key(x)] = LED_WORD; return { b: x.b, row: B[x.b].room[x.no].row, v: LED_WORD }; }).concat(pl.clear.map(function (x) { want[key(x)] = ''; return { b: x.b, row: B[x.b].room[x.no].row, v: '' }; }));
+  r.wrote = []; r.cleared = []; if (!cells.length) return r;
+  if (ledPut_(id, cells) !== 200) { r.code = 'google'; return r; }   // batchUpdate는 모두 되거나 모두 안 됨
+  // 확인은 줄이 아니라 호수로: 쓰는 1~2초 사이에 사람이 정렬했으면 다른 방에 들어갔을 수 있다 → 그 방의 쓰기 전 값으로 되돌림
+  // 우리가 쓴 줄에 지금 있는 방만 본다(그 사이 사람이 다른 방에 직접 적은 「완료」는 건드리지 않음)
+  var put = {}; cells.forEach(function (x) { put[x.b + x.row] = x.v; });
+  var check = function () { var C = ledRead_(id, date), fix = []; if (C.bad) return null; ['main', 'annex'].forEach(function (b) { Object.keys(C[b].room).forEach(function (no) { var k = LED_P[b] + no, old = B[b].room[no], now = C[b].room[no].done; if (!old || B[b].twice[no] || k in want) return; var at = b + C[b].room[no].row; if (now !== old.done && at in put && now === put[at]) fix.push({ b: b, row: C[b].room[no].row, v: old.done }); }); }); return { C: C, fix: fix }; };
+  var c = check(); if (c && c.fix.length) { r.code = 'moved'; ledPut_(id, c.fix); c = check(); }
+  if (!c) { r.code = 'script'; r.missed = Object.keys(want); r.unsure = 1; return r; }   // 썼지만 다시 못 읽음
+  if (c.fix.length) r.code = 'moved';
+  Object.keys(want).forEach(function (k) { var b = k.charAt(0) === 'm' ? 'main' : 'annex', x = c.C[b].room[k.slice(1)]; if (!x || x.done !== want[k]) r.missed.push(k); else if (want[k]) { r.wrote.push(k); if (x.kind !== '객실청소') r.stay++; } else r.cleared.push(k); });
+  return r;
+}
+function ledSay_(r) { return ['rows', 'ops', 'both', 'blank'].map(function (k) { return ({ rows: '줄', ops: 'OPS 완료', both: '둘 다 완료', blank: '둘 다 빔' })[k] + ' ' + (r[k] || 0); }).concat([['wrote', '채움'], ['cleared', '비움'], ['text', '다른 글이 있어 그대로'], ['kind', '청소 종류가 다름'], ['norow', '줄 없음'], ['twice', '같은 호수 두 줄'], ['sheetonly', '표에만 완료'], ['missed', '확인 못 함']].map(function (x) { var a = r[x[0]] || []; return x[1] + ' ' + a.length + (a.length && x[0] !== 'wrote' ? '(' + a.slice(0, 40).join(',') + ')' : a.length ? '(그중 재실 · 전체 ' + (r.stay || 0) + ')' : ''); })).join(' · '); }
+function ledMine_(date) { return JSON.parse(P.getProperty('LED_' + date) || '{}'); }
+function ledKeep_(date, r) {   // 우리가 쓴 칸 기록(호수만, 30일) — 되돌리기 · 아침에 비우기가 이것만 봄
+  var m = ledMine_(date); (r.wrote || []).concat(r.unsure ? r.missed.filter(function (k) { return !(k in m); }) : []).forEach(function (k) { m[k] = 1; }); (r.cleared || []).forEach(function (k) { delete m[k]; }); P.setProperty('LED_' + date, JSON.stringify(m));
+  P.setProperty('LED_' + CT_.addDays(date, -LED_KEEP), '');
+}
+// 23:10~23:59 = 오늘 표, 다음 날 08:30~08:59 = 어제 표(늦은 완료 · 되돌린 완료). 5분 안에 고친 표면 다음 실행에
+function ledTick_(secret) {
+  var h = kstHour_(), m = new Date(Date.now() + 9 * 3600e3).getUTCMinutes(), pm = h === 23 && m >= 10, am = h === 8 && m >= 30; if (!pm && !am) return '';
+  var date = pm ? kstDay_() : CT_.addDays(kstDay_(), -1), slot = date + (pm ? 'pm' : 'am'), url = OPS_URLS.prod; if (P.getProperty('LED_DONE') === slot) return '';
+  var q = post_(url, secret, { step: 'ledger', date: date }); if (q && q.mode === 'off') P.setProperty('LED_DONE', slot);   // 꺼져 있으면 한 때에 한 번만 물음(켜면 다음 23:10 · 08:30부터)
+  if (!q || (q.mode !== 'dry' && q.mode !== 'on')) return '';
+  var note = function (r) { r.step = 'ledgered'; r.date = date; r.mode = q.mode; r.when = pm ? 'pm' : 'am'; P.setProperty('LED_DONE', slot); post_(url, secret, r); return '장부(' + q.mode + '): ' + (r.code === 'ok' ? '' : '멈춤 ' + r.code + ' · ') + ledSay_(r); };
+  var F = google_(function () { return driveList_("name = '" + cleanName_(date) + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", 'files(id,name,createdTime,modifiedTime,parents)'); });
+  if (F.fail) return '장부: 구글 ' + F.fail + ' — 다음 실행에';
+  var g = post_(url, secret, { step: 'ledger', date: date, files: F.files, chains: F.chains });
+  if (g.status === 'retry') return '장부: 다시(' + g.code + ')';
+  if (g.status !== 'go' || g.mode !== q.mode || g.date !== date) return note({ code: g.code || 'script' });
+  var f = F.files.filter(function (x) { return x.id === g.fileId; })[0]; if (!f) return note({ code: 'script' });
+  if (q.mode === 'on' && Date.now() - Date.parse(f.modifiedTime || 0) < LED_IDLE_MS) return '장부: 사람이 고치는 중 — 다음 실행에';
+  var r; try { r = ledRun_(f.id, date, g.done, q.mode === 'on', am ? ledMine_(date) : null); } catch (e) { r = { code: e && e.gfail ? 'google' : 'script' }; }
+  if (q.mode === 'on') ledKeep_(date, r);
+  return note(r);
+}
+// 복사본 연습(대표가 1번 실행): 오늘 청소표를 시험 폴더에 복사해 그 복사본에만 채운다. 실제 표는 읽고 복사만
+function ledTry() {
+  var secret = P.getProperty('SYNC_SECRET'); if (!secret) throw new Error('setup을 먼저 실행하세요');
+  var date = kstDay_(), SS = "mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", FF = 'files(id,name,createdTime,modifiedTime,parents)';
+  var F = driveList_("name = '" + cleanName_(date) + "' and " + SS, FF), g = post_(OPS_URLS.prod, secret, { step: 'ledger', try: true, date: date, files: F.files, chains: F.chains });
+  if (g.status !== 'go') { console.log('장부 연습: ' + g.status + ' ' + (g.code || '')); return; }
+  var src = F.files.filter(function (x) { return x.id === g.fileId; })[0], tf = driveList_("(name contains '" + MAKE_TEST_PREFIX.trim() + "' or name contains 'test.ver') and " + SS, FF).files.filter(function (f) { return (f.parents || []).length && f.parents[0] !== src.parents[0]; }).sort(function (a, b) { return Date.parse(b.createdTime || 0) - Date.parse(a.createdTime || 0); })[0];
+  if (!tf) { console.log('장부 연습: 시험 폴더를 찾지 못함'); return; }
+  var name = MAKE_TEST_PREFIX + date + ' 완료 채우기 연습', cp = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(src.id) + '/copy?supportsAllDrives=true&fields=id', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ name: name, parents: [tf.parents[0]] }), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (cp.getResponseCode() !== 200) { console.log('장부 연습: 복사 실패 ' + cp.getResponseCode()); return; }
+  var id = JSON.parse(cp.getContentText()).id, t0 = Date.now(), r = ledRun_(id, date, g.done, true, null), ms = Date.now() - t0;
+  // 채운 칸 말고는 한 칸도 다르지 않은지: 완료 칸을 뺀 나머지(비번 · 연락처 칸은 안 읽음)와, 완료 칸 중 채우지 않은 방
+  var other = ledSame_(src.id, id), A = ledRead_(src.id, date), C = ledRead_(id, date), odd = [];
+  if (!A.bad && !C.bad) ['main', 'annex'].forEach(function (b) { Object.keys(A[b].room).forEach(function (no) { var k = LED_P[b] + no; if (r.wrote.indexOf(k) < 0 && (C[b].room[no] || {}).done !== A[b].room[no].done) odd.push(k); }); });
+  console.log('장부 연습(복사본 「' + name + '」): ' + (r.code === 'ok' ? '' : '멈춤 ' + r.code + ' · ') + ledSay_(r) + ' · ' + Math.round(ms / 1000) + '초\n채운 방: ' + (r.wrote || []).join(',') + '\n채우지 않은 칸 중 달라진 것: 완료 칸 ' + odd.length + (odd.length ? '(' + odd.join(',') + ')' : '') + ' · 다른 칸 ' + other + '\n— 여기까지 모두 Ops에 보내 주세요(건수 · 호수만. m = 본관, n = 신관)');
+}
+function ledSame_(a, b) {   // 두 표에서 완료 · 비번 · 연락처 칸을 뺀 13~300행 값이 다른 칸 수
+  var rs = ["'청소표(본관)'!A13:I300", "'청소표(본관)'!K13:L300", "'청소표(신관)'!A13:D300", "'청소표(신관)'!F13:H300", "'청소표(신관)'!J13:K300"], rd = function (id) { return JSON.stringify(gfetch_('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id) + '/values:batchGet?' + rs.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).join('&'), '견주기').valueRanges.map(function (v) { return v.values || []; })); }, x = JSON.parse(rd(a)), y = JSON.parse(rd(b)), n = 0;
+  x.forEach(function (R, i) { for (var r = 0; r < Math.max(R.length, y[i].length); r++) for (var c = 0; c < 9; c++) if (String((R[r] || [])[c] || '') !== String((y[i][r] || [])[c] || '')) n++; });
+  return n;
+}
+// 되돌리기(대표가 1번 실행): 가장 최근에 채운 날의 칸 중 아직 우리가 쓴 「완료」 그대로인 것만 비운다. 사람이 고친 칸은 그대로
+function ledUndo() {
+  var date = kstDay_(); for (var i = 0; i < LED_KEEP && !Object.keys(ledMine_(date)).length; i++) date = CT_.addDays(date, -1);
+  var mine = ledMine_(date); if (!Object.keys(mine).length) { console.log('장부 되돌리기: 채운 기록이 없음'); return; }
+  var F = driveList_("name = '" + cleanName_(date) + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", 'files(id,name,createdTime,modifiedTime,parents)').files.filter(function (f) { return Math.abs(Date.parse(f.createdTime || 0) - Date.parse(date + 'T00:00:00+09:00')) < 7 * 864e5; });
+  if (F.length !== 1) { console.log('장부 되돌리기: ' + cleanName_(date) + ' 파일이 ' + F.length + '개라 멈춤'); return; }
+  var r = ledRun_(F[0].id, date, { main: {}, annex: {} }, true, mine); if (r.code === 'ok' || r.code === 'moved') ledKeep_(date, r);
+  console.log('장부 되돌리기 ' + date + ': ' + (r.code === 'ok' ? '' : '멈춤 ' + r.code + ' · ') + '비움 ' + (r.cleared || []).length + ' / 우리가 채운 칸 ' + Object.keys(mine).length);
+}
+
 // ---- 5분마다 깨어남(청소표는 07~22시 정시마다 1번 · 22~24시 쉼 · 새벽 새 파일 1번) ----
 function sync() {
   var lock = LockService.getScriptLock();
@@ -485,6 +603,7 @@ function sync() {
     var targets = (P.getProperty('OPS_TARGETS') || 'staging').split(',').filter(function (k) { return OPS_URLS[k]; });
     if (!targets.length) return;
     if (targets.indexOf('prod') >= 0) { try { var mk = makeTick_(secret); if (mk) last.push(mk); } catch (e) { last.push('만들기: 오류'); console.error('만들기 실패: ' + String(e && e.message || e).slice(0, 120)); } }   // 0056: 01:00 자동 생성(새벽 멈춤 · 정시 기다림보다 먼저)
+    if (targets.indexOf('prod') >= 0) { try { var lg = ledTick_(secret); if (lg) last.push(lg); } catch (e) { last.push('장부: 오류'); console.error('장부 채우기 실패: ' + String(e && e.message || e).slice(0, 120)); } }   // 506: 23:10 · 다음 날 08:30
     if (nightDone_()) { last.push('새벽: 오늘 청소표 반영함 — 07:00부터 1시간마다'); return; }   // 대표 결정 172(구글 · 서버 모두 부르지 않음)
     var wait = hourWait_();
     if (wait) { last.push(wait); return; }   // 대표 결정 175: 낮에는 정시마다 1번(실패하면 15분 뒤 다시) — 구글 · 서버 모두 부르지 않음

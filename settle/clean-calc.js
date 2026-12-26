@@ -388,5 +388,21 @@
     return out;
   }
 
-  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
+  // 정산 탭에 붙일 글(2026-12-26 대표 지적 "청소 정산 일자별 복사가 어렵네"): 날짜 = 열, 줄 = 엔진 pasteColumn 그대로. 하루면 pasteColumn 글과 같다
+  //   사이에 자료 없는 날이 있으면 만들지 않는다 — 빼면 뒤 날짜가 한 칸씩 밀리고, 빈 열로 넣으면 정산 탭에 적힌 값을 지운다
+  const nextDay = d => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
+  function copyStop(book, day, b) {   // 복사를 막는 까닭(없으면 "")
+    if (!((book.days[day] || {})[b])) return "자료 없음";
+    return needs(book, day).some(x => x.b === b && x.code === "reread") ? "배달 확인 전" : "";
+  }
+  function copyText(book, b, from, to) {
+    const days = []; for (let d = from; d <= to && days.length < 62; d = nextDay(d)) days.push(d);
+    const bad = days.map(day => ({ day, why: copyStop(book, day, b) })).filter(x => x.why);
+    if (!days.length || bad.length) return { days, bad, text: "" };
+    const cols = days.map(d => CL().pasteColumn(b, dayCounts(book, d, b), b === "main" ? 0 : delivery(book, d, b)).split("\n"));
+    return { days, bad, text: cols[0].map((_, i) => cols.map(c => c[i]).join("\t")).join("\n") };
+  }
+  const copyCount = (book, day, b) => { const c = dayCounts(book, day, b); return c ? CL().BLDG[b].types.reduce((a, t) => a + KINDS.reduce((q, k) => q + c[t][k], 0), 0) : 0; };
+
+  G.SettleClean = { copyStop, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

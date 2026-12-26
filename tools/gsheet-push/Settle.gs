@@ -4955,8 +4955,8 @@ function csBody_(p, cols) {
 function csCell_(v) { return typeof v === 'number' ? { t: 'n', v: v } : typeof v === 'boolean' ? { t: 'b', v: v } : { t: 's', v: String(v) }; }
 // 시트의 시각 값(하루 = 1) → 14:00
 function csHm_(v) { var m = Math.round(v * 1440) % 1440; return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
-// 메모에 "11-15"만 적으면 시트가 11월 15일(날짜 값)로 바꿔 둔다 → 시간 범위로 되돌림(시작 < 끝 ≤ 24일 때만). 파일 올리기 memoMd와 같은 식
-function csMd_(v) { if (v !== Math.floor(v) || v < 4e4 || v > 6e4) return ''; var d = new Date((v - 25569) * 864e5), a = d.getUTCMonth() + 1, b = d.getUTCDate(); return a < b && b <= 24 ? a + '-' + b : ''; }
+// 메모에 "11-15"만 적으면 시트가 11월 15일(날짜 값)로 바꿔 둔다 → 시간 범위로 되돌림(시작 8~12 · 끝 22 이하 · 시작 < 끝일 때만 — 진짜 날짜를 시간으로 읽지 않게). 파일 올리기 memoMd와 같은 식
+function csMd_(v) { if (v !== Math.floor(v) || v < 4e4 || v > 6e4) return ''; var d = new Date((v - 25569) * 864e5), a = d.getUTCMonth() + 1, b = d.getUTCDate(); return a >= 8 && a < b && b <= 22 ? a + '-' + b : ''; }
 function csBlank_(v) { return v === '' || v === null || v === undefined; }
 // 한 동 → 엔진이 읽는 시트. body = [{ c, values }]
 function csSheet_(cols, headRow, dates, body) {
@@ -4970,7 +4970,7 @@ function csSheet_(cols, headRow, dates, body) {
     if (c >= cols.col.kind + 3 && c <= cols.col.kind + 5 && c !== cols.col.deliv && c !== cols.col.room && c !== cols.col.type && !/^\s*추가\s*(건|청소|정비|요청)?\s*$/.test(csS_(v))) return;
     if (x.t === 's' && (c === memo || c === cols.col.kind)) x.v = csMask_(x.v);
     if (c === memo && x.t === 'n' && v > 0 && v < 1) { timeval[r + 1] = 1; x = { t: 's', v: csHm_(v) }; }   // 메모에 시각 값(글자 아님)을 넣은 방 — 사람이 보는 대로 14:00으로 읽음(파일 올리기 scrub과 같은 식)
-    if (c === memo && x.t === 'n' && csMd_(v)) { timeval[r + 1] = 1; x = { t: 's', v: csMd_(v) }; }
+    if (c === memo && x.t === 'n' && csMd_(v)) { timeval[r + 1] = 2; x = { t: 's', v: csMd_(v) }; }
     put(r, c, x);
   }); }); });
   ws['!ref'] = 'A1:' + stCell_(mr, mc);
@@ -4984,6 +4984,7 @@ function csPack_(d, day, timeval) {
   var list = d.list.map(function (x) {
     var why = CS_WHY[x.reason]; if (why === undefined) throw new Error('모르는 까닭');
     if (timeval[x.row]) iss.push(['timeval', x.room, x.row]);
+    if (timeval[x.row] === 2) iss.push(['timeval', x.room, x.row]);   // 두 번 = 날짜 값을 시간으로 되돌린 방(화면이 「확인 필요」로 보임). 새 코드를 만들면 서버 함수를 먼저 배포해야 해서 두 번으로 알림
     return [x.room, x.type ? CS_TYPE[x.type] || x.type : '', x.kind, x.status === 'count' ? 1 : x.status === 'skip' ? 0 : 2, why, x.review ? 1 : 0, x.done ? 1 : x.mark || 0, x.deliv || 0, x.row];
   });
   return { v: 2, rows: d.rows, dcol: d.hasDelivCol ? 1 : 0, dsum: d.delivSum || 0, dm: d.date === day ? 0 : 1, list: list, iss: iss, tab: {} };

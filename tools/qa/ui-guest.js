@@ -91,7 +91,7 @@ const FAKE = (o) => {
     rec('0062 메신저 아이디가 없으면 「메신저」 줄 없음', !!g && !/메신저/.test(g.txt), g ? g.txt.slice(0, 80) : '없음');
     await p.evaluate(x => { window.__g.db[x].msgId = 'fakeline01'; window.__g.db[x].msgKind = '라인'; window.OPS.Guest.clear(); }, id);
     g = await roomWin(p, id);
-    rec('0062 객실 창: 연락처 밑 「메신저 라인 · fakeline01」(번역 제외)', !!g && /메신저\s*라인 · fakeline01/.test(g.txt) && /<div class="gl gmsg"><span class="gk">메신저<\/span><span class="gv" data-noi18n(="")?>라인 · fakeline01<\/span>/.test(g.html) && g.txt.indexOf('메신저') > g.txt.indexOf('연락처'), g ? g.html.slice(g.html.indexOf('연락처'), g.html.indexOf('연락처') + 400) : '없음');
+    rec('0062 객실 창: 연락처 밑 「메신저 라인 · fakeline01」(번역 제외)', !!g && /메신저\s*라인 · fakeline01/.test(g.txt) && /<div class="gl gmsgr"><span class="gk">메신저<\/span><span class="gv" data-noi18n(="")?>라인 · fakeline01<\/span>/.test(g.html) && g.txt.indexOf('메신저') > g.txt.indexOf('연락처'), g ? g.html.slice(g.html.indexOf('연락처'), g.html.indexOf('연락처') + 400) : '없음');
     await p.evaluate(x => { delete window.__g.db[x].msgId; delete window.__g.db[x].msgKind; window.OPS.Guest.clear(); }, id);
     g = await roomWin(p, id);
     await p.evaluate(() => document.querySelector('[data-gedit]').click()); await p.waitForTimeout(400);

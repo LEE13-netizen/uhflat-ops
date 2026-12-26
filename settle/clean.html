@@ -119,6 +119,23 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 </style>
 
 <style>
+/* [web] 2026-12-26 날짜별 복사 — 「DB 명단」 「날짜별 DB 복사」와 같은 모양(.qc) */
+#dcCard{margin:var(--sp-3) 0}#dcAll{margin-top:var(--sp-2)}
+.qc-r{display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--sp-2);padding:6px 0;border-bottom:1px solid var(--hair)}
+.qc-d{min-width:92px;font-variant-numeric:tabular-nums}
+.qc-b{display:grid;grid-template-columns:repeat(2,minmax(0,auto));justify-content:start;gap:var(--sp-2)}
+.qc-r .btn,.qc-multi .btn,#dcAll{min-height:44px}
+.qc-c{display:flex;align-items:center;gap:6px}.qc-c .btn{min-width:150px}.qc-r .btn:disabled{opacity:.55}
+.qc-dv{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:var(--fs-sub);color:var(--c-warn);font-weight:600}
+.qc-dv input{width:56px;min-height:44px;font-size:16px;text-align:center;background:var(--card);color:var(--ink);border:1px solid var(--warn-line);border-radius:var(--r-s)}
+.qc-no{display:flex;align-items:center;justify-content:center;min-height:44px;min-width:150px;color:var(--muted);font-size:var(--fs-sub);text-align:center}
+.qc-n{color:var(--c-warn);font-size:var(--fs-sub);font-weight:600}
+.qc-st{margin:0;font-size:var(--fs-sub);color:var(--muted)}.qc-st .ch{color:var(--c-warn);font-weight:600}
+.qc-ok{flex-basis:100%;margin:0;font-size:var(--fs-sub);color:var(--muted)}.qc-ok .ch{color:var(--c-warn);font-weight:600}.qc-ok .now{color:var(--c-ok);font-weight:600}
+.qc-multi{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-top:var(--sp-3)}
+.qc-multi select{min-height:44px;font-size:var(--fs-input);padding:0 var(--sp-2);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-s)}
+#dcMsg{margin:var(--sp-2) 0 0}
+@media (max-width:700px){.qc-d{min-width:0}.qc-st{flex:1;text-align:right}.qc-b{order:1;flex-basis:100%;grid-template-columns:1fr 1fr;justify-content:stretch}.qc-ok{order:2}.qc-c{flex-direction:column;align-items:stretch;justify-content:flex-end}.qc-c .btn,.qc-no{min-width:0}.qc-dv{justify-content:space-between}.qc-multi .btn{flex:1 1 40%}.qc-r.gap{flex-wrap:nowrap}}
 /* [web] 2026-12-09 세탁 대조(읽기만) — web/laundry.js 그림을 이 화면에서 */
 #lauBody .lntw{overflow-x:auto} #lauBody table{border-collapse:collapse;min-width:360px} #lauBody th,#lauBody td{padding:4px 8px;text-align:center;font-size:var(--t-body);border-bottom:1px solid var(--line)}
 #lauBody .warnt{color:var(--hot);font-weight:600} #lauBody .okt{color:var(--ok);font-weight:600} #lauBody .lnwarn{padding:6px 10px;border:1px solid var(--warn-line);border-radius:var(--r-ctl);background:var(--warn-bg)}   /* 2026-12-14 적용 8번: 박힌 색 값 → 토큰 */
@@ -183,6 +200,16 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   <div id="locBox" hidden></div><!-- 2026-12-23 재검수 C18: 이 기기에서 바꾼 값 -->
   <section id="avRes" hidden>
     <div id="avVerdict"></div>
+  <!-- [web] 2026-12-26 대표 지적 "청소 정산 일자별 복사가 어렵네": 날짜마다 한 줄, 누름 1번. 줄 순서 · 값은 pasteColumn 그대로 -->
+  <section class="card" id="dcCard" hidden>
+    <h2>날짜별 복사</h2>
+    <p class="sub" style="margin:0 0 var(--sp-1)">정산 탭 <b>위쪽 표</b>(전체 줄이 따로 있는 표)에만 붙입니다. 아래쪽 표는 수식이라 저절로 바뀝니다. 붙일 파일: <b id="dcFile"></b></p>
+    <p class="qc-n" id="dcAsk" style="margin:0" hidden>「배달」 칸을 먼저 채우면 복사가 켜집니다. 배달이 없던 날은 0.</p>
+    <div id="dcList" role="list"></div>
+    <button type="button" class="btn sm" id="dcAll" aria-expanded="false" hidden></button>
+    <div class="qc-multi"><b>여러 날</b><label><span class="sr">첫 날짜</span><select id="dcFrom"></select></label><span>~</span><label><span class="sr">끝 날짜</span><select id="dcTo"></select></label><span id="dcMulti" style="display:contents"></span></div>
+    <p class="sub" id="dcMsg" role="status" aria-live="polite"></p>
+  </section>
     <div class="av-tiles" id="avTiles"></div>
   </section>
   <section class="card">
@@ -514,14 +541,14 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const no = BL.filter(b => (sheetBook.days[d] || {})[b] && !o[b]).map(b => NAME[b]);
     return `<p class="sub" id="opsCmp">OPS 완료 기록과 비교: 청소표 ${n(sheetBook)}건 · OPS ${n(opsBook)}건${no.length ? ` · ${no.join(" · ")} OPS 기록 없음` : ""}${df.length ? ` · 다른 칸 ${df.length}개` : no.length ? "" : " · 모두 같음 ✓"}(금액은 청소표 기준)</p>`;
   }
-  function render() {
+  function render(noCopy) {
     $("srcStreakK").textContent = sheetBook ? "OPS 기록과 연속 같음" : "연속 차이 0"; $("srcMainK").textContent = isSheet() || (view === "file" && sheetBook) ? "구글 청소표(자동)" : "OPS 청소 완료 기록"; $("opsNote").hidden = view !== "ops";
     const ds = days(), rec = ds.filter(d => book.days[d]);
     $("vendor").textContent = priceDoc && priceDoc.vendor ? "· 업체 " + priceDoc.vendor : "· 업체 이름 미설정";
     $("srcLine").innerHTML = view === "file" ? `자료: <b>청소표 파일</b>(대조 보기) ${ds.length}일 — <button type="button" class="btn sm" data-view="ops">자동 자료로 돌아가기</button>` : loadedYm && isSheet() ? driveLine(ds, rec) : loadedYm ? `자료: <b>OPS 청소 완료 기록(자동)</b> ${esc(loadedYm)} · 기록 있는 날 ${rec.length}일 / ${ds.length}일${noRecText() ? ` · <span class="badt">${noRecText()} = 확인 필요</span>` : ""}${book.settle ? ` · 정산 탭 대조: ${esc(book.settle.file)}` : ""}` : "";
     const fd = Object.keys(file.days).sort();
     $("cmpLine").innerHTML = fd.length ? `청소표 파일 ${fd.length}일(${esc(fd[0])} ~ ${esc(fd[fd.length - 1])}) · ${streakText()} ${view !== "file" ? '<button type="button" class="btn sm" data-view="file">청소표 파일 숫자로 보기</button>' : ""}` : "올린 청소표 없음";
-    renderDay(); renderMonth(); renderCheck(); renderPrices(); renderSteps(); renderAudit(); renderLocal();
+    if (!noCopy) renderCopy(); renderDay(); renderMonth(); renderCheck(); renderPrices(); renderSteps(); renderAudit(); renderLocal();
   }
   // ①~③ 검수 형식(결정 371): 계산은 clean-calc.js 그대로 — 고른 달의 기록 · 정산 탭 · 청소표 파일 대조 숫자를 모아 보이기만
   function streakN() {
@@ -553,11 +580,11 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       { k: "확인 필요", v: String(needN), u: "건", d: "날짜를 골라 아래에서 보기", c: needN ? "chk" : "" }]);
   }
   $("upBtn").addEventListener("click", () => { $("cmpWrap").open = true; $("pick").click(); });
-  // 다음 할 일(UI 명확성 규칙 12-07): ① 날짜 → ② 확인 필요 → ③ 열 복사
+  // 다음 할 일(UI 명확성 규칙 12-07): ① 날짜 → ② 확인 필요 → ③ 날짜별 복사
   function renderSteps() {
     const el = $("steps"); el.hidden = view === "file" || !curDay; if (el.hidden) return;
     const n = book.days[curDay] ? C.needCount(C.needs(book, curDay)) : null;
-    el.innerHTML = `다음 할 일: <b>① 날짜 고르기</b>(지금 ${esc(curDay)}) → <b>② ${n === null ? (isSheet() ? "청소표 없는 날" : "기록 없는 날 — 청소표로 확인") : n ? `확인 필요 ${n}건 보기` : "확인 필요 없음 ✓"}${C.priceGap(book, curDay) ? " · 단가 판 없음" : ""}</b> → <b>③ [본관 열 복사] · [신관 열 복사]로 정산 탭에 붙이기</b>`;
+    el.innerHTML = `다음 할 일: <b>① 날짜 고르기</b>(지금 ${esc(curDay)}) → <b>② ${n === null ? (isSheet() ? "청소표 없는 날" : "기록 없는 날 — 청소표로 확인") : n ? `확인 필요 ${n}건 보기` : "확인 필요 없음 ✓"}${C.priceGap(book, curDay) ? " · 단가 판 없음" : ""}</b> → <b>③ 「날짜별 복사」로 정산 탭에 붙이기</b>`;
   }
   // 청소표 파일과 나란히: 마지막 비교한 날부터 거꾸로 차이 0인 날 수
   function streakText() {
@@ -573,6 +600,57 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const no = L.filter(x => !x.done && !x.mark && fin(x) === "count"), etc = L.filter(x => !x.done && x.mark && fin(x) === "count"), out = L.filter(x => x.done && fin(x) === "skip");
     const box = (t, why, R, f) => R.length ? `<details class="ndr hand"><summary><b>${t} ${R.length}실</b> · ${why} — 호수 보기</summary><div class="r">${esc(R.map(f).join(" · "))}</div></details>` : "";
     return box("완료 안 적힘", "정비한 것으로 셌음", no, x => x.room + "호") + box("완료 대신 다른 글", "정비한 것으로 셌음", etc, x => `${x.room}호 ${OPS.Settle.cleanTab.MARKS[x.mark] || "그 밖의 글"}`) + box("완료인데 뺀 방", "청구에 안 들어감", out, x => `${x.room}호 ${book.ovr[C.rkey(curDay, b, x.room)] ? "직접 제외" : x.reason || "까닭 없음"}`);
+  }
+  // ---------- 날짜별 복사(2026-12-26) ----------
+  // 이 기기에만: 날짜 · 동 · 시각 + 그때 붙인 숫자의 짧은 지문(바뀌었는지 보려고). 60일 뒤 지움
+  const DCK = "settleCleanCopied:v1", FIRST = { main: "A(청소)", annex: "Family Suite(청소)" }, dcS = { all: false, from: "", to: "", ym: "", now: "" };
+  const dcSig = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
+  const dcFile = () => { const L = drive && drive.list && loadedYm === kst().slice(0, 7) && drive.list.days && drive.list.days.slice().sort().pop(); return L ? `「${L.slice(5, 7)}${L.slice(8)} 청소표」 정산 탭(더 새 파일이 있으면 그 파일)` : "가장 최근 「MMDD 청소표」 정산 탭"; };
+  const dcGet = () => { let o = {}; try { o = JSON.parse(localStorage.getItem(DCK) || "{}") || {}; } catch (e) { o = {}; } const lim = Date.now() - 60 * 864e5; Object.keys(o).forEach(k => { if (!(o[k] && o[k].at > lim)) delete o[k]; }); return o; };
+  const mdT = d => +d.slice(5, 7) + "/" + +d.slice(8), dowT = d => "일월화수목금토"[new Date(d + "T00:00:00Z").getUTCDay()];
+  const gapWhy = (d, b) => isSheet() ? (((book.gaps || {})[d] || {})[b] || {}).text || "자료 없음" : "기록 없음";
+  const tabTxt = d => { const T = BL.map(b => { const t = C.tabState(book, d, b); return t.k === "none" ? "" : t.k === "diff" ? `<span class="ch">${NAME[b]} ${t.n}칸 다름</span>` : `${NAME[b]} ${t.k === "empty" ? "빈칸" : "같음"}`; }).filter(Boolean); return T.length ? "정산 탭: " + T.join(" · ") : ""; };
+  const dcStat = d => { const n = C.needCount(C.needs(book, d).filter(x => (book.days[d] || {})[x.b])); return [n ? `<span class="qc-n">확인 ${n}</span>` : "", tabTxt(d)].filter(Boolean).join(" · "); };
+  function renderCopy() {
+    const ds = days(); $("dcCard").hidden = view === "file" || !ds.length; if ($("dcCard").hidden) return;
+    // 처음 보이는 날: 최근 7일 + 정산 탭이 빈 가장 오래된 날까지
+    $("dcFile").textContent = dcFile();
+    const cp = dcGet(), rev = ds.slice().reverse(), blank = d => BL.some(b => C.tabState(book, d, b).k === "empty"), minN = Math.max(7, rev.reduce((m, d, i) => blank(d) ? i + 1 : m, 0)), show = dcS.all ? rev : rev.slice(0, minN);
+    const same = (d, b) => { const at = cp[d + "|" + b]; return !!at && !C.copyStop(book, d, b) && at.h === dcSig(C.copyText(book, b, d, d).text); };
+    const cell = (d, b) => {
+      const why = C.copyStop(book, d, b), man = (book.delivery[d] || {})[b], ask = C.copyAsk(book, d, b), done = same(d, b);
+      if (why && !ask) return `<span class="qc-no">${NAME[b]} ${esc(why === "자료 없음" ? gapWhy(d, b) : why)}</span>`;
+      return `<div class="qc-c">${ask ? `<label class="qc-dv">배달 <input type="number" min="0" step="1" inputmode="numeric" enterkeyhint="next" placeholder="?" aria-label="${mdT(d)} ${NAME[b]} 배달 횟수(없으면 0)" data-dcdv="${b}" data-day="${d}" value="${why ? "" : esc(+man)}"></label>` : ""}<button type="button" class="btn${done || C.tabState(book, d, b).k === "same" || why ? "" : " main"}" data-dcopy="${b}" data-day="${d}"${why ? " disabled" : ""}>${done ? "✓ " : ""}${NAME[b]} ${C.copyCount(book, d, b)}건 복사</button></div>`;
+    };
+    const past = (d, b) => { const at = cp[d + "|" + b]; if (!at || C.copyStop(book, d, b)) return "";
+      const t = hm(new Date(at.at).toISOString()); return at.h === dcSig(C.copyText(book, b, d, d).text) ? `${NAME[b]} 복사함 ${t}` : `<span class="ch">${NAME[b]} 복사한 뒤 바뀜(${t}) — 다시 복사</span>`; };
+    $("dcList").innerHTML = show.map(d => { const old = BL.map(b => past(d, b)).filter(Boolean).join(" · ");
+      const gw = BL.map(b => C.copyStop(book, d, b) === "자료 없음" ? gapWhy(d, b) : "");   // 두 동 다 자료가 없으면 까닭 한 번만
+      if (gw[0] && gw[0] === gw[1]) return `<div class="qc-r gap" role="listitem"><b class="qc-d">${mdT(d)} (${dowT(d)})</b><span class="qc-no">${esc(gw[0])}</span></div>`;
+      const now = dcS.now && dcS.nowDay === d && !/복사한 뒤 바뀜/.test(old) ? `<span class="now">${esc(dcS.now)}</span>` : old;
+      return `<div class="qc-r" role="listitem"><b class="qc-d">${mdT(d)} (${dowT(d)})</b><div class="qc-b">${BL.map(b => cell(d, b)).join("")}</div><p class="qc-st" data-dcst="${d}">${dcStat(d)}</p>${now ? `<p class="qc-ok">${now}</p>` : ""}</div>`; }).join("");
+    $("dcAsk").hidden = !document.querySelector("#dcList [data-dcdv]");
+    $("dcAll").hidden = ds.length <= minN; $("dcAll").textContent = dcS.all ? "접기" : `${ds.length}일 모두 보기`; $("dcAll").setAttribute("aria-expanded", String(dcS.all));
+    // 여러 날: 첫 날짜 ~ 끝 날짜만 고르므로 늘 이어진 날짜. 처음 값 = 한 동이라도 정산 탭이 빈 마지막 묶음, 없으면 최근 7일
+    if (dcS.ym !== ds[0] + view) { const last = rev.find(d => (book.days[d] || {}).main || (book.days[d] || {}).annex) || rev[0], e = rev.find(blank); let i = ds.indexOf(e || last), j = i; if (e) while (j > 0 && blank(ds[j - 1])) j--; else j = Math.max(0, i - 6); Object.assign(dcS, { ym: ds[0] + view, to: ds[i], from: ds[j] }); }
+    const opt = v => ds.map(d => `<option value="${d}"${d === v ? " selected" : ""}>${mdT(d)}</option>`).join(""); $("dcFrom").innerHTML = opt(dcS.from); $("dcTo").innerHTML = opt(dcS.to);
+    const nd = ds.filter(d => d >= dcS.from && d <= dcS.to).length;
+    $("dcMulti").innerHTML = BL.map(b => `<button type="button" class="btn" data-dmulti="${b}"${nd ? "" : " disabled"}>${NAME[b]} ${nd}일 복사</button>`).join("");
+  }
+  // 복사 한 번 — 날짜별 복사 · 그날 상세가 같이 쓴다
+  function copyDays(b, from, to, done) {
+    const r = C.copyText(book, b, from, to), span = from === to ? mdT(from) : mdT(from) + "~" + mdT(to);
+    if (!r.text) { done(!r.days.length ? "첫 날짜가 끝 날짜보다 뒤입니다." : "! " + NAME[b] + " " + [["배달 안 적힘", "위 칸에 배달 횟수를 넣으세요(없으면 0)"], ["배달 확인 전", "다시 읽으면 저절로 풀립니다"], ["자료 없음", "이 날을 빼고 고르세요. 빈칸을 붙이면 정산 탭 값이 지워집니다"]].map(([w, t]) => { const L = r.bad.filter(x => x.why === w); return L.length ? `${L.map(x => mdT(x.day)).join(" · ")} ${w} — ${t}` : ""; }).filter(Boolean).join(" / "), false); return; }
+    const L = C.localEdits(book, r.days, b).n;
+    const ok = () => {
+      const o = dcGet(), at = Date.now(); r.days.forEach(d => { o[d + "|" + b] = { at, h: dcSig(C.copyText(book, b, d, d).text) }; }); try { localStorage.setItem(DCK, JSON.stringify(o)); } catch (e) {}
+      done(`✓ ${NAME[b]} ${span} 복사함 — 정산 탭 ${mdT(from)} 열 「${FIRST[b]}」 칸에 붙여 넣으세요` + (L ? ` · 이 기기에서 바꾼 값 ${L}건 포함` : ""), true);
+      SettleStore.ready().then(S => S.api.note("export", { kind: "clean-day", target: b, from, to, rows: r.days.length, fmt: "copy" })).catch(() => {});
+    };
+    const fail = () => done("! 복사하지 못했습니다 — 다시 눌러 주세요.", false);
+    window.__lastCopy = r.text;
+    const fb = () => { const ta = document.createElement("textarea"); ta.value = r.text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); let k = false; try { k = document.execCommand("copy"); } catch (x) {} ta.remove(); k ? ok() : fail(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r.text).then(ok, fb); else fb();
   }
   function renderDay() {
     const ds = days(); $("dayCard").hidden = !ds.length; if (!ds.length) return;
@@ -616,7 +694,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       tot[b] = sumK.청소 + sumK.전체 + sumK.재실;
       const di = C.doneInfo(book, curDay, b), amt = C.dayAmount(book, curDay, b);
       out.push(`<div class="bh"><h3>${NAME[b]} <span class="sub">${rec.src === "ops" ? `OPS 기록 ${rec.rows}실 · 완료 ${di.n}` : `${rec.src === "sheet" ? `구글 청소표 · 마지막 수정 ${hm(rec.modified)} · ` : "청소표 "}${rec.rows}행 · 완료 표시 ${di.n}/${di.all}`}${rec.src !== "ops" && di.low ? ' · <span class="badt">진행 중 청소표로 보임</span>' : ""}${sd ? " · 정산 탭 기입값 있음(다른 칸 빨간색)" : book.settle ? " · 정산 탭에 이 날짜 값 없음" : ""}</span></h3>
-        <button type="button" class="btn" data-copy="${b}">${NAME[b]} 열 복사</button></div>
+        <button type="button" class="btn" data-copy="${b}" data-day="${curDay}"${C.copyStop(book, curDay, b) ? " disabled" : ""}>${C.copyStop(book, curDay, b) ? NAME[b] + " " + C.copyStop(book, curDay, b) : NAME[b] + " " + C.copyCount(book, curDay, b) + "건 복사"}</button></div><p class="sub" data-cpmsg="${b}" role="status"></p>
         <div class="scroll"><table><thead><tr><th>객실구분</th><th>청소</th><th>전체</th><th>재실</th><th title="노쇼 · 청소 거부 · 시간 미기입 등 정비가 안 들어가 뺀 행">정비X</th><th>정비 계</th></tr></thead>
         <tbody>${rows}<tr class="sum"><td>합계</td>${KINDS.map(k => `<td>${sumK[k]}</td>`).join("")}<td class="mut">${sumX}</td><td>${tot[b]}</td></tr></tbody></table></div>
         <p class="sub">이 날 청소비(단가 × 건수${b === "annex" ? " + 배달" : ""}): <b>${won(amt)}</b>${rec.noReq ? ` · 재실 요청 시간 없음 ${rec.noReq}실(청소 없는 방 — 확인 필요 아님)` : ""}</p>${handHtml(b, rec)}`);
@@ -639,7 +717,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("dayGrid").innerHTML = runT(tot.main, "본관 정비") + runT(tot.annex, "신관 정비")
       + t6("정산 탭과 다른 칸", book.settle ? (hasSd ? String(dfN) : "기입 전") : "탭 없음", book.settle && hasSd ? "칸" : "", (book.settle ? (hasSd ? "청소표 정산 탭과 비교" : "정산 탭에 이 날짜 값 없음") : "청소표에 정산 탭 없음") + (ovN ? ` · 객실 수 초과 ${ovN}줄` : ""), dfN || ovN ? "bad" : (book.settle && hasSd ? "good" : ""))
       + t6("정비X", String(skips.length), "건", "횟수에서 뺌" + (skips.filter(x => x.ready).length ? " · 준비완료 " + skips.filter(x => x.ready).length + "실 · 청구 없음" : "")) + t6("배달(문앞)", String(dTot), "회", C.delivWhy(book, curDay)) + t6("확인 필요", String(C.needCount(need)), "건", need.length ? "아래 목록에서 확인" : "없음", need.length ? "chk" : "");
-    const lab = { norecb: isSheet() ? "청소표 자료 없음" : "기록 없음", nodeliv: "배달 안 적힘", reread: "배달 다시 읽는 중", tabshape: "탭 모양 확인", delivdiff: "배달 수 다름", extra: "계산에 안 들어간 줄", dmark: "날짜 칸 다름", stale: "앞서 읽은 자료", nosheet: "청소표 자료 없음", sparse: "완료 기록 거의 없음", today: "진행 중", annexdirty: "신관 더티룸(배달 정산 꺼짐)", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료", ...Object.fromEntries(OPS.Settle.cleanTab.OMITS.map(x => [x.code, x.why])) };
+    const lab = { norecb: isSheet() ? "청소표 자료 없음" : "기록 없음", nodeliv: "배달 안 적힘", reread: "배달 다시 읽는 중", tabshape: "탭 모양 확인", delivdiff: "배달 수 다름", extra: "계산에 안 들어간 줄", dmark: "날짜 칸 다름", stale: "앞서 읽은 자료", nosheet: "청소표 자료 없음", sparse: "완료 기록 거의 없음", today: "진행 중", blankday: "완료 안 적은 표", annexdirty: "신관 더티룸(배달 정산 꺼짐)", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료", ...Object.fromEntries(OPS.Settle.cleanTab.OMITS.map(x => [x.code, x.why])) };
     // 결정 525: 완료 칸이 빈칸이라 뺀 방은 동마다 한 줄로 묶고, 방마다 [인정] 1번
     const blk = BL.map(b => need.filter(x => x.b === b && x.code === C.BLANK.code)).filter(L => L.length).map(L => `<li><div class="t">${NAME[L[0].b]} 완료 칸 빈칸 ${L.length}실 <span class="sub">청구에서 뺌</span></div><div class="r">청소했으면 청소표 완료 칸에 「완료」를 적으세요 — 다음에 읽을 때 저절로 셉니다. [인정]은 이 기기에서만 셉니다.</div><div class="act">${L.map(x => `<button type="button" class="btn sm" data-ovr="${esc(C.rkey(curDay, x.b, x.room))}|count">${esc(x.room)}호 ${esc(ABBR[x.type] || x.type)} ${esc(x.kind)} 인정</button>`).join("")}</div></li>`).join("");
     $("needs").innerHTML = need.length ? `<ul class="probs">${blk}${need.filter(x => x.code !== C.BLANK.code).map(x => x.rooms ? `<li><div class="t">${NAME[x.b]} ${x.code === "nodone" ? "청소표에 있는데 완료 없음" : "청소표와 종류 다름"} ${x.n}실</div><div class="r">${esc(x.text)}</div><details class="ndr"><summary>호수 보기</summary><div class="r">${esc(x.rooms.map(r => r.no + "호 " + r.t).join(" · "))}</div></details></li>`
@@ -863,6 +941,15 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   $("monPick").addEventListener("change", e => loadMonth(e.target.value));
 
   // ---------- 누름 ----------
+  $("dcList").addEventListener("input", e => { const x = e.target.closest("[data-dcdv]"); if (!x) return; const b = x.dataset.dcdv, d = x.dataset.day, bt = document.querySelector(`[data-dcopy="${b}"][data-day="${d}"]`);
+    (book.delivery[d] = book.delivery[d] || {})[b] = x.value === "" ? "" : Math.max(0, Math.round(+x.value || 0)); keep(); bt.disabled = !!C.copyStop(book, d, b); bt.textContent = `${NAME[b]} ${C.copyCount(book, d, b)}건 복사`; bt.classList.toggle("main", !bt.disabled); document.querySelector(`[data-dcst="${d}"]`).innerHTML = dcStat(d); });
+  // 나머지 화면은 칸을 나온 뒤에 — 누르는 중이면 손을 뗀 다음(위에 알림 줄이 생겨 화면이 밀리면 [복사]가 빗나간다), 밀린 만큼 되돌림
+  let dcDown = false; addEventListener("pointerdown", () => { dcDown = true; }, true); ["pointerup", "pointercancel"].forEach(t => addEventListener(t, () => { dcDown = false; }, true));
+  $("dcList").addEventListener("change", e => { if (!e.target.closest("[data-dcdv]")) return;
+    const go = () => { const y = $("dcCard").getBoundingClientRect().top; render(true); scrollBy(0, $("dcCard").getBoundingClientRect().top - y); };
+    if (dcDown) addEventListener("pointerup", () => setTimeout(go, 0), { once: true }); else go(); });
+  $("dcList").addEventListener("keydown", e => { const x = e.key === "Enter" && e.target.closest("[data-dcdv]"); if (!x) return; e.preventDefault(); const L = [...document.querySelectorAll(`[data-dcdv="${x.dataset.dcdv}"]`)], n = L.slice(L.indexOf(x) + 1).find(y => y.value === ""); if (n) n.focus(); else x.blur(); });
+  ["dcFrom", "dcTo"].forEach(id => $(id).addEventListener("change", e => { dcS[id === "dcFrom" ? "from" : "to"] = e.target.value; $("dcMsg").textContent = ""; renderCopy(); }));
   $("daySel").addEventListener("change", e => { dvNote = null; curDay = e.target.value; render(); });
   $("monSel").addEventListener("change", e => { curMon = e.target.value; renderMonth(); renderLocal(); });
   document.addEventListener("change", e => {
@@ -884,13 +971,14 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     if (ov) { const s = ov.dataset.ovr, i = s.lastIndexOf("|"), k = s.slice(0, i), v = s.slice(i + 1); if (v) book.ovr[k] = v; else delete book.ovr[k]; keep(); render(); if (ov.closest("#rev")) $("revWrap").open = true; return; }
     const cp = e.target.closest("[data-copy]");
     if (cp && curDay) {
-      const b = cp.dataset.copy, c = C.dayCounts(book, curDay, b); if (!c) return;
-      const text = E().pasteColumn(b, c, b === "main" ? 0 : C.delivery(book, curDay, b)), o = cp.textContent;
-      const done = () => { const L = C.localEdits(book, [curDay], b); cp.textContent = "복사됨 — 정산 탭 첫 칸에 붙여넣기" + (L.n ? ` · 이 기기에서 바꾼 값 ${L.n}건 포함` : ""); setTimeout(() => { cp.textContent = o; }, 2200); };
-      const fb = () => { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (x) {} ta.remove(); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fb); else fb();
-      window.__lastCopy = text; return;
+      const d = cp.dataset.day, b = cp.dataset.copy;
+      copyDays(b, d, d, (m, k) => { dcS.now = k ? m : ""; dcS.nowDay = d; renderCopy(); const p = document.querySelector(`[data-cpmsg="${b}"]`); if (p) p.textContent = m; }); return;
     }
+    const dc = e.target.closest("[data-dcopy]");
+    if (dc) { const d = dc.dataset.day, b = dc.dataset.dcopy; copyDays(b, d, d, (m, k) => { dcS.now = k ? m : ""; dcS.nowDay = d; $("dcMsg").textContent = k ? "" : m; renderCopy(); const n = document.querySelector(`[data-dcopy="${b}"][data-day="${d}"]`); if (n) n.focus({ preventScroll: true }); }); return; }
+    const dm = e.target.closest("[data-dmulti]");
+    if (dm) { const b = dm.dataset.dmulti; copyDays(b, dcS.from, dcS.to, m => { dcS.now = ""; renderCopy(); $("dcMsg").textContent = m; const n = document.querySelector(`[data-dmulti="${b}"]`); if (n) n.focus({ preventScroll: true }); }); return; }
+    if (e.target.closest("#dcAll")) { dcS.all = !dcS.all; renderCopy(); return; }
     if (e.target.id === "clearAll") { $("clearAsk").innerHTML = ' 이 기기의 청소표 대조 자료(OPS 기록 · 서버 기록은 그대로)를 지울까요? <button type="button" class="btn sm" id="clearYes">지우기</button> <button type="button" class="btn sm" id="clearNo">취소</button>'; return; }
     if (e.target.id === "clearNo") { $("clearAsk").innerHTML = ""; return; }
     if (e.target.id === "clearYes") { file = C.emptyBook(); opsBook.settle = null; if (view === "file") { view = sheetBook ? "sheet" : "ops"; book = mainBook(); } keep(); $("clearAsk").innerHTML = ""; $("upMsg").innerHTML = '<p class="sub">이 기기의 청소표 대조 자료를 지웠습니다.</p>'; render(); }

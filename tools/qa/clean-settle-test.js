@@ -182,6 +182,11 @@ function blankCells(B, d, b) { return new Set(B.days[d][b].list.filter(x => x.re
   const v1 = mk(L0, tabA, 1); ok(C.dayCounts(v1, DAY(1), 'main').A['재실'] === 4 && !C.needs(v1, DAY(1)).some(x => x.code === 'blank'), '⑨ 빈칸과 다른 글을 구분 못 하는 옛 판 자료는 그대로');
   const D = [['1401', 'D', '재실', 1, '', 0, 1, 0, 13], ['1402', 'D', '재실', 1, '', 0, 0, 0, 14]], dv = t => { const B = mk(D, { [DAY(1)]: { 'D|재실': t } }); return [C.delivery(B, DAY(1), 'main'), C.dayDiff(B, DAY(1), 'main').cells.length]; };
   ok(JSON.stringify([dv(1), dv(2), dv(4)]) === '[[0,0],[0,1],[2,1]]', '⑨ 본관 배달(추정)에 뺀 방 몫을 넣지 않음', [dv(1), dv(2), dv(4)]);
+  // 완료를 통째로 안 적은 날: 525대로 빼되 「확인 필요」는 한 줄(방마다 쏟아지지 않게)
+  const LW = []; for (let k = 0; k < 20; k++) LW.push([String(1201 + k), 'A', '청소', 1, '', 0, 0, 0, 13 + k]); for (let k = 0; k < 5; k++) LW.push([String(1301 + k), 'A', '재실', 1, '', 0, 0, 0, 40 + k]);
+  const lw = mk(LW, tabA), ln = C.needs(lw, DAY(1)).filter(x => /blank/.test(x.code)), lc = C.dayCounts(lw, DAY(1), 'main').A;
+  ok(ln.length === 1 && ln[0].code === 'blankday' && /는 완료를 적지 않은 표 — 재실 · 전체 5실 뺌, 청소표에 「완료」를 적으면 저절로 셈$/.test(ln[0].text) && C.needCount(ln) === 1 && lc['재실'] === 0 && lc['청소'] === 20, '⑨ 완료를 통째로 안 적은 날은 한 줄로 묶음(5실 빼고 객실청소는 그대로)', [ln, lc]);
+  C.dayCounts(lw, DAY(1), 'main'); LW.slice(20).forEach(x => { lw.ovr[C.rkey(DAY(1), 'main', x[0])] = 'count'; }); ok(!C.needs(lw, DAY(1)).some(x => /blank/.test(x.code)), '⑨ 다 [인정]하면 그 줄도 사라짐');
   ok(/blank-20261226/.test(C.ENGINE_VER), '⑨ 저장 실행의 엔진 판 이름이 예전과 다름', C.ENGINE_VER); }
 // ⑦ 판을 올리면 끝난 달도 다시 · 1분 읽기 한도
 { const w = world({ files }); w.props.CS_QUEUE = ''; w.ctx.csTick_(); ok(w.props.CS_QVER === 'c2' && w.props.CS_QUEUE === '' && Object.keys(w.srv.staging).length === 5, '⑦ 옛 판에서 끝난 달(줄이 빔)도 새 판이면 처음부터 다시 줄 세움', [w.props.CS_QUEUE, w.props.CS_QVER]); }

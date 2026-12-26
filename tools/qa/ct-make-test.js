@@ -248,8 +248,9 @@ ok(!/010|비번/.test(CM.copyText(C.rows, 'main') + CM.copyText(C.rows, 'annex',
   const nav = { clipboard: { write: items => { cap.push(items[0].o['text/html']); return Promise.resolve(); } } };
   // 가짜 손님: 본관 3실 · 신관 3실(전화 · 해외 전화 · 메신저 · 연락처 없음), 퇴실 1실
   const G = { 'main-101': { phone: '010-1234-5678', p1: '01012345678' }, 'main-102': { phone: '+8613912345678', p1: '+8613912345678' }, 'main-103': { msg: '왓츠앱 fakeid_01', mid: 'fakeid_01', mk: '왓츠앱' },
+    'main-105': { msg: '위챗 fakewx_05', p1: '+8613900000000', mid: 'fakewx_05', mk: '위챗' },   // 해외 번호 + 메신저 → na/ 해석은 메신저(sdb.js extractGuest는 해외 번호를 phone으로 내지 않음)
     'annex-201': { msg: '카톡 kakao_fake', mid: 'kakao_fake', mk: '카톡' }, 'annex-202': { phone: '010-9999-0000', p1: '01099990000' }, 'annex-203': {} };
-  const rows7 = { main: [{ id: 'main-101', room: '101', kind: '재실청소' }, { id: 'main-102', room: '102', kind: '전체재실' }, { id: 'main-103', room: '103', kind: '재실청소' }, { id: 'main-104', room: '104', kind: '객실청소' }],
+  const rows7 = { main: [{ id: 'main-101', room: '101', kind: '재실청소' }, { id: 'main-102', room: '102', kind: '전체재실' }, { id: 'main-103', room: '103', kind: '재실청소' }, { id: 'main-104', room: '104', kind: '객실청소' }, { id: 'main-105', room: '105', kind: '재실청소' }],
     annex: [{ id: 'annex-201', room: '201', kind: '재실청소' }, { id: 'annex-202', room: '202', kind: '전체재실' }, { id: 'annex-203', room: '203', kind: '재실청소' }] };
   const yAnnex = {}; for (let i = 0; i < 12; i++) yAnnex['9' + i] = { id: 'x', type: '카톡2' };   // 어제 신관 연락수단 대부분 끝 숫자 2 → na/ typeSuffix = "2"
   const resMats = {}; ['main', 'annex'].forEach(b => { resMats[b] = { commentAt: (room) => { const g = G[b + '-' + room]; return g ? { comment: JSON.stringify(g) } : null; } }; });
@@ -283,6 +284,6 @@ ok(!/010|비번/.test(CM.copyText(C.rows, 'main') + CM.copyText(C.rows, 'annex',
   ok(m7[0].sent === '발송완료' && a7[1].sent === '발송완료' && m7[3].sent === '' && m7[2].sent === '', '⑦ 발송확인(447): 어제 OPS [보냄] 기록 = "발송완료" · 퇴실 줄 · 기록 없는 줄 = 빈칸');
   ok(JSON.stringify(na.KIND_BG) === JSON.stringify(CM.KIND_BG) && JSON.stringify(na.CONTACT_BG) === JSON.stringify(CM.CONTACT_BG), '⑦ 색표(청소 3색 · 연락수단 11색) = na/');
   const cc = CM.contactCopy(m7, 'main').text.split('\n');
-  ok(cc.length === 4 && cc.every(l => l.split('\t').length === 3), '⑦ 연락처 복사 글 = 줄 수 그대로 · 3칸(연락처 · 연락수단 · 발송확인)');
+  ok(cc.length === 5 && m7[4].type === '위챗' && m7[4].id === 'fakewx_05' && cc.every(l => l.split('\t').length === 3), '⑦ 연락처 복사 글 = 줄 수 그대로 · 3칸(연락처 · 연락수단 · 발송확인)');
   console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);
 })();

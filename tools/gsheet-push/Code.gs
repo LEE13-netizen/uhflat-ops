@@ -962,8 +962,35 @@ function fixedOf_(memo) {
 function fixedSusp_(block) {
   return String(block || '').split('\n').slice(1).map(function (t) { return t.trim(); }).some(function (t) { return t && (/^\d{1,2}\s*[\/.월]\s*\d{1,2}/.test(t) || /^[\d\s:~∼\-시분()]+$/.test(t) || /오늘|금일|내일|미체크인|노쇼/.test(t) || (/^\d{1,2}\s*(:\d{2})?\s*시?\s*[~∼\-]/.test(t) && !/매일|고정|항상|요일|월수금|화목/.test(t))); });
 }
-// 결정 446 = 가: 전화번호가 있으면 번호 → "문자", 없으면 메신저 아이디 → 그 종류. 이메일 · "연락처 없음"은 넣지 않음
+// 결정 446 = 가(야간 검수 na/와 같게): na/ 해석을 그대로 옮김 = js/settle/sdb.js extractGuest의 전화 · 메신저 부분 + na/index.html contactFromRes. 규칙 글은 원본과 글자까지 같게(gsheet-make-test.js가 비교).
+//   한국 휴대폰 → "문자", 없으면 메신저 줄("라인2-이름" · "위챗: 이름" · 한자 · 가나 이름 · 왓츠앱 번호)의 뒤 글 그대로 → 그 종류. 둘 다 없으면 makeContact_가 해외 번호 · 아이디(contactOf)를 봄.
+//   2026-12-25 연습 표: contactOf만 써서 19실이 빈칸 · 해외 번호가 메신저보다 먼저 나왔음 → 12/26 실제 표와 견줘 바로잡음
+var NA_CHANNEL_ = /^\s*[\\>*\d]*\s*(?:\*?연장\*?\s*)?(아고다|고다|트립닷컴|씨트립|트립|익스피디아|익스|부킹닷컴|부킹|야놀자|여기어때|스테이션|디다트래블|디다트레블|다트래블|웹베즈|현장결제|에어비앤비|비엔비|네이버|트래블로카|올마이투어|직접결제|B2B)\s*[-–]/m;
+var NA_MSG_ = /^\s*[*<]?\s*(왓츠앱|와츠앱|왓츠업|whats\s*app|위챗|wechat|라인|line|카톡|카카오톡|카카오|kakao\s*talk|kakao|텔레그램|telegram)\s*\d?\s*[:：\-]?\s*(.+)$/i;
+var NA_MSG_KO_ = /^[^\S\n]*[*<]?[^\S\n]*(?:(왓츠앱|와츠앱|왓츠업|위챗|라인|카톡|카카오톡|카카오|텔레그램)\s*\d?\s*[:：\-]?|(whats\s*app|wechat|line|kakao\s*talk|kakao|telegram)\s*\d?\s*[:：])\s*(.+)$/i;
+var NA_MSG_ID_ = /(왓츠앱|와츠앱|왓츠업|위챗|라인|카톡|카카오톡|카카오|텔레그램|whats\s*app|wechat|line|kakao\s*talk|kakao|telegram)\s*\d?\s*[:：\-]?\s*(.+)$/i;
+var NA_STD_ = { whatsapp: '왓츠앱', 와츠앱: '왓츠앱', 왓츠업: '왓츠앱', wechat: '위챗', line: '라인', 카카오톡: '카톡', 카카오: '카톡', kakaotalk: '카톡', kakao: '카톡', telegram: '텔레그램' };
+function naMsgOk_(id) {
+var t = String(id || "").trim();
+if (!t.replace(/[\s.,·•_\-:：^~!?'"`]/g, "")) return false;
+if (/^(없음|없어요|미기재|미확인|확인\s*필요|확인중|모름|불가|추후)$/.test(t)) return false;
+if (!/^\+/.test(t) && /^\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{1,7}$/.test(t)) return false;
+return true;
+}
+function naContact_(cm) {
+  var c = String(cm || ''), h = c.match(NA_CHANNEL_), phone = '', msg = '';
+  (h ? c.slice(0, h.index) : '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (line) {   // 플랫폼 줄 위쪽만(직원이 적는 곳)
+    var m = line.match(NA_MSG_); if (m) { if (!msg && naMsgOk_(m[2])) msg = line; return; }
+    if (/^(?:\d{13,19}|\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{1,7})/.test(line) || /^\d{13,19}$/.test(line.replace(/[\s-]/g, '')) || /^\d{1,2}\s*\/\s*\d{2}$/.test(line)) return;   // 카드 꼴
+    var k = line.match(/(?:^|[^\d])(01[016789])[\s-]?(\d{3,4})[\s-]?(\d{4})(?!\d)/); if (k && !phone) phone = k[1] + '-' + k[2] + '-' + k[3];
+  });
+  if (!msg) c.split(/\r?\n/).some(function (raw) { var m = raw.trim().match(NA_MSG_KO_); if (m && naMsgOk_(m[3])) { msg = raw.trim(); return true; } return false; });
+  if (phone) return [phone, '문자'];
+  var q = msg && msg.match(NA_MSG_ID_); return q ? [q[2].trim().replace(/^(?:id|아이디)\s*[:：]\s*/i, ''), NA_STD_[q[1].toLowerCase().replace(/\s/g, '')] || q[1]] : ['', ''];
+}
+// 이메일 · "연락처 없음"은 넣지 않음
 function makeContact_(cm) {
+  var a = naContact_(cm); if (a[0]) return a;
   var k = CT_.contactOf(cm), kr = k.phones.filter(function (x) { return /^01[016789]/.test(x); })[0];
   if (k.phones.length) return [kr || k.phones[0], '문자'];
   return k.idList.length ? [k.idList[0].v, k.idList[0].via] : ['', ''];
@@ -1006,12 +1033,41 @@ function makeRead_(id) {
       var m = String((row || [])[0] || '').trim().match(/^(\d{3,4})\s*호?$/); if (!m) return;
       var no = String(+m[1]), at = function (c) { return String((row || [])[c - T.no] || ''); }, x = { kind: at(T.kind).trim(), memo: at(O.memo), done: /완료/.test(at(O.done)), sent: /발송완료/.test(String((v[1][i] || [])[2] || '')), ct: String((v[1][i] || [])[0] || '').trim(), via: String((v[1][i] || [])[1] || '').trim(), at: 13 + i };
       if (T.pw) { var f = at(T.pw).trim(), u = (raw[i] || [])[0]; x.pw = f === '' ? '' : typeof u === 'number' && String(u) === f ? u : f; }   // 앞자리 0이 있는 비번은 보이는 글자 그대로
-      O.n++;
+      O.n++; O.last = 13 + i;
       if (O.room[no]) { O.dup.push(no); if (T.pw && String(O.room[no].pw) !== String(x.pw)) O.room[no].pw = ''; if (O.room[no].ct !== x.ct) O.room[no].ct = O.room[no].via = ''; return; }   // 같은 호수가 두 번이고 비번 · 연락처가 다르면 모르는 것으로
       O.room[no] = x;
     });
   });
   return out;
+}
+// 전날 표의 칸 서식 · 줄 높이(값은 읽지 않음). 줄 순서가 바뀌면 전날 그 자리의 서식(빈칸이던 칸의 작은 글자, 혼자 높은 줄)이 다른 방에 남으므로(2026-12-26 대표 지적) 칸마다 하나로 맞춘다.
+//   기준값 = 그 칸에서 직접 정해 둔 값 가운데 가장 많은 것(정해 둔 줄이 넷 중 하나보다 적으면 그대로 둠), 줄 높이 = 가장 많은 높이. 못 읽으면 null(서식만 그대로, 만들기는 계속)
+var FMT_KEYS = ['horizontalAlignment', 'verticalAlignment', 'wrapStrategy', 'textFormat.fontSize', 'textFormat.bold', 'textFormat.fontFamily'];
+function makeFmt_(id, O2, n2) {
+  try {
+    var bs = ['main', 'annex'], q = bs.map(function (b) { return 'ranges=' + encodeURIComponent("'" + MAKE_TAB[b].title + "'!B13:" + colL_(O2[b].ct + 3) + (n2 ? 12 + n2[b] : O2[b].last)); }).join('&');
+    var got = gfetch_('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id) + '?' + q + '&fields=' + encodeURIComponent('sheets(properties.title,data(rowMetadata.pixelSize,rowData.values.userEnteredFormat(horizontalAlignment,verticalAlignment,wrapStrategy,textFormat(fontSize,bold,fontFamily))))'), '서식'), out = {};
+    var most = function (a) { var m = {}, k = null; a.forEach(function (v) { if (v === undefined || v === null || v === '') return; var s = JSON.stringify(v); m[s] = (m[s] || 0) + 1; if (k === null || m[s] > m[k]) k = s; }); return k === null ? null : { v: JSON.parse(k), n: m[k], all: Object.keys(m).reduce(function (t, x) { return t + m[x]; }, 0) }; };
+    bs.forEach(function (b) {
+      var sh = (got.sheets || []).filter(function (x) { return x.properties.title === MAKE_TAB[b].title; })[0], d = sh.data[0], rows = d.rowData || [], w = O2[b].ct + 2, cols = [], cells = [], on = {}; Object.keys(O2[b].room).forEach(function (no) { on[O2[b].room[no].at - 13] = 1; });   // 기준값은 방이 적힌 줄에서만(아래쪽 빈 줄 · 옛 줄이 흐리지 않게)
+      var real = function (_, i) { return n2 || on[i]; }, nr = rows.filter(real).length;
+      for (var c = 0; c < w; c++) { var one = {}, vs = rows.map(function (r) { var f = ((r.values || [])[c] || {}).userEnteredFormat || {}, t = f.textFormat || {}; return { horizontalAlignment: f.horizontalAlignment, verticalAlignment: f.verticalAlignment, wrapStrategy: f.wrapStrategy, 'textFormat.fontSize': t.fontSize, 'textFormat.bold': t.bold, 'textFormat.fontFamily': t.fontFamily }; });
+        var use = vs.filter(real), big = use.filter(function (v) { return v['textFormat.fontSize']; }); if (big.length * 4 >= nr) use = big;   // 글자 크기를 정해 둔 줄이 있으면 그 줄들에서만 고름(기본 서식 줄의 글꼴 · 세로 맞춤이 섞이지 않게)
+        FMT_KEYS.forEach(function (k) { var m = most(use.map(function (v) { return v[k]; })); if (m && m.all * 4 >= nr) one[k] = m.v; }); cols.push(one); cells.push(vs); }
+      var hs = (d.rowMetadata || []).map(function (m) { return m.pixelSize; }), hm = most(hs.filter(real));
+      out[b] = { cols: cols, cells: cells, h: hs, hm: hm ? hm.v : 0 };
+    });
+    return out;
+  } catch (e) { return null; }
+}
+function makeFmtReq_(sid, col, n, one) {   // 한 칸(열)의 13행부터 n줄을 기준 서식으로
+  var f = {}, t = {}, keys = Object.keys(one); if (!keys.length) return null;
+  keys.forEach(function (k) { if (k.indexOf('textFormat.') === 0) t[k.slice(11)] = one[k]; else f[k] = one[k]; }); if (Object.keys(t).length) f.textFormat = t;
+  return { repeatCell: { range: { sheetId: sid, startRowIndex: 12, endRowIndex: 12 + n, startColumnIndex: col, endColumnIndex: col + 1 }, cell: { userEnteredFormat: f }, fields: keys.map(function (k) { return 'userEnteredFormat.' + k; }).join(',') } };
+}
+// 혼자 높은(낮은) 줄만 "내용에 맞춤"으로 — 높이를 숫자로 고정하면 긴 메모가 잘릴 수 있음. 방금 만든 복사본에만(부르는 곳 = makeReal_). 실패해도 만들기는 계속
+function makeFit_(id, reqs) {
+  return reqs.length ? UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id) + ':batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ requests: reqs }), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true }).getResponseCode() : 200;
 }
 function makeTrash_(id) {   // 방금 이 스크립트가 만든 복사본만(부르는 곳 = makeReal_)
   return UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true', { method: 'patch', contentType: 'application/json', payload: JSON.stringify({ trashed: true }), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true }).getResponseCode();
@@ -1052,6 +1108,15 @@ function makeCheck_(W, Y, N, stays, chk, date, keep) {
     return '\n[맞춰 보기] ' + out.join('\n[맞춰 보기] ') + '\n[맞춰 보기] 비번 모르는 방 ' + L(chk.p) + ' · 퇴실이라 옮기지 않은 고정 메모 ' + L(chk.o) + ' · 줄이 없는 고정 메모 ' + L(chk.l) + ' · 한 번짜리로 보이는 메모 ' + L(chk.s)
       + '\n[맞춰 보기] 연락처 빈 재실 ' + blank + '실 / ' + stays2 + '(그중 전날 표에 있던 방 ' + L(had) + ') · 전날 표에서 옮김 ' + keep.n + ' · 옮긴 것이 예약표와 다름 ' + L(keep.diff);
   } catch (e) { return '\n[맞춰 보기] 하지 못함(' + (e && e.name) + ')'; }
+}
+// 만든 연습 표의 서식을 다시 읽어 기준과 다른 칸 · 높이가 다른 줄을 센다(기준 10, 2026-12-26)
+function makeFmtLine_(id, Y, W, FM, fitN, ft) {
+  var G2 = FM && makeFmt_(id, Y, { main: W.main.length, annex: W.annex.length }); if (!G2) return '\n[맞춰 보기] 서식을 읽지 못함 — 눈으로 확인';
+  var bad = [], hs = [];
+  [['main', '본관'], ['annex', '신관']].forEach(function (p) { var b = p[0];
+    FM[b].cols.forEach(function (one, c) { var n = G2[b].cells[c].filter(function (v) { return FMT_KEYS.some(function (k) { return one[k] !== undefined && v[k] !== one[k]; }); }).length; if (n) bad.push(p[1] + ' ' + colL_(c + 2) + '칸 ' + n); });
+    G2[b].h.forEach(function (h, i) { if (h !== FM[b].hm) hs.push(p[1] + ' ' + (13 + i) + '행 ' + h + 'px'); }); });
+  return '\n[맞춰 보기] 서식 어긋난 칸 ' + (bad.length ? bad.join(', ') : 0) + ' · 전날 혼자 높던 줄 ' + fitN + '(내용에 맞춤 ' + ft + ') · 지금 높이 다른 줄 ' + hs.length + (hs.length ? '(' + hs.slice(0, 10).join(', ') + ')' : '');
 }
 function makeReal_(secret, date, y, trial) {
   var url = OPS_URLS.prod, SS = "mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", FF = 'files(id,name,createdTime,modifiedTime,parents)', tmp = '', dir = null;
@@ -1128,8 +1193,14 @@ function makeReal_(secret, date, y, trial) {
       more.push({ updateDimensionProperties: { range: { sheetId: O.sid, dimension: 'ROWS', startIndex: 12, endIndex: O.rows }, properties: { hiddenByUser: false }, fields: 'hiddenByUser' } });
       more.push({ repeatCell: { range: Object.assign({ startColumnIndex: O.memo, endColumnIndex: O.memo + 1 }, rg), cell: { userEnteredFormat: { textFormat: {} } }, fields: 'userEnteredFormat.textFormat.foregroundColor,userEnteredFormat.textFormat.foregroundColorStyle,userEnteredFormat.textFormat.strikethrough' } });
     });
+    var FM = makeFmt_(yc[0].id, Y), fit = [], fitN = 0;
+    if (FM) ['main', 'annex'].forEach(function (b) {
+      FM[b].cols.forEach(function (one, c) { var q = makeFmtReq_(Y[b].sid, c + 1, W[b].length, one); if (q) more.push(q); });
+      FM[b].h.slice(0, W[b].length).forEach(function (h, i) { if (h !== FM[b].hm) { fitN++; fit.push({ autoResizeDimensions: { dimensions: { sheetId: Y[b].sid, dimension: 'ROWS', startIndex: 12 + i, endIndex: 13 + i } } }); } });
+    });
     var pc = paintRows_(tmp, kinds, todays, vias, more);
     if (pc !== 200) return fail(pc === 429 ? 'gquota' : 'google', '색 칠하기 ' + pc);
+    var ft = 0; try { ft = makeFit_(tmp, fit); } catch (e) { ft = -1; }
     // 다시 읽어 확인: 줄 수 · 호수 · 청소 종류 · 비번과 고정 메모 · 연락처가 같은 호수 · 완료 칸 빔
     var N = makeRead_(tmp), bad = !N ? 1 : 0;
     if (N) ['main', 'annex'].forEach(function (b) {
@@ -1137,8 +1208,8 @@ function makeReal_(secret, date, y, trial) {
       W[b].forEach(function (x, i) { var g = N[b].room[String(x.no)]; if (!g || g.at !== 13 + i || g.kind !== x.k || g.done || (b === 'annex' && String(g.pw) !== String(x.pw)) || (x.fx && g.memo.trim() !== x.fx.trim()) || flat(g.ct) !== flat(x.ct)) bad++; });
     });
     if (bad) return fail('verify', '다시 읽기 어긋남 ' + bad);
-    var line = '본관 ' + r.main + ' · 신관 ' + r.annex + ' · 넘긴 전체재실 ' + r.carried + ' · 비번 없음 ' + chk.p.length + ' · 고정 메모 확인 ' + (chk.o.length + chk.l.length + chk.s.length) + ' · 전날 표에만 있는 방 ' + chk.g.length + ' · 연락처 빈 방 ' + chk.k.length + (stays ? '' : ' · 연락처 못 넣음');
-    if (trial) return '연습: 시험 폴더에 만듦(' + line + ')' + makeCheck_(W, Y, N, stays, chk, date, keep);
+    var line = '본관 ' + r.main + ' · 신관 ' + r.annex + ' · 넘긴 전체재실 ' + r.carried + ' · 비번 없음 ' + chk.p.length + ' · 고정 메모 확인 ' + (chk.o.length + chk.l.length + chk.s.length) + ' · 전날 표에만 있는 방 ' + chk.g.length + ' · 연락처 빈 방 ' + chk.k.length + (stays ? '' : ' · 연락처 못 넣음') + (FM ? '' : ' · 서식 못 맞춤');
+    if (trial) return '연습: 시험 폴더에 만듦(' + line + ')' + makeCheck_(W, Y, N, stays, chk, date, keep) + makeFmtLine_(tmp, Y, W, FM, fitN, ft);
     // 이름 바꾸기 직전에 한 번 더: 그 사이 사람이 만든 같은 이름이 있으면 덮지 않고 버린다
     var again = driveList_("name = '" + cleanName_(date) + "' and " + SS, FF).files.filter(function (f) { return Date.parse(f.createdTime || 0) >= Date.now() - 60 * 864e5; });
     if (again.length) return fail('exists', '같은 이름이 생김');

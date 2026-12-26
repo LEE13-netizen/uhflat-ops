@@ -23,6 +23,11 @@
   //   남기는 칸: 머리글 이름으로 찾은 호수 · 객실구분 · 청소 · 배달, 청소 바로 오른쪽 메모 · 완료(엔진 규칙), 그 오른쪽 3칸은 "추가"라고만 적힌 칸만,
   //   머리글 위 줄은 0~6열의 날짜만. 메모 글은 판정에만 쓰고 저장 · 화면에 내보내지 않는다. 정산 탭(건수 · 단가)은 그대로.
   const sv = v => (v === null || v === undefined ? "" : String(v)).trim();
+  // 전화번호 꼴 가리기 — 구글 자동(tools/gsheet-push/Settle.gs csMask_) · 청소표 연동(clean-adapter.js maskPhone)과 같은 식(시험 clean-settle-test ⑩이 대조)
+  //   시간 범위 뒤에 호수가 띄어쓰기로 이어진 메모("13-21 1208")는 앞의 시간만 남기고 뒤는 그대로 가린다(2026-12-27)
+  // 메모에 "11-15"만 적으면 시트가 11월 15일(날짜 값)로 바꿔 둔다 → 시간 범위로 되돌림(시작 8~12 · 끝 22 이하 · 시작 < 끝일 때만 — 진짜 날짜를 시간으로 읽지 않게). 구글 자동 csMd_와 같은 식
+  const memoMd = v => { if (v !== Math.floor(v) || v < 4e4 || v > 6e4) return ""; const d = new Date((v - 25569) * 864e5), a = d.getUTCMonth() + 1, b = d.getUTCDate(); return a >= 8 && a < b && b <= 22 ? a + "-" + b : ""; };
+  const maskMemo = v => v.replace(/\+?\d[\d\- ().]{6,}\d/g, m => { if (m.replace(/\D/g, "").length < 8) return m; const t = /^(\d{1,2})\s*-\s*(\d{1,2})(?=\s+[1-9]\d{2,3}(?!\d))/.exec(m); return (t && +t[1] < +t[2] && +t[2] <= 24 ? t[0] + " " : "") + "(연락처)"; });
   function scrub(wb) {
     const X = G.XLSX, out = { sheets: 0, dropped: 0 };
     wb.SheetNames.filter(n => /^청소표\s*\(\s*(본관|신관)\s*\)$/.test(String(n).trim())).forEach(n => {
@@ -50,9 +55,10 @@
           // 메모에 글자가 아니라 시각 값을 넣은 방: 사람이 보는 대로 "14:00"으로 읽는다(구글 자동 csHm_와 같은 식, 2026-12-23 Ops)
           const m = Math.round(c.v * 1440) % 1440; ws[k] = { t: "s", v: String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0") };
         }
+        else if (hr >= 0 && a.r > hr && a.c === col.kind + 1 && typeof c.v === "number" && memoMd(c.v)) { (out.md = out.md || {})[n + "|" + (a.r + 1)] = 1; ws[k] = { t: "s", v: memoMd(c.v) }; }
         else if (typeof c.v === "string" && (a.c === col.kind + 1 || a.c === col.kind)) {
           // 메모 · 청소 칸 안의 전화번호 · 메신저 ID처럼 보이는 것(숫자 8자리 이상 덩어리)은 판정 전에 "(연락처)"로 바꾼다. 시간(14:00 · 3시)은 그대로
-          const nv = c.v.replace(/\+?\d[\d\- ().]{6,}\d/g, m => m.replace(/\D/g, "").length >= 8 ? "(연락처)" : m);
+          const nv = maskMemo(c.v);
           if (nv !== c.v) { c.v = nv; out.masked = (out.masked || 0) + 1; }
           delete c.w; delete c.h; delete c.r;                           // 서식 글자 사본도 버림
         }
@@ -80,8 +86,11 @@
     if (i) i.text = t; else if (L.length) rec.issues.push({ code: "today", room: "", row: "", text: t });
   }
 
+  // 날짜 값을 시간으로 되돌려 센 방은 「확인 필요」에 — 정말 날짜를 적은 메모면 판정 상세에서 제외하게(2026-12-27)
+  function askMd(rec, has) { rec.list.filter(x => x.status === "count" && (x.kind === "재실" || x.kind === "전체") && has(x.row)).forEach(x => rec.issues.push({ code: "datetime", room: x.room, row: x.row, type: x.type, kind: x.kind, text: "메모의 \"11-15\" 같은 시간을 시트가 날짜로 바꿔 둔 방 — 시간으로 읽어 셌음. 정말 날짜를 적은 것이면 판정 상세에서 제외" })); }
+
   function readFile(book, wb, fileName) {
-    scrub(wb);
+    const md = scrub(wb).md || {};
     const E = CL(), tn = wb.SheetNames.find(n => /^정산$/.test(String(n).trim()) && wb.Sheets[n]), pk = tn ? G.OPS.Settle.cleanTab.pick(wb.Sheets[tn], E, G.XLSX) : null;   // 같은 날짜 표가 두 벌인 정산 탭: 나눈 표 하나만(js/settle/clean-tab.js)
     if (pk) wb.Sheets[tn] = pk.ws;
     const r = E.readWorkbook(wb); BL.forEach(b => { const n = wb.SheetNames.find(x => new RegExp("^청소표\\s*\\(\\s*" + (b === "main" ? "본관" : "신관") + "\\s*\\)$").test(String(x).trim())); if (n) G.OPS.Settle.cleanTab.omit(wb.Sheets[n], r[b], G.XLSX); });   // 완료 칸 「누락」(결정 515)
@@ -109,7 +118,8 @@
       if (book.delivery[dt]) delete book.delivery[dt][b];
       book.days[dt][b] = { src: "file", file: String(fileName).slice(0, 200), counts: d.counts, noShow: d.noShow, skipped: d.skipped, list: d.list, hasDelivCol: !!d.hasDelivCol, delivSum: d.delivSum || 0, rows: d.rows, other: Object.fromEntries(Object.entries(d.other || {}).map(([k, v]) => [maskNum(k), v])),
         issues: d.issues.map(x => ({ code: x.code, room: x.room, row: x.row, text: maskNum(x.text, x.room), type: x.type, kind: x.kind, kw: x.kw ? maskNum(x.kw, x.room) : x.kw })) };   // 메모 원문은 넣지 않는다(na/와 같음)
-      blankOff(book.days[dt][b], dt === new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10));
+      const bn = wb.SheetNames.filter(n => n.includes(nm));
+      blankOff(book.days[dt][b], dt === new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10)); askMd(book.days[dt][b], row => bn.some(n => md[n + "|" + row]));
       msgs.push(`${nm} ${dt} · ${d.rows}행`);
       lastDay = dt;
     });
@@ -228,7 +238,7 @@
     }, all);
   }
   function needsAll(book, day) {
-    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !((x.code === "nodeliv" || x.code === "reread") && (!delivOn(book, b) || ![undefined, null, ""].includes((book.delivery[day] || {})[b]))) && !((x.code === "skipdone" || offs().some(o => o.code === x.code)) && book.ovr[rkey(day, b, x.room)]) && !(x.code === "dlv" && ![undefined, null, ""].includes((book.delivery[day] || {})[b]))).map(x => Object.assign({ b }, x)).concat(((book.gaps || {})[day] || {})[b] ? [Object.assign({ b, code: "norecb", room: "", row: "" }, book.gaps[day][b])] : []));
+    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !((x.code === "nodeliv" || x.code === "reread") && (!delivOn(book, b) || ![undefined, null, ""].includes((book.delivery[day] || {})[b]))) && !((x.code === "skipdone" || x.code === "datetime" || offs().some(o => o.code === x.code)) && book.ovr[rkey(day, b, x.room)]) && !(x.code === "dlv" && ![undefined, null, ""].includes((book.delivery[day] || {})[b]))).map(x => Object.assign({ b }, x)).concat(((book.gaps || {})[day] || {})[b] ? [Object.assign({ b, code: "norecb", room: "", row: "" }, book.gaps[day][b])] : []));
   }
   // 확인 필요 "실 · 건" 수: 묶은 줄(호수 여러 개)은 방 수만큼 센다
   const needCount = list => (list || []).reduce((a, x) => a + (x.n || 1), 0);
@@ -375,6 +385,7 @@
       L.forEach(x => { if (x.type && KINDS.includes(x.kind) && x.status === "count") rec.counts[x.type][x.kind]++; else if (x.status === "count") issues.push({ code: "other", room: x.room, row: x.row, text: "모르는 종류 · 객실구분이라 세지 못함" }); });
       (book.days[day] = book.days[day] || {})[b] = rec;
       if (P.v >= 2) blankOff(rec, day === today);
+      const tv = P.iss.filter(x => x[0] === "timeval").map(x => x[2]); askMd(rec, row => tv.indexOf(row) !== tv.lastIndexOf(row));
       if (!book.src[day] || book.src[day] < r.src_modified) book.src[day] = r.src_modified;
       // 판 1 자료의 탭 값은 쓰지 않는다: 같은 날짜 표 두 벌을 더한 값일 수 있다(2026-12-25). 고쳐 계산하지 않고 다시 읽을 때까지 「다시 읽는 중」
       if (!(P.v >= 2)) { if (day > oldTab) oldTab = day; return; }
@@ -445,5 +456,5 @@
   }
   const copyCount = (book, day, b) => { const c = dayCounts(book, day, b); return c ? CL().BLDG[b].types.reduce((a, t) => a + KINDS.reduce((q, k) => q + c[t][k], 0), 0) : 0; };
 
-  G.SettleClean = { copyStop, copyAsk, tabState, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, cellNote, BLANK, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { copyStop, copyAsk, tabState, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, maskMemo, memoMd, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, cellNote, BLANK, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

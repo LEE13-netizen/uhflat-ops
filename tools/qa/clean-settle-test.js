@@ -98,7 +98,7 @@ files.forEach(f => { f.sheets['정산'] = tab(['2026-12-01', '2026-12-02', '2026
 const old = { id: 'OLDFILE1', name: '1201 청소표', c: iso('2025-12-01', -1), m: iso('2025-12-01', 20), sheets: files[0].sheets };
 
 // ② 같은 결과
-const W = world({ files: files.concat([old]) }); W.props.CS_QUEUE = '2026-12'; W.props.CS_QVER = 'c2'; W.ctx.cleanSettleNow();
+const W = world({ files: files.concat([old]) }); W.props.CS_QUEUE = '2026-12'; W.props.CS_QVER = 'c3'; W.ctx.cleanSettleNow();
 const S = W.srv.staging || {}; ok(Object.keys(S).length === 5 && !W.google.some(g => g.u.includes('OLDFILE1')), '② 5일 모두 저장 · 작년 같은 이름 파일은 열지 않음', [Object.keys(S), W.props.CS_LAST, W.log.slice(0, 5)]);
 const auto = C.emptyBook(); auto.delivOn = { main: true, annex: true }; auto.priceHist = price.hist; upload.priceHist = price.hist;
 C.fromSheet(auto, { list: { days: Object.keys(S), dup: [], checked_at: '' }, rows: Object.values(S).flat().map(x => ({ date: x.date, bld: x.bld, payload: x.payload || null, src_modified: x.modified, code: x.code || null })) }, '2026-12', Object.keys(S));
@@ -134,7 +134,7 @@ function rawCnt(B, d, b) { const c = JSON.parse(JSON.stringify(B.days[d][b].coun
 function blankCells(B, d, b) { return new Set(B.days[d][b].list.filter(x => x.reason === C.BLANK.why).map(x => x.type + x.kind)).size; }
 // ⑥ 정산 탭 모양(2026-12-25: 같은 날짜 표 두 벌을 더해 배달 · ◆가 틀림). 두 경로(구글 · 파일 올리기)가 같은 값이고, 모르는 모양은 더하지도 고르지도 않는다
 { const DS = [1, 2, 3, 4, 5, 6].map(DAY), F = how => Object.assign({}, files[0], { sheets: Object.assign({}, files[0].sheets, { '정산': tab(DS, cnt, how) }) });
-  const one = how => { const f = F(how), w = world({ files: [f] }); w.props.CS_QUEUE = '2026-12'; w.props.CS_QVER = 'c2'; w.ctx.cleanSettleNow(); const S = (w.srv.staging || {})[DAY(1)], B = C.emptyBook(); B.delivOn = { main: true, annex: true };
+  const one = how => { const f = F(how), w = world({ files: [f] }); w.props.CS_QUEUE = '2026-12'; w.props.CS_QVER = 'c3'; w.ctx.cleanSettleNow(); const S = (w.srv.staging || {})[DAY(1)], B = C.emptyBook(); B.delivOn = { main: true, annex: true };
     const U = C.emptyBook(); U.delivOn = { main: true, annex: true }; const up = C.readFile(U, toXlsx(f.sheets), f.name); if (!S) return { bad: w.log };
     C.fromSheet(B, { list: { days: [DAY(1)], dup: [], checked_at: '' }, rows: S.map(x => ({ date: x.date, bld: x.bld, payload: x.payload, src_modified: 'x', code: null })) }, '2026-12', [DAY(1)], null, '2026-12-20'); return { S, B, U, up }; };
   const exp = b => Object.fromEntries(DS.map(d => [d, Object.fromEntries(Object.entries((cnt[d] || {})[b] || {}).filter(([k, v]) => v && k !== 'night'))]).filter(([, o]) => Object.keys(o).length)), canon = o => JSON.stringify(Object.keys(o).sort().map(d => [d, Object.keys(o[d]).filter(k => k !== 'extra' && o[d][k]).sort().map(k => [k, o[d][k]])]).filter(x => x[1].length));
@@ -151,7 +151,7 @@ function blankCells(B, d, b) { return new Set(B.days[d][b].list.filter(x => x.re
 // ⑧ 완료 칸 글(결정 515 · 518): 두 경로 같음, 다른 글자 · 빈칸은 예전 그대로 세고 무슨 글인지만 보임
 { const word = W2 => { const f = JSON.parse(JSON.stringify(files[0])), G = f.sheets['청소표(신관)'], H = G[11], k = H.indexOf('청소'), at = n => H.indexOf(n), rows = []; let i = 0;
     for (let r = 12; r < G.length && i < W2.length; r++) if (G[r][at('호수')] && G[r][at('객실구분')] === 'FS 4인') { G[r][k] = '객실청소'; G[r][k + 1] = ''; G[r][k + 2] = W2[i++]; for (let q = 3; q < 6; q++) G[r][k + q] = ''; rows.push(r + 1); }
-    const w = world({ files: [f] }); w.props.CS_QUEUE = '2026-12'; w.props.CS_QVER = 'c2'; w.ctx.cleanSettleNow(); const S = w.srv.staging[DAY(1)], B = C.emptyBook(), U = C.emptyBook(); [B, U].forEach(x => { x.priceHist = price.hist; }); C.readFile(U, toXlsx(f.sheets), f.name);
+    const w = world({ files: [f] }); w.props.CS_QUEUE = '2026-12'; w.props.CS_QVER = 'c3'; w.ctx.cleanSettleNow(); const S = w.srv.staging[DAY(1)], B = C.emptyBook(), U = C.emptyBook(); [B, U].forEach(x => { x.priceHist = price.hist; }); C.readFile(U, toXlsx(f.sheets), f.name);
     C.fromSheet(B, { list: { days: [DAY(1)], dup: [], checked_at: '' }, rows: S.map(x => ({ date: x.date, bld: x.bld, payload: x.payload, src_modified: 'x', code: null })) }, '2026-12', [DAY(1)], null, '2026-12-20');
     const line = X => rows.map(r => X.days[DAY(1)].annex.list.find(x => x.row === r)), codes = X => { const L = line(X).map(x => x.room); return C.needs(X, DAY(1)).filter(x => x.b === 'annex' && L.includes(x.room)); };
     return { n: i, B, U, S, line, codes, amt: X => C.dayAmount(X, DAY(1), 'annex') }; };
@@ -188,10 +188,31 @@ function blankCells(B, d, b) { return new Set(B.days[d][b].list.filter(x => x.re
   ok(ln.length === 1 && ln[0].code === 'blankday' && /는 완료를 적지 않은 표 — 재실 · 전체 5실 뺌, 청소표에 「완료」를 적으면 저절로 셈$/.test(ln[0].text) && C.needCount(ln) === 1 && lc['재실'] === 0 && lc['청소'] === 20, '⑨ 완료를 통째로 안 적은 날은 한 줄로 묶음(5실 빼고 객실청소는 그대로)', [ln, lc]);
   C.dayCounts(lw, DAY(1), 'main'); LW.slice(20).forEach(x => { lw.ovr[C.rkey(DAY(1), 'main', x[0])] = 'count'; }); ok(!C.needs(lw, DAY(1)).some(x => /blank/.test(x.code)), '⑨ 다 [인정]하면 그 줄도 사라짐');
   ok(/blank-20261226/.test(C.ENGINE_VER), '⑨ 저장 실행의 엔진 판 이름이 예전과 다름', C.ENGINE_VER); }
+// ⑩ 메모 가리기: "13-21 1208"처럼 시간 뒤에 호수가 띄어쓰기로 이어져도 시간은 남고(요청 시간이 사라져 방이 빠지던 버그), 실제 전화번호는 숫자 하나도 새지 않는다. 세 곳이 같은 식
+{ require(path.join(ROOT, 'supabase/functions/_shared/clean-adapter.js'));
+  const F = [C.maskMemo, W.ctx.csMask_, Object.values(globalThis.OPS).find(x => x && x.maskPhone).maskPhone], same = v => { const r = F.map(f => f(v)); return r.every(x => x === r[0]) ? r[0] : 'DIFF ' + r.join(' / '); };
+  const T = { '13-21 1208, 1507 같이': '13-21 (연락처), 1507 같이', '11-15 1203': '11-15 (연락처)', '9 - 12 803호': '9 - 12 803호', '11~15 1203호': '11~15 1203호', '13-21, 1208': '13-21, 1208', '11-17': '11-17', '11:00-18:00 1203': '11:00-18:00 1203' };
+  const t = Object.entries(T).filter(([k, v]) => same(k) !== v).map(([k]) => [k, same(k)]); ok(!t.length, '⑩ 시간 + 호수: 시간은 남고 세 곳이 같음', t);
+  const P = ['010-1234-5678', '010 1234 5678', '01012345678', '010.1234.5678', '(010) 1234-5678', '02-123-4567', '02 1234 5678', '02-1234-5678', '031 123 4567', '+82 10 1234 5678', '+82-10-1234-5678', '82-10 1234 5678', '82 10-1234-5678', '10-1234-5678', '1588-1234', '+1 212 555 0123', '+81 90-1234-5678', '1-21 2555 0123', '4-15 5123 4567'];
+  const lead = v => (/^(\d{1,2})\s*-\s*(\d{1,2}) /.exec(v) || [''])[0], leak = P.concat(P.map(v => v + ' 14시'), P.map(v => '연락 ' + v)).filter(v => { const r = same(v), d = r.replace(' 14시', '').replace(/\D/g, ''); return /^DIFF/.test(r) || !r.includes('(연락처)') || d.length > lead(v.replace('연락 ', '')).replace(/\D/g, '').length || d.length > 4; });
+  ok(!leak.length, '⑩ 실제 번호(010 · 02 · +82 · 해외 · 띄어쓰기 · 하이픈 · 붙임)는 그대로 가려짐', leak.map(v => [v, same(v)]));
+  const kr = P.filter(v => /^(\(?0|\+|82|10-|1588)/.test(v)), k = kr.filter(v => /\d/.test(same(v))); ok(kr.length > 14 && !k.length, '⑩ 국내 · 국가번호 꼴은 숫자가 하나도 안 남음', k);
+  const u = kr.map(v => '11-15 ' + v).filter(v => !/^(11-15 )?\(?\+?\(연락처\)$/.test(same(v))); ok(!u.length, '⑩ 시간 뒤에 전화가 와도 번호는 가려짐', u.map(v => [v, same(v)]));
+  const g = JSON.parse(JSON.stringify(files[0])), S0 = g.sheets['청소표(본관)'], H = S0[11], at = H.indexOf('청소'), r = S0.slice(12).find(x => /재실/.test(x[at])); r[at] = '재실청소'; r[at + 1] = '13-21 1208, 1507 같이'; const n = S0.indexOf(r) + 1;
+  const w = world({ files: [g] }); w.props.CS_QUEUE = '2026-12'; w.props.CS_QVER = 'c3'; w.ctx.cleanSettleNow(); const a = (Object.values(w.srv.staging || {}).flat().find(x => x.bld === 'main') || { payload: { list: [] } }).payload.list.find(x => x[8] === n);
+  const B = C.emptyBook(); C.readFile(B, toXlsx(g.sheets), g.name || '1201 청소표.xlsx'); const b = Object.values(B.days)[0] && Object.values(B.days)[0].main.list.find(x => x.row === n);
+  ok(a && a[4] !== 'time' && b && b.reason !== '시간 기입 없음', '⑩ 그 메모가 있는 재실 방은 시간이 있는 것으로 읽음 — 자동 · 파일 올리기 모두', [a, b]);
+  const ser = d => (Date.parse(d + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5, MD = { '2026-11-15': '11-15', '2026-10-12': '10-12', '2026-09-18': '9-18', '2026-08-22': '8-22', '2026-12-22': '12-22', '2026-01-15': '', '2026-07-15': '', '2026-12-24': '', '2026-11-23': '', '2026-12-03': '', '2026-12-25': '', '2026-12-12': '' };
+  ok(Object.entries(MD).every(([k, v]) => C.memoMd(ser(k)) === v && W.ctx.csMd_(ser(k)) === v) && [0.5, 3, 1208, 46341.5].every(v => C.memoMd(v) === '' && W.ctx.csMd_(v) === ''), '⑩ 시트가 날짜로 바꾼 "11-15": 시작 8~12 · 끝 22 이하 · 시작 < 끝만 시간으로 되돌림(그 밖의 날짜 · 수는 그대로)');
+  { r[at + 1] = ser('2026-11-15'); const w2 = world({ files: [g] }); w2.props.CS_QUEUE = '2026-12'; w2.props.CS_QVER = 'c3'; w2.ctx.cleanSettleNow(); const p = Object.values(w2.srv.staging || {}).flat().find(x => x.bld === 'main').payload, a2 = p.list.find(x => x[8] === n), B2 = C.emptyBook(); C.readFile(B2, toXlsx(g.sheets), g.name); const b2 = Object.values(B2.days)[0].main.list.find(x => x.row === n), D1 = Object.keys(B2.days)[0], A2 = C.emptyBook(); C.fromSheet(A2, { list: { days: [D1], dup: [], checked_at: '' }, rows: w2.srv.staging[D1].map(x => ({ date: x.date, bld: x.bld, payload: x.payload, src_modified: x.modified, code: null })) }, D1.slice(0, 7), [D1], null, '2026-12-20');
+    const q = B => C.needs(B, D1).filter(x => x.code === 'datetime').map(x => x.b + x.room + '@' + x.row).join(), key = C.rkey(D1, 'main', String(a2[0])); ok(q(A2) === 'main' + a2[0] + '@' + n && q(B2) === q(A2), '⑩ 되돌려 센 방은 「확인 필요」에 까닭과 함께 — 자동 · 파일 올리기 같음, 14:00 꼴 시각 값은 묻지 않음', [q(A2), q(B2)]);
+    A2.ovr[key] = 'skip'; ok(q(A2) === '', '⑩ 판정 상세에서 정하면 목록에서 빠짐');
+    ok(a2[4] !== 'time' && b2.reason !== '시간 기입 없음' && p.iss.some(x => x[0] === 'timeval' && x[2] === n), '⑩ 날짜 값이 된 시간 메모도 읽음 — 자동 · 파일 올리기 모두', [a2, b2]); }
+  ok(!/1208|1507/.test(JSON.stringify(w.posts.map(p => p.b.parts && p.b.parts.main && p.b.parts.main.list.find(x => x[8] === n)))), '⑩ 메모 글은 여전히 보내지 않음'); }
 // ⑦ 판을 올리면 끝난 달도 다시 · 1분 읽기 한도
-{ const w = world({ files }); w.props.CS_QUEUE = ''; w.ctx.csTick_(); ok(w.props.CS_QVER === 'c2' && w.props.CS_QUEUE === '' && Object.keys(w.srv.staging).length === 5, '⑦ 옛 판에서 끝난 달(줄이 빔)도 새 판이면 처음부터 다시 줄 세움', [w.props.CS_QUEUE, w.props.CS_QVER]); }
+{ const w = world({ files }); w.props.CS_QUEUE = ''; w.ctx.csTick_(); ok(w.props.CS_QVER === 'c3' && w.props.CS_QUEUE === '' && Object.keys(w.srv.staging).length === 5, '⑦ 옛 판에서 끝난 달(줄이 빔)도 새 판이면 처음부터 다시 줄 세움', [w.props.CS_QUEUE, w.props.CS_QVER]); }
 { const many = Array.from({ length: 31 }, (_, i) => { const d = '2026-10-' + String(i + 1).padStart(2, '0'); return { id: 'OCTFILE' + i, name: '10' + d.slice(8) + ' 청소표', c: iso(d, -1), m: iso(d, 20), sheets: files[1].sheets }; });
-  const run = D => { const w = world(Object.assign({ files: many, slow: 300 }, D)); w.props.CS_QUEUE = '2026-10'; w.props.CS_QVER = 'c2'; w.ctx.csTick_(); return w; };
+  const run = D => { const w = world(Object.assign({ files: many, slow: 300 }, D)); w.props.CS_QUEUE = '2026-10'; w.props.CS_QVER = 'c3'; w.ctx.csTick_(); return w; };
   const a = run({ limit: 60 }); ok(Object.keys(a.srv.staging).length === 31 && !a.log.some(x => /429/.test(x)) && !a.slept.includes(61e3) && a.props.CS_QUEUE === '', '⑦ 한 달 31개를 한도(1분 60번) 안에서 429 없이 한 번에', [Object.keys(a.srv.staging || {}).length, a.props.CS_LAST, a.log.slice(0, 3)]);
   const b = run({ limit: 40 }); ok(b.log.some(x => /429/.test(x)) && b.slept.includes(61e3) && Object.keys(b.srv.staging).length > 20, '⑦ 다른 연동과 겹쳐 걸리면 61초 쉬고 이어서', [Object.keys(b.srv.staging || {}).length, b.props.CS_LAST]);
   const c = run({ always429: 1 }); ok(c.slept.filter(x => x === 61e3).length === 1 && c.reads.length === 2 && c.props.CS_QUEUE === '2026-10', '⑦ 쉬어도 안 되면 그만두고 달은 남겨 다음 시간에', [c.reads.length, c.slept, c.props.CS_QUEUE]); }
@@ -204,7 +225,7 @@ const sent = JSON.stringify(W.posts.filter(p => p.b.step === 'clean-put').map(p 
 ok(!/비밀|9911|010|5678|침실|화장실|꼼꼼|이불|문고리|확인함|객실점검|모름|45678|메모|1C/.test(sent), '③ 보낸 묶음에 이름 · 비번 · 전화 · 메모 · 모르는 종류의 글자 · 금액이 없음', sent.match(/비밀|9911|010|5678|침실|화장실|이불|객실점검|45678|1C/));
 ok(W1.every(x => !x.posts.length) && ['main', 'annex'].every(b => W1[0].log.join().includes(b + ': 청소표') && new RegExp(b + ': 청소표 \\d+ · 다른 칸 ' + blankCells(auto, DAY(1), b)).test(W1[0].log.join())) && /비교표\][\s\S]*annex FS\|청소: \d+ \/ 0/.test(W1[0].log.join()) && /^▶ 합계 2026-12: 같은 날 \d\/2\(날짜 × 동\) · 다른 칸 \d+$/.test(W1[0].log[W1[0].log.length - 1]), '③ cleanSettleDry는 보내지 않고 건수만 찍음(다른 칸 = 화면에서만 빼는 완료 빈칸 방, 525)', W1[0].log);
 ok(W.google.every(g => g.m === 'get'), '③ 구글에는 읽기 요청만(쓰기 0)');
-{ const f = JSON.parse(JSON.stringify(files[1])), H = f.sheets['청소표(신관)'][11]; H[8] = '연락처'; const w = world({ files: [f] }); w.props.CS_QUEUE = ''; w.props.CS_QVER = 'c2'; w.ctx.cleanSettleNow(); const r = w.srv.staging[DAY(2)]; ok(r[1].code === 'header' && !r[1].payload && r[0].payload, '③ 완료 자리에 연락처가 오면 그 동은 읽지 않고 멈춤(다른 동은 저장)', r.map(x => x.code)); }
+{ const f = JSON.parse(JSON.stringify(files[1])), H = f.sheets['청소표(신관)'][11]; H[8] = '연락처'; const w = world({ files: [f] }); w.props.CS_QUEUE = ''; w.props.CS_QVER = 'c3'; w.ctx.cleanSettleNow(); const r = w.srv.staging[DAY(2)]; ok(r[1].code === 'header' && !r[1].payload && r[0].payload, '③ 완료 자리에 연락처가 오면 그 동은 읽지 않고 멈춤(다른 동은 저장)', r.map(x => x.code)); }
 
 // ④ 흐름
 { const n = W.posts.length, g = W.google.length; W.ctx.cleanSettleNow(); ok(W.posts.length === n + 2 && !W.google.slice(g).some(x => /spreadsheets/.test(x.u)), '④ 바뀐 것이 없으면 목록만(이번 달 · 10일까지는 지난달도) — 시트를 열지 않음');
@@ -213,7 +234,7 @@ ok(W.google.every(g => g.m === 'get'), '③ 구글에는 읽기 요청만(쓰기
   ok(a > 0 && a < 5 && q === undefined && Object.keys(w.srv.staging).length === 5 && w.props.CS_QUEUE === '' && w.posts.length === n, '④ 처음 채우기: 4분에서 멈추고 다음 시간에 이어서 → 끝나면 정기 시각(9 · 22시)까지 쉼', [a, q, w.props.CS_QUEUE, w.props.CS_LAST]); }
 { const w = world({ files, targets: 'staging,prod', dead: 'prod' }); w.ctx.cleanSettleNow(); ok(Object.keys(w.srv.staging).length === 5 && /2026-12/.test(w.props.CS_QUEUE === undefined ? '2026-12' : w.props.CS_QUEUE), '④ 운영이 아직 준비 안 됨: 시험은 저장, 달은 남겨 두어 나중에 저절로 채움'); }
 { const w = world({ files }); const h = Math.floor(w.now / 36e5), b = {}; for (let i = 0; i < 20; i++) b[h - i] = 4.1 * 6e4; w.props.USE24_ON = '1'; w.props.USE24_resv = JSON.stringify(b); w.ctx.csTick_(); ok(!w.posts.length, '④ 지난 24시간 실행이 한도(84분)에 가까우면 채우지 않음(81분을 넘으면)'); }
-{ const w = world({ files: files.slice(0, 2).concat([Object.assign({}, files[2], { err: 500 }), Object.assign({}, files[3], { err: 403 }), files[4], Object.assign({}, files[4], { id: 'DUPDUP12' })]) }); w.props.CS_QUEUE = '2026-12'; w.props.CS_QVER = 'c2'; w.ctx.cleanSettleNow(); const s = w.srv.staging, L = w.posts[0].b;
+{ const w = world({ files: files.slice(0, 2).concat([Object.assign({}, files[2], { err: 500 }), Object.assign({}, files[3], { err: 403 }), files[4], Object.assign({}, files[4], { id: 'DUPDUP12' })]) }); w.props.CS_QUEUE = '2026-12'; w.props.CS_QVER = 'c3'; w.ctx.cleanSettleNow(); const s = w.srv.staging, L = w.posts[0].b;
   ok(!s[DAY(3)] && s[DAY(4)][0].code === 'gperm' && !s[DAY(5)] && L.dup.join() === DAY(5) && w.props.CS_QUEUE === '2026-12', '④ 잠깐 오류는 다음에 다시 · 권한 없음은 까닭 저장 · 같은 이름 2개는 읽지 않고 알림', [Object.keys(s), L.dup, w.props.CS_QUEUE]); }
 { const c = read('tools/gsheet-push/Code.gs'), i = c.indexOf('// ---- 청소 정산: 드라이브'), j = c.indexOf('function status()'); const part = c.slice(i, j) + read('tools/gsheet-push/Settle.gs').split('청소 정산 — 구글 청소표에서 자동')[1]; ok(i > 0 && !/SpreadsheetApp|DriveApp|batchUpdate|method: '(post|put|patch|delete)'|files\/.*copy/i.test(part), '④ 이 기능 코드에 구글 쓰기 호출 없음'); }
 

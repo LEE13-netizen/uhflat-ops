@@ -7717,7 +7717,7 @@
       <p class="sub">${big ? "예약표에 아직 없는 손님을 지금 바로 들입니다." : `${W.name ? `<span data-noi18n>${esc(W.name)}</span> · ` : ""}${OPS.Stays.dayN(W.out) - OPS.Stays.dayN(T)}박 · ${esc(dLabel(W.out))} 퇴실`}</p>
       ${big && night ? `<div class="wkc" role="group" aria-label="입실 날짜"><button type="button" data-wk="day" data-v="${esc(arrYd())}">어젯밤 손님 ${esc(wkMd(arrYd()))}</button><button type="button" data-wk="day" data-v="${esc(st.rdate)}">오늘 ${esc(wkMd(st.rdate))}</button></div>` : ""}
       <div class="wkh"><b>방</b><span>지금 들어갈 수 있는 방만 보입니다</span></div><div id="wkRooms"></div>
-      ${big ? `<label class="wkh" for="wkName"><b>성함</b></label><input id="wkName" maxlength="80" autocomplete="off" data-noi18n>
+      ${big ? `<label class="wkh" for="wkName"><b>성함</b></label><input id="wkName" maxlength="60" autocomplete="off" data-noi18n>
       <div class="wkh"><b>퇴실일</b><span id="wkOutT"></span></div><div class="wkc" role="group" aria-label="박수">${[1, 2, 3].map(n => `<button type="button" data-wk="n" data-v="${n}">${n}박</button>`).join("")}<label class="wkdt">날짜 고르기<input type="date" id="wkOut"></label></div>
       <details class="wkopt"><summary>예약번호 · 플랫폼(선택)</summary><input id="wkRes" maxlength="40" autocomplete="off" placeholder="예약번호" aria-label="예약번호" data-noi18n><input id="wkPlat" maxlength="40" autocomplete="off" placeholder="플랫폼" aria-label="플랫폼"></details>`
       : `<p class="wknote"><b>바꾼 뒤 할 일</b> — 예약표에서도 새 방으로 고쳐 주세요. 고치면 표시가 저절로 없어집니다.</p>`}

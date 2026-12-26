@@ -43,6 +43,7 @@ end $s$;
 do $t$
 declare d date := (now() at time zone 'Asia/Seoul')::date; fo uuid := (select id from t.u where k = 'FO'); hk uuid := (select id from t.u where k = 'HK'); r text; j jsonb; g public.guest_info; v0 int; n int; doc jsonb;
   A jsonb := jsonb_build_object('room', 'main-9705', 'ci', d, 'out', d + 2, 'name', '가짜에이', 'resNo', 'ZZ1005');
+  i7 int;
   X jsonb := jsonb_build_object('room', 'main-9701', 'ci', d, 'out', d + 1, 'name', '가짜당일', 'key', 'k1');
 begin
   perform t.sheet(jsonb_build_array(A), '{"9705":"입실","9709":"연박","9710":"퇴실"}');
@@ -130,6 +131,30 @@ begin
   select * into g from public.guest_info where room_id = 'main-9712' and gone_at is null; perform t.ck(g.name = '김가짜' and g.first_doc is null, '[같은 손님] 뒤 예약표 값으로 합쳐지고 끝');
   perform t.ck(not exists (select 1 from public.ops_docs where data::text ~ '가짜|GAJJA|ZZ[0-9]') and not exists (select 1 from private.biz_audit b where to_jsonb(b)::text ~ '가짜|GAJJA|ZZ[0-9]'), '모두가 읽는 문서 · 감사 기록에 손님 값 없음');
   perform t.ck((select count(*) from private.biz_audit b where to_jsonb(b)::text like '%main-9712%') >= 2, '넣기 · 끝남이 감사 기록에 남음');
+  -- 타워 검토 ①: 파일 올리기(로그인 사용자) — 첫 줄 퇴실일 바뀜, 둘째 줄 표시(seen) 갱신, 셋째 줄 다른 성함(conf)
+  perform t.who(fo); for i7 in 1..3 loop perform t.put(X || jsonb_build_object('key', 'u' || i7, 'room', 'main-970' || (i7 + 1), 'name', '가짜올림' || i7)); end loop;
+  r := t.x(format('select public.guest_put_many(%L, ''resv'')', jsonb_build_array(X || jsonb_build_object('room', 'main-9702', 'name', '가짜올림1', 'out', d + 3), X || '{"room":"main-9703","name":"가짜올림2"}', X || '{"room":"main-9704","name":"딴사람"}'))); perform t.who(null);
+  perform t.ck(r like 'ok%' and (select data ->> 'nights' = '3' and data -> 'pre' ? 'seen' from public.ops_docs where col = 'manualStays' and id = 'main-9702__' || d) and (select data -> 'pre' ? 'seen' from public.ops_docs where col = 'manualStays' and id = 'main-9703__' || d)
+    and (select data -> 'pre' ? 'conf' from public.ops_docs where col = 'manualStays' and id = 'main-9704__' || d), '파일 올리기: 앞 줄 퇴실일이 바뀌어도 뒤 줄 표시까지 모두 됨', r);
+  perform t.who(fo); r := t.x('update public.ops_docs set data = data || ''{"memo":"x"}'' where col = ''manualStays'' and id = ''main-9702__' || d || ''''); perform t.ck(r like '42501%', '올린 뒤에도 화면이 직접 고치기는 거절(표시가 켜진 채 남지 않음)', r); perform t.who(null);
+  perform t.ck(coalesce(current_setting('ops.first', true), '') = '' and coalesce(current_setting('ops.first_doc', true), '') = '', '함수가 끝나면 안쪽 표시가 꺼짐');
+  -- ③ 멈춤 장치: 먼저 입실 7명 + 예약표 줄 3개 중 1개가 사라짐 → 7명은 세지 않고 1개만 정상 정리
+  perform t.who(fo); foreach i7 in array array[13, 14, 19] loop perform t.put(X || jsonb_build_object('key', 'w' || i7, 'room', 'main-97' || i7, 'name', '가짜많음' || i7)); end loop; perform t.who(null);
+  select count(*) into n from public.guest_info where first_doc is not null and gone_at is null;
+  perform t.sheet(jsonb_build_array(A || '{"room":"main-9706"}', X || '{"room":"main-9717","name":"가짜사라짐"}', X || '{"room":"main-9702","name":"가짜올림1"}'), null);
+  j := t.sheet(jsonb_build_array(A || '{"room":"main-9706"}', X || '{"room":"main-9702","name":"가짜올림1"}'), null);
+  perform t.ck(n > 5 and j -> 'goneCurHold' = 'null'::jsonb and (select gone_at is not null from public.guest_info where name = '가짜사라짐') and (select count(*) from public.guest_info where first_doc is not null and gone_at is null) = n, '먼저 입실 ' || n || '명이 있어도 멈춤 장치가 켜지지 않고 사라진 1줄은 정상 정리', j::text);
+  -- ② 노쇼 방: 예약표에 있으면 까닭 한 줄, 지우면 새 손님 됨 · 노쇼 기록은 남음
+  perform t.sheet(jsonb_build_array(A || '{"room":"main-9706"}', X || '{"room":"main-9720","name":"가짜노쇼"}'), '{"9706":"입실","9720":"입실"}');
+  insert into public.ops_docs (col, id, branch_id, data) values ('roomSvc', d || '__main-9720', 'SEOCHO', jsonb_build_object('date', d, 'roomId', 'main-9720', 'ns', jsonb_build_object('at', (extract(epoch from now()) * 1000)::bigint)));
+  perform t.who(fo); r := t.put(X || '{"key":"n1","room":"main-9720","name":"가짜노쇼뒤"}'); perform t.ck(r like '23P01%노쇼 처리한 방%', '노쇼 방이 예약표에 남아 있으면 까닭 한 줄', r);
+  perform t.sheet(jsonb_build_array(A || '{"room":"main-9706"}'), '{"9706":"입실"}');
+  perform t.who(fo); r := t.put(X || '{"key":"n1","room":"main-9720","name":"가짜노쇼뒤"}'); perform t.who(null);
+  perform t.ck(r = 'ok' and (select noshow_at is not null and gone_at is not null and private.guest_state(gi) = 'noshow' from public.guest_info gi where name = '가짜노쇼') and (select noshow_at is null and gone_at is null from public.guest_info where name = '가짜노쇼뒤')
+    and (select data -> 'ns' = 'null'::jsonb from public.ops_docs where id = d || '__main-9720'), '예약표에서 지운 노쇼 방: 새 손님 됨 · 노쇼 시각과 상태는 장부에 그대로 · 새 손님은 노쇼 아님', r);
+  update public.ops_docs set data = data || '{"ci":{"at":1}}' where id = d || '__main-9720'; perform t.who(fo); perform t.ck(t.x('select public.guest_first_cancel(''main-9720__' || d || ''')') like '22023%입실 취소%', '입실한 손님은 [입실 취소]가 먼저'); perform t.who(null);
+  insert into public.ops_docs (col, id, branch_id, data) values ('roomSvc', d || '__main-9718', 'SEOCHO', jsonb_build_object('date', d, 'roomId', 'main-9718', 'ci', '{"at":1}'::jsonb));
+  perform t.who(fo); r := t.put(X || '{"key":"n2","room":"main-9718","name":"가짜표시"}'); perform t.ck(r like '23P01%입실 표시가 남은%', '입실 표시가 남은 방은 까닭 한 줄', r); perform t.who(null);
 end $t$;
 -- 두 직원이 정말 동시에(접속 둘). 먼저 잡은 쪽이 1.5초 붙들고 있음
 \! for u in FO FO2; do psql -h /tmp/pglocal-qa -p 55433 -U postgres -d ops -qtA -c "begin; select t.who((select id from t.u where k = '$u')); select t.ck(false, 'race', t.put(jsonb_build_object('room','main-9715','ci',(now() at time zone 'Asia/Seoul')::date,'out',(now() at time zone 'Asia/Seoul')::date+1,'name','race$u','key','r$u'))); select pg_sleep(1.5); commit;" >/dev/null 2>&1 & done; wait
@@ -138,10 +163,16 @@ select t.ck(count(*) = 2 and count(*) filter (where note = 'ok') = 1 and count(*
 delete from t.r where what = 'race';
 -- 되돌림: 연동이 그대로 돌고 예전 규칙(예약표에 없으면 사라짐)으로 돌아감
 select t.who((select id from t.u where k = 'FO')) \gset
-select t.put(jsonb_build_object('room','main-9719','ci',(now() at time zone 'Asia/Seoul')::date,'out',(now() at time zone 'Asia/Seoul')::date+1,'name','가짜되돌림','key','z')) \gset
+select t.put(jsonb_build_object('room','main-9716','ci',(now() at time zone 'Asia/Seoul')::date,'out',(now() at time zone 'Asia/Seoul')::date+1,'name','가짜되돌림','key','z')) \gset
 select t.who(null) \gset
+delete from public.ops_docs where col = 'manualStays' and data -> 'pre' ->> 'key' ~ '^[uwn]'; select private.guest_first_tick() \gset
+delete from public.guest_info where name ~ '^가짜(올림|많음|노쇼)';
 \i supabase/rollback/0107_first_checkin.down.sql
 select t.sheet(('[{"room":"main-9720","ci":"' || (now() at time zone 'Asia/Seoul')::date || '","out":"' || ((now() at time zone 'Asia/Seoul')::date + 1) || '","name":"가짜끝"}]')::jsonb, '{"9720":"입실"}') \gset
+-- ⑤ 사라진 줄과 산 줄이 함께 있는 방: 되돌린 뒤 연동 · 고치기가 산 줄만 고침
+insert into public.guest_info (branch_id, room_id, ci_date, plan_out, name, src, version, locked, gone_at, updated_at) values ('SEOCHO', 'main-9720', (now() at time zone 'Asia/Seoul')::date, (now() at time zone 'Asia/Seoul')::date + 1, '가짜옛줄', 'manual', 1, '{}', now(), now() + interval '1 hour');
+select t.sheet(('[{"room":"main-9720","ci":"' || (now() at time zone 'Asia/Seoul')::date || '","out":"' || ((now() at time zone 'Asia/Seoul')::date + 2) || '","name":"가짜끝"}]')::jsonb, '{"9720":"입실"}') \gset
+select t.ck((select count(*) from public.guest_info where room_id = 'main-9720' and gone_at is null) = 1 and (select plan_out from public.guest_info where room_id = 'main-9720' and gone_at is null) = (now() at time zone 'Asia/Seoul')::date + 2 and (select gone_at is not null and version = 1 from public.guest_info where name = '가짜옛줄'), '되돌린 뒤에도 사라진 줄이 아니라 산 줄을 고침') \gset
 select t.ck((select gone_at is not null from public.guest_info where name = '가짜되돌림') and not exists (select 1 from public.ops_docs where col = 'manualStays' and data ? 'pre') and to_regprocedure('public.guest_first_put(jsonb)') is null, '되돌림 파일 뒤 예전 규칙대로') \gset
 \i supabase/migrations/0107_first_checkin.sql
 select t.ck(to_regprocedure('public.guest_first_put(jsonb)') is not null, '되돌린 뒤 다시 적용됨') \gset

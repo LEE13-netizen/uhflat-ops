@@ -352,7 +352,9 @@ function settleMerge_(r) {
 // 구글은 읽기만 한다(파일을 만들거나 고치지 않음). 방마다 판정 결과만 보내고 비번 · 연락처 칸은 읽지 않으며 메모 · 담당 이름은 보내지 않는다(Settle 파일 csRead_).
 // 처음: CS_QUEUE의 달을 차례로 모두 읽음(지난 달 정산 채우기가 끝난 뒤, 채우기 몫 FILL_MIN 안에서 나눠 이어서). 그 뒤: 하루 2번(09시 · 22시) 이번 달(10일까지는 지난달도)에서 수정 시각이 바뀐 파일만.
 // 어디까지 읽었는지는 서버가 가진 원본 수정 시각으로 안다 → 스크립트 기록이 지워져도, 보낼 곳이 늘어도(settleUseProd) 빠진 날짜만 저절로 채운다. 보낼 곳 = 정산과 같음(SETTLE_TARGETS).
-var CS_VER = 'c1', CS_HOURS = [9, 22], CS_FIRST = ['2026-12', '2026-11', '2026-10', '2026-09'], CS_RUN_MS = 4 * 60e3;
+// CS_VER = 읽는 방식의 판. 올리면 이미 읽은 파일도 다시 읽는다(끝난 달도 다시 줄 세움 — csQueue_). c2(2026-12-25) = 정산 탭에 같은 날짜 표가 두 벌이면 나눈 표 하나만
+// CS_GAP = 파일 하나에 쓰는 최소 시간(구글 읽기 한도 1분 60번, 파일 하나 = 3번 → 1분 15개). 그래도 한도에 걸리면 CS_REST만큼 쉬고 그 파일을 한 번 더
+var CS_VER = 'c2', CS_GAP = 4e3, CS_REST = 61e3, CS_HOURS = [9, 22], CS_FIRST = ['2026-12', '2026-11', '2026-10', '2026-09'], CS_RUN_MS = 4 * 60e3;
 // 대표가 누르는 함수: 지금 이어서 채우기(처음 채우기 + 이번 달). 4분 안에 못 끝내면 다음 시간에 저절로 이어진다
 function cleanSettleNow() { csRun_(true); console.log('청소 정산: ' + (P.getProperty('CS_LAST') || '')); }
 // 보내지 않고 읽어 보기만: 이번 달 날짜마다 "청소표에서 센 건수 / 정산 탭 건수 · 다른 칸 수"(값 · 이름 · 금액 없음)
@@ -370,7 +372,7 @@ function cleanSettleDry(ym) {
     var c = csCount_(p), n = 0, diff = 0; Object.keys(c).forEach(function (k) { n += c[k]; });
     var ex = T && T.extra, why = [], dv = 0, filled = T && Object.keys(T).some(function (k) { return k !== 'extra'; });
     if (filled) {
-      if (b === 'main' && !T['배달']) { dv = (T['D|재실'] || 0) - (c['D|재실'] || 0); if (dv >= 0) c['D|재실'] = (c['D|재실'] || 0) + dv; else sum.neg++; } else dv = T['배달'] || 0;   // 본관은 사람이 배달을 D 재실에 합쳐 적음
+      if (b === 'main' && !T['배달']) { dv = (T['D|재실'] || 0) - (c['D|재실'] || 0); if (dv > 0) dv = Math.max(0, dv - p.list.filter(function (x) { return x[1] === 'D' && x[2] === '재실' && x[3] === 0 && ['omit', 'canc', 'clnx', 'noin', 'cut', 'stay', 'dlv'].indexOf(x[4]) >= 0; }).length); if (dv >= 0) c['D|재실'] = (c['D|재실'] || 0) + dv; else sum.neg++; } else dv = T['배달'] || 0;   // 본관은 사람이 배달을 D 재실에 합쳐 적음
       var K = {}; Object.keys(c).concat(Object.keys(T)).forEach(function (k) { if (k !== '배달' && k !== 'extra') K[k] = 1; });
       Object.keys(K).sort().forEach(function (k) { var d1 = (c[k] || 0) - (T[k] || 0), z = S[b + ' ' + k] = S[b + ' ' + k] || { ok: 0, no: 0, more: 0, less: 0 }; if (d1) { z.no++; if (d1 > 0) z.more += d1; else z.less -= d1; } else z.ok++; if (d1) { diff++; why.push(k + ' ' + (c[k] || 0) + '→' + (T[k] || 0)); } });
     }
@@ -394,13 +396,13 @@ function csTick_(t0) {
     csRun_(false, t0);
   } catch (e) { console.error('청소 정산 실패: ' + String(e && e.message || e).slice(0, 120)); }   // 정산 · 청소표 · 예약표 연동에 영향 없음
 }
-function csQueue_() { var v = P.getProperty('CS_QUEUE'); return v === null ? CS_FIRST.slice() : v.split(',').filter(Boolean); }
+function csQueue_() { var v = P.getProperty('CS_QUEUE'); return v === null || P.getProperty('CS_QVER') !== CS_VER ? CS_FIRST.slice() : v.split(',').filter(Boolean); }
 function csFillOk_() { var y = syState_(); return csQueue_().length > 0 && !(y && y.q.length && y.tries < SY_TRY) && fillLeft_() >= 60e3; }
 function csRun_(force, from) {
   var run = +(P.getProperty('CS_RUN') || 0); if (run && Date.now() - run < 10 * 60e3) { P.setProperty('CS_LAST', '앞 실행이 아직 도는 중 — 끝난 뒤 다시'); return; }
   P.setProperty('CS_RUN', String(Date.now()));
   var t0 = Date.now(), last = [], reg = 0, fill = 0, fcap = csFillOk_() ? fillLeft_() : 0,
-    left = function () { return Date.now() - t0 < CS_RUN_MS && Date.now() - (from || t0) < 320e3; };   // 한 실행 6분 한도 — 앞의 정산 · 지난 달 채우기까지 합쳐서
+    left = function (more) { var n = Date.now() + (more || 0); return n - t0 < CS_RUN_MS && n - (from || t0) < 320e3; };   // 한 실행 6분 한도 — 앞의 정산 · 지난 달 채우기까지 합쳐서
   try {
     var secret = P.getProperty('SYNC_SECRET'); if (!secret) throw new Error('setup을 먼저 실행하세요');
     var targets = (P.getProperty('SETTLE_TARGETS') || 'staging').split(',').filter(function (k) { return SETTLE_URLS[k]; }), t = kstDay_(), cur = t.slice(0, 7), h = new Date(Date.now() + 9 * 3600e3).getUTCHours();
@@ -409,8 +411,8 @@ function csRun_(force, from) {
     now.concat(q.filter(function (m) { return now.indexOf(m) < 0; })).forEach(function (ym) {
       if (!left()) return;
       var isF = q.indexOf(ym) >= 0, m0 = Date.now(); if (isF && fill >= fcap) return;   // 처음 채우는 달은 채우기 몫에서
-      var r = csMonth_(ym, targets, secret, isF ? function () { return left() && fill + Date.now() - m0 < fcap; } : left); if (isF) fill += Date.now() - m0; last.push(ym.slice(2) + ' ' + r.note);
-      if (r.done && q.indexOf(ym) >= 0) { q = q.filter(function (m) { return m !== ym; }); P.setProperty('CS_QUEUE', q.join(',')); }
+      var r = csMonth_(ym, targets, secret, isF ? function (more) { return left(more) && fill + Date.now() + (more || 0) - m0 < fcap; } : left); if (isF) fill += Date.now() - m0; last.push(ym.slice(2) + ' ' + r.note);
+      if (r.done && q.indexOf(ym) >= 0) { q = q.filter(function (m) { return m !== ym; }); P.setProperty('CS_QUEUE', q.join(',')); P.setProperty('CS_QVER', CS_VER); }
     });
     if (q.length) last.push('남은 달 ' + q.join(' ') + ' — 다음 시간에 이어서');
   } catch (e) { last.push('오류 ' + String(e && e.message || e).slice(0, 100)); console.error(last[last.length - 1]); }
@@ -419,7 +421,7 @@ function csRun_(force, from) {
 // 한 달: 목록 → 서버가 가진 것과 비교 → 바뀐 파일만 읽어 보냄. done = 모든 보낼 곳이 그 달을 다 가짐(읽지 못한 파일은 까닭을 남기고 다음 정기 때 다시)
 function csMonth_(ym, targets, secret, left) {
   var L = csList_(ym); if (L.fail) return { note: '드라이브 ' + L.fail, done: false };
-  var days = Object.keys(L.files).sort(), need = {}, bad = [], done = true, n = 0, fails = 0;
+  var days = Object.keys(L.files).sort(), need = {}, bad = [], done = true, n = 0, fails = 0, stop = false, at = 0;
   targets.forEach(function (k) {
     try {
       var r = post_(SETTLE_URLS[k], secret, { step: 'clean-list', ym: ym, days: days, dup: L.dup }); if (r.status !== 'ok') throw new Error(r.code || r.status);
@@ -427,8 +429,11 @@ function csMonth_(ym, targets, secret, left) {
     } catch (e) { bad.push(k); done = false; }   // 그 보낼 곳만 건너뜀(운영 DB 적용 전 등)
   });
   Object.keys(need).sort().reverse().forEach(function (d) {   // 최근 날짜 먼저
-    if (!left()) { done = false; return; }
-    var f = L.files[d], r = csFile_(f, d); if (r.fail === 'gquota' || r.fail === 'google') { done = false; fails++; return; }   // 잠깐 오류 — 다음에 다시
+    if (stop || !left()) { done = false; return; }
+    var w = at ? at + CS_GAP - Date.now() : 0; if (w > 0) Utilities.sleep(w); at = Date.now();
+    var f = L.files[d], r = csFile_(f, d);
+    if (r.fail === 'gquota') { if (left(CS_REST + 15e3)) { Utilities.sleep(CS_REST); at = Date.now(); r = csFile_(f, d); } if (r.fail === 'gquota') stop = true; }   // 1분 읽기 한도: 쉬고 한 번 더, 그래도면 이번 실행은 그만(다음 시간에 이어서)
+    if (r.fail === 'gquota' || r.fail === 'google') { done = false; fails++; return; }   // 잠깐 오류 — 다음에 다시
     var codes = r.fail ? { main: r.fail, annex: r.fail } : r.codes; if (codes.main || codes.annex) fails++;
     need[d].forEach(function (k) {
       try { var a = post_(SETTLE_URLS[k], secret, { step: 'clean-put', date: d, chain: f.chain, mark: csMark_(f), modified: f.modifiedTime, parts: r.parts || {}, codes: codes }); if (a.status !== 'ok') { done = false; if (bad.indexOf(k + ' ' + a.code) < 0) bad.push(k + ' ' + a.code); } }

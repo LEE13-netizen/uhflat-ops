@@ -124,6 +124,11 @@ begin
     and (select x.b ->> 'title' = 'PAPA 이용 불가(배차 실패) · 샌딩 ' || to_char(t.d(3), 'FMMM/FMDD') || ' 09:00 · 본 9712' and x.b ->> 'body' not like '%배차%' from t.out() x offset 1), '나머지는 08:00에 한 번만, 우리 객실 아닌 것은 안 알림', (select string_agg(x.b::text, ' / ') from t.out() x));
   perform t.put(); perform t.ck(private.papa_tick((t.d(1) + time '12:00') at time zone 'Asia/Seoul') = 0 and private.papa_tick((t.d(3) + time '08:30') at time zone 'Asia/Seoul') = 0, '배차 실패는 1시간 전 알림 없음 · 다시 읽어도 안 울림');
   perform t.row(70, '{"car":"papa"}'); perform t.put(); perform t.ck(private.papa_tick((t.d(3) + time '08:30') at time zone 'Asia/Seoul') = 1, 'X가 PAPA로 바뀌면 1시간 전 알림도 되살아남');
+  -- 받을 사람: 근무 중 프론트가 없으면 부서장, 부서장도 없으면 보내지 않음(받는 사람이 빈 알림이 나가지 않음)
+  delete from private.chat_out; delete from public.ops_docs where col = 'duty' and id = 'd1'; update public.papa_rides set alerted_at = null where id = t.id('가짜실패A');
+  perform t.ck(private.papa_tick((t.d(3) + time '08:30') at time zone 'Asia/Seoul') = 1 and not exists (select 1 from t.out()), '근무 중 프론트 0명 · 부서장 0명: 오류 없이 알림을 만들지 않음');
+  update public.profiles set role = 'dept_admin' where user_id = (select id from t.u where k = 'FO2'); update public.papa_rides set alerted_at = null where id = t.id('가짜실패A');
+  perform t.ck(private.papa_tick((t.d(3) + time '08:30') at time zone 'Asia/Seoul') = 1 and (select x.b -> 'uids' = jsonb_build_array((select id from t.u where k = 'FO2')) from t.out() x), '근무 중 프론트 0명이면 프론트 부서장에게');
   -- 기한
   update public.papa_rides set ride_date = t.d(-95) where id = t.id('가짜아직'); update public.papa_rides set ride_date = t.d(-370) where id = t.id('가짜남'); perform private.papa_purge();
   perform t.ck((select phone is null and amount is not null from public.papa_pax where name = '가짜아직') and t.id('가짜남') is null, '연락처 3개월 · 줄 1년 자동 삭제');

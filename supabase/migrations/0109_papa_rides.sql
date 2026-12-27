@@ -277,9 +277,9 @@ end $f$;
 
 -- 5) 휴대폰 알림(5분마다): ① 승하차 1시간 전 1번 ② 배차가 새로 실패로 바뀌면 1번(처음 넣을 때 이미 X인 줄은 알리지 않음) --------------------------
 create or replace function private.papa_push(r public.papa_rides, p_title text) returns void language plpgsql security definer set search_path = '' as $f$
-declare u uuid[] := private.chat_dept_uids(r.branch_id, 'FO', '', false);
+declare u uuid[] := coalesce(private.chat_dept_uids(r.branch_id, 'FO', '', false), '{}');
 begin
-  if cardinality(u) = 0 then u := private.chat_dept_uids(r.branch_id, 'FO', '', true); end if;   -- 근무 중 프론트가 없으면 프론트 부서장
+  if cardinality(u) = 0 then u := coalesce(private.chat_dept_uids(r.branch_id, 'FO', '', true), '{}'); end if;   -- 근무 중 프론트가 없으면 프론트 부서장
   if cardinality(u) = 0 then return; end if;
   perform private.chat_out_put('push-send', null, jsonb_build_object('act', 'send', 'branch', r.branch_id, 'uids', to_jsonb(u), 'kind', 'papa', 'ref', r.id::text, 'title', p_title,
     'body', concat_ws(' · ', case when r.car is distinct from 'fail' then coalesce('배차 ' || (jsonb_build_object('papa', '완료', 'ext', '완료(외부)', 'wait', '대기') ->> r.car), '배차 확인 안 됨') end, r.airport, r.flight, r.people || '명'),

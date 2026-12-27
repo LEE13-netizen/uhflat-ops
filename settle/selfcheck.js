@@ -29,10 +29,12 @@
     const all = [];
     (parts || []).forEach(p => {
       if (p.ym !== ym) return;
+      // 하늘색 = 스테이션 · 링크페이 둘 다(544): 메모에 플랫폼 이름이 없으면 색으로 「스테이션」이라 보지만 확실하지 않다 → 예약표에 이름을 적어 달라고 알림(짐작으로 바꾸지 않음)
+      const noName = new Set((p.payload.cells || []).filter(c => !c[3]).map(c => c[1] + "|" + String(c[0]).slice(0, 10)));
       (p.payload.nights || []).forEach(n => {
         const d = String(n[0]); if (d.slice(0, 7) !== ym || n[2] !== "sold") return;
         const ch0 = String(n[4] || "").trim();
-        all.push({ d, room: n[1], a: Number(n[3]) || 0, ch: /^(채널 ?미확인|\(채널 없음\))$/.test(ch0) ? "" : ch0, nonOta: !!n[5], ad: String(n[6] || d), tk: String(n[8] || "") });
+        all.push({ d, room: n[1], a: Number(n[3]) || 0, ch: /^(채널 ?미확인|\(채널 없음\))$/.test(ch0) ? "" : ch0, nonOta: !!n[5], ad: String(n[6] || d), tk: String(n[8] || ""), sky: (ch0 === "스테이션" || ch0 === "링크페이") && noName.has(n[1] + "|" + String(n[6] || d)) });
       });
     });
     const inRange = x => (!o.from || x.d >= o.from) && (!o.to || x.d <= o.to);
@@ -65,11 +67,11 @@
     all.filter(inRange).forEach(x => {
       if (x.a <= 0) return;
       const noCh = !x.ch, noNo = !!x.ch && !x.tk && !x.nonOta && !NONPLAT.has(x.ch);   // 2026-12-21: 현장결제 · VIP는 원래 예약번호 · 정산 파일이 없음(엔진 MM_NON_PLATFORM과 같은 목록)
-      if (!noCh && !noNo) return;
-      const k = x.room + "|" + x.ad, g = infoG.get(k) || { kind: "info", room: x.room, d: x.d, n: 0, amt: 0, noCh, ch: x.ch };
+      if (!noCh && !noNo && !x.sky) return;
+      const k = x.room + "|" + x.ad, g = infoG.get(k) || { kind: "info", room: x.room, d: x.d, n: 0, amt: 0, noCh, noNo, sky: x.sky, ch: x.ch };
       g.n++; g.amt += x.a; if (x.d < g.d) g.d = x.d; infoG.set(k, g);
     });
-    infoG.forEach(g => items.push(Object.assign(g, { why: (g.noCh ? "채널을 알 수 없음" : `${g.ch} 예약번호 없음`) + ` · ${Math.round(g.amt).toLocaleString("ko-KR")}원` + (g.n > 1 ? ` · ${g.n}박` : "") })));
+    infoG.forEach(g => items.push(Object.assign(g, { why: (g.noCh ? "채널을 알 수 없음" : g.sky ? "하늘색 칸 — 메모에 스테이션 / 링크페이를 적어 주세요" + (g.noNo ? "(예약번호도 없음)" : "") : `${g.ch} 예약번호 없음`) + ` · ${Math.round(g.amt).toLocaleString("ko-KR")}원` + (g.n > 1 ? ` · ${g.n}박` : "") })));
     // 같은 입력 = 같은 순서(원칙 6): 종류 → 날짜 → 방
     const ord = { amt: 0, dup: 1, info: 2 };
     items.sort((a, b) => ord[a.kind] - ord[b.kind] || (a.d < b.d ? -1 : a.d > b.d ? 1 : Number(a.room) - Number(b.room)));

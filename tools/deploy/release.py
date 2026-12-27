@@ -8,18 +8,24 @@
 쓰는 법(표준 라이브러리만, git 필요):
   python3 tools/deploy/release.py plan --mode push|schedule|urgent|rollback|resume [--ref rel/…] [--reason 글] [--repo .] [--wait-min 30]
       → 계획 JSON을 표준 출력으로. action = deploy | skip
+  python3 tools/deploy/release.py slot [--repo .]
+      → 정기 시각까지 기다릴지(deploy-clock.yml): go=1|0 · wait=초 · until=그 시각(유닉스 초) · at=회차 · missed=1|0 · why
   python3 tools/deploy/release.py finalize --plan plan.json --flow "글" --out-msg msg.json
       → 꼬리표 설명(= 운영 release.json) 파일
   python3 tools/deploy/release.py preview --repo . --head SHA --v V --rel REL --out next-release.json
       → 미리 보기(/next/) release.json: 지금 운영 판 뒤로 들어온(다음 배포에 들어갈) PR 목록
 
 run-all 결과 읽기: GITHUB_TOKEN + GITHUB_REPOSITORY로 GitHub 점검 결과(check-runs, 이름 "run-all")를 읽는다.
-  시험용: DEPLOY_RUNALL_JSON=파일({"커밋": "success|pending|failure|none"}) 이면 그 파일을 쓴다(네트워크 없음).
+  시험용: DEPLOY_RUNALL_JSON=파일({"커밋": "success|success@끝난 시각(ISO)|pending|failure|none"}) 이면 그 파일을 쓴다(네트워크 없음).
 """
 import argparse, json, os, re, subprocess, sys, time, urllib.request
 from datetime import datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
+# 정기 배포 시각(KST) — 설정 한 곳(2026-12-21 대표 결정 422 · 2026-12-22 444 = 나: 14:00 · 23:30 그대로)
+SLOTS = ("14:00", "23:30")
+LATE_MIN = 60            # 이만큼 넘게 늦은 회차는 내보내지 않는다(근무 중 아무 때나 화면이 바뀌지 않게)
+MAX_WAIT_MIN = 330       # 한 번에 기다리는 최대(GitHub 작업 하나의 한도 6시간보다 짧게)
 TAG_RE = re.compile(r"^rel/\d{8}-\d{4}(-\d+)?$")
 KINDS = {"init": "처음 꼬리표", "direct": "합치면 바로(정기 시작 전)", "scheduled": "정기", "urgent": "긴급", "rollback": "되돌림", "resume": "정기 다시 켬"}
 
@@ -54,10 +60,32 @@ def tag_info(repo, name):
     return sha, msg
 
 
-def runall_state(repo, sha):
+def now_kst():
+    v = os.environ.get("DEPLOY_NOW")
+    return datetime.fromisoformat(v).astimezone(KST) if v else datetime.now(KST)
+
+
+def slots(now):
+    """(바로 앞 회차, 다음 회차)"""
+    ts = sorted(datetime.combine((now + timedelta(days=d)).date(), datetime.strptime(x, "%H:%M").time(), KST)
+                for d in (-1, 0, 1) for x in SLOTS)
+    return max(t for t in ts if t <= now), min(t for t in ts if t > now)
+
+
+def slot_done(repo, tl, slot):
+    """이 회차의 정기 판이 이미 나갔는가(회차마다 한 번만)"""
+    key = "rel/" + slot.strftime("%Y%m%d-%H%M")
+    return next((t for t in tl if t[:17] >= key and tag_info(repo, t)[1].get("kind") == "scheduled"), None)
+
+
+def runall_state(repo, sha, by=None):
+    """by = 이 시각까지 끝난 성공만 success(그 뒤에 끝났으면 late)"""
+    def late(at):
+        return bool(by and at) and datetime.fromisoformat(at.replace("Z", "+00:00")) > by
     f = os.environ.get("DEPLOY_RUNALL_JSON")
     if f:
-        return json.load(open(f, encoding="utf-8")).get(sha, "none")
+        st, _, at = json.load(open(f, encoding="utf-8")).get(sha, "none").partition("@")
+        return "late" if st == "success" and late(at) else st
     tok, rep = os.environ.get("GITHUB_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
     if not tok or not rep:
         raise SystemExit("run-all 결과를 읽을 수 없음: GITHUB_TOKEN · GITHUB_REPOSITORY 없음")
@@ -71,10 +99,12 @@ def runall_state(repo, sha):
     last = max(runs, key=lambda x: x.get("id", 0))   # 다시 돌린 것이 있으면 가장 최근 것
     if last.get("status") != "completed":
         return "pending"
-    return "success" if last.get("conclusion") == "success" else "failure"
+    if last.get("conclusion") != "success":
+        return "failure"
+    return "late" if late(last.get("completed_at")) else "success"
 
 
-def pick(repo, head, live_sha, wait_min, log):
+def pick(repo, head, live_sha, wait_min, log, by=None):
     """main 줄기를 거슬러 올라가며 run-all이 성공한 첫 커밋. 운영 판 커밋에 닿으면 거기서 멈춤(옛 판을 후보로 잡지 않음)."""
     shas = git(repo, "rev-list", "--first-parent", "-n", "60", head).split()
     deadline = time.time() + wait_min * 60
@@ -83,11 +113,11 @@ def pick(repo, head, live_sha, wait_min, log):
         if live_sha and sha == live_sha:
             log(f"운영 판 커밋 {sha[:7]}에 닿음 — 그 뒤로 run-all 통과한 커밋 없음")
             return live_sha
-        st = runall_state(repo, sha)
+        st = runall_state(repo, sha, by)
         while st == "pending" and i == 0 and time.time() < deadline:
             log(f"{sha[:7]} run-all 도는 중 — {int(sleep)}초 뒤 다시 봄")
             time.sleep(sleep)
-            st = runall_state(repo, sha)
+            st = runall_state(repo, sha, by)
         log(f"{sha[:7]} run-all: {st}")
         if st == "success":
             return sha
@@ -136,7 +166,7 @@ def cmd_plan(a):
     tl = tags(repo)
     live_tag = tl[-1] if tl else None
     live_sha, live_msg = tag_info(repo, live_tag) if live_tag else (None, {})
-    now = datetime.now(KST) if not os.environ.get("DEPLOY_NOW") else datetime.fromisoformat(os.environ["DEPLOY_NOW"])
+    now = now_kst()
     plan = {"mode": a.mode, "head": head, "live_tag": live_tag, "live_sha": live_sha, "live_kind": live_msg.get("kind"),
             "action": "deploy", "new_tag": None, "target": live_sha, "kind": None, "skip": None, "reason": a.reason or ""}
 
@@ -175,8 +205,19 @@ def cmd_plan(a):
         if live_msg.get("kind") == "rollback":
             skip("되돌림 상태 — 고침이 합쳐진 뒤 Ops가 [정기 다시 켜기] 또는 [긴급 배포]로 풀 때까지 정기 배포 멈춤")
             return plan
+        slot, _ = slots(now)
+        plan["slot"] = slot.strftime("%Y-%m-%d %H:%M")
+        gone = (now - slot).total_seconds() / 60
+        if gone > LATE_MIN:
+            skip(f"정기 시각이 아님 — {plan['slot']} 회차에서 {int(gone)}분 지남({LATE_MIN}분까지만 내보냄). 다음 회차에 나감, 급하면 [긴급 배포]")
+            return plan
+        done = slot_done(repo, tl, slot)
+        if done:
+            skip(f"{plan['slot']} 회차는 이미 나감({done})")
+            return plan
     if a.mode in ("schedule", "urgent"):
-        cand = pick(repo, head, live_sha, a.wait_min, log)
+        # 정기 = 회차 시각까지 run-all이 끝난 커밋만(그 뒤에 끝난 것은 다음 회차 — 언제 실행돼도 같은 판이 나가게)
+        cand = pick(repo, head, live_sha, 0 if a.mode == "schedule" else a.wait_min, log, slot if a.mode == "schedule" else None)
         if not cand:
             (skip if a.mode == "schedule" else fail)("run-all을 통과한 커밋이 없음")
             return plan
@@ -211,6 +252,38 @@ def cmd_plan(a):
         make("resume", live_sha, live_sha, prs=[])
         return plan
     fail(f"모르는 mode: {a.mode}")
+
+
+def cmd_slot(a):
+    """정기 배포 시계(deploy-clock.yml): 지금 부를지 · 다음 회차까지 기다릴지 · 놓친 회차가 있는지"""
+    repo, now = a.repo, now_kst()
+    prev, nxt = slots(now)
+    out = {"go": 0, "wait": 0, "at": "", "missed": 0, "why": ""}
+    start = os.environ.get("DEPLOY_SCHEDULE_FROM", "")
+    began = not start or prev >= datetime.fromisoformat(start)
+    tl = tags(repo)
+    gone, left = (now - prev).total_seconds() / 60, (nxt - now).total_seconds()
+    done = slot_done(repo, tl, prev)
+    live_sha, live_msg = tag_info(repo, tl[-1]) if tl else (None, {})
+    due = None
+    if began and live_sha and not done and live_msg.get("kind") != "rollback":
+        head = git(repo, "rev-parse", a.head or "HEAD")
+        c = pick(repo, head, live_sha, 0, lambda s: print("  · " + s, file=sys.stderr), prev)
+        due = c if c and c != live_sha else None
+    if due and gone <= LATE_MIN:
+        out.update(go=1, at=prev.strftime("%m-%d %H:%M"), why=f"{int(gone)}분 늦음 — 바로 부름")
+    else:
+        if due:
+            out["missed"] = 1
+            out["why"] = f"{prev:%m-%d %H:%M} 정기 배포가 나가지 않음({due[:7]} 대기) — 지금은 내보내지 않음. 다음 회차 {nxt:%m-%d %H:%M}, 급하면 deploy → [긴급 배포]"
+        if left <= MAX_WAIT_MIN * 60:
+            out.update(go=1, wait=int(left) + 1, at=nxt.strftime("%m-%d %H:%M"))
+            out["why"] = (out["why"] + " · " if out["why"] else "") + f"{nxt:%H:%M}까지 {int(left // 60)}분 기다림"
+        elif not out["why"]:
+            out["why"] = f"다음 회차 {nxt:%m-%d %H:%M}까지 {int(left // 60)}분 — 너무 이름, 다음 예약이 맡음"
+    out["until"] = int(now.timestamp()) + out["wait"]
+    for k, v in out.items():
+        print(f"{k}={v}")
 
 
 def fail(why):
@@ -287,6 +360,9 @@ def main():
     pv.add_argument("--out", required=True)
     op = s.add_parser("outputs")
     op.add_argument("--plan", required=True)
+    sl = s.add_parser("slot")
+    sl.add_argument("--repo", default=".")
+    sl.add_argument("--head", default="")
     lv = s.add_parser("live")
     lv.add_argument("--repo", default=".")
     sm = s.add_parser("summary")
@@ -300,7 +376,7 @@ def main():
     elif a.cmd == "preview":
         cmd_preview(a)
     else:
-        {"outputs": cmd_outputs, "live": cmd_live, "summary": cmd_summary}[a.cmd](a)
+        {"outputs": cmd_outputs, "live": cmd_live, "slot": cmd_slot, "summary": cmd_summary}[a.cmd](a)
 
 
 if __name__ == "__main__":

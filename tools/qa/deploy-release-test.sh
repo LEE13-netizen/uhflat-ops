@@ -2,7 +2,7 @@
 # 배포 안전장치 시험(2026-12-21 대표 결정 422 = 가, docs/배포-안전장치-422.md) — 가짜 git 저장소만 씀(네트워크 · GitHub · DB 없음)
 #   처음 꼬리표 · 정기(run-all 통과한 최근 커밋, 바뀐 것 없으면 건너뜀, 도는 중 · 실패 커밋 건너뜀) · 긴급 · 되돌리기(두 번) · 되돌림 상태 정기 멈춤
 #   · 정기 다시 켜기 · 바뀐 것(PR 목록) · 사이트 묶기(/ = 꼬리표 판, 다시 묶어도 같은 파일 · /next/ = 최신 · noindex · 시험 DB 고정)
-#   · deploy.yml 모양(두 작업 · 정기 시각 두 줄 · pages 묶음 · 꼬리표만 추가)
+#   · deploy.yml 모양(두 작업 · 정기 시계 · pages 묶음 · 꼬리표만 추가)
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; R="$ROOT/tools/deploy/release.py"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -78,6 +78,47 @@ P=$(pe 2026-12-28T14:00:00+09:00 schedule schedule); ok '[ "$(echo "$P" | jq_ "j
 P=$(DEPLOY_NOW=2026-12-23T11:00:00+09:00 python3 "$R" plan --repo "$G" --mode rollback 2>/dev/null); tagit "$P" "해당 없음"
 P=$(pe 2026-12-23T11:10:00+09:00 push push); ok '[ -z "$(echo "$P" | jq_ "j[\"new_tag\"]")" ]' "시작 전이라도 되돌림 상태면 합쳐도 바로 내보내지 않음"
 
+# 정기 시계(2026-12-28): 예약이 몇 시간 늦어도 그 시각까지 기다림 · 늦은 회차는 안 내보냄 · 회차마다 한 번 · 회차 시각 뒤에 끝난 run-all은 다음 회차
+P=$(DEPLOY_NOW=2027-01-04T10:00:00+09:00 python3 "$R" plan --repo "$G" --mode resume 2>/dev/null); tagit "$P" "해당 없음"
+sl(){ DEPLOY_SCHEDULE_FROM=$SF DEPLOY_NOW="$1" python3 "$R" slot --repo "$G" 2>/dev/null | tr '\n' ' '; }
+ps(){ pe "$1" schedule schedule; }
+echo "{\"$S5\":\"success@2027-01-04T13:10:00+09:00\"}" > "$T/runall.json"   # 다른 커밋은 기록 없음
+ok '[[ "$(sl 2027-01-04T08:00:00+09:00)" == "go=0 "* ]]' "시계: 6시간 전 → 끝냄(다음 예약이 맡음)"
+ok '[[ "$(sl 2027-01-04T09:00:00+09:00)" == "go=1 wait=18001 at=01-04 14:00 missed=0"* ]]' "시계: 5시간 전 도착 → 14:00까지 기다림"
+ok '[[ "$(sl 2027-01-04T14:20:00+09:00)" == "go=1 wait=0 at=01-04 14:00"* ]]' "시계: 20분 늦게 도착 → 바로 부름"
+ok '[[ "$(sl 2027-01-04T15:30:00+09:00)" == "go=0 "*"missed=1"* ]]' "시계: 90분 늦음 → 안 부르고 놓침 알림"
+ok '[[ "$(sl 2027-01-04T18:30:00+09:00)" == "go=1 wait=18001 at=01-04 23:30 missed=1"* ]]' "시계: 14:00을 놓쳐도 23:30은 기다림"
+P=$(ps 2027-01-04T19:00:00+09:00); ok '[ "$(echo "$P" | jq_ "j[\"action\"]")" = skip ] && echo "$P" | grep -q "정기 시각이 아님"' "정기: 5시간 늦은 실행은 내보내지 않음"
+P=$(ps 2027-01-04T13:59:00+09:00); ok '[ "$(echo "$P" | jq_ "j[\"action\"]")" = skip ]' "정기: 14:00 전에 불러도 내보내지 않음"
+st "$S5" "success@2027-01-04T14:05:00+09:00"
+P=$(ps 2027-01-04T14:10:00+09:00); ok '[ "$(echo "$P" | jq_ "j[\"action\"]")" = skip ] && [[ "$(sl 2027-01-04T15:30:00+09:00)" == *"missed=0"* ]]' "정기: 14:05에 끝난 run-all은 14:00 회차에 안 들어감 · 놓침도 아님"
+P=$(pe 2027-01-04T14:10:00+09:00 urgent workflow_dispatch); ok '[ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S5" ]' "긴급은 시각 제한 없음"
+P=$(ps 2027-01-04T23:31:00+09:00); ok '[ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S5" ]' "그 커밋은 23:30 회차에 나감"
+tagit "$P" "없음"; S6=$(pr 6 "여섯째"); st "$S6" "success@2027-01-04T23:00:00+09:00"
+P=$(ps 2027-01-04T23:50:00+09:00); ok '[ "$(echo "$P" | jq_ "j[\"action\"]")" = skip ] && echo "$P" | grep -q "이미 나감" && [[ "$(sl 2027-01-04T23:50:00+09:00)" == "go=0 "* ]]' "회차마다 한 번(줄에 섰던 시계가 또 부르지 않음)"
+P=$(DEPLOY_NOW=2027-01-05T09:00:00+09:00 python3 "$R" plan --repo "$G" --mode rollback 2>/dev/null); tagit "$P" "해당 없음"
+ok '[[ "$(sl 2027-01-05T15:30:00+09:00)" == *"missed=0"* ]]' "되돌림 상태면 놓침 알림 없음"
+# 다시 돌린 run-all 읽기: GitHub 답(가짜 서버)에서 번호가 가장 큰 것
+export PYTHONDONTWRITEBYTECODE=1
+cat > "$T/api.py" <<'PY'
+import http.server,json,sys,threading,os
+sys.path.insert(0,sys.argv[1]); import release
+A={}
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(s): s.send_response(200); s.end_headers(); s.wfile.write(json.dumps({"check_runs":A["r"]}).encode())
+    def log_message(s,*a): pass
+h=http.server.HTTPServer(("127.0.0.1",0),H); threading.Thread(target=h.serve_forever,daemon=True).start()
+os.environ.pop("DEPLOY_RUNALL_JSON",None); os.environ.update(GITHUB_TOKEN="x",GITHUB_REPOSITORY="a/b",GITHUB_API_URL=f"http://127.0.0.1:{h.server_port}",no_proxy="127.0.0.1")
+c={"id":1,"status":"completed","conclusion":"cancelled","completed_at":"2027-01-04T01:00:00Z"}; g={"id":2,"status":"completed","conclusion":"success","completed_at":"2027-01-04T05:10:00Z"}
+from datetime import datetime
+by=lambda x: datetime.fromisoformat(x)
+A["r"]=[c]; assert release.runall_state(".","s")=="failure"
+A["r"]=[g,c]; assert release.runall_state(".","s")=="success"
+assert release.runall_state(".","s",by("2027-01-04T14:00:00+09:00"))=="late" and release.runall_state(".","s",by("2027-01-04T23:30:00+09:00"))=="success"
+A["r"]=[]; assert release.runall_state(".","s")=="none"
+PY
+ok 'python3 "$T/api.py" "$ROOT/tools/deploy"' "취소된 run-all을 다시 돌려 성공하면 그 성공을 읽음 · 회차 시각과 견줌"
+
 # 미리 보기 = 시험 DB 고정(web/config.js)
 cfg(){ node -e '
 const vm=require("vm"),fs=require("fs");const [path,search,host]=process.argv.slice(1);
@@ -88,7 +129,9 @@ ok '[ "$(cfg /uhflat-ops/ "")" = prod ] && [ "$(cfg /uhflat-ops/index.html "?env
 
 # deploy.yml 모양
 DY="$ROOT/.github/workflows/deploy.yml"
-ok 'grep -q "cron: '"'"'0 5 \* \* \*'"'"'" "$DY" && grep -q "cron: '"'"'30 14 \* \* \*'"'"'" "$DY"' "정기 시각 두 줄(14:00 · 23:30 KST)"
+ok '! grep -qE "^ *schedule:" "$DY" && grep -q "정기 배포" "$DY" && grep -q "SLOTS = (\"14:00\", \"23:30\")" "$R"' "정기 시각 한 곳(release.py SLOTS 14:00 · 23:30 KST) · deploy.yml은 GitHub 예약을 직접 쓰지 않음"
+CY="$ROOT/.github/workflows/deploy-clock.yml"
+ok 'grep -q "group: deploy-clock" "$CY" && grep -q "cancel-in-progress: false" "$CY" && ! grep -qE "group: (release|pages)|contents: write|secrets\." "$CY" && grep -q "kind=.정기 배포." "$CY"' "정기 시계: 긴급 배포와 다른 묶음(안 막음) · 비밀 · 쓰기 권한 없음(부르기만)"
 ok 'python3 - "$DY" <<PY
 import re,sys
 s=open(sys.argv[1],encoding="utf-8").read()

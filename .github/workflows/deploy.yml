@@ -1,9 +1,10 @@
 # 배포(2026-12-21 대표 결정 422 = 가 — 배포 안전장치, 설계 docs/배포-안전장치-422.md)
-#   운영 판(/) = 가장 최근 git 꼬리표 rel/YYYYMMDD-HHMM. 하루 2번 정기(아래 schedule 두 줄 = 시각 설정 한 곳) · 긴급 · 되돌리기 때만 바뀐다.
+#   운영 판(/) = 가장 최근 git 꼬리표 rel/YYYYMMDD-HHMM. 하루 2번 정기(시각 설정 한 곳 = tools/deploy/release.py SLOTS) · 긴급 · 되돌리기 때만 바뀐다.
 #   미리 보기(/next/) = main 최신(합칠 때마다), 시험 DB 고정.
 #   main에 합칠 때(push): 운영 판은 같은 꼬리표에서 같은 파일로 다시 묶고 /next/만 새로 올린다.
-#   정기(schedule): run-all이 성공한 가장 최근 main 커밋 → (② 흐름 시험 — 시험 계정 비밀이 들어오기 전에는 "흐름 시험 없음" 표시) → 새 꼬리표 · 배포.
-#                  바뀐 것이 없거나 되돌림 상태면 건너뜀.
+#   정기(종류 "정기 배포" — deploy-clock.yml이 정기 시각에 부름. GitHub 예약 실행은 이 저장소에서 4~7시간씩 늦어 직접 쓰지 않음, 2026-12-28):
+#                  정기 시각까지 run-all이 성공한 가장 최근 main 커밋 → (② 흐름 시험 — 시험 계정 비밀이 들어오기 전에는 "흐름 시험 없음" 표시) → 새 꼬리표 · 배포.
+#                  바뀐 것이 없거나 · 되돌림 상태거나 · 이 회차가 이미 나갔거나 · 60분 넘게 늦었으면 건너뜀.
 #   수동(workflow_dispatch): 긴급 배포 · 되돌리기 · 정기 다시 켜기 · 미리 보기만 새로.
 #   꼬리표는 추가만 한다(지우거나 옮기지 않음).
 #   두 작업으로 나눈다: release(판 정하기 → 꼬리표) · deploy(늘 "가장 최근 꼬리표 + main 최신"을 묶어 올림, pages 묶음에서 하나씩).
@@ -15,9 +16,6 @@ name: deploy
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: '0 5 * * *'      # 14:00 KST 정기 배포
-    - cron: '30 14 * * *'    # 23:30 KST 정기 배포
   workflow_dispatch:
     inputs:
       kind:
@@ -25,7 +23,7 @@ on:
         type: choice
         required: true
         default: '미리 보기만 새로'
-        options: ['미리 보기만 새로', '긴급 배포', '되돌리기', '정기 다시 켜기']
+        options: ['미리 보기만 새로', '긴급 배포', '되돌리기', '정기 다시 켜기', '정기 배포']
       ref:
         description: '되돌리기: 판 이름(rel/…). 비우면 바로 앞 판'
         required: false
@@ -35,7 +33,7 @@ on:
         required: false
         default: ''
 # 정기 배포 시작 시각(설정 한 곳, 2026-12-22 대표 지시 "다음주 월요일 부터 진행"): 이 시각 전에는 main에 합치면 바로 운영 배포(예전 방식),
-#   지나면 저절로 정기 배포만(사람이 다시 손대지 않음). 정기 시각 자체는 위 schedule 두 줄.
+#   지나면 저절로 정기 배포만(사람이 다시 손대지 않음). 정기 시각 자체는 tools/deploy/release.py SLOTS.
 env:
   DEPLOY_SCHEDULE_FROM: '2026-12-28T00:00:00+09:00'
 permissions:
@@ -69,7 +67,7 @@ jobs:
         run: |
           git fetch -q --tags --force origin
           case "${{ github.event_name }}/$IN_KIND" in
-            schedule/*) M=schedule;;
+            schedule/*|"workflow_dispatch/정기 배포") M=schedule;;   # 시각이 아니면 계획이 건너뜀
             "workflow_dispatch/긴급 배포") M=urgent;; "workflow_dispatch/되돌리기") M=rollback;;
             "workflow_dispatch/정기 다시 켜기") M=resume;; *) echo "::error::모르는 종류"; exit 1;;
           esac

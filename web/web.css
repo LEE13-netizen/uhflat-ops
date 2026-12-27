@@ -2723,7 +2723,8 @@ ol.rsl{list-style:none;margin:6px 0;padding:0}
   .arrcard .arr-r.has .arr-tag{grid-area:tag}
 }
 @container arr (max-width:384px){   /* 더 좁으면(창 1240~1440의 새 배치 · 휴대폰) 상태를 둘째 줄로 — 첫 줄은 호수와 성함만 */
-  .arrcard .arr-r:has(.btn){grid-template-areas:"no nm nm" "mt mt rd" "w w w" "act act act" "tag tag tag"}
+  .arrcard .arr-r:has(.btn){grid-template-columns:max-content minmax(0,1fr) auto;grid-template-areas:"no nm nm" "mt mt rd" "w w w" "act act act" "tag tag tag"}
+  .arrcard .arr-r .arr-no{white-space:nowrap}   /* 영어 "New wing 1001"이 세 줄로 접히지 않게 */
 }
 dialog#wkDlg{border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);padding:18px;width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 32px);box-sizing:border-box;overflow:auto;box-shadow:var(--shadow-float)}
 dialog#wkDlg::backdrop{background:var(--scrim,rgb(0 0 0/.5))}

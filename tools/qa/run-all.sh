@@ -130,6 +130,7 @@ node "$QA/settle-fee-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\
 node "$QA/settle-soft-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-25 돈이 다른 것(빨강) · 예약표 고칠 것(주황)
 node "$QA/settle-wings-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-25 결정 516 · 519 윙스 한 줄 대조
 node "$QA/settle-notes-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-27 대표 지시 537 특이사항 앞머리(유형 · 플랫폼) · 상태 바꾸기
+node "$QA/settle-edge-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-27 숙박이 예약표 자료 없는 달에 걸친 예약 = 확인 못 함
 node "$QA/settle-linkpay-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-27 대표 답 544 링크페이 = 직접 확인
 node "$QA/settle-month-cross-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-24 달을 넘기는 예약
 node "$QA/settle-verdict-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1

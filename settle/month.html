@@ -284,7 +284,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   function dayRows(d) {
     const r = st.day, B = BLD(), inDay = !!(r && r.range && !r.outRange && d >= r.range.from && d <= r.range.to), inB = x => B === "all" || x.bld === B;
     const ps = inDay ? r.problems.map((p, i) => [p, i]).filter(([p]) => p.date === d) : [], by = inDay ? (B === "all" || !r.byDateB ? r.byDate : r.byDateB[B]) : st.led || {};
-    const list = SettleLedger.rows(by, [d], inDay ? r.fileChs || [] : null), why = a => (inDay ? ps.filter(([p]) => inB(p) && (p.chKey || p.channel) === a.ch).map(([p]) => V.gap(p)).concat((r.items || []).filter(x => x.d === d && x.ch === a.ch && inB(x)).map(x => [x.k, x.v])) : []);
+    const list = SettleLedger.rows(by, [d], inDay ? r.fileChs || [] : null), why = a => (inDay ? ps.filter(([p]) => inB(p) && (p.chKey || p.channel) === a.ch).map(([p]) => V.gap(p)).concat((r.items || []).filter(x => x.d === d && x.ch === a.ch && inB(x)).map(x => [x.k, x.v, x.p])) : []);
     if (inDay) list.forEach(a => SettleExplain.mark(a, why(a)));
     return { inDay, ps, list, why, inB };
   }
@@ -293,7 +293,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const L = SettleLedger, r = st.day, B = BLD(), s = dayState(d), { inDay, ps, list, why, inB } = dayRows(d), src = r && r.source === "sync" ? "예약표 연동 " + SettleSheet.ago(st.sync.synced) : "올린 예약표";
     const li = ([p, i]) => V.probLi(p, "d" + i, { wg: r && r.wings, notes: notesOf(p), src });
     const dxo = inDay ? (st.dxd || []).filter(b => b.d === d && (B === "all" || b.bld === B)) : (st.solo && st.solo[d]) || null; SettleDirect.mark(list, dxo); st.dxO = dxo;
-    const after = a => { const q = ps.filter(([p]) => inB(p) && (p.chKey || p.channel) === a.ch), g = F.groups(q, { soft: ([p]) => p.soft, wg: ([p]) => p.wings || p.wname, kind: ([p]) => V.kindOf(p)[0], gap: ([p]) => V.gap(p)[1], tol: st.tol, li }); a.gr = g.n; return SettleExplain.line(a, why(a)) + g.html + SettleExplain.missLi((inDay && r.miss || []).filter(x => x.d === d && x.ch === a.ch && inB(x))) + SettleDirect.html(dxo || [], a.ch, "y", st.iss.names, st.me); };
+    const after = a => { const q = ps.filter(([p]) => inB(p) && (p.chKey || p.channel) === a.ch), g = F.groups(q, { soft: ([p]) => p.soft, wg: ([p]) => p.wings || p.wname, kind: ([p]) => V.kindOf(p)[0], gap: ([p]) => V.gap(p)[1], tol: st.tol, li }); a.gr = g.n; return SettleExplain.line(a, why(a)) + g.html + SettleExplain.missLi((inDay && r.miss || []).filter(x => x.d === d && x.ch === a.ch && inB(x))) + SettleExplain.edgeLi((inDay && r.edge || []).filter(x => x.d === d && x.ch === a.ch && inB(x))) + SettleDirect.html(dxo || [], a.ch, "y", st.iss.names, st.me); };
     const none = B === "all" ? [] : ps.filter(([p]) => !p.bld);
     // 월 대조에서만 나온 예약(월 경계 · 수수료 기준 등) — 이 화면 아래 플랫폼 줄과 같은 예약 줄
     const ex = st.res ? D.only(extraOf(), st.day, d, B).map(x => probLi(st.res.problems[x.i], "m" + x.i, st.res)) : [];
@@ -335,7 +335,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   // 537 · 538: 그 달 특이사항 — 「미처리 n」이 위, 날짜마다 차이 · 완료 상태 한 줄 + 적은 것. 적었다고 그날이 정상 완료가 되지는 않는다(판정은 daystate.js 그대로)
   function drawIss(ym) {
     const box = $("issMon"), NT = SettleNotes, nx = carry(ym), all = st.iss.rows.filter(x => String(x.occurred_on).slice(0, 7) === ym || nx(x)), er = st.iss.err ? I.errLine(st.iss.err) : "";
-    const rows = all.filter(NT.isReal), dx = all.filter(NT.isDirect), op = rows.filter(x => x.status !== "처리"), today = NT.kst(), days = st.sync && st.sync.ok ? st.ntDays || [] : [];
+    const offs = all.filter(x => NT.isNote(x) && NT.isOff(x)), li = x => NT.row(x, I.rowOpt(x, st.iss.names, st.me, { busy: st.ntBusy, date: NT.isOff(x) })), rows = all.filter(NT.isReal), dx = all.filter(NT.isDirect), op = rows.filter(x => x.status !== "처리"), today = NT.kst(), days = st.sync && st.sync.ok ? st.ntDays || [] : [];
     const past = issReady(ym) ? days.filter(d => d >= NT.FROM && d < today) : [], S = past.map(d => [d, NT.day(st.iss.rows, d).k]), none = S.filter(x => x[1] === "none").length, todo = S.filter(x => x[1] === "todo").map(x => x[0]);
     const left = days.filter(d => { const s = dayState(d); return s.k === "left" && !s.dxo; });   // 차이가 있는데 아직 적지 않은 예약이 있는 날
     box.hidden = !all.length && !er && !past.length && !left.length; if (box.hidden) { box.innerHTML = ""; return; }
@@ -348,16 +348,18 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       + (past.length ? `<p class="sub">이상 없음 ${none}일${todo.length ? ` · <span class="nt-chip w">아직 안 봄 ${todo.length}일</span> ${md(todo)}` : ""}</p>` : "")
       + ((n => (n ? `<p class="sub">앞 달 체크인 ${n}건 포함</p>` : ""))(rows.filter(nx).length))
       + (BLD() !== "all" && rows.length ? '<p class="sub">특이사항은 동 구분 없이 모두 보입니다</p>' : "")
-      + Object.keys(by).sort().map(d => `<div class="nt-day" id="is-${esc(d)}">${link(d)}<div><p class="df">${esc(df(d))}</p>${by[d].map(x => NT.row(x, { who: I.who(x, st.iss.names, st.me), when: I.when(x), busy: st.ntBusy })).join("")}</div></div>`).join("")
+      + Object.keys(by).sort().map(d => `<div class="nt-day" id="is-${esc(d)}">${link(d)}<div><p class="df">${esc(df(d))}</p>${by[d].map(li).join("")}</div></div>`).join("") + NT.offBox(offs, li, st.ntOff)
       + (dx.length ? `<details class="nt"><summary>직접 확인 기록 ${dx.length}건</summary>${dx.map(x => I.line(x, st.iss.names, st.me, { where: true, kind: true })).join("")}</details>` : "");
   }
   $("issMon").addEventListener("click", async e => {
-    const b = e.target.closest("[data-ntf],[data-ntst]"); if (!b || st.ntBusy) return; st.ntMsg = null;
+    const b = e.target.closest("[data-ntf],[data-ntst],[data-ntoff]"); if (!b || st.ntBusy) return; st.ntMsg = null;
     if (b.dataset.ntf) st.ntF = b.dataset.ntf;
-    else { const x = st.iss.rows.find(r => r.id === b.dataset.ntst); st.ntBusy = x.id; redraw();
-      try { const S = await SettleStore.ready(), to = await SettleNotes.flip(x, (i, v, p) => S.api.updateIssue(i, v, p)); st.ntMsg = ["ok", `✓ ${SettleNotes.md(x.occurred_on)} 특이사항을 ${to}로 바꿨습니다`]; } catch (er) { st.ntMsg = ["err", "! " + er.message]; } st.ntBusy = ""; }
+    else { const x = st.iss.rows.find(r => r.id === (b.dataset.ntst || b.dataset.ntoff)); st.ntBusy = x.id; redraw();
+      try { const S = await SettleStore.ready(), N = SettleNotes, up = (i, v, p) => S.api.updateIssue(i, v, p), md = N.md(x.occurred_on) + " ";
+        if (b.dataset.ntoff) { const on = await N.flipOff(x, up, (st.me && st.me.uid) || "local"); if (on) st.ntOff = true; st.ntMsg = ["ok", N.offMsg(md, on)]; } else st.ntMsg = ["ok", `✓ ${md}특이사항을 ${await N.flip(x, up)}로 바꿨습니다`]; } catch (er) { st.ntMsg = ["err", "! " + er.message]; } st.ntBusy = ""; }
     redraw();
   });
+  $("issMon").addEventListener("toggle", e => { if (e.target.matches && e.target.matches(".nt-offs")) st.ntOff = e.target.open; }, true);
   // 표의 「특이 n」을 누르면 그 날짜 줄로 — 미처리만 보던 중이면 전체로
   $("amtD").addEventListener("click", e => { const a = e.target.closest("a.is-n"); if (!a) return; if (!document.getElementById(a.getAttribute("href").slice(1))) { st.ntF = "all"; drawIss($("amtMon").value); } });
   const pKey = p => I.key(/^\d{4}-\d{2}-\d{2}$/.test(p.checkin || "") ? p.checkin : (st.res && st.res.M) + "-01", roomTxt(p.rooms), I.last4(p.resNo));
@@ -421,7 +423,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     ensureIss(ym);
   }
   // C15(재검수 ③): 대조하지 못한 예약도 플랫폼 줄 아래 하나씩 — 「못 함 n건」을 펼쳤을 때 빈칸이 되지 않게. 많으면 접어 둠
-  const LACKN = { nofile: "플랫폼 파일 없음", prev: "지난달 파일에서 찾기", range: "플랫폼 파일 기간 밖", after: "파일을 받은 뒤 들어온 예약", sheet: "예약표 자료 없음" };
+  const LACKN = { nofile: "플랫폼 파일 없음", prev: "지난달 파일에서 찾기", range: "플랫폼 파일 기간 밖", after: "파일을 받은 뒤 들어온 예약", sheet: "예약표 자료 없음", edge: "예약표 자료 없는 달에 걸침" };
   const lacksOf = (r, ch, inB) => (r.lacks || []).filter(x => chKey(x.ch || "채널 미확인") === ch && inB(x));
   const lackGap = (r, ch, inB) => lacksOf(r, ch, inB).filter(x => x.unit || st.LA).map(x => ["대조 못 함", x.sheet - x.plat, x.plat]);   // 표의 「예약표」가 장부 값일 때는 예약표에만 있는 것도 차이에 들어 있음
   const missOf = (r, ch, inB) => (st.LA ? r.miss || [] : []).filter(x => x.ch === ch && inB(x));
@@ -532,7 +534,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 대조한 예약 합계(엔진, 그 달 귀속) — 표의 「예약표」 칸은 그 달 밤 금액 전체라 다를 수 있음
     const notes = st.loaded && st.loaded.pick ? SettleFilePick.note(st.loaded.pick) : [];
     if (st.loaded) notes.push(...SettleInfile.notes(st.loaded.files));
-    const lackN = []; if (r.lack.length) lackN.push("자료 부족(대조하지 못함): " + r.lack.map(g => `${g.ch} ${g.n}건 ${won(g.amt)}${g.kind === "nofile" ? "(파일 없음)" : ""}`).join(" · ") + " — " + (r.blank ? "그 달 예약표 파일을" : "그 채널 파일을") + " 함께 올리면 대조됩니다.");
+    const lackN = [], lkE = r.lack.filter(g => g.kind === "edge"), lkO = r.lack.filter(g => g.kind !== "edge"); if (lkE.length) lackN.push("확인 못 함: " + lkE.map(g => `${g.ch} ${g.n}건 ${won(g.amt)}`).join(" · ") + ` — 숙박이 ${[...new Set(lkE.map(g => g.m))].join(" · ")}에 걸쳐 있는데 그 달 예약표 자료가 없습니다. 예약표가 들어오면 다시 대조합니다.`); if (lkO.length) lackN.push("자료 부족(대조하지 못함): " + lkO.map(g => `${g.ch} ${g.n}건 ${won(g.amt)}${g.kind === "nofile" ? "(파일 없음)" : ""}`).join(" · ") + " — " + (r.blank ? "그 달 예약표 파일을" : "그 채널 파일을") + " 함께 올리면 대조됩니다.");
     if (r.rounds && r.rounds.length) notes.push(`총액 같음 · 나눈 달만 1~2원 ${r.rounds.length}건 — 확인할 예약에 넣지 않았습니다`);
     if (r.totals.book && r.totals.book.formula !== null && r.totals.book.gap) notes.push(`예약표 월 집계 칸과 날짜 칸 합(+기타비용)이 ${signWon(r.totals.book.gap)} 다릅니다 — 시트 수식 확인`);
     $("notes").innerHTML = F.notes(notes) + (lackN.length ? `<details class="nt"><summary>대조 못 한 예약 ${r.lack.reduce((a, g) => a + g.n, 0)}건 — 표의 「대조 못 함」 칸과 같은 내용</summary>${lackN.map(n => `<div class="note">${esc(n)}</div>`).join("")}</details>` : "");

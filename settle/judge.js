@@ -16,7 +16,7 @@
     if (L.n !== undefined && !L.no && !clean(L) && !wait.length) add("올린 파일에 대조하지 못한 줄이 있음", "날짜 · 파일이 맞는지 보고 다시 올리기");
     (o.more || []).forEach(x => add(x.t, x.fix));
     const M = new Map(), md = d => +d.slice(5, 7) + "/" + +d.slice(8, 10);
-    (o.days || []).forEach(s => (s.k === "pre" ? s.miss : []).concat((s.rest || []).map(x => `${x.ch} 설명 안 됨`)).forEach(t => { if (!(I && I.dup(t)) && !wait.some(x => /^(구분 없는|채널 모름|글자로 적힌)/.test(t) && x.t.slice(0, 4) === t.slice(0, 4))) M.set(t, (M.get(t) || []).concat(s.d)); }));
+    (o.days || []).forEach(s => (s.k === "pre" ? s.miss : []).concat((s.rest || []).map(x => `${x.ch} 설명 안 됨`)).forEach(t => { if (!(I && I.dup(t)) && !(/^예약 \d+건 확인 못 함\(/.test(t) && wait.some(x => /확인 못 한 예약/.test(x.t))) && !wait.some(x => /^(구분 없는|채널 모름|글자로 적힌)/.test(t) && x.t.slice(0, 4) === t.slice(0, 4))) M.set(t, (M.get(t) || []).concat(s.d)); }));
     M.forEach((ds, t) => add(`${t}(${ds.slice(0, 3).map(md).join(" · ")}${ds.length > 3 ? ` 외 ${ds.length - 3}일` : ""})`, / 파일 없음$/.test(t) ? "빠진 플랫폼 파일을 함께 올리기" : /파일 기간 밖/.test(t) ? "그 날짜까지 든 플랫폼 파일로 다시 올리기" : /채널 모름/.test(t) ? "예약표 메모에 플랫폼 · 예약번호 적기" : /글자로 적힌/.test(t) ? "예약표 칸을 숫자로 고치기" : /구분 없는/.test(t) ? "예약표 칸에 플랫폼 색이나 메모 넣기" : "표에서 그 날짜 확인하기"));
     const k = o.problems ? "bad" : wait.length ? "wait" : "ok";
     return { k, status: k === "ok" ? "정상 완료" : k === "bad" ? "불일치 있음" : "확인 대기", wait, why: wait.map(x => x.t).join(" · "), fix: wait.length ? wait[0].fix : "" };
@@ -39,6 +39,20 @@
       const now = N.filter(n => String(n[0]).slice(0, 10) === m1).map(n => n[8]).filter(Boolean);
       return N.some(n => String(n[0]).slice(0, 10) === day(m1, -1) && K(String(n[4] || "")) === o.ch && !(n[8] && now.length && !now.includes(n[8]))) ? (o.sure = true, mon(day(m1, -1))) : ""; }
   }
+  // 숙박이 예약표 자료가 없는 달에 걸친 예약(2026-12-27, Ops 확인): 우리가 가진 칸이 자료가 있는 끝 달까지 빈틈없이 이어지고 금액 합이 파일 총액을 넘지 않으면, 나머지 밤 · 금액은 그 없는 달에 적혀 있을 수 있다 → 맞다고도 틀리다고도 할 수 없음(「확인 못 함」)
+  //   o = { ci, co 파일의 숙박, cells: [{ d, n }] 예약표 칸, S 칸 합, P 파일 총액, tol, has(달) = 그 달 예약표 자료가 있나 } → "2월" · "10월 · 2월" 또는 ""(자료가 다 있음 · 칸이 끝 달까지 안 이어짐 · 금액이 넘침 = 그대로 불일치)
+  const dAdd = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10), mAdd = (m, n) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);
+  function edge(o) {
+    const C = (o.cells || []).filter(c => c.d).map(c => ({ d: c.d, e: dAdd(c.d, c.n || 1) })).sort((a, b) => (a.d < b.d ? -1 : 1)); if (!C.length || !o.ci || !o.co || o.co <= o.ci) return "";
+    let a = C[0].d.slice(0, 7), b = a; if (!o.has(a)) return ""; while (a > o.ci.slice(0, 7) && o.has(mAdd(a, -1))) a = mAdd(a, -1); while (b < o.co.slice(0, 7) && o.has(mAdd(b, 1))) b = mAdd(b, 1);
+    const lo = a + "-01", hi = mAdd(b, 1) + "-01", pre = o.ci < lo, post = o.co > hi; if (!pre && !post) return "";
+    let end = C[0].e; if (C[0].d !== (pre ? lo : o.ci)) return ""; for (const c of C) { if (c.d > end) return ""; if (c.e > end) end = c.e; }
+    if ((end > hi ? hi : end) !== (post ? hi : o.co) || !(Number(o.S) <= Number(o.P) + Math.max(0.5, o.tol || 0))) return "";
+    return [pre ? +mAdd(a, -1).slice(5) + "월" : "", post ? +mAdd(b, 1).slice(5) + "월" : ""].filter(Boolean).join(" · ");
+  }
+  const edgeWhy = m => `숙박이 ${m}에 걸쳐 있는데 ${m} 예약표 자료가 없습니다 → ${m} 예약표가 들어오면 다시 대조합니다(지금은 맞다고도 틀리다고도 할 수 없음)`;
+  // 묶음에서 "그 달 그 동 예약표 자료가 있나"
+  const hasOf = (parts, bld) => { const S = new Set((parts || []).filter(p => (!bld || p.bld === bld) && (p.payload.nights || []).length).map(p => p.ym)); return m => S.has(m); };
   // 돈은 맞고 예약번호만 틀린 꼴(2026-12-24 실제 자료): 같은 날 두 방 칸에 같은 번호가 적혀 있고, 파일에는 번호가 다른 예약이 방 수만큼 있음.
   //   cells = 방마다 예약표 금액, files = 파일 예약마다 금액 → 하나씩 1원 안에서 모두 짝이 맞을 때만 true(금액이 다르면 진짜 불일치로 둠)
   const paired = (cells, files) => { if (cells.length < 2 || cells.length !== files.length) return false; const s = x => x.slice().sort((a, b) => a - b), a = s(cells), b = s(files); return a.every((v, i) => v > 0 && Math.abs(v - b[i]) < 1); };
@@ -85,5 +99,5 @@
   const twin = (q, p) => !!q.soft && !!q.rno && q.date === p.checkin && nums(q.room).join() === nums(p.rooms).join() && Math.abs((q.sheetAmount || 0) - (p.sheet || 0)) < 1;
   // 불일치 수를 돈 문제와 표기로 나눈 한마디 → { hard, soft, text }
   const tally = list => { const S = (list || []).filter(p => p.soft), soft = S.length, hard = (list || []).length - soft, w = S.filter(p => p.wings || p.wname).length; return { hard, soft, text: [hard ? `불일치 ${hard}건` : "", soft ? "금액은 맞음" : "", soft - w ? `예약표 고칠 것 ${soft - w}건` : "", w ? `윙스 고칠 것 ${w}건` : ""].filter(Boolean).join(" · ") }; };
-  G.SettleJudge = { softDay, softMonth, twin, tally, paired, numWhy, verdict, same, clean, status, text, prevFile };
+  G.SettleJudge = { edge, edgeWhy, hasOf, softDay, softMonth, twin, tally, paired, numWhy, verdict, same, clean, status, text, prevFile };
 })(typeof window !== "undefined" ? window : globalThis);

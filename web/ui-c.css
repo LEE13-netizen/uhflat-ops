@@ -575,6 +575,7 @@ header .mark[data-home]:focus-visible{outline:3px solid var(--accent);outline-of
 .alpage{max-width:1240px;font-family:var(--font-ui)}
 .alpage>.sp-tabs{margin-bottom:14px}
 .as-two{display:grid;grid-template-columns:264px minmax(0,1fr);gap:16px;align-items:start}
+.as-two .sp-card{width:auto;max-width:none;margin:0}
 .as-bk,.as-when{display:none}
 .as-list input{width:100%;box-sizing:border-box;min-height:44px;margin:0 0 4px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--fill);color:var(--ink);padding:0 12px;font:16px var(--font-ui)}
 .as-list .as-g h3{font-size:var(--t-cap);font-weight:600;color:var(--muted);margin:12px 0 2px}

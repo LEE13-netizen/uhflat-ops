@@ -155,5 +155,6 @@
     el._re();
     return true;
   }
-  OPS.Hero = { MODE, OUT_ROOM, MIN_W, paint };
+  // PC 「현황판 크게」: "all" = 모든 층을 높은 층부터 쭉(기존 판을 그대로 씀, 566) · "one" = 「같이」와 같은 한 층. 휴대폰은 늘 새 배치
+  OPS.Hero = { MODE, MAP: "all", OUT_ROOM, MIN_W, paint };
 })(typeof window !== "undefined" ? window : globalThis);

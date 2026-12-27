@@ -2652,10 +2652,17 @@
   //   고른 값은 따로 둔다(mem heroOld "1" = 이 기기는 기존 배치) — "owner" 때 켜고 끈 값(mem hero)은 읽지도 고치지도 않아, MODE를 되돌리면 전처럼 돈다
   const heroMay = () => { const h = OPS.Hero; return !!h && heroW() && (heroMode() === "all" || (heroMode() === "owner" && !!(OPS.Auth && OPS.Auth.owner))); };   // 바꾸는 단추를 보는 사람
   const heroWant = () => heroMode() === "all" ? mem.get("heroOld", "") !== "1" : mem.get("hero", "") === "1";   // 이 기기가 고른 배치
-  const heroBtn = m => { if (!heroMay() || (m !== "map" && fpPhone())) return ""; const all = heroMode() === "all", on = heroWant() && !(all && heroBad);
+  const heroMapAll = () => !!OPS.Hero && OPS.Hero.MAP === "all" && ccMode() === "map" && !fpPhone();   // PC 「현황판 크게」 = 모든 층(566) — 기존 판을 그린다
+  const heroBtn = m => { if (!heroMay() || (m !== "map" && fpPhone()) || heroMapAll()) return "";   /* 모든 층은 어느 배치든 같은 그림이라 바꾸는 단추가 없음 */ const all = heroMode() === "all", on = heroWant() && !(all && heroBad);
     return all ? `<button type="button" class="herob" data-herob="1" title="배치도 모양 바꾸기 — 이 기기에만">${on ? "기존 배치" : "새 배치"}</button>` : `<button type="button" class="herob" data-herob="1" aria-pressed="${on}" title="정면 도면 + 입체 배치(OWNER만 보임 · 이 기기에만)">새 배치</button>`; };
   let heroBad = false;   // 그리다 오류가 나면 이 창에서는 다시 켜지 않는다(MODE "all"일 때도 되풀이하지 않게)
-  const heroOn = () => { const h = OPS.Hero; return !!h && !heroBad && heroW() && st.tab === "center" && ccMode() !== "chat" && heroMay() && heroWant(); };
+  const heroOn = () => { const h = OPS.Hero; return !!h && !heroBad && heroW() && st.tab === "center" && ccMode() !== "chat" && !heroMapAll() && heroMay() && heroWant(); };
+  let mapLine = null;   // 새 배치를 쓰는 기기의 「현황판 크게」(모든 층) 아래 채팅 한 줄([긴급] 포함) — 한 층일 때 있던 것이 빠지지 않게. 같은 칸을 다시 붙여 쓰던 글 · 커서가 남는다
+  function ccLine() {
+    if (!heroMapAll() || !heroW() || !heroMay() || !heroWant() || !(OPS.Chat && OPS.Chat.line) || !document.querySelector("#view .fpw.cc")) return;
+    if (!mapLine) { mapLine = document.createElement("div"); mapLine.className = "hrline"; } $("view").append(mapLine); OPS.Chat.line(mapLine, "both"); const i = mapLine.querySelector("input");
+    if (i && st.lineSel) { i.focus({ preventScroll: true }); i.setSelectionRange(st.lineSel[0], st.lineSel[1]); } st.lineSel = null;
+  }
   function heroTry(V) {   // 못 그리면(오류 · 도면 없음) 새 배치 모양을 걷어 내고 false → 부른 곳이 지금 화면(centerMap)을 그린다. 오류면 이 기기의 켠 값도 끈다
     let ok = false; try { ok = heroPaint(V); } catch (e) { heroBad = true; try { if (heroMode() !== "all") mem.set("hero", ""); } catch (x) {} console.error("새 배치를 그리지 못해 지금 화면으로 돌아감:", e); }
     if (!ok) { document.body.classList.remove("heroon"); const b = document.querySelector("[data-herob]"); if (b && heroMode() === "all") { if (heroBad) b.textContent = "새 배치"; else b.remove(); } else if (b && heroBad) b.setAttribute("aria-pressed", "false"); }   // "all": 오류면 [새 배치] = 다시 해 보기, 자료 · 도면이 없으면 바꿀 것이 없어 단추도 없음
@@ -2786,7 +2793,7 @@
       if (st.ccNeed && st.ccOne) {
         const jb = b => OPS.Layout.floors(M, b).reduce((a, f) => a + jobs(b, f), 0), ht = b => Array.from(nh.hotIds).filter(id => id.indexOf(b + "-") === 0).length, rn = b => Object.values(M.rooms).filter(r => r.b === b).length;
         // 처음 여는 동 = 「같이」와 같은 규칙: 방금 고른 동 → 근무 동 → 이 기기에서 지난번 고른 동 → (없으면) 급한 일 → 할 일 → 우리 객실이 많은 동(한 번 정하면 그대로)
-        const has1 = b => !!b && blds.some(x => x.id === b), known = [(st.ccFloor || "").split("|")[0], workB(), mem.get("ccB", ""), st.ccB0].find(has1);
+        const has1 = b => !!b && blds.some(x => x.id === b), known = [(st.ccFloor || st.heroF || "").split("|")[0], workB(), mem.get("ccB", ""), st.ccB0].find(has1);
         const cur = blds.find(x => x.id === known) || blds.slice().sort((x, y) => ht(y.id) - ht(x.id) || jb(y.id) - jb(x.id) || rn(y.id) - rn(x.id))[0]; if (!known) st.ccB0 = cur.id;
         const seg = `<div class="viewsw ccbsw" role="group" aria-label="건물">${blds.map(bd => { const n = jb(bd.id), h = ht(bd.id); return `<button type="button" data-ccfloor="${esc(bd.id + "|" + (flHot(bd.id) || flDesc(bd.id).find(f => jobs(bd.id, f)) || flDesc(bd.id)[0] || ""))}" aria-pressed="${bd.id === cur.id}">${esc(bd.name)}${h ? ` <em class="ccjn hot">긴급 ${h}</em>` : ""}${n ? ` <em class="ccjn">업무 ${n}</em>` : ""}</button>`; }).join("")}</div>`;
         // 2026-12-25 Ops: 한 동 보기는 가로는 판 너비 그대로, 세로만 낮춰 900px 화면에 네 층 이상 — 가장 낮은 방(본관 B동 · 신관 16~18)에도 호수 + 상태 두 줄이 들어가는 높이
@@ -11447,6 +11454,7 @@
     const cc = !fsOn && st.tab === "center" && chatOn();
     ccPaint(cc, bGate);
     const audH = audDraw(!fsOn && st.tab === "audit", () => dropMsgHtml() + resvTop() + back);
+    { const i = document.activeElement; st.lineSel = mapLine && i && i.id === "chLineIn" && mapLine.contains(i) ? [i.selectionStart, i.selectionEnd] : null; }
     if (!audH && !(cc && !bGate && heroOn() && heroTry($("view")))) $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + (st.tab === "svc" && !bGate ? asgEntry() : "") + back + (bGate ? bGateView() : (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([hvBar(), noteBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     try { st.syncShown = resvLine() || ""; } catch (e) {}   // 지금 보이는 예약표 경고 줄 — 1분마다 읽은 뒤 달라졌을 때만 다시 그린다(loadSync)
     fitBar(fsOn ? $("view").querySelector(".fsbar") : null);
@@ -11466,7 +11474,7 @@
     if (rqFocus && $(rqFocus)) { const i = $(rqFocus); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     if (st.tab === "board" && st.bMode === "plan" && !st.bf) initPlan();
     if (st.tab === "board" && st.bMode === "fp") fpTopWatch(); else if (!(cc && document.body.classList.contains("heroon"))) fpSheetClose();   // 새 배치(휴대폰)도 성함 카드를 쓴다 — 다른 직원의 일로 다시 그려도 보던 카드는 그대로
-    if (cc && !bGate) { ccSeat(); ccOneFit(); ccNames(); } else st.ccSeatB = "";
+    if (cc && !bGate) { ccLine(); ccSeat(); ccOneFit(); ccNames(); } else st.ccSeatB = "";
     if ($("dlg").open && st.openId) openTask(st.openId, true);
     else if ($("dlg").open && st.openRoomId) openRoom(st.openRoomId, true);
     if (st.prefill && st.tab === "work" && ($("fRoom") || $("dqNo"))) {

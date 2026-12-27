@@ -2707,3 +2707,6 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 .rsvd .sub{margin:0 0 6px;font-size:14.5px;line-height:1.5;color:var(--ink)}.rsvd .rsvs{margin:0 0 14px;padding-left:20px;font-size:14.5px;line-height:1.7}
 /* 단순 화면 맨 위 구석: 버전 옆 글자 */
 .fsverl{white-space:nowrap;height:12px}.fsverl .fsresv{font-size:11px;line-height:12px;vertical-align:top}.fsresv[data-k=stop]{color:var(--hot)}.fsresv[data-k=hold],.fsresv[data-k=chk]{color:var(--warn)}
+/* 로그인 없는 시험 페이지(이름 칸 · 저장 표시가 머리줄에 있음)에서도 칩 때문에 두 줄이 되지 않게 — 실제 로그인 화면(webhead)은 이 칸들이 없다 */
+@media(min-width:1100px){body:not(.webhead) .top .me{gap:4px}body:not(.webhead) .top .me input{width:4.5em}body:not(.webhead) .top #where{font-size:0}}
+@media(min-width:601px) and (max-width:1279px){.rsv[data-k=stop] .rsx{display:none}}

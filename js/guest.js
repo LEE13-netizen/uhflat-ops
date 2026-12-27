@@ -16,6 +16,7 @@
     if (c === "PGRST202" || c === "42883" || /Could not find the function|does not exist/i.test(m)) return { off: true, t: "" };
     if (c === "42501") return { t: m && /[가-힣]/.test(m) ? m : "예약자 정보를 볼 권한이 없습니다.", pledge: e.hint === "pledge" };
     if (c === "40001") return { t: "다른 기기에서 먼저 고쳤습니다. 다시 열어 확인해 주십시오.", conflict: true };
+    if (c === "23P01") return { t: m && /[가-힣]/.test(m) ? m : "방금 다른 손님이 배정된 방입니다 — 다른 방을 골라 주십시오.", taken: true };   // 0107
     if (c === "22023") return { t: m && /[가-힣]/.test(m) ? m : "입력한 값의 형식이 맞지 않습니다." };
     return { t: "예약자 정보를 불러오지 못했습니다. 잠시 뒤 다시 열어 주십시오.", net: true };
   }
@@ -112,6 +113,24 @@
       S.room.clear(); S.board.clear(); S.list.clear(); changed();
       return data && data.row;
     },
+    // [web] 2026-12-27 결정 530 = 가(DB 규칙 0107): 「금일 입실」에서 바로 입실 — guest_first_put · move · cancel · same.
+    //   firstCan(): null = 아직 모름 · "none" = 0107이 없는 서버(화면은 예전 안내 그대로) · true / false = 이 계정이 쓸 수 있나(공용 PIN = false)
+    firstCan() {
+      const c = sb(), A = OPS.Auth; if (!c || !A) return "none";
+      const u = (A.kind || "") + "|" + (A.uid || ""), F = S.first && S.first.u === u ? S.first : (S.first = { u, v: null, at: 0 });
+      if (!F.busy && (F.v == null || F.v === "none") && Date.now() - F.at > (F.v ? 600e3 : 60e3)) {
+        F.busy = true; F.at = Date.now();
+        c.rpc("guest_first_can", {}).then(({ data, error }) => { F.busy = false; const w = error ? why(error) : null, v = w ? (w.off || error.status === 404 ? "none" : F.v) : typeof data === "boolean" ? data : "none"; if (v !== F.v) { F.v = v; changed(); } }, () => { F.busy = false; });
+      }
+      return F.v;
+    },
+    async first(fn, args) {
+      const c = sb(); if (!c) throw new Error("서버에 연결되지 않았습니다.");
+      const { data, error } = await c.rpc("guest_first_" + fn, args);
+      if (error) { const w = why(error); if (w.off && S.first) S.first.v = "none"; throw Object.assign(new Error(w.off ? "이 서버에는 아직 바로 입실 기능이 없습니다." : /^(57014|55P03)$/.test(error.code || "") ? "예약표를 반영하는 중이라 저장하지 못했습니다. 잠시 뒤 다시 눌러 주십시오." : w.net ? "저장하지 못했습니다. 인터넷을 확인하고 다시 눌러 주십시오." : w.t), w); }
+      Guest.clear(); changed();
+      return data;
+    },
     // 자동 삭제가 36시간 넘게 멈춤(관리 · OWNER 화면 경고용)
     stale() { return S.stale; },
     // 최근 7일 퇴실 시각 옮겨 적기 실패 건수(서버가 시각만 남김)
@@ -150,6 +169,13 @@
         }, () => { M.set(k, { at: Date.now(), err: "net" }); changed(); });
       }
       return x && x.at ? x : null;
+    },
+    // 먼저 입실 · 방 바꾸기 뒤(결정 530): 성함 묶음을 지우지 않고 "오래됨"으로만 — 새 값이 올 때까지 지금 성함을 그대로 보인다. 읽는 중이던 것은 옛 값일 수 있어 끝난 뒤 한 번 더
+    refresh(again) {
+      let busy = false;
+      [S.recon, S.board].forEach(M => M && M.forEach(x => { if (x.busy) busy = true; else if (x.at) x.at = 1; }));
+      if (busy && !again) setTimeout(() => Guest.refresh(true), 2500);
+      changed();
     },
     async reconNow(from, to) {
       const c = sb(); if (!c) throw new Error("서버에 연결되지 않았습니다.");

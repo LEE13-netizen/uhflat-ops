@@ -113,6 +113,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       <div><span class="av-k">대조 범위</span><span class="av-v" id="srcRange"><span class="av-dot n"></span>파일에서 자동</span></div>
       <div class="av-upload"><label class="btn main" id="drop">파일 올리기<input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.csv,.xlsm"></label></div>
     </div>
+    <p class="sub warnTxt" id="firstLine" role="status" hidden></p>
     <div class="av-more"><p class="sub" id="syncLine" aria-live="polite">예약표 연동 확인 중…</p><p class="sub f-sum" id="filesSum"></p><ul class="files" id="files"></ul><div id="wPw"></div></div>
     <div id="errs"></div>
   </section>
@@ -300,6 +301,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   }
   const I = window.SettleIssues;
   function drawLedger() {
+    { const D = selDates().map(d => String(d).slice(0, 10)).sort(); if (D.length) SettleStore.ready().then(S => SettleStore.first($("firstLine"), S.api, D[0], D[D.length - 1], true)); }   // 결정 530
     const L = window.SettleLedger, r = st.res;
     if (!r && !(st.sync && st.sync.ok)) { $("resCard").hidden = true; const d0 = selDates(); drawIss(d0); ensureIss(d0); return; }
     $("resCard").hidden = false; syncLine();

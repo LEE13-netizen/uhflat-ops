@@ -29,6 +29,18 @@
     return { stay: "퇴실", clean: "객실청소", flags: (base && base.flags) || [], manual: true };
   }
 
+  // [web] 2026-12-27 결정 530 = 가(DB 규칙 0107): 먼저 입실한 손님(m.pre). 입실 전에 방을 바꿨으면(pre.from = 예약표가 아직 가리키는 옛 방) 그 숙박 동안 옛 방을 비워 본다
+  const freedBy = (all, id, date) => (all || []).find(m => { if (!m.pre || m.pre.from !== id) return false; const t = dayN(date), s = dayN(m.start); return t >= s && t <= s + (m.nights | 0); }) || null;
+  function vacate(base, all, id, date) {
+    const m = base && freedBy(all, id, date); if (!m) return base;
+    const t = dayN(date), s = dayN(m.start), e = s + (m.nights | 0), B = base.stay;
+    if (t === s) return B === "퇴실·입실" ? Object.assign({}, base, { stay: "퇴실", sameDayIn: false }) : B === "입실" ? null : base;
+    if (t < e) return B === "연박" ? null : base;
+    return B === "퇴실·입실" ? Object.assign({}, base, { stay: "입실", clean: "", sameDayIn: false }) : B === "퇴실" ? null : base;
+  }
+  // 그 방 그날 상태 = 예약표 → 옮겨서 비운 방 → 직접 추가 · 먼저 입실(all = 모든 방의 직접 추가 목록)
+  const stateOf = (base, all, id, date) => overlay(vacate(base, all, id, date), (all || []).filter(m => m.roomId === id), date);
+
   // 새 예약이 이미 투숙 중인 밤과 겹치는지(예약표 + 다른 직접 추가 예약 기준). getState(date) = 그 객실의 그날 상태
   function conflicts(getState, start, nights) {
     const out = [];
@@ -61,6 +73,7 @@
   function reconcile(list, baseOf, from, to) {
     const f = dayN(from), t = dayN(to), out = { drop: [], keep: [], later: [] };
     list.forEach(m => {
+      if (m.pre) return;                              // 0107: 먼저 입실한 손님은 서버가 예약표와 합친다(여기서 지우지 않음)
       const { s, e } = span(m);
       if (e < f) return;                              // 이미 끝난 예약
       if (s > t) { out.later.push(m); return; }
@@ -83,5 +96,5 @@
     return out;
   }
 
-  OPS.Stays = { overlay, conflicts, check, reconcile, addDays, dayN };
+  OPS.Stays = { overlay, stateOf, freedBy, conflicts, check, reconcile, addDays, dayN };
 })(typeof window !== "undefined" ? window : globalThis);

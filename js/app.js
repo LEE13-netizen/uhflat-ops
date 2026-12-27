@@ -4884,7 +4884,7 @@
     const doc = inspDoc(rid, date), i = doc && OPS.HkInsp.ofStamp(doc), r = boardM().rooms[rid]; if (!i || !r) return;
     st.inspV = { rid, date };
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>인스펙 결과</h3><p class="fsttl"><b data-noi18n>${esc(rLabel(r))} · ${esc(date.slice(5).replace("-", "/"))}</b></p>${OPS.HkInsp.resultHtml(inspCfg(), i, inspCanUndo(i), nameOf(i.uid, i.by) || i.by || "")}
-      <div class="acts dacts"><button type="button" class="btn" data-rh="${esc(rid)}">객실 기록으로</button></div>`;
+      <div class="acts dacts"><button type="button" class="btn" data-rh="${esc(rid)}" data-rha="1">객실 이력으로</button></div>`;
     if (!$("dlg").open) $("dlg").showModal();
   }
   // 끝낸 점검의 문제 하나 취소: 결과에 "취소(누가 · 언제)"를 붙이고(지우지 않음) 묶인 시설 업무도 「취소」로. 다른 사람이 먼저 알린 업무(d)에 묶인 문제는 업무를 건드리지 않는다
@@ -4973,7 +4973,7 @@
       ${OPS.HkInsp.resultHtml(inspCfg(), m, false, nameOf(m.uid, m.by))}
       <p class="sub hint">방을 확인한 뒤 [${inspReadyLbl(id)}]를 누릅니다.${openFm(id).length ? " 끝나지 않은 시설 업무가 있어 입실 가능은 따로 확인합니다." : ""} [다시 청소]를 누르면 담당의 「내 방」에 다시 올라갑니다.</p>
       ${reWhyBox()}
-      <div class="acts dacts"><button type="button" class="btn main" data-inspfinok="1">${inspReadyLbl(id)}</button><button type="button" class="btn" data-recl="${esc(id)}">다시 청소</button><button type="button" class="btn" data-rh="${esc(id)}">객실 기록으로</button></div>`;
+      <div class="acts dacts"><button type="button" class="btn main" data-inspfinok="1">${inspReadyLbl(id)}</button><button type="button" class="btn" data-recl="${esc(id)}">다시 청소</button><button type="button" class="btn" data-rh="${esc(id)}" data-rha="1">객실 이력으로</button></div>`;
     if (!$("dlg").open) $("dlg").showModal();
   }
   // [web] 2026-12-23 재검수 B13 [다시 청소]: 인스펙에서 되돌릴 때 말로만 전하던 것 → 누름 1번으로 담당에게 보이고 기록이 남는다. 다시 할 곳은 선택
@@ -8186,7 +8186,7 @@
   }
   document.addEventListener("click", e => {
     const t = e.target.closest && e.target.closest("[data-rhf], [data-rhmore], [data-rhretry], [data-rh]"); if (!t) return;
-    if (t.dataset.rh) { rhDlg(t.dataset.rh); return; }
+    if (t.dataset.rh) { if (t.dataset.rha) rhAll(t.dataset.rh); rhDlg(t.dataset.rh); return; }
     const box = t.closest("#rhBox"); if (!box) return; const id = box.dataset.id;
     if (t.dataset.rhf) { st.rhF = t.dataset.rhf; st.rhN = RH_PAGE; }
     else if (t.dataset.rhmore) st.rhN = (st.rhN || RH_PAGE) + RH_PAGE;

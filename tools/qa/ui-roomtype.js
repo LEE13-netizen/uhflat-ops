@@ -57,7 +57,7 @@ async function win(page, id) {
     rec(`${theme === 'day' ? '주간' : '다크'}: 화면 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ').slice(0, 200));
     await ctx.close();
   }
-  // 보관함 「손님」 표: 룸타입 칸 = 말줄임 없음 · 줄바꿈(칸 너비 그대로, 최대 3줄) · 펼친 상세에 룸타입 전체
+  // 보관함 「손님」 표: 룸타입 칸 = 말줄임 없음 · 줄바꿈(칸 너비 그대로, 최대 3줄) · 손님 창에 룸타입 전체
   for (const [tag, w, h] of [['PC 1280', 1280, 800], ['휴대폰 360', 360, 740]]) {
     const { ctx, page, log } = await open(b, { role: 'fo', time: '2026-12-02T10:00:00+09:00' });
     await page.evaluate(t => { const P = JSON.parse(localStorage.getItem('opsFrame:v1:property')); const M = P.main || P; const id = Object.keys(M.rooms).find(k => /^main-/.test(k)); M.rooms[id].type = t; localStorage.setItem('opsFrame:v1:property', JSON.stringify(P)); localStorage.setItem('qa.gbRoom', id); }, LONG[2]);
@@ -77,9 +77,9 @@ async function win(page, id) {
     const t = await page.evaluate(() => { const td = document.querySelector('#view table.gt td.gty'); if (!td) return null; const sp = td.querySelector('span'), cs = sp ? getComputedStyle(sp) : null, lh = cs ? parseFloat(cs.lineHeight) || 18 : 18;
       return { txt: td.innerText.trim(), title: sp ? sp.title : '', ell: /…/.test(td.textContent) || getComputedStyle(td).textOverflow === 'ellipsis', ws: getComputedStyle(td).whiteSpace, lines: sp ? Math.round(sp.getBoundingClientRect().height / lh) : 0, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
     await page.evaluate(() => { const r = document.querySelector('#view table.gt tr.grow'); if (r) r.click(); }); await page.waitForTimeout(700);
-    const det = await page.evaluate(() => (document.querySelector('#view .gdet') || {}).innerText || '');
+    const det = await page.evaluate(() => (document.querySelector('#dlg[open] #gwBox') || {}).innerText || '');
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-gbook-${w}.png` });
-    rec(`손님 표 · ${tag}: 룸타입 칸 말줄임 없음 · 줄바꿈 · 3줄 이하 · 넘침 0 · 펼친 상세에 룸타입 전체`, t && !t.ell && t.ws === 'normal' && t.lines >= 1 && t.lines <= 3 && t.title === LONG[2] && t.over <= 0 && det.includes('룸타입') && det.includes(LONG[2]), JSON.stringify({ t, det: det.slice(0, 160) }));
+    rec(`손님 표 · ${tag}: 룸타입 칸 말줄임 없음 · 줄바꿈 · 3줄 이하 · 넘침 0 · 손님 창에 룸타입 전체`, t && !t.ell && t.ws === 'normal' && t.lines >= 1 && t.lines <= 3 && t.title === LONG[2] && t.over <= 0 && det.includes('룸타입') && det.includes(LONG[2]), JSON.stringify({ t, det: det.slice(0, 160) }));
     rec(`손님 표 · ${tag}: 화면 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ').slice(0, 200));
     await ctx.close();
   }

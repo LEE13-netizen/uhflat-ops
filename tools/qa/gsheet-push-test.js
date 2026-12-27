@@ -164,7 +164,8 @@ ok(man.webapp && man.webapp.executeAs === 'USER_DEPLOYING' && man.webapp.access 
 //   그 밖의 post는 OPS 서버로 보내는 post_ 하나뿐. 새 쓰기 함수(01:00 만들기 단계 등)를 넣으면 이 목록을 함께 고치며 검토한다.
 { const L = src.split('\n'), bad = [];
   let fn = '';
-  const WR = ['fillContacts_', 'copyClear_', 'paintRows_', 'makeTick_', 'makeNowStaging', 'makeTrash_', 'makeName_', 'makeFit_', 'makeReal_', 'post_', 'postRaw_'];   // 2026-12-24: [청소표 만들기] 버튼 셋(gsheet-make-test.js가 쓰는 파일을 확인)   // 구글 쓰기가 허락된 함수(2026-12-12: 01:00 만들기 단계 makeTick_ · 공용 copyClear_ · fillContacts_)
+  const WR = ['fillContacts_', 'copyClear_', 'paintRows_', 'makeTick_', 'makeNowStaging', 'makeTrash_', 'makeName_', 'makeFit_', 'makeReal_', 'post_', 'postRaw_', 'ledPut_', 'ledTry'];   // 2026-12-27: 장부 채우기(결정 506) — 쓰는 칸 · 파일은 gsheet-ledger-test.js가 확인
+     // 2026-12-24: [청소표 만들기] 버튼 셋(gsheet-make-test.js가 쓰는 파일을 확인)   // 구글 쓰기가 허락된 함수(2026-12-12: 01:00 만들기 단계 makeTick_ · 공용 copyClear_ · fillContacts_)
   L.forEach((l, i) => { const m = /^function ([A-Za-z0-9_]+)/.exec(l); if (m) fn = m[1];
     if (/method:\s*'(post|patch|put|delete)'/.test(l) && !WR.includes(fn)) bad.push(fn + ':' + (i + 1)); });
   ok(!bad.length, '구글 쓰기 호출은 ' + WR.join(' · ') + '에만: ' + (bad.join(', ') || '없음'));
@@ -458,7 +459,7 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
 // ---- 2026-12-12 대표 "09:00~11시 사이로": 09~11시는 5분마다(바뀐 것만 읽음), 그 밖 낮은 정시마다(175), 22시 뒤 쉼 · syncNow ----
 { const K = s => Date.parse(s + '+09:00'), st = w => w.ops.map(o => o.b.step).join(','), clr = w => { w.ops.length = 0; w.google.length = 0; };
   const v = world({ seenMod: true, fileName: '1212 청소표' }); v.setup(); v.stagingOff(); v.props.MAKE_DONE = '2026-12-12'; v.fileMod = 'a1'; v.now = K('2026-12-12T08:01:00'); v.sync();
-  clr(v); v.now = K('2026-12-12T08:59:00'); v.fileMod = 'a2'; v.sync(); ok(st(v) === '', '08:59: 08시에 이미 확인 → 다음 정시까지(구글 · 서버 안 부름)');
+  clr(v); v.now = K('2026-12-12T08:59:00'); v.fileMod = 'a2'; v.sync(); ok(st(v) === 'ledger', '08:59: 08시에 이미 확인 → 다음 정시까지(구글 안 부름, 서버는 장부 스위치만 한 번 물음 — 506)');
   clr(v); v.now = K('2026-12-12T09:05:00'); v.sync(); ok(st(v) === 'file,data', '09:05: 5분 구간 — 바뀐 배정 바로 반영');
   clr(v); v.now = K('2026-12-12T09:10:00'); v.sync(); ok(!/data/.test(st(v)), '09:10: 파일 그대로면 시트를 읽지 않음(A)');
   clr(v); v.now = K('2026-12-12T10:55:00'); v.fileMod = 'a3'; v.sync(); ok(st(v) === 'file,data', '10:55: 5분 구간 — 반영');

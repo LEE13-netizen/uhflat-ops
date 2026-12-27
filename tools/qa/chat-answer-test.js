@@ -371,6 +371,34 @@ const C3 = `
 신관 902 물 반 박스 | V
 본관 1503 생수 한 박스 | V
 신관 1306 수건 2세트 | big2 + small2
+1203 토퍼 세트 부탁드려요 | topper1 + blanket1 + pillow1
+1203 토퍼세트 2개 부탁드려요 | topper2 + blanket2 + pillow2
+1203 토퍼 2세트 주세요 | topper2 + blanket2 + pillow2
+1203 토퍼 셋트 2개 | topper2 + blanket2 + pillow2
+1203 침구 세트 하나 부탁드려요 | topper1 + blanket1 + pillow1
+1203 침구 두 세트 갖다주세요 | topper2 + blanket2 + pillow2
+1203 two topper sets please | topper2 + blanket2 + pillow2
+1203 2 sets of bedding please | topper2 + blanket2 + pillow2
+1203 bedding set please | topper1 + blanket1 + pillow1
+1203 토퍼 1개 부탁드려요 | topper1
+1203 토퍼 하나 이불 하나 주세요 | topper1 + blanket1
+1203 이불 하나 주세요 | blanket1
+1203 토퍼 세트 하나랑 베개 2개 더 주세요 | topper1 + blanket1 + pillow3
+1203 토퍼 세트 1개랑 토퍼 2개 주세요 | topper3 + blanket1 + pillow1
+1203 토퍼 세트 하나 (이불 베개 포함) 부탁드려요 | topper1 + blanket1 + pillow1
+1203 토퍼 세트랑 생수 3병 주세요 | topper1 + blanket1 + pillow1 + water3
+1203 토퍼 한세트 넣어드렸습니다 | ~topper1 + ~blanket1 + ~pillow1
+1203 침구 세트 교체 부탁드려요 | C:침구 교체
+1203 침구 세트 2개 교체 | C:침구 교체
+1203 침구 교체 부탁 | C:침구 교체
+1203 침구 세트 새로 바꿔 달래요 | C:침구 교체
+1203 침구도 교체하고 토퍼 세트 하나 주세요 | C:침구 교체 + topper1 + blanket1 + pillow1
+1203 청소하고 침구 세트 하나 넣어주세요 | C + topper1 + blanket1 + pillow1
+1203 토퍼 세트 필요없대요 | 0
+1203 토퍼 세트 120개 | ?topper
+1203 토퍼 세트 하나 베개는 빼고 주세요 | ?topper
+1203 토퍼 세트랑 베개도 주세요 | ?topper
+1203 토퍼 세트 1개 수거 부탁 | ?topper
 본관 1010 베개 2개 → 3개로 변경이요 | pillow3 / V
 신관 1404 수건 스무 장 | big20
 본관 711 물 두어 병만 | V

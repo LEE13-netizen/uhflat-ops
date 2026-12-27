@@ -10,9 +10,11 @@
   let known = null, withFile = new Set();
   // 파일을 읽을 수 있지만 꼭 있어야 하는 것은 아닌 플랫폼(에어비앤비, 2026-12-24): 그 파일을 올렸으면 파일로 대조하고, 없으면 예전처럼 [직접 확인함]
   const OPTIONAL = new Set(["에어비앤비"]);
+  const NOFILE = new Set(["링크페이"]);   // 어떤 플랫폼 파일에도 없음(544) — 늘 직접 확인
   const setFiles = chs => { withFile = new Set(chs || []); };
   function noMethod(ch, files) {   // files = 올린 파일의 플랫폼(안 주면 지금 계산에 쓴 파일)
     const L = G.SettleLedger; if (!ch || L.isNonPlat(ch) || L.isNoCh(ch) || ch === "채널 미확인") return false;
+    if (NOFILE.has(ch)) return true;
     if (OPTIONAL.has(ch)) return !(files ? files.includes(ch) : withFile.has(ch));
     if (!known) { const D = recon().CHANNEL_DEFS; known = new Set(Object.keys(D).concat(Object.values(D).map(d => d.asChannel).filter(Boolean))); }
     return !known.has(ch);

@@ -3312,8 +3312,8 @@
   // [web] 예약표가 오래되면 경고(연장·조기 퇴실·객실 이동이 빠질 수 있다)
   // [web] 2026-12-09 예약표 자동 반영(0045, 10분마다). 켜져 있으면 "n시간 전 예약표" 경고 대신 이 줄을 쓴다.
   //   큰 변화 대기(결정 92 = 가): 프론트 · 관리에게 숫자(재실 · 퇴실 · 입실 전→후)와 [확인하고 반영] — 누르면 서버가 멈춰 둔 반영을 그대로 저장.
-  //   멈춤(마지막 성공 30분 넘음 · 3번 연속 실패): 빨간 줄 + 원인(서버가 만든 글) + "예약표를 올려서 이어 가기". 정상이면 줄 없음.
-  const RESV_STALE = 30 * 60000;
+  //   멈춤(마지막 성공 40분 넘음 · 3번 연속 실패 — 방금 서버에서 읽은 값으로만): 빨간 줄 + 원인(서버가 만든 글) + "예약표를 올려서 이어 가기". 정상이면 줄 없음.
+  const RESV_STALE = 40 * 60000;   // 2026-12-27 30 → 40분: 읽는 간격이 길 때 25분 + 5분 실행이라 30분을 몇 초 넘기도 한다(1월 두 해 예약표 기간)
   const resvYear = () => (st.stayIdx && st.stayIdx.yr) || {};   // 서버(gsheet-resv)가 숙박 기간 문서에 함께 적은 해 넘김 표시 { src: 읽은 예약표의 해, warn: [글] }
   // 손님 이름 · 연락처만 저장에 실패함(서버 code "guest") — 객실 상태는 반영됐으므로 멈춤 경고가 아니라 작은 줄. 다시 들어가면 서버가 code를 비워 저절로 사라진다
   const resvGuestMiss = () => !!(st.resvSync && st.resvSync.last_code === "guest");
@@ -3322,6 +3322,7 @@
   function resvLine() {
     if (OPS.SB && (!st.sync || Date.now() - st.sync.at > 60000)) loadSync();
     const r = st.resvSync;
+    if (!r && OPS.SB && st.syncBad) return st.syncBad < 2 ? "" : `<p class="stale resvchk" role="status">${syncCheck("예약표")}</p>`;   // 처음부터 못 읽음 — "n시간 전 예약표" 예전 경고로 넘어가지 않게
     if (!r || (!r.last_ok_at && !r.hold_at && !r.fail_streak)) return null;   // 연동 전 — 예전 경고
     if (r.hold_at) {
       const d = r.hold_diff || {}, b = d.before || {}, a = d.after || {}, ar = (k, t) => b[k] !== a[k] ? `${t} ${+b[k] || 0}→${+a[k] || 0}` : "";
@@ -3335,8 +3336,9 @@
       const yw = resvYear().warn;   // 해 넘김(2026-12-23): 반영은 되고 있지만 확인할 것(새해 예약표를 못 읽음 · 덜 채워짐 · 두 예약표가 다름)
       return canDrop() && Array.isArray(yw) && yw.length ? `<p class="stale resvyr" role="alert">⚠️ <b>예약표 확인</b> · ${yw.map(x => esc(String(x).slice(0, 160))).join("<br>")} — 예약표를 고치면 ${RESV_IN} 다시 읽습니다</p>` : "";
     }
+    if (!syncFresh()) return `<p class="stale resvchk" role="status">${syncCheck("예약표")}</p>`;   // 2026-12-27: 방금 읽은 값이 아니면 "멈춤"이라고 하지 않는다
     const why = r.fail_streak && r.last_msg ? esc(String(r.last_msg).slice(0, 140)) : "자동 반영 소식이 없습니다(예약표 스크립트 확인)";
-    return `<p class="stale" role="alert">⚠️ <b>예약표 자동 반영 멈춤</b> · 마지막 성공 ${ok ? esc(hm(ok)) : "없음"} · ${why} — 그동안은 예약표를 올려서 이어 가세요${canDrop() ? ` <button type="button" class="btn sm" data-resvgo="1">예약표 올리기 ▶</button>` : ""}</p>`;
+    return `<p class="stale" role="alert">⚠️ <b>예약표 자동 반영 멈춤</b> · 마지막 성공 ${ok ? esc(hm(ok)) : "없음"} · ${why} — 예약표를 직접 보고 계속 쓰셔도 됩니다. 오래 걸리면 예약표를 올려서 이어 가세요${canDrop() ? ` <button type="button" class="btn sm" data-resvgo="1">예약표 올리기 ▶</button>` : ""}</p>`;
   }
   async function resvConfirm(btn) {
     if (!OPS.SB) return;
@@ -3584,22 +3586,40 @@
   // [web] 2026-12-12 대표 정정(00:50 UTC "09:00~11시 사이로"): 09~11시(한국)에는 청소표를 5분마다 확인 → 멈춤 기준 20분(5분 × 4).
   //   09:00~09:20은 바로 전 정시(08시) 반영이 20분을 넘어도 정상이라 75분 그대로 — 09:20부터 20분. 11시 뒤는 다시 75분
   const syncStale = mK => mK >= 9 * 60 + 20 && mK < 11 * 60 ? 20 * 60000 : SYNC_STALE;
+  // [web] 2026-12-27 대표 "화면에 8시에 멈췄다고 나와서 매니저들이 사용을 안했다고해": 서버는 밤새 반영하고 있었는데, 이 화면의 요청 하나가 끝나지 않으면(노트북 잠듦 · 망 바뀜)
+  //   syncBusy가 풀리지 않아 옛 값으로 "멈춤"이라고 했다(새로고침 전까지). → 요청 15초 제한 · 화면이 보이는 동안 어느 메뉴에서든 1분마다 · 다시 보이거나 망이 돌아오면 바로 ·
+  //   "멈춤"은 방금(2분 안) 서버에서 읽은 값으로만. 못 읽고 있으면 이 화면이 문제라고 다르게 말한다(syncCheck)
+  const SYNC_MS = 15000, SYNC_FRESH = 2 * 60000;
+  const syncFresh = () => !!(st.sync && st.sync.okAt && Date.now() - st.sync.okAt <= SYNC_FRESH);
+  // 표 · 칸이 아직 없거나 권한이 없음(0041 · 0045 전) = 서버가 답한 것. 그 밖의 오류(망 끊김 · 로그인 시간 지남 · 서버 바쁨)는 "못 읽음"
+  const syncNone = e => /^(42P01|42501|42703|PGRST20[0-9])$/.test(String((e && e.code) || ""));
+  async function syncGet(src, cols) {
+    const c = typeof AbortController === "function" ? new AbortController() : null; let t;
+    let q = OPS.SB.from("sync_state").select(cols).eq("source", src).maybeSingle(); if (c && q && typeof q.abortSignal === "function") q = q.abortSignal(c.signal);
+    const late = new Promise((_, no) => { t = setTimeout(() => { try { if (c) c.abort(); } catch (e) {} no(new Error("timeout")); }, SYNC_MS); });
+    try { const { data, error } = await Promise.race([q, late]); if (error && !syncNone(error)) throw error; return { row: error ? null : data || null, none: !!error }; }
+    finally { clearTimeout(t); }
+  }
   async function loadSync() {
     if (!OPS.SB || st.syncBusy) return;
-    st.syncBusy = true;
-    const before = JSON.stringify([(st.sync && st.sync.row) || null, st.resvSync || null]);
+    st.syncBusy = true; st.syncOn = true;
+    const before = JSON.stringify([(st.sync && st.sync.row) || null, st.resvSync || null]), old = st.sync;
     try {
-      const { data, error } = await OPS.SB.from("sync_state").select("last_ok_at, last_try_at, last_code, last_msg, fail_streak, rooms_changed, sheet_date").eq("source", "clean").maybeSingle();
-      st.sync = error ? { none: true, at: Date.now() } : { row: data || null, at: Date.now() };
       // [web] 2026-12-09 예약표 연동(0045): 같은 표의 resv 줄. 0045 전(칸 권한 없음 · 줄 없음)이면 null — 예전 경고 그대로
-      const rv = await OPS.SB.from("sync_state").select("last_ok_at, last_code, last_msg, fail_streak, rooms_changed, hold_at, hold_diff").eq("source", "resv").maybeSingle();
-      st.resvSync = rv && !rv.error ? rv.data || null : null;
-    } catch (e) { st.sync = { none: true, at: Date.now() }; st.resvSync = null; }
-    st.syncBusy = false;
-    if (JSON.stringify([st.sync.row || null, st.resvSync || null]) !== before || (st.sync.row && st.tab === "svc")) soon();   // 바뀐 것이 없으면 다시 그리지 않음(0041 전 · 서버 없음) — 자동 반영 중이면 분 숫자 때문에 그림
-    clearTimeout(st.syncTimer);   // 「청소 · 재실」을 펴 둔 동안은 1분마다 새로(분 숫자 · 멈춤 줄이 저절로 바뀌게)
-    st.syncTimer = setTimeout(() => { if (st.tab === "svc" && !document.hidden) loadSync(); }, 60000);
+      const [c, v] = await Promise.all([syncGet("clean", "last_ok_at, last_try_at, last_code, last_msg, fail_streak, rooms_changed, sheet_date"), syncGet("resv", "last_ok_at, last_code, last_msg, fail_streak, rooms_changed, hold_at, hold_diff")]);
+      st.sync = { row: c.row, none: c.none, at: Date.now(), okAt: Date.now() }; st.resvSync = v.row; st.syncBad = 0;
+    } catch (e) { st.sync = Object.assign({}, old, { at: Date.now() }); st.syncBad = (st.syncBad || 0) + 1; }   // 못 읽음: 앞서 읽은 값은 그대로 두고 몇 번째인지만 셈
+    finally { st.syncBusy = false; }
+    // 바뀐 것이 없으면 다시 그리지 않음(0041 전 · 서버 없음). 「청소 · 재실」은 분 숫자 때문에 그리고, 그 밖에는 경고 줄이 달라질 때만 — 분 숫자는 그 줄만 바꿈
+    if (JSON.stringify([st.sync.row || null, st.resvSync || null]) !== before || (st.sync.row && st.tab === "svc") || (st.syncShown !== undefined && (resvLine() || "") !== st.syncShown)) soon();
+    else { const v = $("view"), el = v && v.querySelector(".resvage"), a = el && resvAgeLine(); if (a) el.outerHTML = a; const lp = v && v.querySelector(".fplamp"); if (lp) lp.outerHTML = fpLamp(); }
   }
+  // 화면이 보이는 동안 1분마다(못 읽었으면 15초마다) — 잠들었다 깨어나도 이어진다. 한 번이라도 읽기 시작한 뒤에만(로그인 전 · 서버 없는 판은 부르지 않음)
+  function syncTick(now) { if (!st.syncOn || !OPS.SB || document.hidden || st.locked) return; const age = Date.now() - ((st.sync && st.sync.at) || 0); if (now ? st.syncBad || age > 3000 : age >= (st.syncBad ? 14000 : 59000)) loadSync(); }
+  setInterval(() => syncTick(false), 15000);
+  document.addEventListener("visibilitychange", () => syncTick(true)); addEventListener("online", () => syncTick(true)); addEventListener("pageshow", () => syncTick(true));
+  // 읽은 값이 오래돼 "멈춤"인지 알 수 없을 때의 글. 두 번 이어 못 읽으면 이 화면 문제라고 말한다
+  const syncCheck = what => (st.syncBad || 0) < 2 ? `${what} 연결을 다시 확인하는 중입니다` : `<b>이 화면이 새로 바뀌지 않고 있습니다</b>${st.sync && st.sync.okAt ? ` · 마지막으로 읽은 때 ${esc(hm(st.sync.okAt))}` : ""} — 연동이 멈춘 것이 아니라 이 기기의 연결 문제일 수 있습니다 <button type="button" class="btn sm" data-pgreload="1">새로고침</button>`;
   // [web] 2026-12-16 결정 237 = 가(DB 규칙 0069): 청소표 날짜 칸이 파일 이름과 달랐지만 내용이 오늘 예약과 맞아 반영한 경우 → 노란 줄 하나 더.
   //   멈춤(빨간 줄)일 때는 멈춤 줄만. last_msg = 서버 함수가 만든 글(날짜 · 일치율 숫자만, 시트 값 없음)
   function syncLine() {
@@ -3626,6 +3646,7 @@
       return `<p class="ctsync" role="status">📄 청소표 자동 반영 <b>${m ? m + "분 전" : "방금"}</b>${r.rooms_changed ? ` · 마지막에 바뀐 방 ${r.rooms_changed}` : ""}</p>`;
     }
     if (!ok && !r.fail_streak) return "";   // 아직 한 번도 돌지 않음(연동 전) — 예전 줄
+    if (!syncFresh()) return `<p class="ctsync warn" role="status">${syncCheck("청소표")}</p>`;
     const why = r.fail_streak && r.last_msg ? esc(String(r.last_msg).slice(0, 140)) : "자동 반영 소식이 없습니다(청소표 스크립트 확인)";
     return `<p class="ctsync bad" role="alert">⚠️ <b>청소표 자동 반영 멈춤</b> · 마지막 성공 ${ok ? esc(hm(ok)) : "없음"} · ${why} — 그동안은 청소표를 올려서 이어 가세요</p>`;
   }
@@ -10941,6 +10962,7 @@
     const cc = !fsOn && st.tab === "center" && chatOn();
     ccPaint(cc, bGate);
     if (!(cc && !bGate && heroOn() && heroTry($("view")))) $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + (st.tab === "svc" && !bGate ? asgEntry() : "") + back + (bGate ? bGateView() : (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([dutyBar(), hvBar(), noteBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    try { st.syncShown = resvLine() || ""; } catch (e) {}   // 지금 보이는 예약표 경고 줄 — 1분마다 읽은 뒤 달라졌을 때만 다시 그린다(loadSync)
     fitBar(fsOn ? $("view").querySelector(".fsbar") : null);
     ctFit();
     // [web] 2026-12-17 흐름 명확화 1: "이 화면 · 지금 할 일" 줄은 작업대 맨 위(제목 줄 바로 아래, 띠들보다 위)로 — 띠는 hubView보다 먼저 그려지므로 그린 뒤 옮긴다
@@ -11453,6 +11475,7 @@
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(SHARE_URL).then(ok, old); else old();
       return;
     }
+    if (e.target.closest("[data-pgreload]")) { mem.set("tab", st.tab); location.reload(); return; }   // 2026-12-27 화면이 새로 바뀌지 않을 때
     if (e.target.id === "connRetry") { mem.set("tab", st.tab); location.reload(); return; }
     if (e.target.closest("#sizeBtn")) { mem.set("size", mem.get("size", "") === "lg" ? "" : "lg"); applyTheme(); fitHead(); return; }
     const ds = e.target.closest("[data-delstay]");

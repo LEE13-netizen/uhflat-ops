@@ -19,7 +19,7 @@ const errs = log => log.filter(x => /pageerror|^error/.test(x));
   const b = await chromium.launch();
   let taskId = '';
   { // ① 프론트 야간: 12/3 01:20 = 12/2 밤 근무
-    const { ctx, page, log } = await open(b, { role: 'fo', time: '2026-12-03T01:20:00+09:00' });
+    const { ctx, page, log } = await open(b, { naOld: true, role: 'fo', time: '2026-12-03T01:20:00+09:00' });
     await go(page, 'nlog'); await nlReady(page);
     const room = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}'), day = d['2026-12-03'] || d['2026-12-02'] || {}, ids = Object.keys(day.rooms || {}), cnt = {}; ids.forEach(i => { const n = i.split('-')[1]; cnt[n] = (cnt[n] || 0) + 1; }); const one = ids.find(i => cnt[i.split('-')[1]] === 1); return one ? { id: one, no: one.split('-')[1], b: one.split('-')[0] } : null; });
     rec('①-0 시험 자료: 한 동에만 있는 호수', !!room, room ? room.id : '없음');
@@ -50,7 +50,7 @@ const errs = log => log.filter(x => /pageerror|^error/.test(x));
     rec('①-8 시설이 아닌 기록(예약 오류)에는 수리 요청 칸이 없음', open2 && !open2.fm, open2 ? open2.t : '펼친 줄 없음');
     rec('①-9 서버 규칙 흉내에 걸린 저장 0 · 콘솔 오류 없음', !(await page.evaluate(() => (window.__guardViol || []).length)) && !errs(log).length, errs(log).slice(0, 2).join(' | ') || '없음');
     // ② 시설 부서장 전체 화면: 같은 저장소(같은 탭 묶음)에서 이어서
-    const fm = await open(b, { role: 'fm', time: '2026-12-03T09:00:00+09:00', keep: ctx });
+    const fm = await open(b, { naOld: true, role: 'fm', time: '2026-12-03T09:00:00+09:00', keep: ctx });
     const p2 = fm.page; await p2.waitForTimeout(500);
     const row = p2.locator(`.task[data-open="${taskId}"]`).first();
     rec('②-1 시설 화면에 그 수리 업무가 보임', await row.count() > 0, T(await row.textContent().catch(() => '')).slice(0, 80));

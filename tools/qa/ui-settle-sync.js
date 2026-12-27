@@ -86,7 +86,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
       await C.pg.evaluate(() => { const k = 'opsSettleLocal:v1', d = JSON.parse(localStorage.getItem(k) || '{"files":{},"runs":[],"results":[],"issues":[]}'); d.issues = (d.issues || []).concat([{ id: 'iD1', kind: 'daily', occurred_on: '2026-11-03', period: '2026-11', room: '101', res_last4: '0001', cause: '야간 정리 시험 특이사항', created_at: new Date().toISOString(), created_by: 'local', status: '미처리', version: 1 }]); localStorage.setItem(k, JSON.stringify(d)); });
       await C.pg.reload(); await C.pg.waitForTimeout(1500);
       const ib = await C.pg.evaluate(() => document.getElementById('issBox').hidden ? '' : document.getElementById('issBox').textContent.replace(/\s+/g, ' '));
-      rec('특이사항 되읽기(일일): 파일을 올리기 전에도 그날 「이 날 적은 특이사항 1건」 · 원인 · 객실 · 뒤 4자리', /이 날 적은 특이사항 1건/.test(ib) && /야간 정리 시험 특이사항/.test(ib) && /101/.test(ib) && /…0001/.test(ib), ib.slice(0, 200));
+      rec('특이사항 되읽기(일일): 파일을 올리기 전에도 그날 「이 날 특이사항 1건 · 미처리 1건」 · 내용 · 객실 · 뒤 4자리', /이 날 특이사항 1건 · 미처리 1건/.test(ib) && /야간 정리 시험 특이사항/.test(ib) && /101/.test(ib) && /…0001/.test(ib), ib.slice(0, 200));
       B.log.push(...C.log.filter(l => /pageerror|dialog/.test(l))); await C.c.close(); }
     // #774 검토: 두 줄 양식을 열고 하나만 저장해도 다른 줄에 적던 글 · 펼친 근거가 남음 / 읽기 실패 = 1번만(자동 반복 없음) + [다시 불러오기]
     { const two = await B.pg.evaluate(async () => {
@@ -149,7 +149,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
       await B.pg.evaluate(M => { const k = 'opsSettleLocal:v1', d = JSON.parse(localStorage.getItem(k)); d.issues.push({ id: 'iDaily', kind: 'daily', occurred_on: M + '-03', period: M, room: '101', res_last4: '0001', cause: '일일 시험 특이사항', created_at: new Date().toISOString(), created_by: 'local', status: '미처리', version: 1 }); localStorage.setItem(k, JSON.stringify(d)); }, M);
       await B.pg.reload(); await B.pg.waitForTimeout(1200); await B.pg.selectOption('#amtMon', M); await B.pg.waitForTimeout(600);
       const im = await B.pg.evaluate(() => ({ box: document.getElementById('issMon').hidden ? '' : document.getElementById('issMon').textContent.replace(/\s+/g, ' '), n: [...document.querySelectorAll('#amtD .is-n')].map(a => a.textContent) }));
-      rec('특이사항 되읽기(월): 다시 열어도 「날짜별 특이사항 2건」 = 월에서 적은 것 + 일일에서 적은 것(일일 꼬리표) · 일자별 표 그 날짜에 「특이 n」', /날짜별 특이사항 2건/.test(im.box) && /월 정산 시험 특이사항/.test(im.box) && /일일 시험 특이사항/.test(im.box) && /일일/.test(im.box) && im.n.length >= 1, JSON.stringify(im).slice(0, 300));
+      rec('특이사항 되읽기(월): 다시 열어도 「○월 특이사항 2건 · 미처리 2건」 = 월에서 적은 것(월 정산에서 적음) + 일일에서 적은 것 · 일자별 표 그 날짜에 「특이 n」', /월 특이사항 2건 · 미처리 2건/.test(im.box) && /월 정산 시험 특이사항/.test(im.box) && /일일 시험 특이사항/.test(im.box) && /월 정산에서 적음/.test(im.box) && im.n.length >= 1, JSON.stringify(im).slice(0, 300));
       await B.pg.evaluate(async fs2 => { await window.__settleMonthTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files(D.plats));
       await B.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {}); await B.pg.selectOption('#monSel', M).catch(() => {}); await B.pg.waitForTimeout(500);
       const il = await B.pg.evaluate(() => { const li = [...document.querySelectorAll('#probs li.pl-sub')].find(x => x.querySelector('.is-line')); return li ? { t: li.querySelector('.is-line').textContent.replace(/\s+/g, ' '), b: li.querySelector('button[data-issue]').textContent } : null; });

@@ -1,4 +1,5 @@
 // 커맨드 센터 새 배치(정면 도면 + 입체, 2026-12-24 대표 지시) — 꺼 두면 지금 화면과 같고, OWNER만 켤 수 있고, 켜도 방 · 글자 · 단추가 빠지지 않는지
+//   2026-12-27(541)부터 기본은 MODE "all"(모두에게 새 배치). 이 시험은 MODE를 "owner"로 되돌린 상태 = 문제가 생겼을 때 돌아갈 길을 지킨다. "all"(기본값 · 부서별 · 기존 배치로 바꾸기)은 ui-hero-all
 //   HERO_SHOT = 그림을 둘 폴더(없으면 안 찍음)
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).slice(0, 400)}`); };
@@ -6,7 +7,7 @@ const SHOT = process.env.HERO_SHOT || '', D = '2026-12-02';
 async function boot(b, { owner = true, w = 1440, h = 900, time = '10:00', bld = '', mobile = false, day = false } = {}) {
   const { ctx, page, log } = await open(b, { role: 'fo', time: D + 'T' + time + ':00+09:00', bmode: '', mobile }); if (!mobile) await page.setViewportSize({ width: w, height: h });
   await page.evaluate(() => { const k = 'opsFrame:v1:property', d = JSON.parse(localStorage.getItem(k)), R = d.main.rooms, add = (b, f, L) => L.forEach(n => { const no = f + String(n).padStart(2, '0'); R[b + '-' + no] = R[b + '-' + no] || { b, no, dong: '', building: b === 'main' ? '본관' : '신관', type: '' }; }); add('annex', '12', Array.from({ length: 24 }, (_, i) => i + 1).filter(n => ![13, 17, 18].includes(n))); add('main', '7', [12, 14, 15, 17, 18]); localStorage.setItem(k, JSON.stringify(d)); }); await page.reload(); await page.waitForTimeout(700);   // 한 층이 거의 찬 모양(신관 21실 + 타 운영사 3)
-  await page.evaluate(([owner, bld]) => {
+  await page.evaluate(([owner, bld]) => { Object.assign(OPS.Hero.MODE, { pc: 'owner', phone: 'owner' });
     OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', name: '시험직원', head: false, lead: false, dept: 'FO', role: 'staff', allowed: ['FO'], owner }); localStorage.setItem('opsFrameUi:ccmode', 'map'); if (bld) localStorage.setItem('opsFrameUi:ccB', bld);
     const msg = (id, m, x) => Object.assign({ id, at: '2026-12-02T00:' + m + ':00Z', uid: 'u-1', name: '시험프론트', dept: 'FO', kind: 'user', body: '', rooms: [], bld: 'main', mention_uids: [], mention_depts: [], lang: null, tr: null, parse: null, photos: [], deleted_at: null }, x);
     const rows = [msg(12, '10', { body: '1713 생수 3병 부탁해요', rooms: ['main-1713'] }), msg(14, '20', { body: '1405 뭔가 이상해요', rooms: ['annex-1405'], bld: 'annex' })];
@@ -42,6 +43,8 @@ const look = page => page.evaluate(() => {
     if (r.top < q.top - 1 || r.bottom > q.bottom + 1) cut.push(no + ' 위아래'); });
   return { n: cells.length, bad, low, tap, cut, small, over: document.documentElement.scrollWidth - innerWidth, vover: Math.round(document.querySelector('.hrfoot').getBoundingClientRect().bottom - innerHeight) };
 });
+module.exports = { look };
+if (require.main !== module) return;
 (async () => {
   const b = await chromium.launch();
   { // ① OWNER가 아니면 단추가 없고 지금 화면 그대로
@@ -83,7 +86,7 @@ const look = page => page.evaluate(() => {
     await page.evaluate(() => { const h = OPS.Hero.MODE; h.pc = 'all'; document.querySelector('[data-ccmode="map"]').click(); h.pc = 'owner'; }); const again = await st(), errs = log.filter(x => /새 배치를 그리지 못해/.test(x)).length;
     rec(`⑯ 그리는 중 오류(${nm}) → 지금 화면이 나옴 · 켠 값 꺼짐 · 오류 기록 한 줄`, r.old > 5 && !r.half && !r.cls && !/1/.test(r.kept) && r.btn === 'false' && again.old > 5 && errs === 1, JSON.stringify([r, again, errs])); await ctx.close(); }
   { // ⑮ 휴대폰: OWNER가 아니거나 MODE가 off면 지금 화면 그대로
-    const { page, ctx } = await boot(b, { mobile: true, owner: false }); const r = await page.evaluate(() => { localStorage.setItem('opsFrameUi:hero', '1'); const t = () => document.querySelector('[data-ccmode="map"]').click(), H = () => document.getElementById('ccWrap').innerHTML; t(); const o = { btn: !!document.querySelector('[data-herob]'), hero: !!document.querySelector('.hero'), body: document.body.classList.contains('heroon'), old: document.querySelectorAll('[data-ccfl]').length }, a = H(), h = OPS.Hero; OPS.Hero = undefined; t(); o.same = a === H(); OPS.Hero = h; OPS.Auth.owner = true; h.MODE.phone = 'off'; t(); o.off = a === H(); h.MODE.phone = 'all'; h.MODE.pc = 'off'; OPS.Auth.owner = false; t(); o.all = !!document.querySelector('.hero.ph') && !document.querySelector('[data-herob]'); return o; });
+    const { page, ctx } = await boot(b, { mobile: true, owner: false }); const r = await page.evaluate(() => { localStorage.setItem('opsFrameUi:hero', '1'); const t = () => document.querySelector('[data-ccmode="map"]').click(), H = () => document.getElementById('ccWrap').innerHTML; t(); const o = { btn: !!document.querySelector('[data-herob]'), hero: !!document.querySelector('.hero'), body: document.body.classList.contains('heroon'), old: document.querySelectorAll('[data-ccfl]').length }, a = H(), h = OPS.Hero; OPS.Hero = undefined; t(); o.same = a === H(); OPS.Hero = h; OPS.Auth.owner = true; h.MODE.phone = 'off'; t(); o.off = a === H(); h.MODE.phone = 'all'; h.MODE.pc = 'off'; OPS.Auth.owner = false; t(); o.all = !!document.querySelector('.hero.ph') && document.querySelector('[data-herob]').textContent === '기존 배치'; return o; });
     rec('⑮ 휴대폰 · OWNER가 아닌 계정 또는 MODE "off": 새 파일이 없을 때와 글자 하나까지 같음 · PC와 따로 켤 수 있음', !r.btn && !r.hero && !r.body && r.old > 5 && r.same && r.off && r.all, JSON.stringify(r)); await ctx.close(); }
   for (const [w, h, day] of [[390, 844, false], [360, 740, true], [320, 640, false]]) { // ⑰ 휴대폰 배치
     const { page, ctx, log } = await boot(b, { mobile: true, bld: 'main', day }), T = `휴대폰 ${w}${day ? ' 주간' : ''}`; await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(300);

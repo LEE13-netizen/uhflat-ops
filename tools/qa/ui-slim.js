@@ -4,8 +4,8 @@ const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const SHOT = process.env.SLIM_SHOT || '', D = '2026-12-02';
 const FO = { dept: 'FO', role: 'staff', allowed: ['FO'] };
-async function boot(b, { role = 'fo', auth = FO, w = 1440, h = 900, busy = true, time = D + 'T10:00:00+09:00' } = {}) {
-  const { ctx, page, log } = await open(b, { role, time, bmode: '' });
+async function boot(b, { role = 'fo', auth = FO, w = 1440, h = 900, busy = true, time = D + 'T10:00:00+09:00', old = false } = {}) {
+  const { ctx, page, log } = await open(b, { role, time, bmode: '', old });
   await page.setViewportSize({ width: w, height: h });
   await page.evaluate(auth => {
     OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', name: '시험직원', owner: false, head: false, lead: false }, auth);
@@ -36,22 +36,22 @@ async function boot(b, { role = 'fo', auth = FO, w = 1440, h = 900, busy = true,
 }
 const goTab = async (page, t) => { await page.evaluate(t => { const d = document.getElementById('dlg'); if (d.open) d.close(); const q = t => document.querySelector(`#tabs [data-tab="${t}"]`) || document.querySelector(`#view [data-tab="${t}"]`); let x = q(t); if (!x) { q('board').click(); x = q(t); } x.click(); scrollTo(0, 0); }, t); await page.waitForTimeout(500); };
 // 첫 화면(밀지 않고)에 온전히 보이는 객실 칸 · 줄 수와 첫 객실의 자리
-const rooms = page => page.evaluate(() => { const c = [...document.querySelectorAll('#view .fpc:not(.other),#view .ctwrap tbody tr[data-ctrow],#view .fpfl>.fph')].filter(e => e.offsetParent); let n = 0, y = 1e9;
-  c.forEach(e => { const r = e.getBoundingClientRect(), b = e.closest('.opsscroll,.ctwrap,.fpw,#view').getBoundingClientRect(); if (r.width < 2) return; y = Math.min(y, r.top); if (r.top >= 0 && r.bottom <= innerHeight + .5 && r.left >= b.left - 1 && r.right <= b.right + 1) n++; });
+const rooms = page => page.evaluate(() => { const c = [...document.querySelectorAll('#view .fpc:not(.other),#view .ctwrap tbody tr[data-ctrow],#view .fpfl>.fph,.hero button.hr,.hero button.hp')].filter(e => e.offsetParent); let n = 0, y = 1e9;
+  c.forEach(e => { const r = e.getBoundingClientRect(), b = e.closest('.opsscroll,.ctwrap,.hrscr,.fpw,#view').getBoundingClientRect(); if (r.width < 2) return; y = Math.min(y, r.top); if (r.top >= 0 && r.bottom <= innerHeight + .5 && r.left >= b.left - 1 && r.right <= b.right + 1) n++; });
   return { n, y: Math.round(y), over: document.documentElement.scrollWidth - innerWidth }; });
 module.exports = { boot, goTab, rooms };
 if (require.main !== module) return;
 (async () => {
   const b = await chromium.launch();
   try {
-    for (const [w, h] of [[1440, 900], [390, 780]]) for (const busy of [true, false]) {
-      const { ctx, page, log } = await boot(b, { w, h, busy });
+    for (const old of [false, true]) for (const [w, h] of [[1440, 900], [390, 780]]) for (const busy of [true, false]) {   // old = [기존 배치]를 고른 기기(541)
+      const { ctx, page, log } = await boot(b, { w, h, busy, old });
       for (const [t, nm] of [['center', '커맨드 센터'], ['board', '배치도'], ['svc', '청소표']]) {
         await goTab(page, t); const m = await rooms(page);
-        rec(`프론트 ${w}×${h} ${nm} · 새 분실물 ${busy ? '3 · 다른 부서 1' : '0'}: 첫 화면에 객실이 보임`, (w < 600 && t === 'center' ? true : m.n > 0) && m.over <= 1, JSON.stringify(m));
-        if (SHOT) await page.screenshot({ path: `${SHOT}/${w}-${t}-${busy ? 'busy' : 'calm'}.png` });
+        rec(`${old ? '기존 배치 · ' : ''}프론트 ${w}×${h} ${nm} · 새 분실물 ${busy ? '3 · 다른 부서 1' : '0'}: 첫 화면에 객실이 보임`, (w < 600 && t === 'center' ? true : m.n > 0) && m.over <= 1, JSON.stringify(m));
+        if (SHOT) await page.screenshot({ path: `${SHOT}/${w}-${t}-${busy ? 'busy' : 'calm'}${old ? '-old' : ''}.png` });
       }
-      rec(`프론트 ${w} 화면 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ') || '0');
+      rec(`${old ? '기존 배치 · ' : ''}프론트 ${w} 화면 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ') || '0');
       await ctx.close();
     }
     for (const [w, h] of [[1440, 900], [390, 780]]) {   // 띠 칩에서 뺀 「필요 시간당 · 최근 1시간」 = 칩을 누르면 첫 화면 안에 글자로
@@ -82,12 +82,12 @@ if (require.main !== module) return;
         rec(`${w} ${t}: 급한 것 ${m.red}종 + 분실물 10 + 공지 — 빨강 먼저 · 잘린 칩 0 · ${w > 600 ? '빨강 모두 보임' : '숨은 빨강이 있으면 [+n]이 빨강'}`, m.red >= 5 && m.firstRed && !m.cut.length && (w > 600 ? m.redOn === m.red : m.redOn >= 1 && (m.redOn === m.red || m.moreRed)) && (m.n ? (m.red === m.redOn ? m.more === '+' + m.n : new RegExp(`^급 ${m.red - m.redOn} · \\+${m.n}$`).test(m.more)) : !m.more), JSON.stringify(m));
         if (SHOT) await page.screenshot({ path: `${SHOT}/n1-${w}-${t}.png` });
         if (m.n && t === 'board') { await page.click('[data-obmore]'); await page.waitForTimeout(150); const o = await see(); rec(`${w} [+n] 한 번 = 전부`, o.n === 0 && !o.cut.length && /접기/.test(o.more), JSON.stringify(o)); await page.click('[data-obmore]'); await page.waitForTimeout(150); } }
-      if (w === 1440) for (const th of ['light', 'dark']) { await goTab(page, 'center'); // 배지 · 고른 층 칩 글자 대비
+      if (w === 1440) for (const old of [false, true]) for (const th of ['light', 'dark']) { await goTab(page, 'center'); await page.evaluate(old => { const e = document.querySelector('[data-herob]'); if (/새 배치/.test(e.textContent) !== old) e.click(); }, old); await page.waitForTimeout(300); // 배지 · 고른 층 칩 글자 대비
         const c = await page.evaluate(th => { document.documentElement.style.colorScheme = th; const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), px = c => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); return [...cv.getImageData(0, 0, 1, 1).data]; }, L = c => px(c).slice(0, 3).map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
-          const mk = (host, cls, tag) => { const e = document.createElement(tag); e.className = cls; e.textContent = '2'; host.appendChild(e); return e; }, rail = document.getElementById('rail') || document.body, chip = document.querySelector('.ccfl button[aria-pressed="true"]');
-          const E = { rail: mk(rail, 'tbadge', 'span'), chat: mk(document.body, 'chbadge', 'em'), chip: chip && mk(chip, 'ccjn', 'em') }, out = {};
+          const mk = (host, cls, tag) => { const e = document.createElement(tag); e.className = cls; e.textContent = '2'; host.appendChild(e); return e; }, rail = document.getElementById('rail') || document.body, chip = document.querySelector('.ccfl button[aria-pressed="true"],.hrfl button[aria-pressed="true"]');
+          const E = { rail: mk(rail, 'tbadge', 'span'), chat: mk(document.body, 'chbadge', 'em'), chip: chip && mk(chip, chip.closest('.hrfl') ? 'num' : 'ccjn', 'em') }, out = {};
           for (const k in E) { const e = E[k]; if (!e) continue; let g = e; while (g && px(getComputedStyle(g).backgroundColor)[3] === 0) g = g.parentElement; const x = L(getComputedStyle(e).color), y = L(getComputedStyle(g).backgroundColor); out[k] = +((Math.max(x, y) + .05) / (Math.min(x, y) + .05)).toFixed(2); e.remove(); } document.documentElement.style.colorScheme = ''; return out; }, th);
-        rec(`${th} 배지(왼쪽 메뉴 · 채팅) · 고른 층 칩 숫자 대비 4.5 이상`, Object.keys(c).length === 3 && Object.values(c).every(v => v >= 4.5), JSON.stringify(c)); }
+        rec(`${old ? '기존 배치 · ' : ''}${th} 배지(왼쪽 메뉴 · 채팅) · 고른 층 칩 숫자 대비 4.5 이상`, Object.keys(c).length === 3 && Object.values(c).every(v => v >= 4.5), JSON.stringify(c)); }
       rec(`${w} 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join('|') || '0'); await ctx.close(); }
     // 재검수 P1~P4: 휴대폰 × 시각 — 급한 칩은 보이거나, 숨으면 급한 수가 적힘 · 띠 46px
     const hkB = { dept: 'HK', role: 'staff', head: true, allowed: ['HK'], homeB: 'main', hbKnown: true };
@@ -106,7 +106,7 @@ if (require.main !== module) return;
         rec(`${w} 글꼴 폭 46가지(글자 사이 -0.25~2px): 급한 칩 온전히 보임 · [급 n · +m] 화면 안 · 띠 46px`, !W.length, JSON.stringify(W.slice(0, 3))); }
       await ctx.close(); }
     // 재검수 N3 · N6 · N7 · N8: 좁은 폭
-    for (const [w, h] of [[1280, 800], [1024, 768], [768, 1024]]) { const { ctx, page, log } = await boot(b, { w, h, time: D + 'T12:30:00+09:00' }), bad = [];
+    for (const [w, h] of [[1280, 800], [1024, 768], [768, 1024]]) { const { ctx, page, log } = await boot(b, { w, h, time: D + 'T12:30:00+09:00', old: true }), bad = [];
       await goTab(page, 'center'); for (const nm of ['본관', '신관', '본관']) { await page.locator('.ccmh .chips button', { hasText: nm }).click(); await page.waitForTimeout(350); const m = await rooms(page), c = await page.evaluate(() => { const V = document.getElementById('view'), T = V.querySelector('.cctopb').getBoundingClientRect(), v = V.getBoundingClientRect(), on = V.querySelector('.ccfl [aria-pressed="true"]').dataset.ccfloor, f = [...V.querySelectorAll('.ccflr')].find(e => e.getBoundingClientRect().bottom > T.bottom + 4); return { top: T.top >= v.top - 1, same: !!f && f.id === 'ccf-' + on.replace('|', '-') }; }); if (!m.n || !c.top || !c.same) bad.push(nm + JSON.stringify([m, c])); }
       rec(`${w} 커맨드 센터 [같이]: 본관 · 신관 어느 쪽이든 처음에 객실이 보임 · 켜진 층 칩 = 보이는 층`, !bad.length, bad.join(' | ') || '0');
       await page.locator('[data-ccmode="map"]').click(); await page.waitForTimeout(400); const mp = await rooms(page); rec(`${w} 커맨드 센터 [현황판 크게]: 첫 화면에 객실`, mp.n > 0 && mp.over <= 1, JSON.stringify(mp));

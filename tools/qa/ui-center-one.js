@@ -1,5 +1,6 @@
 // 커맨드 센터 「현황판 크게」 — 두 동이 다 들어가지 않는 창에서는 한 동씩(2026-12-24 대표 결정 498 = 가) · 들어가도 상태 글자가 7.5px보다 작으면 한 동씩(결정 500 = 가)
 //   ONE_SHOT = 그림을 둘 폴더(없으면 안 찍음) · ONE_DUMP = 두 동 화면의 글을 둘 폴더(main과 글자 비교용)
+//   2026-12-27(541)부터 [기존 배치]를 고른 기기의 화면 — 새 배치의 폭별 점검은 ui-hero-all
 const { chromium } = require('./ui-common.js'), { boot, goTab } = require('./ui-slim.js');
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).slice(0, 500)}`); };
 const SHOT = process.env.ONE_SHOT || '';
@@ -15,7 +16,7 @@ const look = page => page.evaluate(() => {
 (async () => {
   const b = await chromium.launch();
   try {
-    const { ctx, page, log } = await boot(b, { w: 1920, h: 900 }); await map(page);
+    const { ctx, page, log } = await boot(b, { old: true, w: 1920, h: 900 }); await map(page);
     for (const w of [1920, 1840, 1680, 1600, 1536, 1440, 1366, 1280, 1180, 1100, 1024, 820]) {
       await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(500);
       for (const nm of ['처음', '다른 동']) {
@@ -29,7 +30,7 @@ const look = page => page.evaluate(() => {
     }
     rec('화면 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ')); await ctx.close();
     { // ③ 다른 동의 급한 일 숫자 · 처음 여는 동 = 급한 동 · 할 일 있는 층이 맨 위(324) · 고른 동은 이 기기에 기억 · 넓히면 두 동으로
-      const { ctx, page, log } = await boot(b, { w: 1280, h: 900 });
+      const { ctx, page, log } = await boot(b, { old: true, w: 1280, h: 900 });
       const jobs = L => page.evaluate(async L => { window.__guardRole = 'HK'; for (const [b, no, p] of L) await OPS.Core.createTask({ kind: 'etc', title: '시험 업무 ' + no, room: no, building: b, toDept: 'FM', priority: p }, { role: 'HK', name: '시험메이드', uid: 'u-2', dept: 'HK' }); window.__guardRole = ''; }, L);
       const M = await page.evaluate(() => { const R = Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms), f = b => R.filter(r => r.b === b).sort((x, y) => +x.no - +y.no).map(r => r.no); return { main: f('main'), annex: f('annex') }; });
       const a0 = M.annex[0], m0 = M.main[0], m1 = M.main.find(n => +n >= 900); await jobs([['annex', a0, '긴급'], ['main', m0, '보통'], ['main', m1, '보통']]); await page.waitForTimeout(400);

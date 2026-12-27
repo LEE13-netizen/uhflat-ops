@@ -47,6 +47,7 @@
     const ymd = OPS.ymd, nx = d => OPS.Rooms.addDays(d, 1);
     const dv = (o.deliv || []).filter(d => !d.cancel && segs.some(s => s.rid === d.roomId && d.at >= s.from && d.at <= s.to));
     for (let d = ci, n = 0; d <= last && n < 400; d = nx(d), n++) {
+      if (o.only && d !== o.only) continue;
       const t0 = new Date(d + "T00:00:00").getTime(), t1 = new Date(nx(d) + "T00:00:00").getTime(), S = segs.filter(s => s.from < t1 && s.to >= t0);
       const D = { d, n: n + 1, wd: WD[new Date(t0).getDay()], in: d === ci, out: d === out, today: d === o.today, rids: S.map(s => s.rid), rows: [], clean: 0, wait: "" };
       (S.length ? S : segs.slice(-1)).forEach(s => {
@@ -94,7 +95,7 @@
     if (r.k === "req") { const q = r.q.r, s = r.q.sheet;
       if (!q) return `${rm}<b>청소 요청</b> <span data-noi18n>${esc(s.from)}~${esc(s.to)}</span> <span class="w">청소표에 적힌 시간</span>`;
       if (q.type === "time") return `${rm}<b>청소 요청</b> <span data-noi18n>${esc(q.window)}</span> · ${esc((q.kinds || ["정비"]).join(" · "))} <span class="w"><span data-noi18n>${hm(q.at)}</span> 적음${who(h, q)}</span>`;
-      return `${rm}<b class="rsno">${q.type === "refuse" ? "손님이 청소 안 함 요청" : "청소 안내에 답 없음"}</b> <span class="w"><span data-noi18n>${hm(q.at)}</span> 적음${who(h, q)}</span>`; }
+      return `${rm}<b class="rsno">${q.type === "refuse" ? q.items ? "청소는 안 함 · 수건 등만 요청" : "손님이 청소 안 함 요청" : "청소 안내에 답 없음"}</b> <span class="w"><span data-noi18n>${hm(q.at)}</span> 적음${who(h, q)}</span>`; }
     if (r.k === "sent") return `${rm}<b>청소 안내 보냄</b> <span data-noi18n>${hm(r.at)}${r.by.via ? " · " + esc(r.by.via) : ""}</span>${who(h, r.by)}`;
     if (r.k === "still") return `${rm}<b class="rsno">방문했는데 손님이 안에 계심</b> <span data-noi18n>${hm(r.at)}</span>${who(h, r.by)}`;
     if (r.k === "undo") return `${rm}<b>청소 완료를 눌렀다가 취소함</b> <span data-noi18n>${hm(r.at)}</span>${who(h, r.by)}`;
@@ -102,6 +103,27 @@
       const nx = d.done ? (m ? `요청 ${hm(d.at)} → <b>전달 ${hm(d.done.at)}</b> (<span data-noi18n>${durT(h, m)}</span>)` : `<b>전달 ${hm(d.done.at)}</b>`) + who(h, d.done) : d.fail ? `요청 ${hm(d.at)} → <span class="warnt">못 드림 ${hm(d.fail.at)}</span>${d.fail.why ? ` · <span data-noi18n>${esc(d.fail.why)}</span>` : ""}${who(h, d.fail)}` : `요청 ${hm(d.at)} · <span class="warnt">${d.go ? "가는 중" : "아직 전달 기록 없음"}</span>`;
       return `${rm}<b data-noi18n>${esc(D.line(d, h.en))}</b> ${nx}${d.done && d.done.partial ? ` <span class="rstag auto">일부만 · <span data-noi18n>${esc(d.done.note || "")}</span></span>` : ""}${d.done && d.done.role === "FO" ? ` <span class="rstag fo">프론트 처리</span>` : ""}${mt ? ` <span class="w">요청한 방법: <span data-noi18n>${esc(mt)}</span></span>` : ""}`; }
     return `${rm}<span data-noi18n>${hm(r.at)}</span> ${r.h}${r.tail || ""}`;
+  }
+  // ---------- 하루 · 여러 방(보관함 「객실 기록」) ----------
+  /* o = { cells:[{ rid, date, doc, req, sheet(청소표 종류), deliv:[], others:[] }], now, wait } → 칸마다 { rid, date, rows, none } — 셈은 위 build와 같은 규칙 */
+  function cells(o) {
+    const sum = { clean: 0, fo: 0, got: 0, gotDone: 0, fm: 0, task: 0, lost: 0, none: [] };
+    const L = o.cells.map(c => {
+      const t0 = new Date(c.date + "T00:00:00").getTime(), nx = OPS.Rooms.addDays(c.date, 1);
+      const V = build({ segs: [{ rid: c.rid, ci: OPS.Rooms.addDays(c.date, -1), out: nx, from: t0, to: new Date(nx + "T00:00:00").getTime() - 1 }], docsOf: () => new Map(c.doc ? [[c.date, c.doc]] : []), reqOf: () => c.req || null, deliv: c.deliv, others: c.others, today: nx, only: c.date });
+      const rows = V.days[0].rows; sum.clean += V.sum.clean; sum.fo += V.sum.fo;
+      rows.forEach(r => { if (r.k === "got") { sum.got++; if (r.d.done) sum.gotDone++; } else if (sum[r.k] != null && r.x) sum[r.k]++; });
+      const none = !!c.sheet && !V.days[0].clean && !V.sum.no; if (none) sum.none.push(c);
+      return { rid: c.rid, date: c.date, rows, none, sheet: c.sheet };
+    });
+    return { L, sum };
+  }
+  const COL = r => { const f = fOf(r); return f === "clean" ? 0 : f === "got" ? 1 : 2; };
+  // 호수마다 한 줄 · 세 칸(청소 · 재실 / 비품 / 시설 · 업무 · 분실물). 휴대폰은 위아래로
+  function cellsHtml(L, h) {
+    const one = r => { const a = h.attr ? h.attr(r) : ""; return `<div ${a || `class="rsr"`} data-rsk="${r.k}">${rowHtml(r, h, false)}</div>`; };
+    return `<div class="rlt" role="table"><div class="rlh" role="row"><span>${h.head}</span><span>청소 · 재실</span><span>비품</span><span>시설 · 업무 · 분실물</span></div>${L.map(c => { const C = [[], [], []]; c.rows.forEach(r => C[COL(r)].push(one(r)));
+      return `<div class="rlr" role="row"><button type="button" class="rlno" data-rlroom="${esc(c.rid)}" data-noi18n>${h.label(c)}</button>${C.map((x, i) => `<div class="rlc${x.length ? "" : " no"}">${x.join("") || (i === 0 && c.none ? `<p class="rsn">청소 기록 없음</p>` : "")}</div>`).join("")}</div>`; }).join("")}</div>`;
   }
   const gotTxt = (g, en) => Object.keys(g).filter(k => g[k]).map(k => OPS.Desk.itemName(k, en) + " " + g[k]).join(" · ");
   function sumHtml(V, en) {
@@ -146,5 +168,5 @@
     }));
     return L.length ? (en ? "Hello. Here is the service record for your stay.\n" : "안녕하세요. 투숙 기간 동안의 서비스 기록을 안내해 드립니다.\n") + L.join("\n") : "";
   }
-  OPS.RoomStay = { linen, cleanOf, build, html, text };
+  OPS.RoomStay = { cells, cellsHtml, fOf, linen, cleanOf, build, html, text };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -24,6 +24,7 @@ body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355
 .hrhead .chips{margin:0;display:flex;gap:4px;flex-wrap:wrap}
 .hrhead .hrfl{margin-left:auto}
 .hrhead .chips button{min-height:32px;padding:0 9px;border:1px solid transparent;border-radius:9px;background:none;color:var(--muted);font-size:13px;cursor:pointer}
+@media(min-width:1100px) and (max-width:1199px){.hrhead .hrfl.hrfl{gap:1px}.hrhead .hrfl.hrfl button{padding:0 5px}}   /* 층 단추가 두 줄로 접혀 도면 높이를 먹지 않게 */
 .hrhead .chips button:hover{background:var(--soft)}
 .hrhead .chips button[aria-pressed=true]{border-color:var(--line);background:var(--seg-on);color:var(--ink);font-weight:600}
 .hrhead .chips em{font-style:normal;font-weight:700;color:var(--ink);margin-left:3px}

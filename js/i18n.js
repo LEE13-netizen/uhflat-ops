@@ -28,7 +28,7 @@
     ["실시간 반영 중", "Live updates on"], ["마지막 변경", "last change"], ["내 저장", "my last save"], ["숙박 상태는 예약표", "stay status from reservation sheet"],
     ["이 기기에만 저장(다른 기기와 공유 안 됨)", "Saved on this device only (not shared)"],
     ["화면에서 아직 안 본 것", ": not seen yet"], ["미확인", "New"], ["부서별 열린 업무", "open tasks by dept"], ["진행 중 불출", "supply request open"],
-    ["업무 있는 객실만", "Rooms with tasks only"], ["호수 검색", "Room no."], ["보기 방식", "View"], ["블록", "Blocks"], ["배치도", "Floor plan"], ["전체 보기", "Show all"],
+    ["업무 있는 객실만", "Rooms with tasks only"], ["호수 검색", "Room no."], ["보기 방식", "View"], ["블록", "Blocks"], ["배치도", "Floor plan"], ["새 배치", "New layout"], ["기존 배치", "Old layout"], ["전체 보기", "Show all"],
     ["해당하는 객실이 없습니다.", "No matching rooms."], ["상태:", "status:"], ["반영", "loaded"],
     ["숙박 상태가 아직 없습니다. 객실판은 그대로 쓰고, 예약표를 올리면 퇴실·입실·연박이 표시됩니다", "No stay status yet. Front uploads the reservation sheet to show check-out / check-in / stay-over"],
     // 야간 기록(2026-12-02)
@@ -101,7 +101,7 @@
     ["수정", "Edit"], ["쓰기", "Write"], ["취소", "Cancel"], ["닫기", "Close"], ["완료", "Done"], ["확인", "OK"], ["긴급", "Urgent"], ["불출", "Supplies"], ["비고", "Note"],
     // ---- 현장 단순 화면 묶음(키핑 일반 직원, 2026-12-06) — js/app.js fsView · 설계 7-7. 단순 화면에 보이는 말은 모두 이 묶음(과 위의 청소 종류 · 요청 종류)에 둔다.
     //      자동 시험 tools/qa/ui-fieldsimple.js가 영문 화면에 한글이 남는지(사전 밖 문장) 확인한다. 사람이 쓴 글(메모 · 이름)은 번역하지 않는다
-    ["근무 끝을 눌렀나요?", "Did you end your shift?"], ["근무 시작", "Start shift"], ["근무 끝", "End shift"], ["근무를 시작합니다.", "starting your shift."], ["(내 담당 방)", "(my rooms)"], ["나중에", "Later"], ["님,", ","],
+    ["← 옆으로 밀면 나머지 방 →", "← Scroll sideways for more rooms →"], ["근무 끝을 눌렀나요?", "Did you end your shift?"], ["근무 시작", "Start shift"], ["근무 끝", "End shift"], ["근무를 시작합니다.", "starting your shift."], ["(내 담당 방)", "(my rooms)"], ["나중에", "Later"], ["님,", ","],
     ["다음: 부서장이 방을 주면 「내 방」에 나옵니다", "Next: rooms your supervisor gives you appear under My rooms"], ["근무 시작을 누르세요", "Tap Start shift"],
     ["맡긴 것 없음", "Nothing sent"], ["손님께 다시 안내", "tell the guest again"], ["다른 부서에 맡기기", "Send to another team"], ["내가 처리할 것", "My to-do"], ["더 거르기", "More filters"],
     ["남은 방", "Left"], ["끝난 방", "Done"], ["배정 대기", "Waiting for rooms"], ["내 방 불러오는 중", "Loading your rooms"], ["잠시만 기다려 주세요", "One moment, please"], ["전체 방 보기", "Show all rooms"], ["전체 방입니다", "— all rooms"], ["근무 동을 골라 주세요", "Choose your building"], ["잘못 골랐으면 [근무 끝]을 누르고 다시 근무 시작을 누르면 됩니다.", "Wrong building? Tap [End shift], then start your shift again."], ["고른 동의 방만 보입니다", "You will see only that building"], ["다른 동에 내 계정으로 배정된 방", "Rooms assigned to you in the other building"], ["부서장에게 이 번호를 알려 주세요", "Tell your team leader these numbers"], ["보기만", "view only"], ["뒤로", "Back"], ["부서장 배정 전입니다", "Your team lead has not assigned rooms yet"], ["부서장 · 하우스맨이 배정하면 여기에 뜹니다", "Your rooms appear here once the team lead or houseman assigns them"], ["배정 안 된 방입니다. 담당은 부서장 · 하우스맨이 정합니다 — 맡아야 하면 커맨드 센터로 요청해 주세요.", "Unassigned room. The team lead or houseman assigns rooms — ask in the Command Center if you should take it."], ["새 내용", "New"], ["새로 배정됨", "Newly assigned"], ["다른 담당으로 바뀜", "Moved to another person"], ["담당 없음으로 바뀜", "Unassigned"], ["배정이 바뀌었습니다", "Your rooms changed"],

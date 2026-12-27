@@ -220,14 +220,8 @@
     $("tabs").innerHTML = shown.filter(t => !t.later).map(t => { const h = t.grp && t.grp !== g0 ? `<p class="tgrp">${esc(t.grp)}</p>` : ""; g0 = t.grp || g0; return h + tabBtn(t).replace(`aria-selected="${t.id === st.tab}"`, `aria-selected="${t.id === curTab}"`); }).join("");
     { const sg = document.querySelector(".wgo[data-tab=\"settings\"]"), n = badge("settings"); if (sg) { let e = sg.querySelector(".tbadge"); if (n && !e) { e = document.createElement("span"); e.className = "tbadge"; sg.appendChild(e); } if (e) { e.textContent = n || ""; e.hidden = !n; } } }   // 설정이 메뉴에서 빠져도(311) 가입 승인 대기 숫자는 내 계정 → 설정 단추에
     if ($("laterTabs")) $("laterTabs").innerHTML = shown.filter(t => t.later).map(tabBtn).join("");
-    // [web] 2026-12-21 시험 운영 리허설 R1: PC(1100px 이상) 왼쪽 메뉴 줄에도 [근무 끝](paintRail) — 전에는 [전체 메뉴] 서랍 안에만 있어 누름 2번 · 못 찾음
-    let dutyOn = null; try { dutyOn = !st.locked && st.store && !OPS.isMgr(st.role) && !fieldSimple() ? myDuty() : null; } catch (e) {}
-    paintRail(shown, curTab, badge, myN, dutyOn);
-    // [web] 2026-12-07 인수인계 정리: 근무 중이면 메뉴 맨 위에 [근무 끝] — 어느 화면에서든 메뉴 → 근무 끝 → 인수인계 창(화면 이동 없음). 단순 화면 · 관리는 제외
-    let sd = $("sideDuty");
-    if (!sd && $("sideMe")) { sd = document.createElement("div"); sd.id = "sideDuty"; sd.className = "sideduty"; $("sideMe").parentNode.insertBefore(sd, $("sideMe").nextSibling); }
-    if (sd) { const on = dutyOn;
-      sd.innerHTML = on ? `<button type="button" class="btn" data-duty="end">⏻ 근무 끝 <small>${esc(on.name)} · ${esc(hm(on.start).split(" ")[1])}부터</small></button>` : ""; sd.hidden = !on; }
+    paintRail(shown, curTab, badge, myN);   // 근무 시작 · 근무 끝은 dutyPaint 한 곳(대표 결정 542 — 전에는 시작 = 위 띠, 끝 = 메뉴 줄 · 서랍)
+    dutyPaint();
   }
 
   // 2026-12-19 결정 367 = 가(시안 v7 남색 판) ②-c: PC 왼쪽 메뉴 줄 — 메인 3개(커맨드 센터 · 운영판 · 보관함)는 늘 보이고, 지금 묶음의 다른 메뉴만 그 아래 작게.
@@ -238,7 +232,7 @@
     "보관함": '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg>',
     "설정": '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>'
   };
-  function paintRail(shown, curTab, badge, myN, duty) {
+  function paintRail(shown, curTab, badge, myN) {
     let rl = $("rail");
     const on = !!(shown && shown.length) && !st.locked && !fieldSimple() && !document.body.classList.contains("gated");
     if (!rl) { if (!on) return; rl = document.createElement("nav"); rl.id = "rail"; rl.className = "rail"; rl.setAttribute("aria-label", "메인 메뉴"); document.body.insertBefore(rl, document.body.firstChild); }
@@ -264,8 +258,8 @@
     rl.innerHTML = `<button type="button" class="rlg" data-home="1" aria-label="홈(커맨드 센터)으로"><b>UHC</b><small>OPERATION</small></button>
       ${items}
       <button type="button" class="rit rmenu" aria-label="전체 메뉴(부서 · 정산 · 준비 중)" aria-controls="side">${'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'}<span>전체 메뉴</span></button>
-      ${duty ? `<button type="button" class="rit rduty" data-duty="end" title="누르면 인수인계 창이 열립니다">${'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8M6.5 6.5a7.5 7.5 0 1 0 11 0"/></svg>'}<span>근무 끝<small>${esc(duty.name)} · ${esc(hm(duty.start).split(" ")[1])}부터</small></span></button>` : ""}
       <span class="rsp"></span>
+      <div class="dutycell" id="dutyRail" role="group" aria-label="내 근무"></div>
       <div class="rst" id="railSt" role="status"><i></i><span></span></div>
       <div class="rck"><b id="railT">--:--</b><small id="railD"></small></div>
       <div class="rme"><span class="av" aria-hidden="true">${esc(String(who).slice(0, 1))}</span><span>${esc(who)}${sub2 ? `<small>${esc(sub2)}</small>` : ""}</span></div>`;
@@ -275,12 +269,12 @@
   // [web] 2026-12-21 대표 결정 421 = 가: 「의견 보내기」 = 메뉴 줄이 보이는 PC는 줄 맨 아래(연결 점 위), 그 밖은 「내 계정 ▾」 안(web/feedback.js place). 단추는 하나
   function fbPlace() {
     const F = window.OPS_FEEDBACK; if (!F || typeof F.place !== "function") return;
-    const rl = $("rail"), b = document.body;
-    const on = !!rl && !rl.hidden && b.classList.contains("hasrail") && innerWidth >= 1100 && !(b.classList.contains("railwide") && innerWidth < 1440) && !b.classList.contains("cc-full") && !b.classList.contains("ctltv");
-    F.place(on ? rl : null);
+    const rl = $("rail");
+    F.place(railSeen() ? rl : null);
   }
+  const railSeen = () => { const rl = $("rail"), b = document.body; return !!rl && !rl.hidden && b.classList.contains("hasrail") && innerWidth >= 1100 && !(b.classList.contains("railwide") && innerWidth < 1440) && !b.classList.contains("cc-full") && !b.classList.contains("ctltv"); };
   OPS.fbPlace = fbPlace;
-  addEventListener("resize", () => fbPlace());
+  addEventListener("resize", () => { fbPlace(); dutyPaint(); });
   function railTick() {
     const rl = $("rail"); if (!rl || rl.hidden) return;
     const d = new Date(), t = $("railT"), dd = $("railD"), cd = $("clockD");
@@ -2539,7 +2533,7 @@
     bar.hidden = !on; ch.hidden = !on || ccMode() === "map";
     if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); bar.innerHTML = ""; if (document.body.classList.contains("cc-full")) ccFullOff(); return; }
     const m = ccMode();
-    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${m === "map" && OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""/* 결정 473: 공지는 채팅 탭 + 띠. 채팅이 없는 「현황판 크게」에서만 단추 */}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${heroMay() && (m === "map" || !fpPhone()) ? `<button type="button" class="herob" data-herob="1" aria-pressed="${mem.get("hero", "") === "1"}" title="정면 도면 + 입체 배치(OWNER만 보임 · 이 기기에만)">새 배치</button>` : ""}${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lgOwnerBar()]));
+    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${m === "map" && OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""/* 결정 473: 공지는 채팅 탭 + 띠. 채팅이 없는 「현황판 크게」에서만 단추 */}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${heroMay() && (m === "map" || !fpPhone()) ? `<button type="button" class="herob" data-herob="1" aria-pressed="${mem.get("hero", "") === "1"}" title="정면 도면 + 입체 배치(OWNER만 보임 · 이 기기에만)">새 배치</button>` : ""}${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : hvBar(), noteBar(), lgOwnerBar()]));
     if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
     try { document.dispatchEvent(new Event("ops:cctabs")); } catch (e) {}
     requestAnimationFrame(ccFit);   // 결정 367: 채팅 탭(오늘 업무 · 알림) 숫자 · 내용 다시
@@ -6226,7 +6220,7 @@
     const off = st.locked || fieldSimple() || fmBandOn(); let P = off ? [] : openProg(); const inProg = new Set(P.map(x => x.k));
     const noP = ccHome() && st.tab !== "center";   // 2026-12-23 결정 473 = 가: 진행 막대(퇴실 · 입실 · 재실)는 커맨드 센터 한 곳. 다른 화면에는 기한 지난 것만 칩으로(아래 — 숨지 않게). 채팅 서버 전(커맨드 센터 없음)은 예전 그대로
     // [web] 2026-12-19 결정 366 = 가: 커맨드 센터에서는 미마감 · 진행 막대 · 근무 시작/인수인계 받기를 한 줄(ccline)로 — 같은 단추 · 숫자 · 누르면 가는 곳 그대로, 자리만
-    const ccL = !st.locked && ccLineOn(), ex = ccL ? [dutyBar(), hvBar()].filter(Boolean).join("") : "";
+    const ccL = !st.locked && ccLineOn(), ex = ccL ? hvBar() : "";   // 근무 시작은 근무 칸(dutyPaint) 한 곳 — 띠에는 인수인계 받기만(542)
     // 진행 막대로 옮긴 것: 퇴실 처리(pre)는 띠에서 뺀다. 입실 준비(o-arrnot)는 긴급(빨강)일 때만 띠에 남긴다
     const L = off ? [] : chatPins().concat(openItems().filter(x => !(inProg.has(x.k) && (noP ? !x.urg : x.k === "pre" || !x.urg))));
     const NP = P.find(x => x.note); if (NP && NP.late) L.push(noteLate(NP));
@@ -8669,6 +8663,10 @@
     if ((+mem.get(k, "") || 0) >= S0 || dutyHidden(S0) || dutyDoneThisShift()) return;
     mem.set(k, String(Date.now()));
     // 2026-11-29 사용자 요청: 이름을 고르지 않고 로그인한 이름 그대로 "근무 시작합니다" 한 화면. 이름을 모를 때(시험 모드 등)만 고르기
+    dutyAskOpen();
+  }
+  function dutyAskOpen() {   // 근무 시작 창(로그인 직후 저절로 · 근무 칸에서 이름이나 동을 골라야 할 때)
+    if ($("dlg").open) return;
     const me = dutyMe();
     $("dlgBody").innerHTML = me && me.name ? `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>근무 시작</h3>
       <div class="dstart"><span class="dc dc-${esc(st.role)}">${icon(st.role, 18)}${esc(OPS.deptName(st.role))}</span><p><b data-noi18n>${esc(me.name)}</b>님,<br>근무를 시작합니다.</p><span class="dtime">${esc(hm(Date.now()).split(" ")[1])}</span></div>
@@ -8693,23 +8691,36 @@
   document.addEventListener("toggle", e => { if (e.target && e.target.classList && e.target.classList.contains("hubmore")) st.hubMore = e.target.open; }, true);   // [더 거르기]를 연 채로 두면 다시 그려도 열려 있다(이 화면을 쓰는 동안)
   function barSum(L) { const a = L.filter(Boolean); return st.tab === "work" && a.length > 1 ? `<div class="barsum">${a.join("")}</div>` : a.join(""); }
   function dutyHidden(S0) { return (+mem.get("dutyHide", "") || 0) >= S0; }   // 근무 시작 알림을 이 근무에서 닫았는가(닫은 시각 ≥ 이번 근무 시작 · 예전 값 = 근무 시작 시각도 맞음)
-  function dutyBar() {
-    if (st.locked || OPS.isMgr(st.role) || st.tab === "shift" || !st.store) return "";
-    if (myDuty()) return "";
-    const must = bScoped() && !workB();   // 근무 건물이 있는 직원은 건물을 고를 때까지 닫지 못한다
-    if (!must && dutyHidden(shiftStart())) return "";
-    if (!dutyReady()) return "";   // B3: 근무 기록을 받기 전에는 "근무 시작 전입니다 [근무 시작]"을 그리지 않는다
-    const me = dutyMe();
-    return `<div class="dutybar"><span>근무 시작 전입니다${me ? ` (${esc(me.name)})` : ""}.${must ? " 근무 건물을 고르면 그 건물 화면만 보입니다." : ""}</span>${me ? dutyStartBtns("sm") : `<button type="button" class="btn sm main" data-tab="shift">근무 시작(이름 고르기)</button>`}${must ? "" : `<button type="button" class="lnk" data-duty="hide">닫기</button>`}</div>`;
+  // [web] 2026-12-27 대표 결정 542(원문 "542 가 의견 위 한 곳"): 근무 시작 · 근무 끝 = 근무 칸 한 곳. 늘 보임.
+  //   왼쪽 메뉴 줄이 보이는 PC = 「의견」 바로 위(#dutyRail) · 그 밖(휴대폰 · 접힌 폭 · F1 전체 화면) = 화면 위 한 줄(#dutyRow). 둘 가운데 하나만 그린다.
+  //   근무 전 = [근무 시작] / 근무 중 = 초록 점 · 시작 시각 · [근무 끝] / 시작 10시간 뒤 = 노랑 "근무 끝을 눌렀나요?"(14시간 자동 끝은 그대로 · 표시만, 기록은 고치지 않음)
+  //   관리 부서 화면은 예전처럼 없음(근무 인원에 세지 않음) · 단순 화면(룸메이드 · 시설)은 그 화면 자기 단추 그대로
+  const DUTY_LATE = 10 * 3600000;
+  function dutyCell() {
+    if (st.locked || OPS.isMgr(st.role) || !st.store || fieldSimple() || document.body.classList.contains("gated")) return null;
+    const at = t => esc(hm(t).split(" ")[1]), box = (ds, txt, sub, btn) => ({ ds, h: `<span class="dcst"><i aria-hidden="true"></i><span><b>${txt}</b>${sub ? `<small>${sub}</small>` : ""}</span></span>${btn || ""}` });
+    const on = myDuty(); if (on) { const late = Date.now() - on.start >= DUTY_LATE;
+      return box(late ? "late" : "on", late ? "근무 끝을 눌렀나요?" : "근무 중", `<span data-noi18n>${at(on.start)}</span>부터${OPS.Auth && OPS.Auth.kind === "personal" ? "" : ` <span data-noi18n>· ${esc(on.name)}</span>`}`, `<button type="button" class="btn${late ? " main" : ""}" data-duty="end" title="누르면 인수인계 창이 열립니다">근무 끝</button>`); }
+    if (!dutyReady()) return box("wait", "근무 기록 확인 중", "");   // B3: 근무 중인지 모를 때는 [근무 시작]을 그리지 않는다
+    if (bNeedPick() && st.tab !== "settings" && st.tab !== "shift") return box("off", "근무 전", "동을 골라 주세요");   // 화면 가운데 동 고르기(bGateView)가 근무 시작이라 단추를 두 번 두지 않는다
+    const me = dutyMe(), ab = hkAutoB(), pick = !me || (!ab && multiB() && !allB() && !homeB());   // 이름 · 동을 골라야 하면 근무 시작 창으로
+    return box("off", "근무 전", "", `<button type="button" class="btn main" ${pick ? `data-duty="ask"` : `data-duty="start"${ab || homeB() ? ` data-dutyb="${esc(ab || homeB())}"` : ""}`}>근무 시작</button>`);
   }
+  function dutyPaint() {
+    let row = $("dutyRow"); const m = $("ccWrap") && $("ccWrap").parentNode;
+    if (!row && m) { row = document.createElement("div"); row.id = "dutyRow"; row.className = "dutycell"; row.setAttribute("role", "group"); row.setAttribute("aria-label", "내 근무"); m.insertBefore(row, m.firstChild); }
+    const c = dutyCell(), inRail = railSeen();
+    [[$("dutyRail"), inRail], [row, !inRail]].forEach(([e, use]) => { if (!e) return; const x = use && c; e.hidden = !x; const h = x ? c.h : "", k = x ? c.ds + h : ""; if (e._k !== k) { e._k = k; e.dataset.ds = x ? c.ds : ""; e.innerHTML = h; } });
+  }
+  setInterval(() => { if (!document.hidden) dutyPaint(); }, 60000);   // 10시간 · 14시간이 지나는 때(다른 그리기가 없어도)
   document.addEventListener("click", async e => {
     const b = e.target.closest("[data-duty]"); const be = e.target.closest("[data-dutyend]");
     if (be) { const sp = onDuty().find(x => x.key === be.dataset.dutyend); if (sp && confirm(`${sp.name} 근무를 끝낼까요?`)) await dutyMark("end", { personal: sp.key.startsWith("u:"), uid: sp.uid, name: sp.name, dept: sp.dept }); render(); return; }
     if (!b) return;
     const a = b.dataset.duty;
-    if (a === "hide") { mem.set("dutyHide", String(Date.now())); render(); return; }   // B2와 같이 닫은 시각으로(설정을 받아 근무 시작 시각이 바뀌어도 이 근무 안이면 닫힌 그대로)
+    if (a === "ask") { dutyAskOpen(); return; }
     if (a === "start") {
-      const sel = $("dutyName");
+      const sel = (b.closest("#dlg, #view") || document).querySelector("#dutyName");   // 근무 시작 창과 인수인계 기록 화면에 이름 칸이 함께 있을 때 누른 쪽 것을 읽음
       if (sel) { let v = sel.value; if (v === "__new") v = (prompt("이름") || "").trim().slice(0, 20); if (!v) { flash("이름을 골라 주십시오."); return; } mem.set("dutyMe:" + st.role, v); }
       const bb = b.dataset.dutyb || "";
       const started = await dutyMark("start", null, bb); if (started && bb) setWorkB(bb);
@@ -10938,7 +10949,7 @@
     const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
     const cc = !fsOn && st.tab === "center" && chatOn();
     ccPaint(cc, bGate);
-    if (!(cc && !bGate && heroOn() && heroTry($("view")))) $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + (st.tab === "svc" && !bGate ? asgEntry() : "") + back + (bGate ? bGateView() : (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([dutyBar(), hvBar(), noteBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    if (!(cc && !bGate && heroOn() && heroTry($("view")))) $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + (st.tab === "svc" && !bGate ? asgEntry() : "") + back + (bGate ? bGateView() : (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([hvBar(), noteBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     fitBar(fsOn ? $("view").querySelector(".fsbar") : null);
     ctFit();
     // [web] 2026-12-17 흐름 명확화 1: "이 화면 · 지금 할 일" 줄은 작업대 맨 위(제목 줄 바로 아래, 띠들보다 위)로 — 띠는 hubView보다 먼저 그려지므로 그린 뒤 옮긴다

@@ -1887,9 +1887,6 @@ body.ctltv .ctl-st.bband .bb-nums{display:none}
   .hvto b{font-size:16px}
   .dlg .hvf .dacts .btn.main{width:100%}
 }
-.sideduty{margin:0 0 12px}
-.sideduty .btn{width:100%;min-height:48px;justify-content:center;gap:8px;font-weight:700}
-.sideduty .btn small{font-weight:500;font-size:13px;color:var(--muted)}
 
 /* 2026-12-07 재실 안내 발송(프론트): 첫 화면 줄 · 청소·재실 카드 */
 /* 근무 시작 줄(.dutybar)과 같은 모양이지만 다른 줄이다 — 이름을 따로 둔다(근무 시작 줄을 찾는 코드 · 시험과 섞이지 않게) */

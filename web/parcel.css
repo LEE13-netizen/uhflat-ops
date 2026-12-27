@@ -1,0 +1,26 @@
+/* [web] 2026-12-27 택배 보관 장부(web/parcel.js). 색 · 모서리는 tokens.css 값만 */
+.pc2{display:grid;gap:22px}.pccard h3{margin:0 0 10px;font-size:17px}.pccard .w,.pcroom .w{color:var(--muted);font-size:14px;margin:6px 0}
+@media(min-width:1000px){.pc2{grid-template-columns:minmax(320px,2fr) 3fr;align-items:start;gap:32px}}
+.pcform .f{display:block;margin:0 0 8px}.pcform .f input,.pclist>.f input,.pclk input{width:100%;font-size:17px;min-height:48px}
+.pcc{display:grid;gap:8px;margin:8px 0}
+.pcb{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;text-align:left;width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;cursor:pointer}
+.pcb span{color:var(--muted);font-size:14.5px}.pcb:hover{background:var(--soft)}.pcb[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.pcwho{background:var(--soft);border-radius:12px;padding:12px 14px;margin:8px 0;font-size:16px;line-height:1.5}.pcwho .lnk{min-height:44px;margin-left:8px}.pcask{margin:4px 0;font-weight:600}
+.pclb{margin:12px 0 6px;color:var(--muted);font-size:14.5px}
+.pcsave{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 8px}.pcsave .btn{min-height:50px;display:flex;align-items:center;justify-content:center;text-align:center;margin:0}
+.pcsave .dis{opacity:.5;pointer-events:none}
+.pccard label.btn,.pcroom label.btn{position:relative;overflow:hidden;cursor:pointer}.pccard label.btn input,.pcroom label.btn input{position:absolute;inset:0;opacity:0;font-size:0;cursor:pointer}
+.pccard label.btn:focus-within,.pcroom label.btn:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.pcmsg{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:15px;line-height:1.5}.pcmsg.ok{background:var(--ok-bg);color:var(--ok)}.pcmsg.hot{background:var(--hot-bg);color:var(--hot)}.pcmsg .btn{margin-left:6px}
+.pcg{border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px;background:var(--card)}.pcg.hot{border-color:var(--hot)}.pcg.warn{border-color:var(--warn)}
+.pch{display:flex;justify-content:space-between;align-items:center;gap:10px}.pch>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}.pch>.btn{flex:none;min-height:48px;min-width:96px;margin:0}
+.pcno{font:inherit;font-size:21px;font-weight:700;color:var(--ink);background:none;border:0;padding:0;min-height:44px;text-align:left;overflow-wrap:anywhere}button.pcno{cursor:pointer}
+.pccard .btn.sm,.pcroom .btn.sm{min-height:44px}
+.pcg .chip.hot{background:var(--hot-bg);color:var(--hot);border-color:var(--hot-line)}.pcg .chip.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+.pcl{margin:4px 0;font-size:15px}.pcit{padding:8px 0 0}.pcit+.pcit{border-top:1px solid var(--line);margin-top:10px}.pcit p{margin:0 0 6px;font-size:15px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}.pcit .pcmsg.hot{color:var(--hot)}
+.pcit .pcmaybe{color:var(--ink);background:var(--soft);border-radius:10px;padding:8px 12px}
+.pca,.pcmore{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pcmore{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}.pca .btn,.pcmore .btn,.pcd .btn,.pcroom>.btn{min-height:44px;margin:0;display:inline-flex;align-items:center}.pclk{flex-basis:100%;display:grid;gap:8px}
+.pcph{display:block;max-width:100%;max-height:70vh;border-radius:10px;margin:0 0 8px}
+.pcd{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.pcd p{margin:2px 0 0;color:var(--muted);font-size:14.5px}
+.pclist>.f{margin:0 0 16px}.pcroom{margin:12px 0}.pcroom h4{border-top:0;padding-top:0;margin-top:0}
+.pccard{scroll-margin-top:calc(var(--stk,56px) + 8px)}#pcMsgL{position:sticky;bottom:16px;z-index:5}#pcMsgL .pcmsg.ok{background:linear-gradient(var(--ok-bg),var(--ok-bg)),var(--card)}#pcMsgL .pcmsg.hot{background:linear-gradient(var(--hot-bg),var(--hot-bg)),var(--card)}#pcMsgL .pcmsg{box-shadow:0 6px 24px rgba(0,0,0,.28);margin:10px 0 0}@media(max-width:999px){#pcMsgL{bottom:84px}}

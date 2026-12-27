@@ -2706,4 +2706,4 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 .rsvd .rsvt[data-k=stop] b{color:var(--hot)}.rsvd .rsvt[data-k=hold] b,.rsvd .rsvt[data-k=chk] b{color:var(--warn)}
 .rsvd .sub{margin:0 0 6px;font-size:14.5px;line-height:1.5;color:var(--ink)}.rsvd .rsvs{margin:0 0 14px;padding-left:20px;font-size:14.5px;line-height:1.7}
 /* 단순 화면 맨 위 구석: 버전 옆 글자 */
-.fsverl .fsresv{font-size:11px}.fsresv[data-k=stop]{color:var(--hot)}.fsresv[data-k=hold],.fsresv[data-k=chk]{color:var(--warn)}
+.fsverl{white-space:nowrap;height:12px}.fsverl .fsresv{font-size:11px;line-height:12px;vertical-align:top}.fsresv[data-k=stop]{color:var(--hot)}.fsresv[data-k=hold],.fsresv[data-k=chk]{color:var(--warn)}

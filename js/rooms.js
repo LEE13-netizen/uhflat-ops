@@ -12,7 +12,7 @@
   const VENDOR = (typeof document !== "undefined" && document.currentScript && document.currentScript.src) ? new URL("../web/vendor/", document.currentScript.src).href : "web/vendor/";
   const LIB = {
     xlsx: ["XLSX", VENDOR + "xlsx-0.20.3.full.min.js?v=dev", "sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"],   // 결정 305(2026-12-18): SheetJS 0.20.3(cdn.sheetjs.com 원본, Apache-2.0)을 저장소 web/vendor에 둠 — 0.18.5의 알려진 취약점(조작된 파일) 때문
-    jszip: ["JSZip", "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js", "sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG"],
+    jszip: ["JSZip", VENDOR + "jszip-3.10.1.min.js?v=dev", "sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG"],   // 2026-12-28: jsDelivr에서 못 받으면 숨긴 행을 못 읽어, 같은 판 원본(npm, MIT)을 저장소에 둠
     forge: ["forge", "https://cdn.jsdelivr.net/npm/node-forge@1.4.0/dist/forge.min.js", "sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq"]
   };
 

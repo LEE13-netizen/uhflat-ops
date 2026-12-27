@@ -84,7 +84,7 @@
   const num = (k, h, v) => ({ k, h, v, num: true }), R = n => (n == null ? "" : Math.round(n));
   function csvTable(list, unit, label) {
     const s = sum(list), L = G.SettleLedger;
-    return { cols: [{ k: "ch", h: "플랫폼" }, num("n", unit === "박" ? "박수" : "예약", x => x.n), num("s", "예약표", x => R(x.s)), num("l", "대조 못 함", x => R(x.l)), num("j", "나눠 적음 · 칸 색 다름", x => R(x.j)), num("c", "대조한 예약표", x => R(x.c)), num("p", "플랫폼 파일", x => R(x.p)), num("d", "차이", x => R(x.d)), { k: "st", h: "상태" }],
+    return { cols: [{ k: "ch", h: "플랫폼", v: a => G.SettleLedger.label(a.ch) }, num("n", unit === "박" ? "박수" : "예약", x => x.n), num("s", "예약표", x => R(x.s)), num("l", "대조 못 함", x => R(x.l)), num("j", "나눠 적음 · 칸 색 다름", x => R(x.j)), num("c", "대조한 예약표", x => R(x.c)), num("p", "플랫폼 파일", x => R(x.p)), num("d", "차이", x => R(x.d)), { k: "st", h: "상태" }],
       rows: list.map(a => ({ ch: a.ch, n: a.n_all, s: a.sheet, l: a.lackS || 0, j: a.adj || 0, c: a.file ? cmp(a) : null, p: a.file ? plat(a) : null, d: a.diff, st: L.stateText(a).replace(/^[✓⚠] /, "") })).concat([{ ch: label || "합계", n: s.n, s: s.sheet, l: s.lack, j: s.adj, c: s.file ? s.cmp : null, p: s.file ? s.plat : null, d: s.file ? s.diff : null, st: "" }]) };
   }
   G.SettleFlat = { isLack, isAdj, isColor, split, cmp, plat, sum, groups, kindNo, nText, reset, isOpen, wrap, tgl, fold, openBad, files, notes, csvTable, num };

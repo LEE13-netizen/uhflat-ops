@@ -62,8 +62,8 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   // ⑦~⑩ 2026-12-14 대표 결정 239(최신 예약표만): 판 위 "마지막 반영 n분 전" · 멈춤 경고 맨 위(프론트 · 관리 · OWNER) · 객실 변경 · 예약 추가 = 예약표 안내
   const go = async t => { await p.evaluate(t => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector(`[data-tab="${t}"]`); if (e) e.click(); }, t); await p.waitForTimeout(600); };
   await fake({ last_ok_at: iso(await now() - 7 * 60000), fail_streak: 0, rooms_changed: 2 }); await go('board');
-  const age = await p.evaluate(() => { const e = document.querySelector('#view .resvage'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
-  rec('⑦ 정상 · 판: "예약표는 24시간 자동으로 읽습니다 · 마지막 반영 n분 전(시각) · 고치면 보통 15분, 늦으면 25분쯤" 한 줄', /예약표는 24시간 자동으로 읽습니다 · 마지막 반영 \d+분 전\(.*\d\d:\d\d\)/.test(age) && /예약표를 고치면 보통 15분, 늦으면 25분쯤/.test(age), age);
+  const age = await p.evaluate(() => { const e = document.getElementById('resvBtn'); return e.textContent + ' | ' + e.title; });   // 2026-12-27 지시 543: 판 위 줄 → 머리줄 칩
+  rec('⑦ 정상: 머리줄 칩 "예약표 n분 전" · 마지막 반영 시각 · 24시간 자동 · 고치면 보통 15분, 늦으면 25분쯤', /^예약표 \d+분 전 \| 마지막 반영 .*\d\d:\d\d · 24시간 자동으로 읽음/.test(age) && /예약표를 고치면 보통 15분, 늦으면 25분쯤/.test(age), age);
   { const src = (await (await fetch('http://127.0.0.1:8765/js/app.js')).text()).split('\n').filter(l => !/^\s*\/\//.test(l)), raw = src.filter(l => /\d+분 (안에|뒤에?) (OPS|반영|다시 읽|새 방)/.test(l)); rec('⑦-2 예약표 반영 시간 글은 상수 한 곳(RESV_WAIT · RESV_IN)뿐 — 화면 글에 분 숫자를 직접 쓴 곳 0', raw.length === 0 && src.filter(l => /\$\{RESV_(IN|WAIT|LATE)\}/.test(l)).length >= 9, raw.join('\n').slice(0, 300)); }
   // 해 넘김(2026-12-23): 반영은 되고 있어도 확인할 것이 있으면 맨 위 한 줄 · 없으면 "2026년 예약표 기준"만
   const yr = async v => { await p.evaluate(async v => { const S = window.OPS.Store, c = (await S.get('stayIndex', 'main')) || {}; await S.set('stayIndex', 'main', Object.assign({}, c, { yr: v })); }, v); await p.waitForTimeout(400); };
@@ -75,7 +75,8 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   rec('⑦-4 해 넘김 알림 + 손님만 실패: 둘 다 보임 · 멈춤 경고일 때는 멈춤 줄만', y3.yr === 1 && y3.g === 1 && y4.stop && y4.g === 0, JSON.stringify([y3, y4]));
   await fake({ last_ok_at: iso(await now()), fail_streak: 0 });
   await yr({ src: 2025, warn: [] }); await go('board');
-  const y2 = await p.evaluate(() => ({ a: (document.querySelector('#view .resvage') || {}).textContent || '', n: document.querySelectorAll('#view .resvyr').length }));
+  await p.click('#resvBtn'); await p.waitForTimeout(150);
+  const y2 = await p.evaluate(() => { const d = document.getElementById('dlg'), a = d.textContent; d.close(); return { a,  n: document.querySelectorAll('#view .resvyr').length }; });
   rec('⑦-3 확인할 것이 없으면 경고 없이 "2025년 예약표 기준"', /2025년 예약표 기준/.test(y2.a) && y2.n === 0, JSON.stringify(y2));
   await yr(null);
   await fake({ last_ok_at: iso(await now() - 40 * 60000), fail_streak: 0 }); await go('work');
@@ -83,8 +84,8 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   rec('⑧ 멈춤 · 관리자 · 다른 메뉴(처리 대기): 화면 맨 위 큰 경고(16px 이상)', /예약표 자동 반영 멈춤/.test(top.t) && top.first && top.fs >= 16, JSON.stringify(top));
   await go('board');
   const dupN = await p.evaluate(() => [...document.querySelectorAll('#view .stale')].filter(e => /자동 반영 멈춤/.test(e.textContent)).length);
-  const noAge = await p.evaluate(() => !document.querySelector('#view .resvage'));
-  rec('⑧-2 판에서는 멈춤 경고 한 번만(맨 위) · "n분 전" 줄 없음', dupN === 1 && noAge, `멈춤 줄 ${dupN} · n분 전 없음 ${noAge}`);
+  const noAge = await p.evaluate(() => !/예약표[^·]{0,20}\d+분 전/.test(document.getElementById('view').textContent) && document.getElementById('resvChip').dataset.k === 'stop');
+  rec('⑧-2 판에서는 멈춤 경고 한 번만(맨 위) · 판 안에 "n분 전" 줄 없음 · 칩도 멈춤', dupN === 1 && noAge, `멈춤 줄 ${dupN} · n분 전 없음 ${noAge}`);
   await go('work');
   await p.evaluate(() => { document.querySelectorAll('details[data-fold]').forEach(d => d.open = true); }); await p.waitForTimeout(300);
   const fo = await p.evaluate(() => ({ note: [...document.querySelectorAll('#view .resvonly')].map(e => e.textContent.trim()), rc: !!document.querySelector('[data-rc="save"]') }));

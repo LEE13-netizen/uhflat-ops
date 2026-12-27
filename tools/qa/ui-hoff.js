@@ -41,7 +41,7 @@ async function night(ctx, { staff, uid, plus = 0, role = 'fo', name }) {   // na
   await p.goto(URL + '#' + role); await p.waitForTimeout(800); await pickRole(p, role === 'hk' ? '키핑' : '프론트'); await p.waitForTimeout(600);
   p.__log = log; return p;
 }
-const startB = async (p, b) => { let x = p.locator(`#dlg[open] [data-dutyb="${b}"], #dlg[open] [data-workb="${b}"]`).first(); if (!(await x.count())) x = p.locator(`.bgate [data-dutyb="${b}"], .dutybar [data-dutyb="${b}"]`).first(); if (await x.count()) { await x.click(); await p.waitForTimeout(700); } };   // 근무 시작 창이 이미 한 번 뜬 기기(같은 기기의 다른 근무자)면 화면의 단추
+const startB = async (p, b) => { let x = p.locator(`#dlg[open] [data-dutyb="${b}"], #dlg[open] [data-workb="${b}"]`).first(); if (!(await x.count())) x = p.locator(`.bgate [data-dutyb="${b}"], .dutycell [data-dutyb="${b}"]`).first(); if (await x.count()) { await x.click(); await p.waitForTimeout(700); } };   // 근무 시작 창이 이미 한 번 뜬 기기(같은 기기의 다른 근무자)면 화면의 단추
 const closeDlg = p => p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 (async () => {
   const b = await chromium.launch();

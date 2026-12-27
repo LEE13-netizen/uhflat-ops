@@ -11,8 +11,8 @@ const pickRole = async (page, name) => { const k = page.locator('#lock button:vi
 const hvEnd = async pg => { if (await pg.locator('#dlg[open] #hvForm').count()) { if (await pg.locator('#hvWhy').count()) await pg.fill('#hvWhy', '시험: 다음 근무에서 이어서'); await pg.click('#hvForm button[type=submit]'); await pg.waitForTimeout(600); } };
 const dlg = page => page.evaluate(() => { const d = document.getElementById('dlg'); return d.open ? { text: d.textContent.replace(/\s+/g, ' '), start: [...d.querySelectorAll('[data-dutyb]')].map(e => e.dataset.dutyb + ':' + e.textContent.trim()), one: d.querySelectorAll('[data-duty="start"]:not([data-dutyb])').length, workb: [...d.querySelectorAll('[data-workb]')].map(e => e.dataset.workb) } : null; });
 const ui = page => page.evaluate(() => ({ chips: document.querySelectorAll('[data-rb],[data-svcb],[data-pb]').length, bw: [...document.querySelectorAll('.bwork')].map(e => e.textContent.trim()),
-  rows: [...document.querySelectorAll('.nextc .nx-no, .nextc .nq-no')].map(e => e.textContent.trim()).filter(x => /^(본관|신관)/.test(x)), bar: !!document.querySelector('.dutybar'), barHide: !!document.querySelector('.dutybar [data-duty="hide"]'), barB: [...document.querySelectorAll('.dutybar [data-dutyb]')].map(e => e.dataset.dutyb),
-  barOne: document.querySelectorAll('.dutybar [data-duty="start"]:not([data-dutyb])').length, gate: !!document.querySelector('.bgate'), gateB: [...document.querySelectorAll('.bgate [data-dutyb]')].map(e => e.dataset.dutyb), gateW: [...document.querySelectorAll('.bgate [data-workb]')].map(e => e.dataset.workb),
+  rows: [...document.querySelectorAll('.nextc .nx-no, .nextc .nq-no')].map(e => e.textContent.trim()).filter(x => /^(본관|신관)/.test(x)), bar: !!document.querySelector('.dutycell[data-ds="off"]'), barHide: !!document.querySelector('[data-duty="hide"]'), barB: [...document.querySelectorAll('.dutycell [data-dutyb]')].map(e => e.dataset.dutyb),
+  barAny: document.querySelectorAll('.dutycell button').length, barOne: document.querySelectorAll('.dutycell [data-duty="start"]:not([data-dutyb])').length, gate: !!document.querySelector('.bgate'), gateB: [...document.querySelectorAll('.bgate [data-dutyb]')].map(e => e.dataset.dutyb), gateW: [...document.querySelectorAll('.bgate [data-workb]')].map(e => e.dataset.workb),
   rt: [...new Set([...document.querySelectorAll('.rt[data-room]')].map(e => e.dataset.room.split('-')[0]))].sort().join(','), rb: [...new Set([...document.querySelectorAll('[data-rb][aria-pressed="true"]')].map(e => e.dataset.rb))].join(','),
   list: document.querySelectorAll('.rt[data-room], .nextc, .svcrow, [data-svcrow], .list .row').length }));
 const duty = page => page.evaluate(() => { const o = JSON.parse(localStorage.getItem('opsFrame:v1:duty') || '{}'); return Object.values(o).sort((a, b) => a.at - b.at).map(e => e.type + ':' + (e.b || '')); });
@@ -48,7 +48,7 @@ const alertOf = page => page.evaluate(() => { const a = document.getElementById(
     const d0 = await dlg(page);
     rec('프론트 직원 · 근무 시작 창: "근무 시작" 단추 하나 · 본관/신관 단추 없음', d0 && d0.one === 1 && !d0.start.length, d0 ? `근무 시작 ${d0.one} · 동 단추 ${d0.start.length}` : '창 없음');
     const u0 = await ui(page);
-    rec('프론트 직원 · 시작 전: 화면이 막히지 않음(안내 카드 없음) · 근무 시작 줄에 동 단추 없음 · 닫기 있음 · 보는 동 = 전체', !u0.gate && u0.bar && u0.barHide && !u0.barB.length && u0.barOne === 1 && u0.rb === 'all' && !u0.bw.length, `안내 ${u0.gate} · 줄 ${u0.bar} 닫기 ${u0.barHide} · 동 단추 ${u0.barB.length} · 보는 동 ${u0.rb}`);
+    rec('프론트 직원 · 시작 전: 화면이 막히지 않음(안내 카드 없음) · 근무 칸에 동 단추 없음 · 늘 보임(닫기 없음, 결정 542) · 보는 동 = 전체', !u0.gate && u0.bar && !u0.barHide && !u0.barB.length && u0.barOne === 1 && u0.rb === 'all' && !u0.bw.length, `안내 ${u0.gate} · 줄 ${u0.bar} 닫기 ${u0.barHide} · 동 단추 ${u0.barB.length} · 보는 동 ${u0.rb}`);
     await page.locator('#dlg [data-duty="start"]').click(); await page.waitForTimeout(700);
     const u1 = await ui(page), d1 = await duty(page);
     rec('근무 시작 → 창 닫힘 · 근무 기록에 동 없음 · 다음 할 일에 본관 · 신관 모두 · 줄마다 동 이름 · 다른 동 알림 없음',
@@ -98,8 +98,8 @@ const alertOf = page => page.evaluate(() => { const a = document.getElementById(
     rec('키핑 직원 · 근무 시작 창: "본관 근무 시작" · "신관 근무 시작" 두 단추', d0 && d0.start.join(',') === 'main:본관 근무 시작,annex:신관 근무 시작' && !d0.one, d0 ? d0.start.join(' / ') : '창 없음');
     await page.locator('#dlg [data-dutyask="later"]').click(); await page.waitForTimeout(400);   // "나중에" — 고르지 않고 닫아도 목록은 나오지 않아야 한다
     const pre = {};
-    for (const t of ['board', 'svc', 'work']) { await go(page, t); const x = await ui(page); pre[t] = (x.gate ? '안내' : '없음') + '/' + x.gateB.join('+') + '/목록 ' + x.list + '/칩 ' + x.chips + '/줄 ' + (x.bar ? 1 : 0); }
-    rec('키핑 직원 · 고르기 전: 현황판·청소·재실·처리 대기 모두 "근무 동을 골라 주세요"만 · 목록 0 · 동 단추 0 · 근무 시작 줄을 겹쳐 보이지 않음', Object.values(pre).every(v => v === '안내/main+annex/목록 0/칩 0/줄 0'), JSON.stringify(pre));
+    for (const t of ['board', 'svc', 'work']) { await go(page, t); const x = await ui(page); pre[t] = (x.gate ? '안내' : '없음') + '/' + x.gateB.join('+') + '/목록 ' + x.list + '/칩 ' + x.chips + '/근무 칸 단추 ' + x.barAny; }
+    rec('키핑 직원 · 고르기 전: 현황판·청소·재실·처리 대기 모두 "근무 동을 골라 주세요"만 · 목록 0 · 동 단추 0 · 근무 시작 단추를 근무 칸에 겹쳐 보이지 않음', Object.values(pre).every(v => v === '안내/main+annex/목록 0/칩 0/근무 칸 단추 0'), JSON.stringify(pre));
     // 고르기 전에는 긴급 줄 · 다른 부서에서 온 줄도 보이지 않는다(프론트가 키핑으로 보낸 본관 긴급 1건)
     await page.evaluate(async () => { window.__guardRole = 'FO'; try { await OPS.Core.createTask({ kind: 'request', title: '본관 긴급 수건', room: '', building: 'main', toDept: 'HK', priority: '긴급' }, { name: '프론트A', uid: '', role: 'FO' }); } finally { window.__guardRole = ''; } });
     await page.waitForTimeout(700);

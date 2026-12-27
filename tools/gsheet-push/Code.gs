@@ -25,6 +25,10 @@ var SETTLE_URLS = {   // 정산 연동(결정 270, DB 규칙 0072) — 예약표
   staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-settle',
   prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-settle'
 };
+var PAPA_URLS = {   // PAPA 밴 예약(결정 545, DB 규칙 0109) — 07~23시 1시간마다, 시트가 바뀌었을 때만
+  staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-papa',
+  prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-papa'
+};
 var P = PropertiesService.getScriptProperties();
 
 // ---- 대표가 누르는 함수 ----
@@ -463,10 +467,11 @@ function csFile_(f, day) {
   });
 }
 function status() {
-  console.log('지난 24시간 실행 시간: ' + [['clean', '청소표'], ['resv', '예약표'], ['settle', '정산'], ['cs', '청소 정산'], ['fill', '채우기']].map(function (x) { return x[1] + ' ' + (Math.round(use24_(x[0]) * 10) / 10) + '분'; }).join(' · ') + ' · 합계 ' + (Math.round(use24_() * 10) / 10) + '분(한도 ' + CAP_MIN + '분, 구글 90분) · 예약표 읽기 간격 지금 ' + Math.round(resvGap_()) + '분 · 한 번 읽기 ' + Math.round(+(P.getProperty('RESV_ONE') || 0) / 1000) + '초');
+  console.log('지난 24시간 실행 시간: ' + [['clean', '청소표'], ['resv', '예약표'], ['settle', '정산'], ['cs', '청소 정산'], ['papa', 'PAPA'], ['fill', '채우기']].map(function (x) { return x[1] + ' ' + (Math.round(use24_(x[0]) * 10) / 10) + '분'; }).join(' · ') + ' · 합계 ' + (Math.round(use24_() * 10) / 10) + '분(한도 ' + CAP_MIN + '분, 구글 90분) · 예약표 읽기 간격 지금 ' + Math.round(resvGap_()) + '분 · 한 번 읽기 ' + Math.round(+(P.getProperty('RESV_ONE') || 0) / 1000) + '초');
   if (P.getProperty('SETTLE_LAST')) console.log('정산(' + (P.getProperty('SETTLE_TARGETS') || 'staging') + '): ' + P.getProperty('SETTLE_LAST'));
   if (P.getProperty('SETTLE_YEAR_LAST')) console.log('지난 달 채우기: ' + P.getProperty('SETTLE_YEAR_LAST'));
   if (P.getProperty('CS_LAST')) console.log('청소 정산: ' + P.getProperty('CS_LAST'));
+  console.log('PAPA(' + (papaTo_().join(',') || '꺼짐') + '): ' + (P.getProperty('PAPA_LAST') || '-'));
   var rm = JSON.parse(P.getProperty('RESV_MS') || '[]');
   if (rm.length) console.log('예약표(' + (P.getProperty('RESV_TARGETS') || 'staging') + '): 최근 ' + rm.length + '번 평균 ' + Math.round(rm.reduce(function (a, b) { return a + b; }, 0) / rm.length) + 'ms · 최대 ' + Math.max.apply(null, rm) + 'ms · 마지막 ' + (P.getProperty('RESV_LAST') || '-'));
   var ms = JSON.parse(P.getProperty('RUN_MS') || '[]');
@@ -593,6 +598,70 @@ function ledUndo() {
   console.log('장부 되돌리기 ' + date + ': ' + (r.code === 'ok' ? '' : '멈춤 ' + r.code + ' · ') + '비움 ' + (r.cleared || []).length + ' / 우리가 채운 칸 ' + Object.keys(mine).length);
 }
 
+// ---- PAPA 밴 수요조사 → OPS(결정 545 · 548, docs/PAPA-연동-545-설계메모.md 5장). 이 시트는 다른 지점과 함께 쓰므로 읽기만 한다 ----
+//   읽는 칸 = 번호 ~ 금액(브랜드 D는 뺌) + 배차여부(V). 결제방식 · 결제 완료 여부 · 승인요청 · 예약 경로 · 비고는 읽지 않는다. 다른 지점 줄은 여기서 버린다.
+//   머리글이 하나라도 다르면 줄은 보내지 않고 "머리글 다름"만 알린다. 기록에는 건수 · 초만. 파일 번호는 속성 PAPA_FILE에만(papaDry가 이름으로 찾아 넣음)
+//   대표가 누르는 함수: papaDry(보내지 않고 건수만 · 처음 1번) · papaTestOnce(시험 DB로 1번, 성함 · 연락처 · 금액은 가려서) · papaOn(운영으로 보내기 시작) · papaOff
+var PAPA_NAME = 'PAPA 밴 수요조사', PAPA_TAB = "'픽업/샌딩'!", PAPA_RANGES = ['B1:C', 'E1:R', 'V1:V'], PAPA_MAX = 3;   // PAPA_MAX = 24시간에 이만큼(분) 쓰면 그날은 쉼
+var PAPA_HEAD = ['N', '탑승자명', '지점', '숙박호수', '종류', '공항', '승하차시간', '출/도', '항공편명', '연락처', '예약일시', '탑승일시', '리드타임', '탑승인원', '러기지수량', '금액', '배차여부'];   // papa-core.js HEAD와 같게(시험이 비교)
+function papaTo_() { return (P.getProperty('PAPA_TARGETS') || '').split(',').filter(function (k) { return PAPA_URLS[k]; }); }
+function papaOn() { if (!P.getProperty('PAPA_FILE')) { console.log('papaDry를 먼저 실행하세요'); return; } P.setProperty('PAPA_TARGETS', 'prod'); P.setProperty('PAPA_DONE', '{}'); P.setProperty('PAPA_NEXT', '0'); console.log('PAPA: 켬(운영). 5분 안에 처음 보냅니다'); }
+function papaOff() { P.setProperty('PAPA_TARGETS', ''); console.log('PAPA: 끔'); }
+function papaMod_(id) { return gfetch_('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?fields=modifiedTime&supportsAllDrives=true', 'PAPA 시각').modifiedTime || ''; }
+// 서초 줄만 17칸으로. 머리글이 다르면 { bad: true }
+function papaRead_(id) {
+  var v = batchGet_(id, PAPA_RANGES.map(function (r) { return PAPA_TAB + r; })).values.map(function (x) { return x.values; }), n = Math.max(v[0].length, v[1].length, v[2].length);
+  var row = function (i) { var o = []; [2, 14, 1].forEach(function (w, k) { for (var c = 0; c < w; c++) { var x = (v[k][i] || [])[c]; o.push(x === undefined ? '' : x); } }); return o; }, bare = function (x) { return String(x).replace(/\s/g, ''); };
+  for (var h = 0; h < Math.min(n, 30); h++) if (row(h).map(bare).join('|') === PAPA_HEAD.join('|')) break;
+  if (h >= Math.min(n, 30)) return { bad: true };
+  var rows = [], all = 0; for (var i = h + 1; i < n; i++) { var r = row(i); if (bare(r[2])) all++; if (/서초/.test(bare(r[2]))) rows.push(r); }
+  return { head: PAPA_HEAD, rows: rows, all: all };
+}
+function papaTick_(before) {
+  var to = papaTo_(), id = P.getProperty('PAPA_FILE'), h = kstHour_(), now = Date.now();
+  if (!to.length || !id || h < NIGHT_END || now < +(P.getProperty('PAPA_NEXT') || 0) || before > 180e3) return;
+  var secret = P.getProperty('SYNC_SECRET'), hour = (Math.floor(now / 36e5) + 1) * 36e5, say = '', good = false, sent = 0;
+  var tell = function (list, body) { list.forEach(function (k) { try { var r = post_(PAPA_URLS[k], secret, body); if (r.status === 'ok' || r.status === 'nochange') sent++; else say += ' ' + k + ':' + (r.code || r.status); } catch (e) { say += ' ' + k + ':오류'; } }); };
+  // 한도가 가까우면 예약표가 느려지는 때(CAP_MIN - 1)부터 PAPA가 먼저 쉰다. 까닭은 두 시간 넘게 못 읽었을 때만 화면에 알림(한 번 쉰 것은 멈춤이 아님)
+  if (use24_('papa') >= PAPA_MAX || use24_() >= CAP_MIN - 1) { P.setProperty('PAPA_NEXT', String(hour)); if (now - +(P.getProperty('PAPA_OK') || 0) > 2 * 36e5) tell(to, { step: 'fail', code: 'budget' }); useAdd_('papa', Date.now() - now); P.setProperty('PAPA_LAST', new Date().toISOString() + ' 건너뜀(한도)'); return; }
+  P.setProperty('PAPA_NEXT', String(now + RETRY_MS));   // 끝까지 못 가면 15분 뒤 다시
+  try {
+    var done = {}; try { done = JSON.parse(P.getProperty('PAPA_DONE') || '{}') || {}; } catch (e) {}
+    var m = google_(function () { return { at: papaMod_(id) }; }), need = m.fail ? to : to.filter(function (k) { return done[k] !== m.at; }), S = m;
+    if (!m.fail && need.length) S = google_(function () { return papaRead_(id); });
+    var code = S.fail ? (S.fail === 'gperm' ? 'gperm' : 'gapi') : S.bad ? 'header' : '';
+    if (code) { tell(need, { step: 'fail', code: code }); say = ' 멈춤 ' + code + (S.fail ? '(' + GERR + ')' : ''); }
+    else {
+      if (need.length) need.forEach(function (k) { var b = sent; tell([k], { step: 'put', modified: m.at, head: S.head, rows: S.rows }); if (sent > b) done[k] = m.at; });
+      tell(to.filter(function (k) { return need.indexOf(k) < 0; }), { step: 'same' }); P.setProperty('PAPA_DONE', JSON.stringify(done));
+      good = sent === to.length; say = (need.length ? ' 서초 ' + S.rows.length + '줄 보냄' : ' 그대로') + say;
+    }
+    if (good) { P.setProperty('PAPA_NEXT', String(hour)); P.setProperty('PAPA_OK', String(now)); }
+  } finally { var ms = Date.now() - now; useAdd_('papa', ms); P.setProperty('PAPA_LAST', new Date().toISOString() + ' ' + Math.round(ms / 1000) + '초 ·' + say); }
+}
+// 진단: 보내지 않고 권한 · 머리글 · 건수 · 걸린 초만. 파일 번호가 없으면 이름으로 찾아 하나일 때만 속성에 넣는다
+function papaDry() {
+  var t0 = Date.now(), id = P.getProperty('PAPA_FILE');
+  if (!id) {
+    var L = google_(function () { return driveList_("name contains '" + PAPA_NAME + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", 'files(id,name,parents)'); });
+    if (L.fail || L.files.length !== 1) { console.log('PAPA 진단: 시트를 ' + (L.fail ? '찾지 못함(' + GERR + ')' : L.files.length + '개 찾음') + ' — 이 계정에 「' + PAPA_NAME + '」 보기 권한이 있는지 확인하고 이 줄을 OPS 세션에 보내 주세요'); return; }
+    id = L.files[0].id; P.setProperty('PAPA_FILE', id);
+  }
+  var S = google_(function () { papaMod_(id); return papaRead_(id); }), sec = Math.round((Date.now() - t0) / 100) / 10; useAdd_('papa', Date.now() - t0);
+  console.log('PAPA 진단: ' + (S.fail ? '구글 ' + S.fail + '(' + GERR + ')' : S.bad ? '권한 됨 · 머리글이 달라 멈춤' : '권한 됨 · 전체 ' + S.all + '줄 중 서초 ' + S.rows.length + '줄') + ' · ' + sec + '초 · 보내지 않음');
+}
+// 시험 DB로 한 번만: 시트 → 서버 함수 → DB가 끝까지 이어지는지. 성함은 「시험 + 번호」, 연락처 · 금액은 비워 보낸다(실제 손님 값은 시험 DB에 넣지 않음). 켜고 끄는 값은 바꾸지 않음
+function papaTestOnce() {
+  var t0 = Date.now(), id = P.getProperty('PAPA_FILE'); if (!id) { console.log('papaDry를 먼저 실행하세요'); return; }
+  var S = google_(function () { var at = papaMod_(id), r = papaRead_(id); r.at = at; return r; }), say;
+  if (S.fail || S.bad) say = S.fail ? '구글 ' + S.fail + '(' + GERR + ')' : '머리글이 달라 멈춤';
+  else {
+    var rows = S.rows.map(function (r) { r = r.slice(); r[1] = '시험' + r[0]; r[9] = ''; r[15] = ''; return r; }), k = function (v) { return v == null ? 0 : v; };
+    try { var a = post_(PAPA_URLS.staging, P.getProperty('SYNC_SECRET'), { step: 'put', modified: S.at, head: S.head, rows: rows }); say = '서초 ' + rows.length + '줄 보냄 → ' + (a.status === 'ok' ? '받음 ' + k(a.rows) + ' · 새로 ' + k(a['new']) + ' · 바뀜 ' + k(a.changed) + ' · 없어짐 ' + k(a.gone) + ' · 못 읽음 ' + k(a.skipped) : '서버 ' + (a.code || a.status)); } catch (e) { say = '서버에 보내지 못함(비밀 값 · 주소 확인)'; }
+  }
+  useAdd_('papa', Date.now() - t0); console.log('PAPA 시험 DB: ' + say + ' · ' + Math.round((Date.now() - t0) / 100) / 10 + '초');
+}
+
 // ---- 5분마다 깨어남(청소표는 07~22시 정시마다 1번 · 22~24시 쉼 · 새벽 새 파일 1번) ----
 function sync() {
   var lock = LockService.getScriptLock();
@@ -644,6 +713,7 @@ function sync() {
     var ms = Date.now() - t0, runs = JSON.parse(P.getProperty('RUN_MS') || '[]');
     runs.push(ms); P.setProperty('RUN_MS', JSON.stringify(runs.slice(-50))); useAdd_('clean', ms);
     P.setProperty('LAST', new Date().toISOString() + ' ' + last.join(' '));
+    try { papaTick_(ms); } catch (e) { console.error('PAPA 실패: ' + String(e && e.message || e).slice(0, 120)); }   // 545: 청소표가 끝난 뒤에만 — 오류가 나도 청소표 · 예약표에 영향 없음
     lock.releaseLock();
   }
 }
@@ -1432,8 +1502,8 @@ function quietSet_(key, fp) { P.setProperty(key, fp ? JSON.stringify({ fp: fp, a
 //   스크립트가 켜지는 시간(하루 약 600번)은 여기서 잴 수 없어 90분까지 쓰지 않는다. status()의 숫자와 구글 "실행" 화면을 보고 CAP_MIN 하나만 고친다.
 var CAP_MIN = 84;          // 지난 24시간 합이 이만큼이면 정산은 건너뛰고 예약표는 가장 느린 간격으로
 var FILL_MIN = 8;          // 처음 한 번 채우기(지난 달 정산 · 청소 정산)를 합쳐 24시간에 이만큼까지만 — 2~3일에 나눠 끝남
-var PLAN_MIN = { clean: 7, settle: 6, cs: 2 };   // 먼저 떼어 두는 몫(하루). 실제로 더 썼으면 그만큼 뗀다. 남는 시간이 예약표 몫
-var USE_KINDS = ['clean', 'resv', 'settle', 'cs', 'fill'];
+var PLAN_MIN = { clean: 7, settle: 6, cs: 2, papa: 2 };   // 먼저 떼어 두는 몫(하루). 실제로 더 썼으면 그만큼 뗀다. 남는 시간이 예약표 몫
+var USE_KINDS = ['clean', 'resv', 'settle', 'cs', 'papa', 'fill'];
 function useB_(k) { try { return JSON.parse(P.getProperty('USE24_' + k) || '{}') || {}; } catch (e) { return {}; } }
 // 판을 바꾼 첫 실행: 옛 기록(USE_DAY, 오늘 것만)을 24시간으로 늘려 넣는다 — 어제 저녁에 쓴 것을 0으로 보고 더 쓰지 않게
 function useSeed_() {
@@ -1458,7 +1528,7 @@ function fillPending_() { var s = syState_(); return !!(s && s.q.length && s.tri
 function fillLeft_() { return Math.max(0, Math.min(FILL_MIN - use24_('fill'), CAP_MIN - 3 - use24_())) * 6e4; }
 // 예약표 읽기 간격(분): 떼어 둘 몫을 뺀 나머지를 한 번 읽는 시간(실제로 잰 평균)으로 나눔. 덜 썼으면 더 자주. 5~25분(30분이면 화면이 멈춤으로 봄)
 function resvGap_() {
-  var o = 0; ['clean', 'settle', 'cs'].forEach(function (k) { o += Math.max(use24_(k), PLAN_MIN[k]); });
+  var o = 0; ['clean', 'settle', 'cs'].concat(papaTo_().length ? ['papa'] : []).forEach(function (k) { o += k === 'papa' ? PLAN_MIN[k] : Math.max(use24_(k), PLAN_MIN[k]); });   // PAPA가 더 써도 예약표 몫은 줄이지 않는다(넘치면 PAPA가 쉼)
   var fill = Math.max(use24_('fill'), fillPending_() ? FILL_MIN : 0), left = Math.max(1, CAP_MIN - 1 - o - fill), one = +(P.getProperty('RESV_ONE') || 45000) / 6e4;
   var g = 1440 * one / left; if (use24_('resv') < left * 0.85) g *= 0.67;
   return Math.max(5, Math.min(25, g));

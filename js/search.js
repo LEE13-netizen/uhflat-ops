@@ -22,6 +22,7 @@
     // ---- 커맨드 센터(채팅 서버가 있을 때만 메뉴에 있음) ----
     { id: "chat", ko: "업무 대화", en: "Team chat", to: { tab: "center", ctab: "chat" }, sub: ["업무 대화", "Chat"], w: ["커맨드 센터", "채팅", "대화", "단톡", "카톡", "chat", "team chat", "command center"] },
     { id: "arr", ko: "금일 입실 · 노쇼", en: "Arrivals · no-show", roles: FO, to: { tab: "center", ctab: "arr" }, sub: ["금일 입실", "Arrivals"], w: ["입실", "체크인", "금일 입실", "오늘 입실", "입실 처리", "입실 명단", "노쇼", "노쇼 처리", "안 온 손님", "윙스 대조", "check-in", "checkin", "check in", "arrivals", "no-show", "no show", "noshow"] },
+    { id: "papa", ko: "PAPA 픽업 · 샌딩 예약", en: "PAPA airport rides", roles: FO, to: { tab: "rooms", ak: "papa" }, sub: ["PAPA", "PAPA"], w: ["파파", "PAPA", "픽업", "샌딩", "공항 픽업", "공항 샌딩", "공항 차", "밴 예약", "papa van", "airport pickup", "drop-off"] },   // PAPA(web/papa.js): 볼 수 있는 계정에서만(app.js findOk)
     { id: "notice", ko: "공지", en: "Notices", to: { tab: "center", ctab: "ntc" }, sub: ["공지", "Notices"], w: ["공지사항", "부서 공지", "전체 공지", "공지 쓰기", "notice", "notices", "announcement"] },
     // ---- 현황판 ----
     { id: "board", ko: "운영판", en: "Operations board", to: { tab: "board" }, w: ["현황판", "객실 현황", "객실 상태", "객실판", "방 상태", "전체 객실", "배치도", "room status", "rooms", "floor plan"] },

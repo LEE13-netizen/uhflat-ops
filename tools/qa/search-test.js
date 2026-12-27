@@ -53,7 +53,7 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
     if (t.tab && !TABS.includes(t.tab)) return true;
     if (t.guide && !['start', 'terms'].includes(t.guide)) return true;
     if (t.ext && !app.includes('"' + t.ext + '"')) return true;   // 옆 메뉴 정산 링크 id(app.js SETTLE_MENU에 적힌 것)
-    if (t.ak && (t.tab !== 'rooms' || !AK.includes(t.ak))) return true;
+    if (t.ak && (t.tab !== 'rooms' || ![...AK, 'papa'].includes(t.ak))) return true;
     if (t.send && (t.tab !== 'work' || !SEND.includes(t.send))) return true;
     if (t.bf && (t.tab !== 'board' || !BF.includes(t.bf))) return true;
     if (t.nl && (t.tab !== 'nlog' || !['re', 'cp'].includes(t.nl))) return true;

@@ -18,7 +18,7 @@ rec(cols.length >= 3, '연결할 수 있는 기록 종류를 읽음', cols.join(
 function split(s, sep) { const out = []; let d = 0, q = false, c = false, cur = ''; for (let i = 0; i < s.length; i++) { const ch = s[i]; if (ch === "'") q = !q; if (!q) { if (ch === '(' || ch === '[') d++; if (ch === ')' || ch === ']') d--; } if (!q && !d && s.startsWith(sep, i)) { out.push(cur.trim()); cur = ''; i += sep.length - 1; continue; } cur += ch; } out.push(cur.trim()); return out; }
 function inside(s, i) { let d = 0, q = false; for (let j = i; j < s.length; j++) { if (s[j] === "'") q = !q; if (q) continue; if (s[j] === '(') d++; if (s[j] === ')' && !--d) return s.slice(i + 1, j); } return null; }
 // 식 → 나올 수 있는 값 모양. 모르는 식이면 null
-const VAL = [[/^'((?:[^']|'')*)'$/, m => [m[1]]], [/^(new|m|s)\.(id|msg_id)(::text)?$/, () => ['1', BIG]], [/^m\.ref_col$/, () => cols], [/^(new|m|s)\.branch_id$/, () => ['seocho']], [/^to_jsonb\((u|owners)\)$/, () => [[UID]]], [/^\((.*)\)$/s, m => val(m[1])]];
+const VAL = [[/^'((?:[^']|'')*)'$/, m => [m[1]]], [/^(new|m|s|r)\.(id|msg_id)(::text)?$/, () => ['1', BIG]], [/^m\.ref_col$/, () => cols], [/^(new|m|s)\.branch_id$/, () => ['seocho']], [/^to_jsonb\((u|owners)\)$/, () => [[UID]]], [/^\((.*)\)$/s, m => val(m[1])]];
 function val(e) { const P = split(e, '||'); if (P.length > 1) return P.map(val).reduce((a, v) => (a && v ? a.flatMap(x => v.map(y => x + y)) : null), ['']); for (const [re, f] of VAL) { const m = P[0].match(re); if (m) return f(m); } return null; }
 const kinds = new Map(); let calls = 0;
 for (const f of files) {

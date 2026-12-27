@@ -119,7 +119,7 @@
     ymd(at) { const t = at == null ? D.now() : new Date(at).getTime(); return new Date((isFinite(t) ? t : D.now()) + 9 * 3600e3).toISOString().slice(0, 10); },
     // [web] 2026-12-25 대표 지시 "하단에 비품관리는 뺴버려": 비품(생수 · 휴지 …) 재고는 세지 않는다 — 확정해도 볼 화면이 없음.
     //   비품만 있는 재고 글 = 대화(글로만 남음, 확인 필요에 안 올라감) · 린넨과 섞인 글 = 린넨만 재고로. 뺀 줄은 sup에(화면 표시용, 서버로 안 보냄)
-    SUPPLY: ["water", "roll", "tissue", "pillow", "blanket", "topper", "detergent", "bag", "hanger", "iron"],
+    SUPPLY: ["water", "roll", "tissue", "pillow", "blanket", "topper", "detergent", "bag", "hanger", "iron", "mat", "scent"],
     isSup(id) { const x = (D.stockItems || []).find(i => i.id === id); return x ? x.cat === "supply" : D.SUPPLY.includes(id); },
     noSup(p) {
       if (!p || p.kind !== "stock") return p;
@@ -237,7 +237,7 @@
       if (multi ? s.kind !== "none" : (cur && cur.ref_id) || (whole && whole.kind !== "none")) throw new Error("이미 정리된 글입니다");
       const rid = (s && s.rid) || (D.parse(m.body, { at: m.at }) || {}).rid || (!multi && !D.noBld(m) && (m.rooms || []).length === 1 ? m.rooms[0] : ""), room = String(rid).split("-").slice(1).join("-") || (s && s.room) || "";
       if (kind !== "none" && !rid) throw new Error("어느 동인지 몰라 기록하지 않았습니다 — 본관 · 신관을 붙여 다시 보내 주세요");
-      const q = { kind, room, rid, items: [] }, slim = x => { const o = Object.assign({}, x); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "cxl"].forEach(k => delete o[k]); return o; };
+      const q = { kind, room, rid, items: [] }, slim = x => { const o = Object.assign({}, x); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "cxl", "back"].forEach(k => delete o[k]); return o; };
       await D.edit(m.id, multi ? { kind: "multi", urgent: whole && whole.urgent, list: L.map((x, i) => i === idx ? q : slim(x)) } : q);
       return kind === "none" ? null : D.make(m.id, txt || m.body, Object.assign({}, q, kind === "deliv" ? { other: String(txt || "").replace(/\s+/g, " ").trim().slice(0, 80) } : {}), multi ? idx : undefined);
     },
@@ -413,7 +413,7 @@
     },
     // [본관 | 신관] 고르기(두 동에 같은 호수): 해석에 동을 채워 저장. idx = 여러 건 글의 그 건(DB 규칙 0088). 돌려줌 = 채운 그 건
     async pickBld(msgId, whole, b, idx) {
-      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "cxl"].forEach(k => delete o[k]); return o; };
+      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "cxl", "back"].forEach(k => delete o[k]); return o; };
       const multi = idx != null, q0 = multi ? (whole.list || [])[idx] : whole; if (!q0 || !q0.room) throw new Error("고를 건을 찾지 못했습니다");
       const rid = b + "-" + q0.room; if (D.rooms.length && !D.rooms.includes(rid)) throw new Error("그 동에 없는 호수입니다");
       const q = Object.assign(slim(q0), { rid }); delete q.need;

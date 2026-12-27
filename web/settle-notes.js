@@ -21,19 +21,21 @@
   async function load(redraw, force) {
     const r = range(), k = r.join("~"); if (!good(r) || S.busy || (!force && S.key === k && Date.now() - S.at < 60e3)) return;   // 다시 열면 1분마다 새로(다른 직원이 적은 것)
     S.busy = true; const same = S.key === k; S.key = k; S.at = Date.now(); if (!same) { S.rows = []; S.all = false; } S.err = "";
-    try { const A = api(), L = (await A.list(r[0], r[1])).filter(N.isReal); S.names = Object.assign(S.names, await A.names([...new Set(L.map(x => x.created_by).filter(x => x && !S.names[x]))]).catch(() => ({}))); S.rows = L; } catch (e) { S.err = kor(e); }
+    try { const A = api(), L = (await A.list(r[0], r[1])).filter(N.isNote); S.names = Object.assign(S.names, await A.names([...new Set([].concat(...L.map(x => [x.created_by, x.updated_by])).filter(x => x && !S.names[x]))]).catch(() => ({}))); S.rows = L; } catch (e) { S.err = kor(e); }
     S.busy = false; if (range().join("~") !== k) load(redraw); redraw();
   }
-  const when = x => { const t = Date.parse(x.created_at || ""); if (!isFinite(t)) return ""; const k = new Date(t + 9 * 3600e3).toISOString(); return k.slice(5, 10).replace("-", "/") + " " + k.slice(11, 16); };
-  const who = x => (OPS.Auth && x.created_by === OPS.Auth.uid ? "나" : x.created_by === "local" ? "이 기기" : S.names[x.created_by] || "직원");
+  const when = x => at(x.created_at), at = v => { const t = Date.parse(v || ""); if (!isFinite(t)) return ""; const k = new Date(t + 9 * 3600e3).toISOString(); return k.slice(5, 10).replace("-", "/") + " " + k.slice(11, 16); };
+  const nm = u => (OPS.Auth && u && u === OPS.Auth.uid ? "나" : u === "local" ? "이 기기" : S.names[u] || "직원"), who = x => nm(x.created_by);
+  const me = () => { const A = OPS.Auth; return A ? { uid: A.uid, owner: A.owner, head: A.head && (A.dept === "FO" || A.dept === "MG") } : { head: true }; };   // 부서장 = 프론트 · 관리(정산을 보는 부서, settle-store.js와 같음)
+  const row = x => N.row(x, { date: true, who: who(x), when: when(x), busy: S.flip, can: N.canOff(x, me()), offWho: nm(x.updated_by), offWhen: at(x.updated_at) });
   const inQ = () => { const q = S.q.replace(/\s|호/g, ""); return S.rows.filter(x => !q || String(x.room || "").replace(/\s/g, "").includes(q)).sort((a, b) => (a.occurred_on > b.occurred_on ? -1 : a.occurred_on < b.occurred_on ? 1 : N.byAt(b, a))); };
-  const shown = () => inQ().filter(x => S.f === "all" || (S.f === "open") === (x.status !== "처리"));
+  const shown = () => inQ().filter(x => S.f === "off" ? N.isOff(x) : !N.isOff(x) && (S.f === "all" || (S.f === "open") === (x.status !== "처리")));
   function listHtml() {
     const L = shown(), V = S.all ? L : L.slice(0, CAP);
-    return L.length ? V.map(x => N.row(x, { date: true, who: who(x), when: when(x), busy: S.flip })).join("") + (L.length > V.length ? `<button type="button" class="btn" data-ntb="all">나머지 ${L.length - V.length}건 더 보기</button>` : "") : `<p class="sub">${S.busy ? "불러오는 중…" : S.err ? "" : S.rows.length ? "맞는 특이사항이 없습니다." : "이 기간에 적은 특이사항이 없습니다."}</p>`;
+    return L.length ? V.map(row).join("") + (L.length > V.length ? `<button type="button" class="btn" data-ntb="all">나머지 ${L.length - V.length}건 더 보기</button>` : "") : `<p class="sub">${S.busy ? "불러오는 중…" : S.err ? "" : S.rows.length ? "맞는 특이사항이 없습니다." : "이 기간에 적은 특이사항이 없습니다."}</p>`;
   }
-  const count = () => { const Q = inQ(), o = Q.filter(x => x.status !== "처리").length; return [Q.length, o, Q.length - o]; };
-  const chips = () => { const c = count(), b = (k, t) => `<button type="button" class="btn" data-ntb="f:${k}" aria-pressed="${S.f === k}">${t}</button>`; return b("all", "전체 " + c[0]) + b("open", "미처리 " + c[1]) + b("done", "처리 " + c[2]); };
+  const count = () => { const A = inQ(), Q = A.filter(N.isReal), o = Q.filter(x => x.status !== "처리").length; return [Q.length, o, Q.length - o, A.length - Q.length]; };
+  const chips = () => { const c = count(), b = (k, t) => `<button type="button" class="btn" data-ntb="f:${k}" aria-pressed="${S.f === k}">${t}</button>`; return b("all", "전체 " + c[0]) + b("open", "미처리 " + c[1]) + b("done", "처리 " + c[2]) + (c[3] || S.f === "off" ? b("off", "잘못 적음 " + c[3]) : ""); };
   function html(o) {
     load(o.redraw); const r = range(), P = (k, t) => `<button type="button" class="btn" data-ntb="p:${k}" aria-pressed="${S.p === k}">${t}</button>`;
     return `<section class="card nt-arch"><div class="nt-h"><h2>특이사항</h2><span class="sub">일일 · 월 정산에서 적은 것</span><span class="nt-sp"></span><a class="btn" href="settle/">일일 정산에서 적기 ▶</a></div>
@@ -43,9 +45,10 @@
       ${o.detail ? "" : '<p class="sub">월 정산에서 적은 것은 부서장 · 책임 매니저에게만 보입니다</p>'}<div id="ntL">${listHtml()}</div></section>`;
   }
   const COLS = [{ k: "d", h: "날짜", v: x => x.occurred_on }, { k: "src", h: "적은 곳", v: x => (x.kind === "month" ? "월 정산" : "일일 정산") }, { k: "type", h: "유형", v: x => N.label(x).type || "유형 없음" }, { k: "ch", h: "플랫폼", v: x => N.label(x).ch }, { k: "room", h: "객실", v: x => x.room || "" }, { k: "r4", h: "예약번호 뒤 4자리", v: x => x.res_last4 || "" },
-    { k: "a", h: "정정 전(원)", v: x => x.amount_before, num: true }, { k: "b", h: "정정 후(원)", v: x => x.amount_after, num: true }, { k: "st", h: "상태", v: x => (x.status === "처리" ? "처리" : "미처리") }, { k: "due", h: "처리 예정일", v: x => N.parse(x).due }, { k: "by", h: "적은 사람", v: who }, { k: "at", h: "적은 때", v: when }];
+    { k: "a", h: "정정 전(원)", v: x => x.amount_before, num: true }, { k: "b", h: "정정 후(원)", v: x => x.amount_after, num: true }, { k: "st", h: "상태", v: x => (N.isOff(x) ? "취소(잘못 적음)" : x.status === "처리" ? "처리" : "미처리") }, { k: "due", h: "처리 예정일", v: x => N.parse(x).due }, { k: "by", h: "적은 사람", v: who }, { k: "at", h: "적은 때", v: when }];
   async function click(e, redraw) {
-    const b = e.target.closest("[data-ntb],[data-ntst]"); if (!b) return false; S.msg = null;
+    const b = e.target.closest("[data-ntb],[data-ntst],[data-ntoff]"); if (!b) return false; S.msg = null;
+    if (b.dataset.ntoff) { if (S.flip) return true; const x = S.rows.find(r => r.id === b.dataset.ntoff); if (!x) return true; S.flip = x.id; redraw(); try { const on = await N.flipOff(x, api().upd, (OPS.Auth && OPS.Auth.uid) || "local"), md = N.md(x.occurred_on) + " "; S.msg = ["ok", on ? N.offMsg(md, on).replace("아래 「잘못 적음」에서", "[잘못 적음]을 눌러") : N.offMsg(md, on)]; } catch (er) { S.msg = ["err", "! " + kor(er)]; } S.flip = ""; redraw(); return true; }
     if (b.dataset.ntst) { if (S.flip) return true; const x = S.rows.find(r => r.id === b.dataset.ntst); if (!x) return true; S.flip = x.id; redraw(); try { const to = await N.flip(x, api().upd); S.msg = ["ok", `✓ ${N.md(x.occurred_on)} 특이사항을 ${to}로 바꿨습니다`]; } catch (er) { S.msg = ["err", "! " + kor(er)]; } S.flip = ""; redraw(); return true; }
     const [k, v] = b.dataset.ntb.split(":");
     if (k === "p") { S.p = v; if (v === "pick" && !S.from) { S.from = N.kst().slice(0, 8) + "01"; S.to = N.kst(); } } else if (k === "f") S.f = v; else if (k === "all") S.all = true;

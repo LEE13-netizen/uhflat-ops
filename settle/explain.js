@@ -38,5 +38,7 @@
     return `<li class="pl-xp"><details class="lk"><summary>${esc(head)}</summary>${L.map(x => `<div class="lk-r"><b>${esc(x.d ? x.d.slice(5).replace("-", "/") : "—")} · ${esc(x.room || "—")}</b>${x.l4 ? " " + esc(x.l4) : ""} · 예약표 ${won(x.sheet)} ↔ 파일 ${won(x.plat)}<span class="sub">${esc(x.why)}</span></div>`).join("")}</details></li>`;
   }
   const missLi = (M) => lackLi(M.map(x => ({ d: x.d, room: G.SettleLedger.roomTxt(x.room) + (x.n > 1 ? ` 외 ${x.n - 1}실` : ""), sheet: x.amt, plat: null, why: x.why })), `예약표에 있는데 대조 못 함 ${M.length}건 · ${Math.round(M.reduce((a, x) => a + x.amt, 0)).toLocaleString("ko-KR")}원`);
-  G.SettleExplain = { mark, lackLi, missLi, parts, line, sign };
+  // 숙박이 예약표 자료 없는 달에 걸친 예약(settle/judge.js edge)
+  const edgeLi = L => lackLi(L.map(x => ({ d: x.d, room: x.roomText, l4: x.l4 ? "…" + x.l4 : "", sheet: x.sheet, plat: x.plat, why: x.why })), L.length ? `대조 못 함 ${L.length}건(${[...new Set(L.map(x => x.m))].join(" · ")} 예약표 자료 없음)` : "");
+  G.SettleExplain = { edgeLi, mark, lackLi, missLi, parts, line, sign };
 })(typeof window !== "undefined" ? window : globalThis);

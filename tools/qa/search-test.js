@@ -17,7 +17,7 @@ const app = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
 const TABS = ['center', 'board', 'svc', 'work', 'tpl', 'desk', 'shift', 'nlog', 'rooms', 'dash', 'naudit', 'settings'];   // 메뉴에 보이는 것(숨김 · 준비 중 제외)
 const inApp = TABS.filter(t => new RegExp('\\{ id: "' + t + '", name: "').test(app));
 const block = name => { const m = new RegExp('const ' + name + ' = \\[([\\s\\S]*?)\\];').exec(app); return m ? m[1] : ''; };
-const AK = [...block('ARCH_KINDS').matchAll(/\["([a-z]+)",/g)].map(m => m[1]);
+const AK = [...block('ARCH_KINDS').matchAll(/\["([a-z]+)",/g)].map(m => m[1]).concat("parcel");   // 택배(2026-12-27)는 서버에 있을 때만 끼워 넣는 종류
 const SEND = [...block('SEND_TYPES').matchAll(/id: "([a-z]+)"/g)].map(m => m[1]);
 const BF = [...app.matchAll(/add\("(c-[a-z]+)"/g)].map(m => m[1]);
 
@@ -62,7 +62,7 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
     if (t.ctm && t.tab !== 'svc') return true;
     if (t.dp && t.tab !== 'board') return true;   // 도어락 비번 = 운영판에서 객실 누르기
     if (t.audit && !app.includes('$("auditBtn")')) return true;
-    if (t.at && (!t.tab || !(app + fs.readFileSync(path.join(__dirname, '../../web/stock.js'), 'utf8')).includes('id="' + t.at + '"'))) return true;   // 2026-12-12 검수 ⑥ 옮긴 뒤 내려 갈 칸 id(app.js에 그 칸이 있어야 함)
+    if (t.at && (!t.tab || !(app + fs.readFileSync(path.join(__dirname, '../../web/stock.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '../../web/parcel.js'), 'utf8')).includes('id="' + t.at + '"'))) return true;   // 2026-12-12 검수 ⑥ 옮긴 뒤 내려 갈 칸 id(app.js에 그 칸이 있어야 함)
     return Object.keys(t).some(k => !['tab', 'ext', 'guide', 'ak', 'send', 'bf', 'nl', 'at', 'ctab', 'tq', 'ctm', 'dp', 'audit'].includes(k));
   }).map(e => e.id);
   rec('⑥ 모든 항목의 가는 곳이 실제 화면(메뉴 id · 보관함 종류 · 보내기 종류 · 현황판 거르기 · 야간 기록 종류 · 안내 창 · 정산 링크)', dest.length === 0, dest.join(',') || '모두 맞음');

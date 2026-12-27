@@ -16,7 +16,7 @@
     if (L.n !== undefined && !L.no && !clean(L) && !wait.length) add("올린 파일에 대조하지 못한 줄이 있음", "날짜 · 파일이 맞는지 보고 다시 올리기");
     (o.more || []).forEach(x => add(x.t, x.fix));
     const M = new Map(), md = d => +d.slice(5, 7) + "/" + +d.slice(8, 10);
-    (o.days || []).forEach(s => (s.k === "pre" ? s.miss : []).concat((s.rest || []).map(x => `${x.ch} 설명 안 됨`)).forEach(t => { if (!(I && I.dup(t)) && !(/^예약 \d+건 확인 못 함\(/.test(t) && wait.some(x => /확인 못 한 예약/.test(x.t))) && !wait.some(x => /^(구분 없는|채널 모름|글자로 적힌)/.test(t) && x.t.slice(0, 4) === t.slice(0, 4))) M.set(t, (M.get(t) || []).concat(s.d)); }));
+    (o.days || []).forEach(s => (s.k === "pre" ? s.miss : []).concat((s.rest || []).map(x => `${x.ch} 설명 안 됨`)).forEach(t => { if (!(I && I.dup(t)) && !(/^예약 \d+건 대조 못 함\(/.test(t) && wait.some(x => /^대조 못 한 예약/.test(x.t))) && !wait.some(x => /^(구분 없는|채널 모름|글자로 적힌)/.test(t) && x.t.slice(0, 4) === t.slice(0, 4))) M.set(t, (M.get(t) || []).concat(s.d)); }));
     M.forEach((ds, t) => add(`${t}(${ds.slice(0, 3).map(md).join(" · ")}${ds.length > 3 ? ` 외 ${ds.length - 3}일` : ""})`, / 파일 없음$/.test(t) ? "빠진 플랫폼 파일을 함께 올리기" : /파일 기간 밖/.test(t) ? "그 날짜까지 든 플랫폼 파일로 다시 올리기" : /채널 모름/.test(t) ? "예약표 메모에 플랫폼 · 예약번호 적기" : /글자로 적힌/.test(t) ? "예약표 칸을 숫자로 고치기" : /구분 없는/.test(t) ? "예약표 칸에 플랫폼 색이나 메모 넣기" : "표에서 그 날짜 확인하기"));
     const k = o.problems ? "bad" : wait.length ? "wait" : "ok";
     return { k, status: k === "ok" ? "정상 완료" : k === "bad" ? "불일치 있음" : "확인 대기", wait, why: wait.map(x => x.t).join(" · "), fix: wait.length ? wait[0].fix : "" };
@@ -35,11 +35,11 @@
     N.forEach(n => { if (String(n[0]).slice(0, 10) === o.ci && n[6] && String(n[6]).slice(0, 10) < ad) ad = String(n[6]).slice(0, 10); });
     if (ad < m1) { o.sure = true; return mon(ad); }   // sure = 예약표로 확인됨(짐작 아님)
     { if (ad !== m1) return ""; const pm = day(m1, -1).slice(0, 7), had = (o.parts || []).some(p => p.ym === pm && (p.payload.nights || []).length);
-      if (!had) { o.nop = true; return mon(day(m1, -1)); }   // 지난달 예약표가 없음 → 1일 예약은 확인할 수 없음(불일치로 세지 않고 「확인 못 함」으로 보임)
+      if (!had) { o.nop = true; return mon(day(m1, -1)); }   // 지난달 예약표가 없음 → 1일 예약은 확인할 수 없음(불일치로 세지 않고 「대조 못 함」으로 보임)
       const now = N.filter(n => String(n[0]).slice(0, 10) === m1).map(n => n[8]).filter(Boolean);
       return N.some(n => String(n[0]).slice(0, 10) === day(m1, -1) && K(String(n[4] || "")) === o.ch && !(n[8] && now.length && !now.includes(n[8]))) ? (o.sure = true, mon(day(m1, -1))) : ""; }
   }
-  // 숙박이 예약표 자료가 없는 달에 걸친 예약(2026-12-27, Ops 확인): 우리가 가진 칸이 자료가 있는 끝 달까지 빈틈없이 이어지고 금액 합이 파일 총액을 넘지 않으면, 나머지 밤 · 금액은 그 없는 달에 적혀 있을 수 있다 → 맞다고도 틀리다고도 할 수 없음(「확인 못 함」)
+  // 숙박이 예약표 자료가 없는 달에 걸친 예약(2026-12-27, Ops 확인): 우리가 가진 칸이 자료가 있는 끝 달까지 빈틈없이 이어지고 금액 합이 파일 총액을 넘지 않으면, 나머지 밤 · 금액은 그 없는 달에 적혀 있을 수 있다 → 맞다고도 틀리다고도 할 수 없음(「대조 못 함」)
   //   o = { ci, co 파일의 숙박, cells: [{ d, n }] 예약표 칸, S 칸 합, P 파일 총액, tol, has(달) = 그 달 예약표 자료가 있나 } → "2월" · "10월 · 2월" 또는 ""(자료가 다 있음 · 칸이 끝 달까지 안 이어짐 · 금액이 넘침 = 그대로 불일치)
   const dAdd = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10), mAdd = (m, n) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);
   function edge(o) {

@@ -101,7 +101,7 @@
         if (pm) { rows[i] = Object.assign({}, r, { status: "LACK", issues: [{ code: "LACK", lack: "prev", pm, msg: `지난달부터 묵은 예약으로 보입니다 → ${pm}에 체크인한 예약이 든 ${r.ch} 파일을 함께 올리거나 ${pm} 월 정산에서 확인합니다` }] }); prevs.push(rows[i]); }
       } else if (/^SPLIT/.test(r.status) && Math.abs(r.diff || 0) <= 2 && is.length && is.every(x => /균등 안분|기준 월 귀속과 다름/.test(x.msg || ""))) { rows[i] = Object.assign({}, r, { status: "OK", round: true }); rounds.push(rows[i]); }
     });
-    // ②-2 숙박이 예약표 자료 없는 달에 걸친 예약(날짜 · 박수 말고 다른 까닭이 없을 때) → 「확인 못 함」(일일과 같은 함수 settle/judge.js edge)
+    // ②-2 숙박이 예약표 자료 없는 달에 걸친 예약(날짜 · 박수 말고 다른 까닭이 없을 때) → 「대조 못 함」(일일과 같은 함수 settle/judge.js edge)
     { const J = G.SettleJudge, PT = PARTS || (G.SettleCover ? G.SettleCover.partsOf(E) : []); if (J.edge && PT.length) rows.forEach((r, i) => { const is = r.issues || [];
       if (r.kind !== "unit" || r.cancelled || r.status !== "INFO" || !is.every(x => x.code === "LACK" || /^체크인 날짜 불일치 — |^시트 연박\(병합\) 표기는 /.test(x.msg || ""))) return;
       const c = r.cells || [], em = J.edge({ ci: r.checkin, co: r.checkout, cells: c.map(x => ({ d: x.d, n: x.span ? x.span.n : 1 })), S: r.Stot, P: r.P, tol: tol || 0, has: J.hasOf(PT, c.length && Number(c[0].room) >= 3000 ? "annex" : "main") });
@@ -182,7 +182,7 @@
     if (UN.t) more.push({ t: `글자로 적힌 금액 ${UN.t}칸`, fix: "예약표 칸을 숫자로 고치기" });
     if (UN.n) more.push({ t: `구분 없는 금액 ${UN.n}칸 ${w0(UN.a)}`, fix: "예약표 칸에 플랫폼 색이나 메모 넣기" });
     if (CV.noch.length) more.push({ t: `채널 모름 ${CV.noch.length}건 ${w0(CV.noch.reduce((a, x) => a + x.amt, 0))}`, fix: "예약표 메모에 플랫폼 · 예약번호 적기" });
-    const edges = lacks.filter(x => x.kind === "edge"), oth = lacks.filter(x => x.kind !== "edge"); [...new Set(edges.map(x => x.edgeM))].forEach(m => more.push({ t: `${m} 예약표 자료가 없어 확인 못 한 예약 ${edges.filter(x => x.edgeM === m).length}건`, fix: `${m} 예약표가 들어온 뒤 다시 대조하기` }));
+    const edges = lacks.filter(x => x.kind === "edge"), oth = lacks.filter(x => x.kind !== "edge"); [...new Set(edges.map(x => x.edgeM))].forEach(m => more.push({ t: `대조 못 한 예약 ${edges.filter(x => x.edgeM === m).length}건(${m} 예약표 자료 없음)`, fix: `${m} 예약표가 들어온 뒤 다시 대조하기` }));
     if (blank) more.push({ t: `연동 자료에 ${+M.slice(5, 7)}월 예약표 칸이 없습니다`, fix: "그 달 예약표 파일을 함께 올리기" });
     else if (oth.some(x => x.pm)) {   // 지난달부터 묵은 예약은 까닭을 따로(「자료 없음」과 섞지 않음)
       const by = {}; oth.forEach(x => { by[x.pm] = (by[x.pm] || 0) + 1; }); Object.keys(by).filter(Boolean).forEach(m => more.push({ t: `${m} 체크인 예약 ${by[m]}건`, fix: `${m} 플랫폼 파일을 함께 올리면 확인됨` }));

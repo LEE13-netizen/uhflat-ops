@@ -2687,7 +2687,7 @@
     const card = k => { const no = cur.f + k, id = OPS.Rooms.roomId(cur.b, no), r = M.rooms[id]; if (!r) return "";   // 성함 = bsName(볼 사람 · 예약표 확인 규칙 그대로)
       const S = C.stOf(id), ts = by.get(id) || [], nm = bsName(id, S.bs), tg = S.bs && S.bs.tag && S.bs.tag !== S.w ? S.bs.tag : "", sg = C.hkStg ? C.hkStg(id) : "";
       return `<b class="num">${esc(no)}</b> ${esc([S.w, tg, sg, S.ooo ? "판매 중지" : ""].filter(Boolean).join(" · "))}${nm ? `<p class="nm" data-noi18n>${esc(nm)}</p>` : ""}${r.type ? `<p class="m">${esc(r.type)}</p>` : ""}${ts.length ? `<p>${nh.hotIds.has(id) ? "긴급 · " : ""}열린 업무 ${ts.length} — ${esc(ts[0].title)}${ts.length > 1 ? " 외" : ""}</p>` : ""}`; };
-    const lg = [["hot", "긴급"], ["out", "오늘 퇴실 · 정비 전"], ["ing", "정비 중"], ["rdy", "입실 대기"], ["job", "열린 업무"], ["need", "미확인"], ["oth", "타 운영사"]].map(([k, t]) => `<li><i class="i-${k}"></i>${t}</li>`).join("");
+    const lg = CC_LG.map(([k, t]) => `<li><i class="i-${k}"></i>${t}</li>`).join("");
     const h2 = `<h2><b>${esc(bn)}</b> <span class="num">${esc(cur.f)}</span>층</h2>`, lang = document.documentElement.lang + mem.get("lang", ""), lgH = `<ul class="hrlg" aria-label="색 뜻 — 숫자는 열린 업무 건수, 방을 누르면 ${ph ? "성함 카드" : "객실 창"}">${lg}</ul>`;
     const line = el => { const on = ccMode() === "map"; if (!on) el.innerHTML = ""; if (OPS.Chat && OPS.Chat.line) OPS.Chat.line(on ? el : null, ph ? "chat" : "both"); };   // 채팅이 없는 보기에만 도면 아래 한 줄
     if (ph) {   // 배치에 자리가 없는 우리 방도 같은 칸으로 아래 묶음에(빠지지 않게)
@@ -2766,12 +2766,13 @@
     if (st.role === "FO" && !demo) svcRows().forEach(x => { if (foSvcNeed(x)) needIds.add(x.id); });   // [web] 입실 가능·키핑 퇴실 확인 미확인
     return { needIds, hotIds };
   }
+  const CC_LG = [["hot", "긴급"], ["out", "오늘 퇴실 · 정비 전"], ["ing", "정비 중"], ["rdy", "입실 대기"], ["job", "열린 업무"], ["need", "미확인"], ["oth", "타 운영사"]];   // 「같이」 새 배치와 「현황판 크게」가 같이 쓰는 범례(이름 한 곳)
   const FP_EDGE = "꽉 찬 빨강 = 긴급 · 주황 테두리 = 미확인 · 색이 찬 칸 = 열린 업무 · 퇴실 · 정비 중";
   function centerMap() {
     const m = ccMode(); if (m === "chat") return "";
     if (boardM() === DEMO && st.store !== "db") return connCard("운영판");
     const M = boardM(), by = roomTasks(M), blds = M.buildings.filter(b => st.rb === "all" || b.id === st.rb || !multiB());
-    const nh = needHot(by, false), C = fpCtx(M, by, nh.needIds, nh.hotIds, ""); C.ops = true; C.alive = true;   // 2026-12-19 결정 349 = 나: 흐리게 하지 않고 모든 칸 같은 진하기, 할 일 있는 방은 운영판 테두리 규칙(315)
+    const nh = needHot(by, false), C = fpCtx(M, by, nh.needIds, nh.hotIds, ""); C.ops = true; C.alive = true; const quiet = C.quiet = m === "map" && !fpPhone();   // quiet = 「현황판 크게」 모든 층: 「같이」 새 배치와 같은 색 뜻(494 — 회색 칸 + 한 줄, 꽉 찬 빨강은 긴급만) · 같은 상태 이름. 2026-12-19 결정 349 = 나: 흐리게 하지 않고 모든 칸 같은 진하기, 할 일 있는 방은 운영판 테두리 규칙(315)
     const jobs = (b, f) => fpRoomsOn(M, b, f).reduce((a, r) => a + ((by.get(OPS.Rooms.roomId(b, r.no)) || []).length ? 1 : 0), 0);
     const total = blds.reduce((a, bd) => a + OPS.Layout.floors(M, bd.id).reduce((x, f) => x + jobs(bd.id, f), 0), 0);
     // 층 순서 = 실제 건물처럼 높은 층 → 낮은 층(564). 할 일 있는 층은 층 이름 옆 숫자(열린 업무가 있는 방 수), 긴급이 있으면 빨강
@@ -2779,7 +2780,8 @@
     const flDesc = b => OPS.Layout.floors(M, b).slice().sort((x, y) => +y - +x), flHot = b => flDesc(b).find(f => hots(b, f));
     const jn = (n, h, pre) => n ? ` <em class="ccjn${h ? " hot" : ""}" title="열린 업무 있는 방 ${n}${h ? " · 긴급 " + h : ""}">${pre || ""}${n}</em>` : "";
     // 결정 366 = 가: 범례 = 색 칩 4개(긴 회색 문장 대신). 뜻은 같음(315 테두리 · 264 타 운영사)
-    const head = `<div class="ccmh"><b>열린 업무 있는 방 <span class="num">${total}</span>실</b><ul class="cclg" aria-label="${esc(FP_EDGE)} · 숫자 = 건수 · 방을 누르면 객실 창"><li><i class="e-hot"></i>긴급</li><li><i class="e-need"></i>미확인</li><li title="칸의 숫자 = 열린 업무 건수"><i class="e-job"></i>열린 업무</li><li><i class="e-oth"></i>타 운영사</li></ul></div>`;   // 결정 473: 범례는 짧게(한 줄) — 「같이」에서는 동 칩과 같은 줄
+    const head = quiet ? `<div class="ccmh"><b>열린 업무 있는 방 <span class="num">${total}</span>실</b><ul class="cclg" aria-label="색 뜻 — 숫자는 열린 업무 건수, 방을 누르면 객실 창">${CC_LG.map(([k, t]) => `<li><i class="e-${k}"></i>${t}</li>`).join("")}</ul></div>`
+      : `<div class="ccmh"><b>열린 업무 있는 방 <span class="num">${total}</span>실</b><ul class="cclg" aria-label="${esc(FP_EDGE)} · 숫자 = 건수 · 방을 누르면 객실 창"><li><i class="e-hot"></i>긴급</li><li><i class="e-need"></i>미확인</li><li title="칸의 숫자 = 열린 업무 건수"><i class="e-job"></i>열린 업무</li><li><i class="e-oth"></i>타 운영사</li></ul></div>`;   // 결정 473: 범례는 짧게(한 줄) — 「같이」에서는 동 칩과 같은 줄
     if (m === "map" || fpPhone()) {
       // 「현황판 크게」(PC) · 휴대폰 [현황판]: 모든 층, 높은 층부터(564)
       const fl = Array.from(new Set(blds.flatMap(bd => OPS.Layout.floors(M, bd.id)))).sort((x, y) => +y - +x);
@@ -2798,12 +2800,12 @@
         const seg = `<div class="viewsw ccbsw" role="group" aria-label="건물">${blds.map(bd => { const n = jb(bd.id), h = ht(bd.id); return `<button type="button" data-ccfloor="${esc(bd.id + "|" + (flHot(bd.id) || flDesc(bd.id).find(f => jobs(bd.id, f)) || flDesc(bd.id)[0] || ""))}" aria-pressed="${bd.id === cur.id}">${esc(bd.name)}${h ? ` <em class="ccjn hot">긴급 ${h}</em>` : ""}${n ? ` <em class="ccjn">업무 ${n}</em>` : ""}</button>`; }).join("")}</div>`;
         // 2026-12-25 Ops: 한 동 보기는 가로는 판 너비 그대로, 세로만 낮춰 900px 화면에 네 층 이상 — 가장 낮은 방(본관 B동 · 신관 16~18)에도 호수 + 상태 두 줄이 들어가는 높이
         C.planH = cur.name === "본관" ? 188 : 160;
-        return `<section class="card fpw ops cc cc1b">${head.replace('<ul class="cclg"', seg + '<ul class="cclg"')}<div class="opsscroll"><div class="opsgrid">${flDesc(cur.id).map(f => `<div class="opsr${jobs(cur.id, f) ? "" : " quiet"}${cur.name === "본관" ? " infl" : ""}"><span class="opsfn num">${esc(f)}F${jn(jobs(cur.id, f), hots(cur.id, f))}</span>${cell(cur, f)}</div>`).join("")}</div></div></section>`;
+        return `<section class="card fpw ops cc cc1b cq">${head.replace('<ul class="cclg"', seg + '<ul class="cclg"')}<div class="opsscroll"><div class="opsgrid">${flDesc(cur.id).map(f => `<div class="opsr${jobs(cur.id, f) ? "" : " quiet"}${cur.name === "본관" ? " infl" : ""}"><span class="opsfn num">${esc(f)}F${jn(jobs(cur.id, f), hots(cur.id, f))}</span>${cell(cur, f)}</div>`).join("")}</div></div></section>`;
       }
       C.side = blds.length > 1;   // 본관 · 신관 나란히
       const cols = `46px ${blds.map(bd => `minmax(0,${gw(bd)}fr)`).join(" ")}`;
       const sum = (fn, f) => blds.reduce((x, bd) => x + (on(bd, f) ? fn(bd.id, f) : 0), 0), rows = fl.map(f => `<div class="opsr${has(f) ? "" : " quiet"}" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F${jn(sum(jobs, f), sum(hots, f))}</span>${blds.map(bd => cell(bd, f)).join("")}</div>`);
-      return `<section class="card fpw ops cc">${head}<div class="opsscroll"><div class="opsgrid" style="min-width:${two}px">${rows.join("")}</div></div></section>`;
+      return `<section class="card fpw ops cc cq">${head}<div class="opsscroll"><div class="opsgrid" style="min-width:${two}px">${rows.join("")}</div></div></section>`;
     }
     // 「같이」(PC): 2026-12-19 결정 370 = 가 — 고른 동의 층을 위에서 아래로 쌓음(순서는 564 = 높은 층부터) · 층 칩 = 그 층으로 내려감 · 칸은 72px 이상(넘치면 옆으로)
     const all = blds.flatMap(bd => OPS.Layout.floors(M, bd.id).map(f => ({ b: bd.id, f, n: jobs(bd.id, f) })));
@@ -7373,7 +7375,7 @@
     const say = [no + "호", S.w, S.arr ? "오늘 입실 예약 있음" : "", S.ooo && flag !== "판매 중지" ? "판매 중지" : "", stg, r.type, flag, ts.length ? "열린 업무 " + ts.length + "건" : ""].filter(Boolean).join(", ");
     if (C.alive && C.phone) return `<button type="button" class="fpc ops s-${S.k}${ts.length ? " job" : ""}${hot ? " hot" : ""}${need ? " need" : ""}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${oooT}${ts.length ? `<b class="ccbdg num" aria-hidden="true">${ts.length}</b>` : ""}</button>`;   // 커맨드 센터: 할 일 있는 방만 살아 있음(테두리 + 숫자), 누르면 객실 창(휴대폰도 바로)
     if (C.ops && !C.phone) {   // 2026-12-18 대표 결정 328 = 가: PC 운영판 칸 = 블록처럼 — 바탕 상태 색 + 호수 + 상태 글자(투숙 중 · 퇴실 · 퇴실 완료 · 공실) + 성함(성함 규칙 0028 · 0050 · 229 · 263 그대로), 누르면 객실 창. 업무 · 긴급은 테두리 색(315)
-      const bs = S.bs, word = !bs || S.k === "ooo" ? S.w : bs.k === "free" && bs.ready === false ? "퇴실 완료" : bs.w, tg = S.k === "ooo" ? (S.arr ? "오늘 입실" : "") : S.ooo ? "판매 중지" : bs && bs.tag ? bs.tag : "";
+      const bs = S.bs, word = C.quiet ? (bs && bs.nsc ? "노쇼 확인" : S.w) : !bs || S.k === "ooo" ? S.w : bs.k === "free" && bs.ready === false ? "퇴실 완료" : bs.w, tg = S.k === "ooo" ? (S.arr ? "오늘 입실" : "") : S.ooo ? "판매 중지" : bs && bs.tag && !(C.quiet && (bs.tag === word || bs.nsc)) ? (C.quiet && bs.tag === "입실 대기" ? "오늘 입실" : bs.tag) : "";   /* quiet: 「정비 전 · 입실 대기」는 두 상태가 겹쳐 읽혀 꼬리표만 「오늘 입실」로 */
       const sub = C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : C.hkStg ? (stg ? `<span class="fpnm fpstg">${esc(stg)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : "";
       // 커맨드 센터(C.alive, 결정 366 = 가 · 328): 같은 칸 + 건수 숫자, 흐리게 하지 않음(349)
       return `<button type="button" class="${C.alive ? cls.replace(/ dim\b/, "") : cls} ops blk${ts.length ? " job" : ""}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span><span class="fpw2">${word === "투숙 중" ? `<span class="fpwx" data-s="투숙">${esc(word)}</span>` : esc(word)}${tg ? `<em>${esc(tg)}</em>` : ""}</span>${sub}${C.alive && ts.length ? `<b class="ccbdg num" aria-hidden="true">${ts.length}</b>` : ""}</button>`;

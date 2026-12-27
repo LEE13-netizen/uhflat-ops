@@ -38,7 +38,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   const heldRow = async () => ({ last_ok_at: iso(await now()), fail_streak: 0, hold_at: iso(await now()), hold_diff: { before: { stay: 40 }, after: { stay: 9 }, lost: 0 } });
   const rooms = async on => { await p.evaluate(async on => { const S = window.OPS.Store, t = Date.now(); for (const d of [window.OPS.ymd(t), window.OPS.ymd(t - 864e5)]) { const c = (await S.get('roomDays', d)) || {}; if (!on) (window.__rd = window.__rd || {})[d] = c.rooms; await S.set('roomDays', d, Object.assign({}, c, { rooms: on ? window.__rd[d] || { 'main-301': { stay: '연박' } } : {} })); } }, on); await p.waitForTimeout(400); };
   await rooms(false); await fake(await heldRow()); const n1 = (await stale()).find(x => x.btn); await rooms(true); await fake(await heldRow()); const n2 = (await stale()).find(x => x.btn);
-  rec('②-3 견줄 판이 없는 멈춤: "20분쯤 뒤에 누르세요 · 저절로 풀리지 않습니다" · 판이 있으면 "10분 안에 다시 읽습니다"', !!n1 && !!n2 && /20분쯤 뒤에 누르세요/.test(n1.t) && /멈춘 때 숫자: 재실 40→9/.test(n1.t) && !/멈춘 때 숫자/.test(n2.t) && !/10분 안에/.test(n1.t) && /10분 안에 다시 읽습니다/.test(n2.t) && !/저절로/.test(n2.t), JSON.stringify([n1, n2]));
+  rec('②-3 견줄 판이 없는 멈춤: "25분쯤 뒤에 누르세요 · 저절로 풀리지 않습니다" · 판이 있으면 "보통 15분 안에(늦으면 25분쯤) 다시 읽습니다"', !!n1 && !!n2 && /25분쯤 뒤에 누르세요/.test(n1.t) && /멈춘 때 숫자: 재실 40→9/.test(n1.t) && !/멈춘 때 숫자/.test(n2.t) && !/15분 안에/.test(n1.t) && /보통 15분 안에\(늦으면 25분쯤\) 다시 읽습니다/.test(n2.t) && !/저절로/.test(n2.t), JSON.stringify([n1, n2]));
   // ②-4 손님 이름 · 연락처만 못 넣음: 작은 줄(멈춤 경고 아님) · 다시 들어가면 사라짐 · 멈춤과 겹치면 둘 다
   const gm = () => p.evaluate(() => { const e = [...document.querySelectorAll('#view .resvguest')]; return { n: e.length, t: e[0] ? e[0].textContent.trim() : '', fs: e[0] ? parseFloat(getComputedStyle(e[0]).fontSize) : 0, big: document.querySelectorAll('#view .resvtop').length, sw: document.documentElement.scrollWidth <= innerWidth }; });
   const gRow = async () => ({ last_ok_at: iso(await now()), fail_streak: 1, last_code: 'guest', last_msg: '객실 상태는 반영했지만 …' });
@@ -63,7 +63,8 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   const go = async t => { await p.evaluate(t => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector(`[data-tab="${t}"]`); if (e) e.click(); }, t); await p.waitForTimeout(600); };
   await fake({ last_ok_at: iso(await now() - 7 * 60000), fail_streak: 0, rooms_changed: 2 }); await go('board');
   const age = await p.evaluate(() => { const e = document.querySelector('#view .resvage'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
-  rec('⑦ 정상 · 판: "예약표 마지막 반영 n분 전(시각)" 한 줄', /예약표 마지막 반영 \d+분 전/.test(age) && /10분 안에 반영/.test(age), age);
+  rec('⑦ 정상 · 판: "예약표는 24시간 자동으로 읽습니다 · 마지막 반영 n분 전(시각) · 고치면 보통 15분, 늦으면 25분쯤" 한 줄', /예약표는 24시간 자동으로 읽습니다 · 마지막 반영 \d+분 전\(.*\d\d:\d\d\)/.test(age) && /예약표를 고치면 보통 15분, 늦으면 25분쯤/.test(age), age);
+  { const src = (await (await fetch('http://127.0.0.1:8765/js/app.js')).text()).split('\n').filter(l => !/^\s*\/\//.test(l)), raw = src.filter(l => /\d+분 (안에|뒤에?) (OPS|반영|다시 읽|새 방)/.test(l)); rec('⑦-2 예약표 반영 시간 글은 상수 한 곳(RESV_WAIT · RESV_IN)뿐 — 화면 글에 분 숫자를 직접 쓴 곳 0', raw.length === 0 && src.filter(l => /\$\{RESV_(IN|WAIT|LATE)\}/.test(l)).length >= 9, raw.join('\n').slice(0, 300)); }
   // 해 넘김(2026-12-23): 반영은 되고 있어도 확인할 것이 있으면 맨 위 한 줄 · 없으면 "2026년 예약표 기준"만
   const yr = async v => { await p.evaluate(async v => { const S = window.OPS.Store, c = (await S.get('stayIndex', 'main')) || {}; await S.set('stayIndex', 'main', Object.assign({}, c, { yr: v })); }, v); await p.waitForTimeout(400); };
   await yr({ src: 2025, warn: ['2026년 예약표를 읽지 못해 2025년 예약표로 반영합니다 <b>'] }); await go('work');

@@ -198,7 +198,9 @@
       me.on("postgres_changes", { event: "*", schema: "public", table: T }, p => { if (ch === me) onChange(p); });
       me.subscribe(s => {
         if (ch !== me) return;
-        // 처음이면 전체 받기(첫 화면을 빨리), 다시 붙은 것이면 바뀐 줄만 + 1~3분 사이 전체 한 번
+        // 처음 붙음: 자료는 이미 따로 받고 있으므로(need) 여기서 또 읽지 않는다. 그 사이 들어온 것은 system ok 때(늦으면 20초 안전망) 바뀐 줄로 채움. 첫 받기가 실패했으면 다시 받기
+        if (s === "SUBSCRIBED" && !been) { been = joined = true; stopRetry(); if (!pgOk) setConn("ok"); if (!cur && !batch) delta(); return; }
+        // 다시 붙은 것이면 바뀐 줄만 + 1~3분 사이 전체 한 번
         if (s === "SUBSCRIBED") { joined = true; stopRetry(); if (!pgOk) setConn("ok"); if (cur) soonAt = Date.now() + RE.fullSoon[0] + Math.random() * (RE.fullSoon[1] - RE.fullSoon[0]); delta(); return; }
         if (s === "CHANNEL_ERROR" || s === "TIMED_OUT" || s === "CLOSED") {
           joined = false; pgOk = false; setConn("down");
@@ -208,6 +210,14 @@
       });
     }
     const ensure = () => { if (!ch && !retryT) open(); };
+    // [web] 2026-12-25 첫 화면: 실시간 연결(25명이 한꺼번에 오면 약 3초)을 기다리지 않고 바로 받는다. 같은 순간에 지켜보기 시작한 모음은 모아서 요청 하나로
+    let been = false, begun = false, pendT = null; const pend = new Set();
+    function need(t) {
+      pend.add(t); if (pendT) return;
+      pendT = setTimeout(() => { pendT = null; const L = [...pend].filter(x => !x.ready && !x.buf && x.alive !== false), H = {}; pend.clear();
+        if (!begun) { begun = true; if (!cur && !batch) { loadAll(); return; } }
+        L.forEach(x => { if (x.col) H[x.col] = x; else loadOne(x); }); loadHubs(H); }, 0);
+    }
     function tick() {
       if ((!ch && !retryT) || !visible()) return;
       const now = Date.now();
@@ -229,12 +239,12 @@
     } catch (e) {}
     function hub(c) {
       if (hubs[c]) return hubs[c];
-      const h = hubs[c] = { map: new Map(), fns: new Set(), ready: false, errs: new Set() };
+      const h = hubs[c] = { col: c, map: new Map(), fns: new Set(), ready: false, errs: new Set() };
       h.emit = () => { const list = Array.from(h.map.values()); h.fns.forEach(fn => { try { fn(list); } catch (e) {} }); };
       h.load = loader(h, () => fetchAll(c));
       // 같은 오류를 정해진 간격마다 되풀이해 띄우지 않는다(다시 받기가 성공하면 다시 알릴 수 있음)
       h.fail = e => { const k = String(e && e.message || e); if (k === h.lastErr) return; h.lastErr = k; h.errs.forEach(f => f(e)); };
-      ensure(); if (joined) loadOne(h);   // 구독이 이미 열려 있으면 바로 받기(아니면 SUBSCRIBED 때 받음)
+      ensure(); need(h);
       return h;
     }
     // 내 저장은 실시간 알림을 기다리지 않고 화면에 바로 반영
@@ -332,7 +342,7 @@
         // 망 끊김(kind net)은 걸러 받기 문제가 아니므로 바꾸지 않고 다음 다시 받기를 기다린다
         let off = null;
         w.fallback = e => { if (off || !w.alive) return; if (e && e.kind === "net") { const k = String(e.message); if (onErr && k !== w.lastErr) onErr(e); w.lastErr = k; return; } stop(); try { console.warn("watchWhere fallback", e && e.message); } catch (x) {} off = backend.watch(c, list => fn(list.filter(x => x[field] === value)), onErr); };
-        w.fail = w.fallback; ensure(); if (joined) loadOne(w);
+        w.fail = w.fallback; ensure(); need(w);
         return () => { stop(); if (off) off(); };
       }
     };

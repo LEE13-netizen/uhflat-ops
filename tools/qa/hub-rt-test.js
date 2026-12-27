@@ -16,7 +16,7 @@ function fakeSb() {
   const put = (col, id, data) => { clock += 1000; server.set(col + '|' + id, { col, id, data, updated_at: new Date(clock).toISOString() }); };
   const sb = { server, put, chans: [], removed: 0, fetchDelay: 0, fetches: 0, deltas: 0, deltaDelay: 0,
     del(col, id) { server.delete(col + '|' + id); },
-    channel(name) { const ch = { name, hs: [], on(t, f, h) { ch.hs.push({ t, f, h }); return ch; }, subscribe(cb) { ch.cb = cb; sb.chans.push(ch); setTimeout(() => cb('SUBSCRIBED'), 0); return ch; },
+    channel(name) { const ch = { name, hs: [], on(t, f, h) { ch.hs.push({ t, f, h }); return ch; }, subscribe(cb) { ch.cb = cb; sb.chans.push(ch); if (!(sb.joinDelay < 0)) setTimeout(() => cb('SUBSCRIBED'), sb.joinDelay || 0); return ch; },
       sys(p) { ch.hs.filter(x => x.t === 'system').forEach(x => x.h(p)); }, pg(p) { ch.hs.filter(x => x.t === 'postgres_changes').forEach(x => x.h(p)); } }; return ch; },
     removeChannel(ch) { ch.dead = true; sb.removed++; },
     from() { const q = { f: {} }; const o = {
@@ -128,8 +128,23 @@ const live = sb => sb.chans.filter(c => !c.dead);
     rec('⑯ 읽는 사이 앞쪽 5줄이 지워져도 뒤 줄을 건너뛰지 않음(문서 이름에 따옴표 · 쉼표가 있어도)', [...Array(495)].every((_, i) => has(E, 'e"' + String(1000 + i).padStart(4, '0') + '\\,)')) && has(E, 'e"1499\\,)'), `받은 줄 ${E.length}`);
     const s2 = fakeSb(); s2.failMulti = { message: 'Failed to fetch' }; const b2 = OPS.Store.makeSupabaseBackend(s2); let errs = 0; ['a', 'b', 'c'].forEach(c => b2.watch(c, () => {}, () => { errs++; })); await wait(20);
     const s3 = fakeSb(); s3.failMulti = { code: 'PGRST301', message: 'JWT expired' }; const b3 = OPS.Store.makeSupabaseBackend(s3); ['a', 'b', 'c'].forEach(c => b3.watch(c, () => {}, () => {})); await wait(20);
-    rec('⑯ 로그인이 끝남 → 모음마다 다시 부르지 않음', s3.fetches === 1, `요청 ${s3.fetches}`);
-    rec('⑯ 망 끊김 → 모음마다 다시 부르지 않음(요청 1번) · 오류는 알림', s2.fetches === 1 && errs === 3, `요청 ${s2.fetches} · 오류 ${errs}`); }
+    rec('⑯ 로그인이 끝남 → 모음마다 다시 부르지 않음', s3.fetches <= 2, `요청 ${s3.fetches}`);
+    rec('⑯ 망 끊김 → 모음마다 다시 부르지 않음(처음 1번 + 붙은 뒤 1번) · 오류는 알림', s2.fetches <= 2 && errs === 3, `요청 ${s2.fetches} · 오류 ${errs}`); }
+  // ⑰ 첫 화면은 실시간 연결을 기다리지 않고 바로 읽음(2026-12-25)
+  { const cols = ['tasks', 'deliveries', 'stock'], sb = fakeSb(); cols.forEach(c => sb.put(c, 'a', {})); sb.put('roomSvc', 'r', { date: '2026-12-25' }); sb.joinDelay = 60;
+    const be = OPS.Store.makeSupabaseBackend(sb), L = {}; let n = 0; cols.forEach(c => be.watch(c, l => { L[c] = l; })); be.watchWhere('roomSvc', 'date', '2026-12-25', l => { L.svc = l; }); await wait(20);
+    rec('⑰ 연결되기 전에 모든 목록이 보임', !be._rt.state().joined && cols.every(c => has(L[c], 'a')) && has(L.svc, 'r'), `요청 ${sb.fetches}`);
+    sb.put('deliveries', 'mid', {}); sb.put('tasks', 'a', { v: 2 }); await wait(60); live(sb)[0].sys(OKMSG); await wait(20);
+    rec('⑰ 먼저 읽고 구독이 준비되기 전에 들어온 것 · 고친 것 → 준비된 뒤 보임', has(L.deliveries, 'mid') && L.tasks[0].v === 2, '');
+    rec('⑰ 읽기 횟수가 늘지 않음: 모음 묶음 1 + 날짜 1 + 바뀐 줄 1(예전과 같음) · 곧바로 전체를 또 받는 예약도 없음', sb.fetches === 2 && sb.deltas === 1 && !be._rt.state().soonAt, `전체 ${sb.fetches} · 바뀐 줄 ${sb.deltas}`);
+    sb.fetches = 0; ['handoffs', 'staff'].forEach(c => { sb.put(c, 'n', {}); be.watch(c, l => { L[c] = l; }); }); await wait(20);
+    rec('⑰ 나중에 연 화면의 모음 2개도 요청 하나로', sb.fetches === 1 && has(L.staff, 'n') && has(L.handoffs, 'n'), `요청 ${sb.fetches}`); }
+  { const sb = fakeSb(); sb.put('tasks', 'a', {}); sb.put('stock', 'a', {}); sb.joinDelay = 60; const be = OPS.Store.makeSupabaseBackend(sb), L = {}; ['tasks', 'stock'].forEach(c => be.watch(c, l => { L[c] = l; })); await wait(20); sb.put('tasks', 'mid', {}); await wait(60);
+    live(sb)[0].sys({ extension: 'postgres_changes', status: 'error', message: 'too many' }); RE.deltaBad = 0; await be._rt.tick(); await wait(10);
+    rec('⑰ 구독이 거절돼도 그 사이 들어온 것은 안전망(20초)이 채움', has(L.tasks, 'mid'), `바뀐 줄 ${sb.deltas}`); }
+  { const sb = fakeSb(); sb.put('tasks', 'a', {}); sb.put('stock', 'a', {}); sb.failMulti = { message: 'Failed to fetch' }; sb.failCol = 'tasks'; sb.joinDelay = -1; let errs = 0; const be = OPS.Store.makeSupabaseBackend(sb), L = {}; ['tasks', 'stock'].forEach(c => be.watch(c, l => { L[c] = l; }, () => { errs++; })); await wait(20);
+    const none = !L.tasks && errs === 2; sb.failMulti = null; sb.failCol = null; live(sb)[0].cb('SUBSCRIBED'); await wait(20);
+    rec('⑰ 인터넷이 끊긴 채 열면 오류를 알리고(빈 목록으로 보이지 않음), 붙으면 바로 다시 읽음', none && has(L.tasks, 'a') && has(L.stock, 'a'), `오류 알림 ${errs}`); }
   // ⑬ 간격: 첫 시도 0~3초, 그 뒤 5~60초 · 서버 거절은 60초 이상 기다림
   { Object.assign(RE, RE0); const r = n => Array.from({ length: 400 }, () => OPS.RT.wait(n)), mm = a => [Math.min(...a), Math.max(...a)]; const a = mm(r(1)), rest = [2, 3, 4, 5, 6, 9].map(n => mm(r(n)));
     rec('⑬ 첫 시도 0~3초(흩어짐) · 2번째부터 5~30초(상한에서도 흩어짐)', a[0] >= 0 && a[1] <= 3000 && a[1] - a[0] > 2000 && rest.every(x => x[0] >= 5000 && x[1] <= 30000) && rest[5][0] >= 18000 && rest[5][1] - rest[5][0] > 8000, JSON.stringify([a, ...rest].map(x => x.map(Math.round))));

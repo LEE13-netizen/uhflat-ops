@@ -2411,6 +2411,7 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .gbook table.gt td.gnm{font-weight:600;max-width:14em;overflow:hidden;text-overflow:ellipsis}
 .gbook table.gt td.gty{max-width:9em;white-space:normal;line-height:1.3;padding-top:4px;padding-bottom:4px}   /* 2026-12-19 대표 "룸타입 글씨 짤린다": 말줄임 대신 줄바꿈(칸 너비 그대로, 최대 3줄) — 전체 이름은 펼친 상세에 */
 .gbook table.gt td.gty>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.gbook table.gt td.grs{max-width:12em;white-space:normal;overflow-wrap:anywhere;line-height:1.3;padding-top:4px;padding-bottom:4px}   /* 2026-12-27 결정 534: 예약번호 전체(최대 40자) — 말줄임 없이 칸 안에서 줄바꿈 */
 .gbook .gpager{display:flex;gap:8px;justify-content:center;margin:10px 0 2px}
 .gbook .gpager .btn{min-height:44px;min-width:8em}
 /* [web] 2026-12-21 결정 419: 손님 장부 창 「이 투숙 기간 기록」 — 줄 전체가 누르는 칸(44px), 긴 글은 칸 안에서 줄바꿈 */
@@ -2428,7 +2429,7 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .gstay .gsro{cursor:default}.gstay .gsro:hover{background:none}
 .gsbox .gwacts{margin-top:8px}
 #gwForm textarea{width:100%;box-sizing:border-box;font:inherit;min-height:44px}
-/* 휴대폰: 표 머리를 숨기고 줄마다 3줄 카드 — ① 이름 · 상태 ② 객실 · 타입 · 입실~퇴실 · 박 ③ 예약번호 뒤 4자리 · 플랫폼 (옆으로 밀지 않아도 다 보임) */
+/* 휴대폰: 표 머리를 숨기고 줄마다 3줄 카드 — ① 이름 · 상태 ② 객실 · 타입 · 입실~퇴실 · 박 ③ 예약번호 · 플랫폼 (옆으로 밀지 않아도 다 보임) */
 @media(max-width:600px){
   .gbook .gtw{overflow-x:visible;margin:0}
   .gbook table.gt,.gbook table.gt tbody{display:block}
@@ -2443,6 +2444,7 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
   .gbook table.gt td.gnil{display:none}
   .gbook table.gt tr.grow::before{content:"";order:4;flex-basis:100%;height:0}
   .gbook table.gt td.grs,.gbook table.gt td.gpf{order:5;color:var(--muted)}
+  .gbook table.gt td.grs{max-width:100%}
   .gbook table.gt tr.grow:hover,.gbook table.gt tr.grow[aria-expanded="true"]{background:var(--bg)}
 }
 /* [web] 2026-12-12 대표 지시(12/12 01:2x UTC "카드사이즈 조금 줄여서 카드내용 이탈하는거 잡아줘 1702호 처럼"): 객실 판 칸
@@ -2671,7 +2673,79 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 .gsbox .gnotel .gnote{margin:0 6px 2px 0}
 .gsbox #gNote{width:100%;box-sizing:border-box;font:inherit;min-height:44px}
 .hvnosd{margin:2px 0 0}.hvnosd>summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;color:var(--muted);font-size:13px}   /* 2026-12-23 재검수 A23 */
+/* [web] 2026-12-27 투숙 기간 기록(web/room-stay.js): 날짜 칸 + 그날 줄. 기록 없는 날도 한 줄 */
+.rssum{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;display:grid;gap:6px;font-size:15px}
+.rssum>div{display:grid;grid-template-columns:7.2em 1fr;gap:8px}.rssum .rsk{color:var(--muted);font-size:13.5px;padding-top:1px}
+.rsnote{margin:4px 0 8px}
+ol.rsl{list-style:none;margin:6px 0;padding:0}
+.rsday{display:grid;grid-template-columns:5.4em 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.rsd{font-size:14px;color:var(--muted);line-height:1.5}.rsd b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}.rsd .rst{display:block;font-size:12.5px}
+.rsb{min-width:0;display:grid;gap:8px}.rsr{font-size:15px;line-height:1.5;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.rsr .w,.rssum .w{display:inline;font-size:13.5px;color:var(--muted)}
+.rsr.gsl{cursor:pointer;min-height:0;padding:0}.rsr.gsl:hover{text-decoration:underline}
+.rsn{margin:0;color:var(--muted);font-size:15px}
+.rslnw,.rsr .rslnw.w{display:block;font-size:14px}.rsln{display:inline-block;margin-right:8px}
+.rstag{display:inline-block;font-size:12.5px;line-height:1.35;padding:1px 7px;border-radius:7px;border:1px solid var(--line);color:var(--muted)}
+.rstag.hand{border-color:var(--ok);color:var(--ok)}.rstag.auto{border-style:dashed}
+.rsrm{font-size:13px;color:var(--muted)}
+.rscopy{margin:0 0 8px}
+@media(max-width:600px){.rsday{grid-template-columns:3.9em 1fr;gap:8px}.rssum>div{grid-template-columns:1fr;gap:0}.rscopy .btn,.rhv button{min-height:44px}.rsr.gsl{min-height:44px}}
+/* 보관함 「객실 기록」: 호수마다 한 줄 · 세 칸. 휴대폰은 위아래로 */
+.rlbar{align-items:center;gap:8px}.rldate{display:inline-flex;gap:4px;align-items:center}.rldate input,#rlq{min-height:38px}#rlq{width:7em}
+.rlsum{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0;font-size:15px}.rlnone{margin:6px 0}.rlnone summary{cursor:pointer;min-height:32px}.rlnone p{line-height:2}
+.rlh,.rlr{display:grid;grid-template-columns:92px minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);gap:14px;padding:9px 0;border-top:1px solid var(--line)}.rlh{color:var(--muted);font-size:13.5px;border-top:0;padding:4px 0}
+.rlno{border:0;background:none;color:var(--ink);font:inherit;font-weight:700;font-size:16px;text-align:left;padding:0;cursor:pointer;align-self:start}.rlno:hover{text-decoration:underline}
+.rlfb{display:none}.rlf1{display:contents}.rlbar #rlq{flex:0 0 7em;min-width:0}
+.rlc{min-width:0;display:grid;gap:8px;align-content:start}
+@media(max-width:760px){.rlfb{display:inline-flex;align-items:center;flex:none}.rlf:not(.on){display:none}.rlf1.on{display:flex;flex-wrap:wrap;gap:8px;flex:1 0 100%}.rlbar #rlq{flex:1 1 90px;width:auto;min-width:80px}.rldate{flex:1 0 100%}.rlh{display:none}.rlr{grid-template-columns:3.9em 1fr;gap:8px}.rlno{grid-row:1/span 3;min-height:44px}.rlc{grid-column:2}.rlc.no{display:none}.rlbar .btn,.rldate input,#rlq{min-height:44px}.rlnone .lnk{min-height:44px;min-width:44px}}
 
+/* 2026-12-27 결정 530 「금일 입실」 바로 입실 · 방 바꾸기(js/app.js wk*) */
+.arrnew{width:100%;min-height:48px;margin:6px 0 8px;font-size:15px}
+.arrlogin{margin:6px 0 8px;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:13.5px}
+.arr-tag{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;padding:8px 10px;border-radius:10px;background:var(--warn-bg);color:var(--ink);font-size:13px;line-height:1.4}
+.arr-tag>span{flex:1 1 200px;min-width:0}.arr-tag b{color:var(--warn)}.arr-tag.hot{background:var(--hot-bg)}.arr-tag.hot b{color:var(--hot)}.arr-tag .btn{min-height:36px}
+.arrold h4{margin:10px 0 0;font-size:14px}
+.ccarr .arr-r.has{grid-template-areas:"no nm act" "mt rd act" "w w w" "tag tag tag"}.ccarr .arr-r .arr-tag{grid-area:tag}
+@media (max-width:720px){.arr-r.has{grid-template-areas:"no nm act" "mt rd act" "w w w" "tag tag tag"}.arr-r .arr-tag{grid-area:tag}.arr-tag .btn{min-height:44px}}
+@media (max-width:600px){
+  .arrcard .arr-r:has([data-wk="move"]){grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"no nm rd" "mt mt mt" "w w w" "act act act" "tag tag tag"}
+  .arrcard .arr-r:has([data-wk="move"]) .arr-act{justify-content:stretch;margin-top:4px;flex-wrap:nowrap}.arrcard .arr-r:has([data-wk="move"]) .arr-act .btn{flex:1;min-height:44px}.arrcard .arr-r:has([data-wk="move"]) .arr-act .btn.main{flex:1.4}
+}
+/* 2026-12-27 급한 고침: PC도 채팅 칸은 300~440px라 단추 3개(방 바꾸기 · 노쇼 · 입실)가 성함을 한 글자씩 세로로 밀어냈다 → 창 폭이 아니라 카드 너비로 정한다.
+   520px보다 좁으면 윗줄 = 호수 · 성함 · 상태, 단추 = 아랫줄(휴대폰과 같은 모양). 넓은 칸은 그대로 */
+.arrcard{container:arr/inline-size}
+@container arr (max-width:520px){
+  .arrcard .arr-r:has(.btn){grid-template-columns:auto minmax(84px,1fr) fit-content(48%);grid-template-areas:"no nm rd" "mt mt mt" "w w w" "act act act" "tag tag tag"}
+  .arrcard .arr-r:has(.btn) .arr-rd{text-align:right}
+  .arrcard .arr-r:has(.btn) .arr-act{justify-content:stretch;margin-top:4px;flex-wrap:wrap}
+  .arrcard .arr-r:has(.btn) .arr-act .btn{flex:1 0 auto;min-width:0;padding-inline:8px;white-space:nowrap}.arrcard .arr-r:has(.btn) .arr-act .btn.main{flex:1.4 0 auto}
+  .arrcard .arr-r:has(.btn) .arr-act>span{flex:1 1 auto}
+  .arrcard .arr-r.has .arr-tag{grid-area:tag}
+}
+@container arr (max-width:384px){   /* 더 좁으면(창 1240~1440의 새 배치 · 휴대폰) 상태를 둘째 줄로 — 첫 줄은 호수와 성함만 */
+  .arrcard .arr-r:has(.btn){grid-template-columns:max-content minmax(0,1fr) auto;grid-template-areas:"no nm nm" "mt mt rd" "w w w" "act act act" "tag tag tag"}
+  .arrcard .arr-r .arr-no{white-space:nowrap}   /* 영어 "New wing 1001"이 세 줄로 접히지 않게 */
+}
+dialog#wkDlg{border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);padding:18px;width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 32px);box-sizing:border-box;overflow:auto;box-shadow:var(--shadow-float)}
+dialog#wkDlg::backdrop{background:var(--scrim,rgb(0 0 0/.5))}
+#wkDlg h3{margin:0 0 2px;font-size:19px}#wkDlg .sub{margin:0 0 8px;font-size:13px}
+#wkDlg .wkh{display:flex;align-items:baseline;gap:8px;margin:14px 0 6px;font-size:15px}#wkDlg .wkh span{color:var(--muted);font-size:13px}
+#wkDlg .wkc{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+#wkDlg .wkc :is(button,select,.wkdt){min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--fill);color:var(--ink);font:500 14px var(--font-ui);max-width:100%;box-sizing:border-box}
+#wkDlg [aria-pressed="true"]{background:var(--brand)!important;color:var(--on-brand)!important;border-color:var(--brand)!important}#wkDlg .wkr [aria-pressed="true"] small{color:inherit}
+#wkDlg .wkdt{display:inline-flex;align-items:center;gap:6px}#wkDlg .wkdt input{border:0;background:none;color:inherit;font:inherit;min-width:0}
+#wkDlg .wkr{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px;max-height:min(264px,26dvh);overflow:auto;padding:1px}
+#wkDlg .wkr button{min-width:0;min-height:56px;padding:6px 4px;border-radius:10px;border:1px solid var(--line);background:var(--fill);color:var(--ink);font:600 17px/1.15 var(--font-num,inherit);font-variant-numeric:tabular-nums}
+#wkDlg .wkr small{display:block;margin-top:3px;font:400 12px/1.2 var(--font-ui);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wkDlg .wkmb,#wkDlg .wkopt summary{width:100%;min-height:44px;margin-top:6px;border:0;border-top:1px solid var(--hair);background:none;color:var(--muted);font:500 13.5px var(--font-ui);text-align:left;cursor:pointer}#wkDlg .wkopt summary{display:flex;align-items:center}
+#wkDlg .wkm{margin:12px 0 6px;color:var(--muted);font-size:13.5px}
+#wkDlg input:not([type=date]){width:100%;box-sizing:border-box;min-height:48px;margin-bottom:6px;border-radius:10px;border:1px solid var(--line);background:var(--fill);color:var(--ink);padding:0 14px;font:500 16px var(--font-ui)}
+#wkDlg :is(.wkw,.wke,.wknote){margin:0 0 10px;padding:9px 12px;border-radius:10px;background:var(--fill);font-size:13.5px;line-height:1.45;color:var(--muted)}
+#wkDlg :is(.wkw.w,.wknote){background:var(--warn-bg);color:var(--ink)}#wkDlg :is(.wkw.w,.wknote) b{color:var(--warn)}#wkDlg .wknote{margin-top:12px}#wkDlg .wke{background:var(--hot-bg);color:var(--hot);font-weight:600}
+#wkDlg .wkgo{position:sticky;bottom:-18px;display:flex;gap:8px;margin:12px -18px -18px;padding:12px 18px 18px;background:var(--card)}#wkDlg .wkgo .btn{min-height:50px;font-size:15px}#wkDlg .wkgo .main{flex:1}
+@media (max-width:600px){#wkDlg .wkr{max-height:min(196px,24dvh)}#wkDlg .wkh{margin-top:10px}dialog#wkDlg{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:20px 20px 0 0;max-height:94dvh}}
+/* 결정 531: 윙스에만 있는 오늘 예약 줄 → [이 손님 입실] */
+.wkwl{margin-top:6px}.wkwl>div{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--hair)}.wkwl span{flex:1;min-width:0;overflow-wrap:anywhere}.wkwl b{color:var(--ink)!important}.wkwl small{display:block;color:var(--muted);font-size:12.5px}.wkwl .btn{min-height:44px;flex:none}
 /* [web] 2026-12-27 대표 지시 543: 머리줄 버전 옆 예약표 칩 "예약표 8분 전" + 올리기. 정상 회색 · 멈춤 빨강 · 확인 필요/확인 중 노랑. 판정은 js/app.js resvNow 한 곳 */
 .top>.rsv{flex:none;align-self:center;display:inline-flex;align-items:center;border-radius:999px;background:var(--fill,var(--soft));color:var(--muted);margin-left:-8px}
 .rsv button{border:0;background:none;color:inherit;cursor:pointer;font:600 13px/1.25 var(--font-ui);height:36px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
@@ -2694,9 +2768,12 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 }
 /* 자리가 모자란 폭(SYSTEM OWNER는 단추가 하나 더 있음 · 320px · 글자 크게): 부서 그림 단추를 뺀다 — 누르면 메뉴 단추와 같은 서랍이 열려 잃는 기능 없음(부서 이름은 서랍 안) */
 @media(max-width:430px){.top:has(>.adminbtn:not([hidden]))>.whoami,:root[data-size=lg] .top>.whoami{display:none}}
-@media(max-width:350px){.top>.whoami{display:none}header .wrap{padding-inline:10px}body.webhead .top{column-gap:3px}.top>.rsv .rsvb{padding:0 1px}.rsv .rsk{font-size:10.5px}.rsv .rst{font-size:11px;letter-spacing:-.02em}.rsv .rsx{display:none}}
+@media(max-width:350px){.top>.whoami{display:none}}
+@media(max-width:335px){header .wrap.wrap{padding-inline:8px}body.webhead .top.top{column-gap:2px}}
+/* 370px까지 좁힘(2026-12-27: 351~359px에서 "47시간 전" · "checking"이 화면 밖으로 나가던 것) */
+@media(max-width:370px){header .wrap{padding-inline:10px}body.webhead .top{column-gap:3px}.top>.rsv .rsvb{padding:0 1px}.rsv .rsk{font-size:10.5px}.rsv .rst{font-size:11px;letter-spacing:-.02em}.rsv .rsx{display:none}}
 /* 좁은 휴대폰의 영어: "Sheet 38m"으로 짧게 — 글꼴이 넓은 휴대폰에서도 한 줄에 들어가게 */
-.rsv .rss{display:none}@media(max-width:380px){.rsv .rsl,.rsv .rsx{display:none}.rsv .rss{display:inline}}
+.rsv .rss{display:none}@media(max-width:430px){.rsv .rsx{display:none}}@media(max-width:380px){.rsv .rsl,.rsv .rsx{display:none}.rsv .rss{display:inline}}
 /* 끌고 오는 동안: 칩 자리가 커짐(어두운 막 위에 그림만) */
 .dropzone .dzchip{position:fixed;margin:0;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:999px;background:var(--card);color:var(--ink);border:3px dashed var(--accent);box-shadow:0 6px 24px rgb(0 0 0/.35)}
 .dropzone .dzchip b{font-size:16px;color:var(--ink);white-space:nowrap}
@@ -2709,28 +2786,3 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 /* 로그인 없는 시험 페이지(이름 칸 · 저장 표시가 머리줄에 있음)에서도 칩 때문에 두 줄이 되지 않게 — 실제 로그인 화면(webhead)은 이 칸들이 없다 */
 @media(min-width:1100px){body:not(.webhead) .top .me{gap:4px}body:not(.webhead) .top .me input{width:4.5em}body:not(.webhead) .top #where{font-size:0}}
 @media(min-width:601px) and (max-width:1279px){.rsv[data-k=stop] .rsx{display:none}}
-/* [web] 2026-12-27 투숙 기간 기록(web/room-stay.js): 날짜 칸 + 그날 줄. 기록 없는 날도 한 줄 */
-.rssum{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;display:grid;gap:6px;font-size:15px}
-.rssum>div{display:grid;grid-template-columns:7.2em 1fr;gap:8px}.rssum .rsk{color:var(--muted);font-size:13.5px;padding-top:1px}
-.rsnote{margin:4px 0 8px}
-.rsl{list-style:none;margin:6px 0;padding:0}
-.rsday{display:grid;grid-template-columns:5.4em 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
-.rsd{font-size:14px;color:var(--muted);line-height:1.5}.rsd b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}.rsd .rst{display:block;font-size:12.5px}
-.rsb{min-width:0;display:grid;gap:8px}.rsr{font-size:15px;line-height:1.5;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.rsr .w,.rssum .w{display:inline;font-size:13.5px;color:var(--muted)}
-.rsr.gsl{cursor:pointer;min-height:0;padding:0}.rsr.gsl:hover{text-decoration:underline}
-.rsn{margin:0;color:var(--muted);font-size:15px}
-.rslnw,.rsr .rslnw.w{display:block;font-size:14px}.rsln{display:inline-block;margin-right:8px}
-.rstag{display:inline-block;font-size:12.5px;line-height:1.35;padding:1px 7px;border-radius:7px;border:1px solid var(--line);color:var(--muted)}
-.rstag.hand{border-color:var(--ok);color:var(--ok)}.rstag.auto{border-style:dashed}
-.rsrm{font-size:13px;color:var(--muted)}
-.rscopy{margin:0 0 8px}
-@media(max-width:600px){.rsday{grid-template-columns:3.9em 1fr;gap:8px}.rssum>div{grid-template-columns:1fr;gap:0}.rscopy .btn,.rhv button{min-height:44px}.rsr.gsl{min-height:44px}}
-/* 보관함 「객실 기록」: 호수마다 한 줄 · 세 칸. 휴대폰은 위아래로 */
-.rlbar{align-items:center;gap:8px}.rldate{display:inline-flex;gap:4px;align-items:center}.rldate input,#rlq{min-height:38px}#rlq{width:7em}
-.rlsum{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0;font-size:15px}.rlnone{margin:6px 0}.rlnone summary{cursor:pointer;min-height:32px}.rlnone p{line-height:2}
-.rlh,.rlr{display:grid;grid-template-columns:92px minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);gap:14px;padding:9px 0;border-top:1px solid var(--line)}.rlh{color:var(--muted);font-size:13.5px;border-top:0;padding:4px 0}
-.rlno{border:0;background:none;color:var(--ink);font:inherit;font-weight:700;font-size:16px;text-align:left;padding:0;cursor:pointer;align-self:start}.rlno:hover{text-decoration:underline}
-.rlfb{display:none}.rlf1{display:contents}.rlbar #rlq{flex:0 0 7em;min-width:0}
-.rlc{min-width:0;display:grid;gap:8px;align-content:start}
-@media(max-width:760px){.rlfb{display:inline-flex;align-items:center;flex:none}.rlf:not(.on){display:none}.rlf1.on{display:flex;flex-wrap:wrap;gap:8px;flex:1 0 100%}.rlbar #rlq{flex:1 1 90px;width:auto;min-width:80px}.rldate{flex:1 0 100%}.rlh{display:none}.rlr{grid-template-columns:3.9em 1fr;gap:8px}.rlno{grid-row:1/span 3;min-height:44px}.rlc{grid-column:2}.rlc.no{display:none}.rlbar .btn,.rldate input,#rlq{min-height:44px}.rlnone .lnk{min-height:44px;min-width:44px}}

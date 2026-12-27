@@ -1,6 +1,7 @@
 // 2026-12-27 대표 결정 553(그림대로): 보관함 「객실 기록」(하루치를 호수마다 한 줄로) + 객실 이력 「이번 투숙」의 룸체인지 잇기 — js/app.js logArch · rsSegs, web/room-stay.js
 //   ① 프론트: 칸이 있고 그날 기록이 호수마다 · 합계 · 「기록 없음」과 「안 함」 구분 · 거르기 · 7일은 호수를 끝까지 · 어제로 넘기기 · 손님 정보 칸 없음
 //   ② 휴대폰: 거르기가 접혀 있고 펴짐 · 「청소 기록 없음」이 보임 · 44px · 넘침 0   ③ 영어 화면에 한글이 남지 않음(사람이 쓴 글 · 이름 제외)
+//   ⑥ 커맨드 센터 배치도(새 배치 541이 켜져 있으면 그 방)에서 방을 눌러 연 객실 창에도 같은 「객실 이력」 — PC · 휴대폰
 //   ④ 키핑 부서장은 자기 동만 · 시설 부서장은 두 동 · 메이드 단순 화면에는 보관함이 없음   ⑤ 룸체인지한 손님: 옛 방 기록이 이어짐
 // 보지 못하는 것: 실제 서버(기록이 많을 때 속도) · 실제 휴대폰 · 실제 계정. 이름 · 기록은 지어낸 것
 const { open, chromium, go } = require('./ui-common.js');
@@ -41,7 +42,17 @@ const row = (i, no) => (i.rows.find(r => r.no === no) || { t: '', none: false })
 // 영어 화면에 남은 한글: 번역하지 않는 칸(data-noi18n)과 사람 글을 뺀 글자
 const leftKo = (page, sel) => page.evaluate(sel => { const C = document.querySelector(sel); if (!C) return ['없음']; const out = [], w = document.createTreeWalker(C, 4); while (w.nextNode()) { const n = w.currentNode; if (/[가-힣]/.test(n.nodeValue) && !n.parentElement.closest('[data-noi18n]') && n.parentElement.getClientRects().length) out.push(n.nodeValue.trim()); }
   C.querySelectorAll('[placeholder], [aria-label]').forEach(e => { ['placeholder', 'aria-label'].forEach(a => { if (/[가-힣]/.test(e.getAttribute(a) || '') && !e.closest('[data-noi18n]')) out.push(a + ':' + e.getAttribute(a)); }); }); return [...new Set(out)]; }, sel);
+const { boot, goTab } = require('./ui-slim.js');
 const jobs = {
+  async hero(b) {
+    for (const [nm, w, h] of [['PC', 1440, 900], ['휴대폰', 390, 780]]) { const { ctx, page, log } = await boot(b, { w, h }); await goTab(page, 'center'); await shut(page); await page.evaluate(() => document.querySelector('[data-ccmode="map"]').click()); await page.waitForTimeout(500);
+      if (!await page.locator('.hero').count() && w < 500) { await page.evaluate(() => { const f = document.querySelector('#view [data-ccfl]'); if (f) f.click(); }); await page.waitForTimeout(400); }   // 기존 배치의 휴대폰: 층을 먼저 펼친다
+      const id = await page.evaluate(() => { const e = document.querySelector('.hero button[data-room],.hero button[data-fps]') || document.querySelector('#view .fpgeo button[data-room],#view .fpgeo button[data-fps],#view button[data-fps],#view button.fpc[data-room]'); if (!e) return ''; e.click(); return e.dataset.room || e.dataset.fps; }); await page.waitForTimeout(600);
+      await page.evaluate(() => { if (!document.querySelector('#dlgBody details[data-rfold="hist"]')) { const x = [...document.querySelectorAll('#dlg [data-room], .fpsheet [data-room], [role=dialog] [data-room]')][0]; if (x) x.click(); } }); await page.waitForTimeout(600);
+      await page.evaluate(() => { const d = document.querySelector('#dlgBody details[data-rfold="hist"]'); if (d && !d.open) d.querySelector('summary').click(); }); await page.waitForTimeout(700);
+      const z = await page.evaluate(() => { const B = document.getElementById('rhBox'), d = document.getElementById('dlg'); return { box: !!B, id: B && B.dataset.id, v: B ? [...B.querySelectorAll('[data-rhv]')].map(x => x.textContent).join() : '', over: d.scrollWidth - d.clientWidth }; });
+      rec(`⑥ 커맨드 센터 배치도 ${nm}: 방 → 객실 창 → 「객실 이력」`, !!id && z.box && z.id === id && z.over <= 0, JSON.stringify({ id, z })); rec(`⑥ 커맨드 센터 배치도 ${nm} 오류 없음`, !log.filter(x => /pageerror/.test(x)).length, log.filter(x => /pageerror/.test(x)).join('/')); await ctx.close(); }
+  },
   async fo(b) {
     const { ctx, page, log } = await start(b, { role: 'fo' }); rec('① 프론트 보관함에 「객실 기록」 칸', await openLog(page)); let i = await info(page);
     const a = row(i, '본관 201'), c = row(i, '본관 203'), d = row(i, '본관 206'), e = row(i, '신관 1001'), f = row(i, '본관 208');

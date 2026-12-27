@@ -24,11 +24,12 @@
 
   // o = { box, api(), me(), names(), rows(), bookings(d), first(d) 먼저 보일 예약 열쇠, push(row), redraw() }
   function mount(o) {
-    const forms = {}, S = { busy: "", msg: null };
+    const forms = {}, S = { busy: "", msg: null, off: false };
     o.box.innerHTML = '<div data-l></div><div data-f></div><div data-r></div>';
     const L = o.box.querySelector("[data-l]"), F = o.box.querySelector("[data-f]"), R = o.box.querySelector("[data-r]");
     let cur = { d: "", dates: [], ready: false, err: null };
     const real = () => o.rows().filter(x => x.kind === "daily" && cur.dates.includes(String(x.occurred_on)) && N.isReal(x));
+    const offs = () => o.rows().filter(x => x.kind === "daily" && cur.dates.includes(String(x.occurred_on)) && N.isNote(x) && N.isOff(x));
     const saved = (row, got) => Object.assign({ status: "미처리" }, row, { id: got && got.id, version: 1, created_at: new Date().toISOString(), created_by: o.mode() === "server" ? (o.me() && o.me().uid) : "local" });
 
     function draw(c) {
@@ -40,7 +41,8 @@
           ? `<div class="nt-none"><b>✓ 이상 없음</b><span class="sub">${esc(I.who(T.row, o.names(), o.me()))} · ${esc(I.when(T.row))}</span><button type="button" class="btn sm" data-ntno="1"${S.busy ? " disabled" : ""}>되돌리기</button></div>`
           : `<div class="nt-none"><button type="button" class="btn" data-ntno=""${S.busy ? " disabled" : ""}>이상 없음 확인</button><span class="sub">적을 일이 없던 날에 1번 누릅니다(본관 · 신관 함께)</span></div>`);
       Object.keys(forms).forEach(k => { if (forms[k].parentNode && k !== c.d) forms[k].remove(); }); if (open && forms[c.d].parentNode !== F) F.appendChild(forms[c.d]); else if (!one) F.textContent = "";
-      R.innerHTML = rows.slice().sort((a, b) => (a.status === "처리") - (b.status === "처리") || (a.occurred_on < b.occurred_on ? -1 : a.occurred_on > b.occurred_on ? 1 : N.byAt(a, b))).map(x => N.row(x, { date: !one, who: I.who(x, o.names(), o.me()), when: I.when(x), busy: S.busy })).join("");
+      const li = x => N.row(x, I.rowOpt(x, o.names(), o.me(), { date: !one, busy: S.busy }));
+      R.innerHTML = rows.slice().sort((a, b) => (a.status === "처리") - (b.status === "처리") || (a.occurred_on < b.occurred_on ? -1 : a.occurred_on > b.occurred_on ? 1 : N.byAt(a, b))).map(li).join("") + N.offBox(offs(), li, S.off);
     }
     const again = () => draw(cur);
 
@@ -95,16 +97,18 @@
       drawPick(); return f;
     }
     o.box.addEventListener("click", async e => {
-      const b = e.target.closest("[data-ntadd],[data-ntno],[data-ntst]"); if (!b || S.busy) return; S.msg = null;
+      const b = e.target.closest("[data-ntadd],[data-ntno],[data-ntst],[data-ntoff]"); if (!b || S.busy) return; S.msg = null;
       if (b.hasAttribute("data-ntadd")) { forms[cur.d] = form(cur.d); again(); const q = forms[cur.d].querySelector("input"); if (q && G.matchMedia && G.matchMedia("(min-width:900px)").matches) q.focus(); return; }
-      S.busy = b.dataset.ntst || "none"; again();
+      S.busy = b.dataset.ntst || b.dataset.ntoff || "none"; again();
       try {
         const A = await o.api();
-        if (b.dataset.ntst) { const x = o.rows().find(r => r.id === b.dataset.ntst), to = await N.flip(x, (i, n, p) => A.updateIssue(i, n, p)); S.msg = ["ok", `✓ ${to}로 바꿨습니다`]; }
+        if (b.dataset.ntoff) { const x = o.rows().find(r => r.id === b.dataset.ntoff), on = await N.flipOff(x, (i, n, p) => A.updateIssue(i, n, p), (o.me() && o.me().uid) || "local"); if (on) S.off = true; S.msg = ["ok", N.offMsg("", on)]; }
+        else if (b.dataset.ntst) { const x = o.rows().find(r => r.id === b.dataset.ntst), to = await N.flip(x, (i, n, p) => A.updateIssue(i, n, p)); S.msg = ["ok", `✓ ${to}로 바꿨습니다`]; }
         else { const row = N.noneRow(cur.d, !!b.dataset.ntno); o.push(saved(row, await A.putIssue(row))); S.msg = ["ok", b.dataset.ntno ? "✓ 「이상 없음」을 되돌렸습니다" : `✓ ${N.md(cur.d)} 「이상 없음」으로 남겼습니다`]; }
       } catch (x) { S.msg = ["err", "! " + x.message]; }
       S.busy = ""; o.redraw();
     });
+    o.box.addEventListener("toggle", e => { if (e.target.matches && e.target.matches(".nt-offs")) S.off = e.target.open; }, true);   // 다시 그려도 펼친 채로
     return { draw, clearMsg: () => { S.msg = null; } };
   }
   G.SettleNoteUi = { mount, bookings };

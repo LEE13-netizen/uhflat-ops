@@ -9,7 +9,8 @@
   const roomKey = r => /^[0-9A-Za-z가-힣 \-]{1,20}$/.test(String(r || "")) ? String(r) : "";
   const last4 = no => String(no || "").replace(/[^A-Za-z0-9]/g, "").slice(-4);
   const key = (date, room, l4) => [String(date || ""), roomKey(room), String(l4 || "")].join("|");
-  const keyOf = x => key(x.occurred_on, x.room, x.res_last4);
+  // 「잘못 적음」 줄은 어느 예약과도 맞지 않는 열쇠(settle/notes.js) — 줄 아래 「적음」 · 직접 확인 · 확인 남음 계산에서 함께 빠진다
+  const keyOf = x => G.SettleNotes && G.SettleNotes.isOff(x) ? "off|" + x.id : key(x.occurred_on, x.room, x.res_last4);
   // 불러오기: 고른 날짜들의 달을 읽어 kinds만 · 날짜 순 · 적은 사람 이름
   async function load(S, dates, kinds) {
     if (!S || !S.api || S.mode === "nologin") return { rows: [], names: {}, err: null };
@@ -17,18 +18,21 @@
       const parts = await Promise.all(yms(dates).map(m => S.api.listIssues(m)));
       const rows = [].concat(...parts).filter(x => !kinds || kinds.includes(x.kind))
         .sort((a, b) => (a.occurred_on < b.occurred_on ? -1 : a.occurred_on > b.occurred_on ? 1 : String(a.created_at || "") < String(b.created_at || "") ? -1 : 1));
-      const names = S.api.names ? await S.api.names(rows.map(x => x.created_by)).catch(() => ({})) : {};
+      const names = S.api.names ? await S.api.names([].concat(...rows.map(x => [x.created_by, x.updated_by]))).catch(() => ({})) : {};
       return { rows, names, err: null };
     } catch (e) { return { rows: [], names: {}, err: e }; }
   }
-  const whoOf = (x, names, me) => x.created_by && me && me.uid === x.created_by ? "나" : x.created_by === "local" ? "이 기기" : names[x.created_by] || "직원";
-  const whenOf = x => { const t = Date.parse(x.created_at || ""); if (!isFinite(t)) return ""; const k = new Date(t + 9 * 3600e3).toISOString(); return k.slice(5, 10).replace("-", "/") + " " + k.slice(11, 16); };
+  const nameOf = (u, names, me) => u && me && me.uid === u ? "나" : u === "local" ? "이 기기" : names[u] || "직원", whoOf = (x, names, me) => nameOf(x.created_by, names, me);
+  const whenOf = x => atOf(x.created_at), atOf = v => { const t = Date.parse(v || ""); if (!isFinite(t)) return ""; const k = new Date(t + 9 * 3600e3).toISOString(); return k.slice(5, 10).replace("-", "/") + " " + k.slice(11, 16); };
+  // 특이사항 한 줄에 넣을 것(적은 사람 · 때 · [잘못 적음]을 누른 사람 · 때 · 누를 수 있나) — 일일 · 월이 같음
+  const rowOpt = (x, names, me, o) => Object.assign({ who: whoOf(x, names, me), when: whenOf(x), offWho: nameOf(x.updated_by, names, me), offWhen: atOf(x.updated_at), can: G.SettleNotes.canOff(x, me) }, o);
   const KIND = { daily: "일일", month: "월" };
   // 한 줄: 「적음」 · 누가 · 언제 · 원인 · 조치(opts.where = 날짜 · 객실 · 뒤 4자리도 앞에)
+  const causeOf = x => { const p = G.SettleNotes ? G.SettleNotes.parse(x) : {}; return p.type ? `<b>${esc(p.type)}</b> · ${esc(p.text)}` : "원인: " + esc(x.cause); };   // 저장용 앞머리([유형|플랫폼])는 보이지 않게
   function line(x, names, me, opts) {
     const o = opts || {};
     const where = o.where ? `<b>${esc(String(x.occurred_on).slice(5).replace("-", "/"))}</b>${x.room ? " · " + esc(x.room) : ""}${x.res_last4 ? " · …" + esc(x.res_last4) : ""}${o.kind && KIND[x.kind] ? ` · <span class="sub">${KIND[x.kind]}</span>` : ""} · ` : "";
-    return `<div class="is-line"><span class="is-tag">적음</span>${where}<span class="sub">${esc(whoOf(x, names, me))}${whenOf(x) ? " · " + esc(whenOf(x)) : ""}</span><br>원인: ${esc(x.cause)}${x.action ? `<br><span class="sub">조치: ${esc(x.action)}</span>` : ""}</div>`;
+    return `<div class="is-line"><span class="is-tag">적음</span>${where}<span class="sub">${esc(whoOf(x, names, me))}${whenOf(x) ? " · " + esc(whenOf(x)) : ""}</span><br>${causeOf(x)}${x.action ? `<br><span class="sub">조치: ${esc(x.action)}</span>` : ""}</div>`;
   }
   // 줄별 묶음: 열쇠 → [특이사항]
   function byKey(rows) { const m = new Map(); (rows || []).forEach(x => { const k = keyOf(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; }
@@ -53,5 +57,5 @@
   }
   // 오류 줄 + [다시 불러오기](자동으로 다시 부르지 않음 — #774 검토 ①)
   const errLine = e => `<p class="failed">! 적은 특이사항을 불러오지 못했습니다 — ${esc((e && e.message) || e)} <button type="button" class="btn" data-iss-retry>다시 불러오기</button></p>`;
-  G.SettleIssues = { load, line, key, keyOf, byKey, last4, roomKey, yms, esc, snap, restore, errLine, who: whoOf, when: whenOf };
+  G.SettleIssues = { rowOpt, load, line, key, keyOf, byKey, last4, roomKey, yms, esc, snap, restore, errLine, who: whoOf, when: whenOf };
 })(typeof window !== "undefined" ? window : globalThis);

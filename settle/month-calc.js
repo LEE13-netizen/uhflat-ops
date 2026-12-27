@@ -101,6 +101,11 @@
         if (pm) { rows[i] = Object.assign({}, r, { status: "LACK", issues: [{ code: "LACK", lack: "prev", pm, msg: `지난달부터 묵은 예약으로 보입니다 → ${pm}에 체크인한 예약이 든 ${r.ch} 파일을 함께 올리거나 ${pm} 월 정산에서 확인합니다` }] }); prevs.push(rows[i]); }
       } else if (/^SPLIT/.test(r.status) && Math.abs(r.diff || 0) <= 2 && is.length && is.every(x => /균등 안분|기준 월 귀속과 다름/.test(x.msg || ""))) { rows[i] = Object.assign({}, r, { status: "OK", round: true }); rounds.push(rows[i]); }
     });
+    // ②-2 숙박이 예약표 자료 없는 달에 걸친 예약(날짜 · 박수 말고 다른 까닭이 없을 때) → 「대조 못 함」(일일과 같은 함수 settle/judge.js edge)
+    { const J = G.SettleJudge, PT = PARTS || (G.SettleCover ? G.SettleCover.partsOf(E) : []); if (J.edge && PT.length) rows.forEach((r, i) => { const is = r.issues || [];
+      if (r.kind !== "unit" || r.cancelled || r.status !== "INFO" || !is.every(x => x.code === "LACK" || /^체크인 날짜 불일치 — |^시트 연박\(병합\) 표기는 /.test(x.msg || ""))) return;
+      const c = r.cells || [], em = J.edge({ ci: r.checkin, co: r.checkout, cells: c.map(x => ({ d: x.d, n: x.span ? x.span.n : 1 })), S: r.Stot, P: r.P, tol: tol || 0, has: J.hasOf(PT, c.length && Number(c[0].room) >= 3000 ? "annex" : "main") });
+      if (em) rows[i] = Object.assign({}, r, { status: "LACK", edge: em, issues: [{ code: "LACK", lack: "edge", msg: J.edgeWhy(em) }] }); }); }
     // ③ 돈은 맞고 예약번호만 틀린 꼴 → 「금액 차이 + 시트 누락」 두 줄 대신 「예약번호 고치기」 한 줄(settle/judge.js paired)
     { const J = G.SettleJudge, d4 = r => String(B ? B.disp(r.resNo || "") : r.resNo || "").replace(/[^A-Za-z0-9]/g, "").slice(-4), drop = new Set(), rmT = x => (Number(x) >= 3000 ? "신관 " + +String(x).slice(1) : String(x));
       rows.forEach((r, i) => { if (r.kind !== "unit" || r.status !== "AMT" || (r.rooms || []).length < 2 || (r.issues || []).some(x => /연박\(병합\) 표기/.test(x.msg || ""))) return;
@@ -149,9 +154,11 @@
     const lack = (m.lackGroups || []).filter(g => !nm(g.ch)).map(g => ({ ch: g.ch, kind: g.kind, n: g.n, amt: g.amt, from: g.minIn, to: g.maxIn }));
     // 대조하지 못한 예약 하나하나(C15 — 펼쳤을 때 빈칸이 되지 않게). kind: nofile 파일 없음 / range 파일 기간 밖 / after 파일 받은 뒤 예약 / sheet 예약표 자료 없음
     const lacks = rows.filter(r => r.status === "LACK" && !nm(r.ch)).map(r => { const is = (r.issues || []).find(i => i.code === "LACK") || {}, b = bldOf(r);
-      return { ch: r.ch || "", bld: b === "none" ? "" : b, kind: r.kind === "unit" ? "sheet" : is.lack || "nofile", pm: is.pm || (r.checkin && r.checkin.slice(0, 7) < M ? +r.checkin.slice(5, 7) + "월" : ""), unit: r.kind === "unit", resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"), checkin: r.checkin || "", checkout: r.checkout || "",
+      return { ch: r.ch || "", bld: b === "none" ? "" : b, kind: r.edge ? "edge" : r.kind === "unit" ? "sheet" : is.lack || "nofile", edgeM: r.edge || "", pm: r.edge ? "" : is.pm || (r.checkin && r.checkin.slice(0, 7) < M ? +r.checkin.slice(5, 7) + "월" : ""), unit: r.kind === "unit", resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"), checkin: r.checkin || "", checkout: r.checkout || "",
         sheet: r.S_M || 0, plat: r.C_M || 0, why: r.blank ? `연동 자료에 ${+M.slice(5, 7)}월 예약표 칸이 없습니다` : maskLong((B ? B.clean : String)(is.msg || "")) }; });
     prevs.forEach(r => { const g = lack.find(x => x.ch === r.ch && x.kind === "prev"); if (g) { g.n++; g.amt += r.S_M || 0; } else lack.push({ ch: r.ch || "", kind: "prev", n: 1, amt: r.S_M || 0, from: r.checkin, to: r.checkin }); });
+    // 엔진은 자료 없는 달에 걸친 예약을 「예약표 자료 없음」 묶음에 세므로 그 수를 빼고 따로 묶는다
+    lacks.filter(x => x.kind === "edge").forEach(x => { const s = lack.find(g => g.ch === x.ch && g.kind === "sheet"); if (s && !--s.n) lack.splice(lack.indexOf(s), 1); let g = lack.find(y => y.ch === x.ch && y.kind === "edge"); if (!g) lack.push(g = { ch: x.ch, kind: "edge", n: 0, amt: 0, from: x.checkin, to: x.checkin, m: x.edgeM }); g.n++; g.amt += x.plat; if (x.checkin < g.from) g.from = x.checkin; if (x.checkin > g.to) g.to = x.checkin; });
     rows.filter(r => r.blank).forEach(r => { let g = lack.find(x => x.ch === r.ch && x.kind === "sheet"); if (!g) lack.push(g = { ch: r.ch, kind: "sheet", n: 0, amt: 0, from: r.checkin, to: r.checkin }); g.n++; if (r.checkin < g.from) g.from = r.checkin; if (r.checkin > g.to) g.to = r.checkin; });
     lack.forEach(g => { if (g.kind === "sheet") g.amt = lacks.filter(x => x.kind === "sheet" && x.ch === g.ch).reduce((a, x) => a + x.plat, 0); });   // 예약표 자료가 없는 예약의 금액 = 플랫폼 파일 금액
     // C8 · C12(settle/cover.js): 표의 「예약표」(그 달 밤 금액 전체)와 엔진이 대조한 금액의 차이 풀이 · 대조 못 한 예약표 예약
@@ -175,11 +182,12 @@
     if (UN.t) more.push({ t: `글자로 적힌 금액 ${UN.t}칸`, fix: "예약표 칸을 숫자로 고치기" });
     if (UN.n) more.push({ t: `구분 없는 금액 ${UN.n}칸 ${w0(UN.a)}`, fix: "예약표 칸에 플랫폼 색이나 메모 넣기" });
     if (CV.noch.length) more.push({ t: `채널 모름 ${CV.noch.length}건 ${w0(CV.noch.reduce((a, x) => a + x.amt, 0))}`, fix: "예약표 메모에 플랫폼 · 예약번호 적기" });
+    const edges = lacks.filter(x => x.kind === "edge"), oth = lacks.filter(x => x.kind !== "edge"); [...new Set(edges.map(x => x.edgeM))].forEach(m => more.push({ t: `대조 못 한 예약 ${edges.filter(x => x.edgeM === m).length}건(${m} 예약표 자료 없음)`, fix: `${m} 예약표가 들어온 뒤 다시 대조하기` }));
     if (blank) more.push({ t: `연동 자료에 ${+M.slice(5, 7)}월 예약표 칸이 없습니다`, fix: "그 달 예약표 파일을 함께 올리기" });
-    else if (lacks.some(x => x.pm)) {   // 지난달부터 묵은 예약은 까닭을 따로(「자료 없음」과 섞지 않음)
-      const by = {}; lacks.forEach(x => { by[x.pm] = (by[x.pm] || 0) + 1; }); Object.keys(by).filter(Boolean).forEach(m => more.push({ t: `${m} 체크인 예약 ${by[m]}건`, fix: `${m} 플랫폼 파일을 함께 올리면 확인됨` }));
+    else if (oth.some(x => x.pm)) {   // 지난달부터 묵은 예약은 까닭을 따로(「자료 없음」과 섞지 않음)
+      const by = {}; oth.forEach(x => { by[x.pm] = (by[x.pm] || 0) + 1; }); Object.keys(by).filter(Boolean).forEach(m => more.push({ t: `${m} 체크인 예약 ${by[m]}건`, fix: `${m} 플랫폼 파일을 함께 올리면 확인됨` }));
       if (by[""]) more.push({ t: `자료가 없어 대조 못 한 예약 ${by[""]}건`, fix: "빠진 플랫폼 파일을 함께 올리기" }); }
-    else if (lacks.length) more.push({ t: `자료가 없어 대조 못 한 예약 ${lacks.length}건`, fix: lacks.every(x => x.kind === "prev") ? "지난달 체크인이 든 플랫폼 파일을 함께 올리기" : lacks.every(x => x.kind === "range" || x.kind === "after") ? "그 날짜까지 든 플랫폼 파일로 다시 올리기" : "빠진 플랫폼 파일을 함께 올리기" });
+    else if (oth.length) more.push({ t: `자료가 없어 대조 못 한 예약 ${oth.length}건`, fix: oth.every(x => x.kind === "prev") ? "지난달 체크인이 든 플랫폼 파일을 함께 올리기" : oth.every(x => x.kind === "range" || x.kind === "after") ? "그 날짜까지 든 플랫폼 파일로 다시 올리기" : "빠진 플랫폼 파일을 함께 올리기" });
     if (!s2) more.push({ t: "월 경계(두 달에 걸친 예약) 분할을 확인해야 합니다", fix: "두 달에 나눠 적은 금액 확인하기" });
     if (!s3x.diffOk && !blank) more.push({ t: "합계 차액이 허용차보다 큽니다", fix: "플랫폼 줄 아래 차이 풀이 보기" });
     if (!s3x.identityOk) more.push({ t: "합계 역검산이 맞지 않습니다", fix: "플랫폼 줄 아래 차이 풀이 보기" });

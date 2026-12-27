@@ -142,7 +142,8 @@
   function tag(list, files, key) { const m = {}; (files || []).forEach(f => { if (!f.inf || !f.channel) return; const x = m[key(f.channel)] = m[key(f.channel)] || { k: 0, u: 0, c: 0, f: 0, g: 0 }; x.k += f.inf.k; x.u += f.inf.unk.length; x.c += f.inf.noCol ? 1 : 0; x.f += f.inf.fx.length; x.g += f.inf.neg.length; });
     list.forEach(a => { const x = m[a.ch]; a.tag = x ? [x.k ? "못 읽은 줄 " + x.k : "", x.u ? "모르는 상태 " + x.u : "", x.c ? "상태 칸 없음" : "", x.f ? "원화 아님 " + x.f : "", x.g ? "금액 글자 " + x.g : ""].filter(Boolean).join(" · ") : ""; }); }
   // 날짜 상태(settle/daystate.js)의 까닭 중 위 why()가 이미 말한 것 — 판정 까닭에 두 번 적지 않게
-  const dup = t => /못 읽은 줄|못 읽은 파일|상태 칸을 못|원화가 아닌|모르는 상태|예약표 자료 없음|예약표 기간 밖|있는데 대조 못 함|금액 글자/.test(t);
+  // 예외: 「예약 n건 대조 못 함(○월 예약표 자료 없음)」은 날짜 상태만 아는 까닭이라 버리면 「정상 완료」가 되어 버린다(settle-edge-test · settle-month-cross-test)
+  const dup = t => !/건 대조 못 함\(/.test(t) && /못 읽은 줄|못 읽은 파일|상태 칸을 못|원화가 아닌|모르는 상태|예약표 자료 없음|예약표 기간 밖|있는데 대조 못 함|금액 글자/.test(t);
   const zero = L => { const o = L.reduce((a, f) => a + (f.inf.other || 0), 0), n = L.map(f => f.channel).join(" · "); return o ? `올린 ${n} 파일에 우리 지점 예약이 0줄입니다(다른 지점 ${o}줄) — 플랫폼에서 지점을 서초로 골라 다시 받아 주세요` : `올린 ${n} 파일에 예약이 0줄입니다 — 머리 줄만 있습니다. 플랫폼에서 기간을 다시 골라 받아 주세요(그 기간에 예약이 정말 없었으면 다른 플랫폼 파일과 함께 올리면 됩니다)`; };
   // A7(2026-12-24): 못 읽은 파일만 빼고 나머지는 계속 대조한다. 뺀 파일은 이름을 크게 보이고, 하나라도 있으면 정상 완료가 아니다. 하나도 못 읽었으면 예전처럼 멈춤
   const badOf = files => (files || []).filter(f => f.kind === "bad" || f.kind === "locked");

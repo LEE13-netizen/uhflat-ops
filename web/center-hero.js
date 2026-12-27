@@ -4,7 +4,7 @@
    좌표는 web/plan-seocho.js PlanGeo 그대로. 바깥벽 선(OUT)만 여기 있다. 도면이 없는 동은 null을 돌려주고 app.js가 지금 화면을 그린다. */
 (function (G0) {
   const OPS = G0.OPS = G0.OPS || {};
-  const MODE = { pc: "all", phone: "all" }, MIN_W = 1100, CELL = 56;   // CELL = 가장 좁은 방의 폭(px) — 더 좁아지면 줄이지 않고 옆으로 밀어 본다
+  const MODE = { pc: "all", phone: "all" }, MIN_W = 1100, CELL = 46.6;   // CELL = 가장 좁은 방의 폭(px) — 1440 「같이」에서 신관 한 층이 한 화면에 들어오는 값(541 보강, 상태 글자는 두 줄로 접음). 더 좁아지면 줄이지 않고 옆으로 밀어 본다(처음 자리 = 급한 방, 안내 한 줄)
   const OUT = {
     "본관": [{ wing: "A동", p: [[273, 486], [383, 486], [383, 366], [491, 366], [491, 321], [655, 321], [655, 286], [802, 286], [802, 408], [828, 408], [828, 236], [1095, 236], [1095, 369], [1107, 369], [1107, 538], [1067, 538], [1067, 680], [273, 680]] }, { wing: "B동", p: [[28, 13], [182, 13], [182, 648], [28, 648]] }],
     "신관": [{ wing: "", p: [[13, 8], [1459, 8], [1459, 399], [13, 399]] }]
@@ -17,12 +17,14 @@
 
   // 정면 + 약한 원근. 동마다 자기 가운데에서 본다(본관 B동이 기울지 않게)
   function proj(g, outs, W, Hh, pad, minW) {
-    const low = Hh < 480; if (low) pad = [18, pad[1], 16, pad[3]];   // 낮은 창(1280×800 등): 칸 폭 50까지 줄여 도면이 거의 한 화면에
+    const low = Hh < 480; if (W < 900) pad = [pad[0], 10, pad[2], 10]; if (low) pad = [18, pad[1], 16, pad[3]];
     const el = 57 * Math.PI / 180, sE = Math.sin(el), cE = Math.cos(el), D = 2600, cy = g.h / 2, mid = o => { const X = o.p.map(q => q[0]); return (Math.min(...X) + Math.max(...X)) / 2; };
     const main = outs.find(o => o.wing !== "B동") || outs[0], side = outs.find(o => o.wing === "B동"), cxOf = x => side && x < 215 ? mid(side) : mid(main);
-    const raw = (x, y, z) => { const c = cxOf(x), d = D / (D - (y - cy) * cE - z * sE); return [c + (x - c) * d, ((y - cy) * sE - z * cE) * d]; };
-    const all = outs.flatMap(o => o.p).flatMap(([x, y]) => [raw(x, y, -30), raw(x, y, 60)]), X = all.map(p => p[0]), Y = all.map(p => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
-    const S = Math.max(Math.min((W - pad[1] - pad[3]) / (x1 - x0), (Hh - pad[0] - pad[2]) / (y1 - y0)), (low ? 50 : CELL) / minW);
+    const raw = (x, y, z) => { const c = cxOf(x), d = D / (D - (y - cy) * cE - z * sE); return [c + (x - c) * d, ((y - cy) * sE * ky - z * cE) * d]; };
+    let ky = 1; const all = outs.flatMap(o => o.p).flatMap(([x, y]) => [raw(x, y, -30), raw(x, y, 60)]), X = all.map(p => p[0]), Y = all.map(p => p[1]), x0 = Math.min(...X), x1 = Math.max(...X); let y0 = Math.min(...Y), y1 = Math.max(...Y);
+    const S = Math.max(Math.min((W - pad[1] - pad[3]) / (x1 - x0), (Hh - pad[0] - pad[2]) / (y1 - y0)), CELL / minW);
+    // 가로로 긴 동(신관)은 위아래가 많이 남는다 → 남는 만큼(최대 1.7배) 방을 앞뒤로 깊게 그려 글자 자리를 넓힌다. 가로 자리 · 순서는 그대로
+    const free = (Hh - pad[0] - pad[2]) / (S * (y1 - y0)); if (free > 1.05) { ky = Math.min(1.7, free * .96); const Y2 = outs.flatMap(o => o.p).flatMap(([x, y]) => [raw(x, y, -30)[1], raw(x, y, 60)[1]]); y0 = Math.min(...Y2); y1 = Math.max(...Y2); }
     const w = Math.max(W, Math.ceil(S * (x1 - x0) + pad[1] + pad[3])), h = Math.max(Hh, Math.ceil(S * (y1 - y0) + pad[0] + pad[2]));
     const ox = pad[3] + (w - pad[1] - pad[3]) / 2 - S * (x0 + x1) / 2, oy = pad[0] + (h - pad[0] - pad[2]) / 2 - S * (y0 + y1) / 2;
     return { w, h, S, cxOf, P: (x, y, z) => { const p = raw(x, y, z || 0); return [ox + p[0] * S, oy + p[1] * S]; } };
@@ -60,9 +62,12 @@
     const mv = o => { const q = {}; for (const k in o) q[k] = o[k].map(p => [p[0] - l, p[1] - t]); return q; }, m = mv(b), c = V.P(x + w / 2, y + h / 2, z), tw = m.top[1][0] - m.top[0][0], th = m.top[3][1] - m.top[0][1];
     const mark = [V.P(x + 8, y + h - 8, z), V.P(x + w - 8, y + h - 8, z)].map(p => [p[0] - l, p[1] - t]), inn = [V.P(x + 4, y + 4, z), V.P(x + w - 4, y + 4, z), V.P(x + w - 4, y + h - 4, z), V.P(x + 4, y + h - 4, z)].map(p => [p[0] - l, p[1] - t]);
     const svg = `<svg class="hrs" viewBox="0 0 ${n1(W)} ${n1(Hh)}" width="${n1(W)}" height="${n1(Hh)}" aria-hidden="true">${lv === "oth" ? `<path class="hr-o" d="${path(m.top)}"/>` : `<path class="hr-s" d="${path(m.side)}"/><path class="hr-f" d="${path(m.front)}"/><path d="${path(m.front)}" fill="url(#hrFr)"/><path class="hr-t" d="${path(m.top)}"/><path d="${path(m.top)}" fill="url(#hrLt)"/><path class="hr-e" d="${path([m.top[3], m.top[2]], false)}"/><path class="hr-m" d="${path(mark, false)}"/><path class="hr-n" d="${path(inn)}"/>`}</svg>`;
-    let bdg = ""; const body = html.replace(/<b class="ccbdg[^>]*>.*?<\/b>/, s => { bdg = s.replace("<b ", `<b style="left:${n1(m.top[1][0] - 11)}px;top:${n1(m.top[1][1] + 12)}px" `); return ""; });
-    const lines = th >= 36 ? 2 : 1;
-    return body.replace(/^<(\w+) ([^>]*)>([\s\S]*)<\/\1>$/, (_, tag, at, inner) => `<${tag} ${at.replace(/class="/, `data-hk="1" class="hr v-${lv} l${lines}${tw < 66 ? " nar" : ""} `).replace(/style="[^"]*"/, `style="left:${n1(l)}px;top:${n1(t)}px;width:${n1(W)}px;height:${n1(Hh)}px"`)}>${svg}<span class="hrl" style="left:${n1(c[0] - l)}px;top:${n1(c[1] - t)}px;width:${n1(tw - 4)}px">${inner}</span>${bdg}</${tag}>`);
+    let bdg = ""; const body = html.replace(/<b class="ccbdg[^>]*>.*?<\/b>/, s => { bdg = s.replace("<b ", `<b style="left:${n1(m.top[1][0] - (tw < 90 ? 6 : 11))}px;top:${n1(m.top[1][1] + (tw < 66 ? -5 : tw < 90 ? 1 : 12))}px" `); return ""; });
+    // 상태 글자는 자르지 않는다: 칸 크기에 맞는 첫 방법을 고른다 — 한 줄 → 띄어쓰기에서 두 줄 → 호수를 줄이고 두 줄 → 한 줄로 줄임(최소 10px). 폭은 한글 .9 · 그 밖 .55로 어림
+    const st = ((html.match(/<span class="fpw2">([^<]*)/) || ["", ""])[1]).trim(), wd = t => [...t].reduce((a, c) => a + (/[가-힣]/.test(c) ? .9 : c === " " ? .25 : .55), 0), ws = st.split(" "), one = Math.max(1, wd(st));
+    const two = Math.max(1, ws.length > 1 ? Math.min(...ws.slice(1).map((_, i) => Math.max(wd(ws.slice(0, i + 1).join(" ")), wd(ws.slice(i + 1).join(" "))))) : one), N = tw < 66 ? 15 : 17, big = f => Math.min(12, (tw - 5) / f), ok = (n, f, k) => f >= 10 && n * 1.1 + f * 1.15 * k <= th - 1;
+    const [fn, fs, lines] = [[N, big(one), 1, 11], [N, big(two), 2, 10.5], [14, big(two), 2, 10.5], [14, Math.min(big(two), 10.5), 2, 10], [14, big(one), 1, 10]].find(([n, f, k, lo]) => f >= lo && ok(n, f, k)) || [13, 10, ok(13, 10, 2) ? 2 : 1], tight = lines === 1 && one * fs > tw - 5;   // tight = 아주 짧은 방(16 · 17호)의 긴 글자: 가운뎃점 띄어쓰기를 빼고 글자 사이를 조금 좁힘
+    return body.replace(/^<(\w+) ([^>]*)>([\s\S]*)<\/\1>$/, (_, tag, at, inner) => `<${tag} ${at.replace(/class="/, `data-hk="1" class="hr v-${lv} l${lines}${tw < 66 ? " nar" : ""}${tight ? " tight" : ""} `).replace(/style="[^"]*"/, `style="left:${n1(l)}px;top:${n1(t)}px;width:${n1(W)}px;height:${n1(Hh)}px"`)}>${svg}<span class="hrl" style="left:${n1(c[0] - l)}px;top:${n1(c[1] - t)}px;width:${n1(tw - 1)}px;--fs:${n1(fs)}px;--fn:${n1(fn)}px">${tight ? inner.replace(" · ", "·") : inner}</span>${bdg}</${tag}>`);
   }
 
   // 방에 마우스를 올리거나 키보드로 고르면 뜨는 작은 카드(결정 493 = 가: 성함은 칸이 아니라 여기). 내용은 app.js가 준다(볼 사람 규칙 그대로)
@@ -108,6 +113,12 @@
     return true;
   }
 
+  // 옆으로 밀 수 있다는 안내: 실제로 넘칠 때만, 한 번 밀면 사라짐
+  function more(el, scr) {
+    let m = el._more; if (!m) { m = el._more = document.createElement("p"); m.className = "hrmore"; el.append(m); scr.addEventListener("scroll", () => { if (Date.now() - el._mt > 400) m.hidden = true; }, { passive: true }); }
+    el._mt = Date.now(); m.hidden = scr.scrollWidth <= scr.clientWidth + 4; m.textContent = "← 옆으로 밀면 나머지 방 →"; m.style.top = scr.offsetTop + 4 + "px";
+  }
+
   // D = { bn, f, wings:[이름], lang, head(HTML), foot(HTML), cell(k) → 단추 HTML, card(k) → 올리면 뜨는 카드 HTML }. 바뀐 칸만 갈아 끼운다(층 · 창 크기 · 언어가 바뀔 때만 전체)
   function paint(view, D) {
     if (D.phone) return phone(view, D);
@@ -122,10 +133,13 @@
     const keys = D.keys.slice().sort((a, b) => { const p = g.rooms[a], q = g.rooms[b], c = k => Math.abs(k.x + k.w / 2 - g.w / 2) / 1e4; return p.y + p.h - c(p) - (q.y + q.h - c(q)); });   // 뒤 → 앞
     if (el._key !== key) {
       const V = el._V = proj(g, outs, W, room, [34, 26, 20, 26], Math.min(...keys.map(k => g.rooms[k].w))), B = base(V, g, outs, D.ours), at = `viewBox="0 0 ${V.w} ${V.h}" width="${V.w}" height="${V.h}" aria-hidden="true"`;
-      const sx = el._bf === D.bn + D.f ? scr.scrollLeft : 0;
+      const same = el._bf === D.bn + D.f, sx = scr.scrollLeft;
       scr.style.height = room + "px"; el._sig = {}; el._key = key; el._bf = D.bn + D.f;
       scr.innerHTML = `<div class="hrst" style="width:${V.w}px;height:${V.h}px"><svg class="hrbg" ${at}>${DEFS}${B.back}</svg>${keys.map(k => { const h = D.cell(k); el._sig[k] = h; return cell(V, g.rooms[k], h).replace('data-hk="1"', `data-hk="${k}"`); }).join("")}<svg class="hrfg" ${at}>${B.front}</svg></div>`;
-      scr.scrollLeft = sx; el._n = keys.length; el._re(); return true;
+      if (same) scr.scrollLeft = sx; else {   // 한 화면에 안 들어오는 좁은 창: 처음 자리 = 가장 급한 방(긴급 → 열린 업무 → 정비 전)
+        const c = q => el._sig[q].match(/class="([^"]*)"/)[1], rk = q => /\bhot\b/.test(c(q)) ? 3 : /\bjob\b/.test(c(q)) ? 2 : /\bs-out\b/.test(c(q)) ? 1 : 0, top = D.ours.slice().sort((a, b) => rk(b) - rk(a) || g.rooms[a].x - g.rooms[b].x)[0], q = top && g.rooms[top];
+        scr.scrollLeft = q && rk(top) ? Math.max(0, V.P(q.x + q.w / 2, q.y, 0)[0] - W / 2) : 0; }
+      more(el, scr); el._n = keys.length; el._re(); return true;
     }
     el._n = 0;
     keys.forEach(k => { const h = D.cell(k); if (el._sig[k] === h) return; el._sig[k] = h; el._n++;

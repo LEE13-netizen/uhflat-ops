@@ -1528,7 +1528,7 @@ function fillPending_() { var s = syState_(); return !!(s && s.q.length && s.tri
 function fillLeft_() { return Math.max(0, Math.min(FILL_MIN - use24_('fill'), CAP_MIN - 3 - use24_())) * 6e4; }
 // 예약표 읽기 간격(분): 떼어 둘 몫을 뺀 나머지를 한 번 읽는 시간(실제로 잰 평균)으로 나눔. 덜 썼으면 더 자주. 5~25분(30분이면 화면이 멈춤으로 봄)
 function resvGap_() {
-  var o = 0; ['clean', 'settle', 'cs'].concat(papaTo_().length ? ['papa'] : []).forEach(function (k) { o += Math.max(use24_(k), PLAN_MIN[k]); });
+  var o = 0; ['clean', 'settle', 'cs'].concat(papaTo_().length ? ['papa'] : []).forEach(function (k) { o += k === 'papa' ? PLAN_MIN[k] : Math.max(use24_(k), PLAN_MIN[k]); });   // PAPA가 더 써도 예약표 몫은 줄이지 않는다(넘치면 PAPA가 쉼)
   var fill = Math.max(use24_('fill'), fillPending_() ? FILL_MIN : 0), left = Math.max(1, CAP_MIN - 1 - o - fill), one = +(P.getProperty('RESV_ONE') || 45000) / 6e4;
   var g = 1440 * one / left; if (use24_('resv') < left * 0.85) g *= 0.67;
   return Math.max(5, Math.min(25, g));

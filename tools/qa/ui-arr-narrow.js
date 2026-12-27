@@ -22,15 +22,15 @@ const LOOK = () => {
   if (lines(c.querySelector('.wkwl.t b')) > 1) bad.push('윙스 줄 성함'); if (c.scrollWidth > c.clientWidth + 1) bad.push('카드 옆 넘침'); return Object.assign(out, { bad: [...new Set(bad)].slice(0, 6), nbad: bad.length });
 };
 (async () => {
-  const b = await chromium.launch(), J = []; for (const lay of ['new', 'old']) for (const v of ['ko', 'en', 'wide']) if (!process.env.ONE || process.env.ONE === lay + v) J.push([lay, v]);
-  await Promise.all([1, 2, 3].map(async () => { while (J.length) { const [lay, v] = J.shift(), nm = (lay === 'new' ? '새 배치' : '기존 배치') + ' · ' + { ko: '한국어', en: '영어', wide: '넓은 글꼴' }[v];
+  const b = await chromium.launch(), J = []; for (const lay of ['new', 'old']) for (const v of ['ko', 'en', 'wide', 'enwide']) if (!process.env.ONE || process.env.ONE === lay + v) J.push([lay, v]);
+  await Promise.all([1, 2, 3].map(async () => { while (J.length) { const [lay, v] = J.shift(), nm = (lay === 'new' ? '새 배치' : '기존 배치') + ' · ' + { ko: '한국어', en: '영어', wide: '넓은 글꼴', enwide: '영어 · 넓은 글꼴' }[v];
     const { ctx, page, log } = await boot(b, { w: 1440, h: 900, busy: false, old: lay === 'old' }); await page.evaluate(PREP, [D, OUT]);
-    if (v === 'wide') await page.addStyleTag({ content: '*{font-family:"DejaVu Sans"!important}' });
-    if (v === 'en') await page.evaluate(() => { const e = document.querySelector('[data-lang="en"],#langBtn,.langbtn'); if (e) e.click(); }); await page.waitForTimeout(300);
+    if (/wide/.test(v)) await page.addStyleTag({ content: '*{font-family:"DejaVu Sans"!important}' });
+    if (/^en/.test(v)) await page.evaluate(() => { const e = document.querySelector('[data-lang="en"],#langBtn,.langbtn'); if (e) e.click(); }); await page.waitForTimeout(300);
     await goTab(page, 'center'); await page.evaluate(() => { const e = document.querySelector('[data-ccmode="both"]'); if (e) e.click(); }); await page.waitForTimeout(500);
     const tab = await page.evaluate(() => { const e = [...document.querySelectorAll('button')].find(x => /금일 입실|Arrivals|arrivals|Today.*check-in/i.test(x.textContent) && x.closest('[role=tablist],.ctabs,.cctabs,.chtabs')) || document.querySelector('[data-cctab="arr"],[data-chtab="arr"]'); if (e) e.click(); return e && e.outerHTML.slice(0, 160); }); await page.waitForTimeout(900);
     for (const w of [1240, 1366, 1440, 1536, 1680, 1920].concat(lay === 'new' ? [390, 360] : [])) { await page.setViewportSize({ width: w, height: w < 600 ? 780 : 900 }); await page.waitForTimeout(500); if (w < 600) { await page.evaluate(() => { const e = document.querySelector('[data-ccmode="chat"]'); if (e) e.click(); }); await page.waitForTimeout(400); }
-      const q = await page.evaluate(LOOK); rec(`${nm} · 창 ${w}: 성함 한 줄 · 줄 높이 · 단추 잘림 0`, q && q.mv > 0 && q.tag > 1 && !q.nbad && q.max <= (v === 'en' ? 215 : 170) && q.maxTag <= (v === 'en' ? 290 : 250), q ? JSON.stringify(q) : '카드 없음 ' + tab);
+      const q = await page.evaluate(LOOK); rec(`${nm} · 창 ${w}: 성함 한 줄 · 줄 높이 · 단추 잘림 0`, q && q.mv > 0 && q.tag > 1 && !q.nbad && q.max <= (/^en/.test(v) ? 215 : 170) && q.maxTag <= (/^en/.test(v) ? 290 : 250), q ? JSON.stringify(q) : '카드 없음 ' + tab);
       if (process.env.SHOT && (w === 1440 || w === 1240)) await page.screenshot({ path: `${process.env.SHOT}/arr-${lay}-${v}-${w}.png` }); }
     const E = log.filter(x => /pageerror/.test(x)); rec(`${nm}: 화면 오류 없음`, !E.length, E.join(' | ')); await ctx.close(); } }));
   await b.close(); console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL');

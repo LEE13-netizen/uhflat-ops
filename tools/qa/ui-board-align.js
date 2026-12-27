@@ -1,6 +1,7 @@
 // PC 배치도 칸 맞춤(2026-12-25 대표 지시 "카드 위치 안맞는거"): 세 건물 윗선 차이 2px 이하 · 호수가 칸 밖으로 나간 칸 0 · 업무 수 동그라미와 글자 겹침 0 · 「투숙…」 같은 잘림 0
 //   본문 폭 1,100 · 1,270 · 1,600에서 「현황판 크게」 · 「같이」 · 운영판. 두 번째 바퀴 = Safari 「최소 글꼴 크기 12」 흉내(대표 맥 화면의 원인 — 글자가 칸에 맞춰 줄지 않음)
 //   ALIGN_SHOT = 그림을 둘 폴더(없으면 안 찍음) · ALIGN_THEME = day | dark
+//   2026-12-27(541)부터 [기존 배치]를 고른 기기의 화면 — 새 배치의 폭 · 최소 글꼴 점검은 ui-hero-all
 const { chromium } = require('./ui-common.js'), { boot, goTab } = require('./ui-slim.js');
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).slice(0, 500)}`); };
 const SHOT = process.env.ALIGN_SHOT || '';
@@ -19,7 +20,7 @@ const look = page => page.evaluate(() => {
   for (const min of [0, 12]) {
     const b = await chromium.launch(min ? { args: ['--blink-settings=minimumFontSize=' + min] } : {});
     try {
-      const { ctx, page, log } = await boot(b, { w: 1920, h: 950 });
+      const { ctx, page, log } = await boot(b, { old: true, w: 1920, h: 950 });
       await page.evaluate(async th => { if (th === 'day') document.getElementById('themeBtn').click();
         const NM = ['홍길동', '김가짜', '남궁가명', 'SMITH, JOHN', '이시험', 'ALEXANDERSON, MARY']; const map = {}; Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms).forEach((r, k) => { map[r.b + '-' + r.no] = { in: NM[k % 6], out: NM[(k + 1) % 6] }; }); OPS.Guest = Object.assign({}, OPS.Guest, { can: () => true, board: () => ({ map }) });   // 지어낸 성함
         window.__guardRole = 'HK'; let i = 0; const M = JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms;   // 여섯 방에 하나씩 업무(1 · 3건, 몇 방은 긴급) — 지어낸 자료

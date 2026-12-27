@@ -34,7 +34,7 @@ async function tab(ctx, { time, me, staff = true, ask = true, role = 'fo' }) {
   p.__log = log; return p;
 }
 const start = async p => { const x = p.locator('#dlg [data-duty="start"]').first(); if (await x.count()) { await x.click(); await p.waitForTimeout(800); return true; } return false; };
-const menuEnd = async p => { if (!(await p.locator('#sideDuty [data-duty="end"]').isVisible().catch(() => false))) { await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(450); } await p.locator('#sideDuty [data-duty="end"]').click(); await p.waitForTimeout(500); };
+const menuEnd = async p => { await p.locator('.dutycell [data-duty="end"]').click(); await p.waitForTimeout(500); };   // 근무 칸(결정 542) 한 곳 — 누름 1번
 const closeDlg = p => p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 const OLD = /교대 전달|넘어온 것|인수 확인|근무 마감|교대·인수인계|마감하기/;
 (async () => {
@@ -44,7 +44,7 @@ const OLD = /교대 전달|넘어온 것|인수 확인|근무 마감|교대·인
     const p = await tab(ctx, { time: '17:50', me: '박주간' });
     const asked = await start(p), d0 = await dlg(p);
     rec('근무 시작 1번 · 받을 것이 없으면 "인수인계 받기" 창이 뜨지 않음', asked && !d0, d0 ? d0.h3 : '창 없음');
-    const sd = T(await p.locator('#sideDuty').textContent().catch(() => ''));
+    const sd = T(await p.locator('.dutycell:visible').textContent().catch(() => ''));
     rec('근무 중이면 메뉴 맨 위에 [근무 끝](이름 · 시작 시각)', /근무 끝/.test(sd) && /박주간/.test(sd) && /17:50부터/.test(sd), sd);
     await menuEnd(p); const d1 = await dlg(p), nxt = await p.evaluate(() => window.OPS.CTX.nightStart);
     rec('[근무 끝] → 화면 이동 없이 "인수인계" 창 · 받는 사람 = 부서 · 동 · 다음 근무 시각(글)', d1 && d1.h3 === '인수인계' && d1.to === `받는 사람 프론트 · 본관·신관 전체 · 다음 근무(${nxt}부터)`, d1 ? d1.to : '창 없음');

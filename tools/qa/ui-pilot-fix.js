@@ -22,8 +22,8 @@ const toastT = p => p.evaluate(() => { const a = document.getElementById('opsToa
     await P.evaluate(() => { const e = [...document.querySelectorAll('[data-duty="start"]')].find(x => x.getBoundingClientRect().width > 0); if (e) e.click(); }); await P.waitForTimeout(80);
     const quick = await P.evaluate(() => [...document.querySelectorAll('[data-duty="start"]')].filter(x => x.getBoundingClientRect().width > 0).length);
     await P.waitForTimeout(900); await shut(P);
-    const r1 = await P.evaluate(() => { const e = document.querySelector('#rail [data-duty="end"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { vis: r.width > 0 && r.height >= 44 && getComputedStyle(e).visibility !== 'hidden', t: e.textContent.replace(/\s+/g, ' ').trim(), drawer: document.body.classList.contains('drawer') }; });
-    rec('R1-1 근무 시작 전에는 메뉴 줄에 [근무 끝] 없음 → 근무 시작 뒤 메뉴 줄(서랍 밖)에 [근무 끝](44px 이상, 이름 · 시작 시각)', !before && r1 && r1.vis && !r1.drawer && /근무 끝/.test(r1.t) && /시험프론트/.test(r1.t), JSON.stringify(r1));
+    const r1 = await P.evaluate(() => { const e = document.querySelector('#rail [data-duty="end"]'); if (!e) return null; const cell = e.closest('.dutycell'); const r = e.getBoundingClientRect(); return { vis: r.width > 0 && r.height >= 44 && getComputedStyle(e).visibility !== 'hidden', t: cell.textContent.replace(/\s+/g, ' ').trim(), drawer: document.body.classList.contains('drawer') }; });
+    rec('R1-1 근무 시작 전에는 메뉴 줄에 [근무 끝] 없음 → 근무 시작 뒤 메뉴 줄(서랍 밖)에 [근무 끝](44px 이상, 근무 중 · 시작 시각)', !before && r1 && r1.vis && !r1.drawer && /근무 중.*\d\d:\d\d부터.*근무 끝/.test(r1.t), JSON.stringify(r1));
     rec('R3-1 [근무 시작]을 누른 바로 뒤에도 [근무 시작]이 다시 보이지 않음', quick === 0, `보이는 근무 시작 단추 ${quick}`);
     // 같은 근무 중에 [근무 시작]을 또 눌러도(다시 로그인 · 남은 단추) 기록은 1줄
     await P.evaluate(() => { const x = document.createElement('button'); x.type = 'button'; x.dataset.duty = 'start'; x.id = 'qaStart'; document.body.appendChild(x); x.click(); }); await P.waitForTimeout(700);

@@ -71,6 +71,11 @@
         const { data, error } = await T("settle_issues").insert(Object.assign({ branch_id: me.branch }, x)).select("id, version, period").single();
         if (error) throw korErr(error); return data;
       },
+      // 특이사항 고치기(537): 읽은 판(version)이 지금 판일 때만. 0줄 = 그 사이 다른 직원이 고침(또는 권한 없음) → 덮어쓰지 않음
+      async updateIssue(id, version, patch) {
+        const { data, error } = await T("settle_issues").update(patch).eq("id", id).eq("version", version).select("id, version, period, status");
+        if (error) throw korErr(error); if (!data || !data.length) { const e = new Error("먼저 고쳤습니다"); e.code = "40001"; throw korErr(e); } return data[0];
+      },
       async listIssues(period) {
         const { data, error } = await T("settle_issues").select("*").eq("period", period).order("occurred_on");
         if (error) throw korErr(error); return data || [];
@@ -115,6 +120,11 @@
       // 날짜가 문서 번호인 모음(roomDays = 날짜별 객실 상태 · 청소표 종류)을 기간으로 읽기 — 2026-12-22 결정 455(준비완료 청구 없음). 읽기 규칙은 ops_docs 그대로
       async opsDays(col, from, to) {
         const { data, error } = await T("ops_docs").select("id, data").eq("col", col).gte("id", from).lte("id", to).order("id").limit(62);
+        if (error) throw korErr(error); return (data || []).map(r => Object.assign({ id: r.id }, r.data));
+      },
+      // 결정 530(DB 규칙 0107): 먼저 입실한 손님 중 예약표가 아직 따라오지 않은 것(입실일 기간). 방 · 날짜만 — 손님 값 없음
+      async firstIn(from, to) {
+        const { data, error } = await T("ops_docs").select("id, data").eq("col", "manualStays").not("data->pre", "is", null).gte("data->>start", from).lte("data->>start", to).limit(500);
         if (error) throw korErr(error); return (data || []).map(r => Object.assign({ id: r.id }, r.data));
       },
       async opsGet(col, id) {
@@ -181,7 +191,12 @@
         if (!me.result && !(HK_OPEN && me.hkHead)) deny("권한 없음");
         ["cause", "action", "evidence_note", "room"].forEach(f => { const v = x[f]; if (v && (String(v).replace(/\d{4}-\d{2}-\d{2}/g, " ").match(LONG) || []).some(r => r.replace(/\D/g, "").length >= 9)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); } });
         if (x.res_last4 && !/^[A-Za-z0-9]{1,4}$/.test(x.res_last4)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); }
-        const d = load(); const it = Object.assign({ id: "i" + Date.now().toString(36), version: 1, period: String(x.occurred_on).slice(0, 7), status: "미처리", created_at: new Date().toISOString(), created_by: "local" }, x); d.issues.push(it); save(d); return { id: it.id, version: 1, period: it.period };
+        const d = load(); const it = Object.assign({ id: "i" + Date.now().toString(36) + d.issues.length, version: 1, period: String(x.occurred_on).slice(0, 7), status: "미처리", created_at: new Date().toISOString(), created_by: "local" }, x); d.issues.push(it); save(d); return { id: it.id, version: 1, period: it.period };
+      },
+      async updateIssue(id, version, patch) {
+        const d = load(), x = d.issues.find(i => i.id === id); if (!me.result || (x && x.kind === "month" && !me.detail)) deny("권한 없음");
+        if (!x || x.version !== version) { const e = new Error("먼저 고쳤습니다"); e.code = "40001"; throw korErr(e); }
+        Object.assign(x, patch, { version: version + 1, updated_at: new Date().toISOString(), updated_by: "local" }); save(d); return { id, version: x.version, period: x.period, status: x.status };
       },
       async listIssues(period) { return load().issues.filter(x => x.period === period); },
       async names() { return {}; },
@@ -202,6 +217,7 @@
       // 시험판: 같은 기기의 OPS 시험 자료(js/store.js 이 기기 저장 opsFrame:v1:<묶음>)를 읽는다
       async opsDays(col, from, to) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return Object.keys(o).filter(id => id >= from && id <= to).map(id => Object.assign({ id }, o[id])); },
       async opsRange(col, from, to) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return Object.keys(o).map(id => Object.assign({ id }, o[id])).filter(x => x.date >= from && x.date <= to); },
+      async firstIn(from, to) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:manualStays") || "{}") || {}; } catch (e) {} return Object.values(o).filter(m => m && m.pre && m.start >= from && m.start <= to); },
       async opsGet(col, id) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return o[id] ? Object.assign({ id }, o[id]) : null; },
       // 시험판: 가짜 고객 목록(시험이 opsSettleLocal:guestList에 넣음). 없으면 빈 목록
       async guestRecon(from, to) {
@@ -295,6 +311,16 @@
   G.SettleStore = {
     state: S, sha256, korErr, CAN, HK_OPEN,
     // 다음 할 일 한 줄(UI 명확성 규칙 12-07, 원칙 6 "A를 하면 → 다음은 B"): list = 단계 글 3개, cur = 지금 단계(0~2), 다 끝나면 -1
+    // 결정 530: 예약표가 아직 따라오지 않은 먼저 입실 한 줄. money = 정산 화면(매출에 아직 안 들어감) · 아니면 대조 화면(방이 다른 것도)
+    async first(el, api, from, to, money) {
+      if (!el || !api.firstIn) return; const k = from + "|" + to; el.dataset.k = k;
+      let L = []; try { L = await api.firstIn(from, to); } catch (e) { L = []; }
+      if (el.dataset.k !== k) return;
+      const nm = m => ({ main: "본관 ", annex: "신관 " }[String(m.roomId).split("-")[0]] || "") + String(m.roomId).split("-")[1], md = d => +d.slice(5, 7) + "/" + +d.slice(8, 10), say = X => X.slice(0, 12).map(m => nm(m) + "호 " + md(m.start)).join(" · ") + (X.length > 12 ? ` 외 ${X.length - 12}건` : "");
+      const N = L.filter(m => !m.pre.from), V = money ? [] : L.filter(m => m.pre.from);
+      el.textContent = [N.length ? `! 예약표에 없는 입실 ${N.length}건(${say(N)})${money ? " — 예약표에 적어야 금액이 들어갑니다" : " — OPS에서 먼저 입실한 손님입니다. 예약표에 적어 주세요"}` : "", V.length ? `! 예약표와 방이 다른 입실 ${V.length}건(${say(V)}) — 예약표의 방을 고쳐 주세요` : ""].filter(Boolean).join(" / ");
+      el.hidden = !el.textContent;
+    },
     steps(el, list, cur) {
       if (!el) return;
       const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

@@ -54,7 +54,7 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   // 2026-12-02: 합계 수식 알림을 월 집계표(고칠 것)와 일별 줄(확인·참고)로 나눔. 시험 예약표에는 일별 줄 수식만 있다
   const want = [/고칠 것.*플랫폼을 알 수 없는 칸 1칸 50,000원.*307호 11\/14/, /확인.*일별 색 합계 줄\(8~13행\).*객실 행\(6~13행\).*1칸 70,000원.*월 집계표 수식은 찾지 못했습니다/, /확인.*색과 코멘트 채널이 다른 칸.*305호 11\/10/, /확인.*다음 달까지 이어진.*308호 11\/30~12\/1/, /확인.*코멘트로 플랫폼을 정한 칸.*306호/, /참고.*아고다 · 취소 수수료 487,390원/];
   rec('특이사항: 고칠 것 → 확인 → 참고 순서, 호수·날짜·금액', want.every((re, i) => re.test(v.notes[i] || '')) && v.notes.length === 6, v.notes.map(n => n.slice(0, 40)).join(' / '));
-  rec('① 정산 마감이 ② 나이트 오딧 특이사항보다 위', v.order.length === 2 && /^① 11월 정산 마감/.test(v.order[0]) && /^② 나이트/.test(v.order[1]), v.order.join(' | '));
+  rec('① 정산 마감이 ② 시설·컴플레인 기록보다 위', v.order.length === 2 && /^① 11월 정산 마감/.test(v.order[0]) && /^② 시설·컴플레인 기록/.test(v.order[1]), v.order.join(' | '));
   rec('기준 줄: 파일 · 올린 시각 · 기준 설명', /예약표_시험\.xlsx/.test(v.basis) && /칸 색/.test(v.basis), v.basis.slice(0, 90));
   const daysAfter = JSON.stringify(await ls(page, 'roomDays')), propAfter = JSON.stringify(await ls(page, 'property'));
   rec('월정산에서 올린 예약표는 객실 현황을 바꾸지 않음', daysBefore === daysAfter && propBefore === propAfter && /객실 현황은 바꾸지 않았습니다/.test(v.msg), v.msg.slice(0, 80));
@@ -138,8 +138,8 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   await ctx.close();
   // 프론트: 같은 예약표를 놓아도 월 매출은 저장 안 함(관리자만)
   { const { ctx: c2, page: p2 } = await open(b, { role: 'fo', time: '2026-12-02T09:00:00+09:00' });
-    const has = await p2.evaluate(() => !!document.querySelector('[data-tab="naudit"]'));
-    rec('프론트: 월정산 메뉴 없음', !has, ''); await c2.close(); }
+    const has = await go(p2); await p2.waitForTimeout(400); const seen = await p2.evaluate(() => ({ nt: !!document.querySelector('.nt-arch'), mg: !!document.querySelector('.na-bar, .sl-sec, #slFile') }));
+    rec('프론트: 「특이사항」은 정산에서 적은 것만 — 월 매출 · 정산 마감 · 예약표 올리기 없음(537)', has && seen.nt && !seen.mg, JSON.stringify(seen)); await c2.close(); }
   // 로그인 계정 기준(2026-12-02 운영 발견): SYSTEM OWNER가 프론트 화면에서 예약표를 올려도 월 매출 저장 · 프론트 계정은 저장 안 함
   const seed = JSON.parse(fs.readFileSync(process.env.S + '/data/seed.json', 'utf8'));
   for (const who of [{ dept: 'MG', owner: true, want: true, label: 'SYSTEM OWNER(프론트 화면)' }, { dept: 'FO', owner: false, want: false, label: '프론트 계정' }]) {

@@ -13,15 +13,15 @@ async function upload(page, files) { await page.setInputFiles('#naFile', files.m
 (async () => {
   const b = await chromium.launch();
   { // 관리자 아닌 부서에는 메뉴가 없다(주소로 들어와도 현황판)
-    const { ctx, page } = await open(b, { role: 'fo', time: '2026-12-01T09:00:00+09:00' });
+    const { ctx, page } = await open(b, { naOld: true, role: 'fo', time: '2026-12-01T09:00:00+09:00' });
     const has = await page.evaluate(() => !!document.querySelector('[data-tab="naudit"]'));
     await page.evaluate(() => { localStorage.setItem('opsFrameUi:tab', '"naudit"'); }); await page.reload(); await page.waitForTimeout(700);
     const k = page.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await k.count()) { await k.click(); await page.waitForTimeout(500); }
     const onNa = await page.evaluate(() => !!document.querySelector('.na-bar'));
-    rec('프론트: 월정산 메뉴 없음 · 화면 안 열림', !has && !onNa, `메뉴 ${has} · 화면 ${onNa}`);
+    rec('프론트: 「특이사항」 메뉴는 있으나(537) 월 매출 · 예전 기록은 안 보임', has && !onNa, `메뉴 ${has} · 화면 ${onNa}`);
     await ctx.close();
   }
-  const { ctx, page, log } = await open(b, { role: 'mg', time: '2026-12-01T09:00:00+09:00' });
+  const { ctx, page, log } = await open(b, { naOld: true, role: 'mg', time: '2026-12-01T09:00:00+09:00' });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
   rec('관리자: 특이사항 메뉴', await go(page), '');
   await page.waitForTimeout(500);
@@ -82,7 +82,7 @@ async function upload(page, files) { await page.setInputFiles('#naFile', files.m
   rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
   await ctx.close();
   { // 10) 휴대폰: 결론 → 미처리 → 숫자 → 요약 순 · 상세는 카드 · 가로 넘침 없음
-    const { ctx, page } = await open(b, { role: 'mg', mobile: true, time: '2026-12-01T09:00:00+09:00' });
+    const { ctx, page } = await open(b, { naOld: true, role: 'mg', mobile: true, time: '2026-12-01T09:00:00+09:00' });
     await go(page); await page.waitForTimeout(400);
     for (const f of [F1, F2]) { await upload(page, [f]); await page.click('[data-na="apply"]'); await page.waitForTimeout(700); }
     const m = await page.evaluate(() => { const y = s => document.querySelector(s).getBoundingClientRect().top; const rb = document.querySelector('.na-rb');

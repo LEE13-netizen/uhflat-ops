@@ -16,6 +16,7 @@
     if (c === "PGRST202" || c === "42883" || /Could not find the function|does not exist/i.test(m)) return { off: true, t: "" };
     if (c === "42501") return { t: m && /[가-힣]/.test(m) ? m : "예약자 정보를 볼 권한이 없습니다.", pledge: e.hint === "pledge" };
     if (c === "40001") return { t: "다른 기기에서 먼저 고쳤습니다. 다시 열어 확인해 주십시오.", conflict: true };
+    if (c === "23P01") return { t: m && /[가-힣]/.test(m) ? m : "방금 다른 손님이 배정된 방입니다 — 다른 방을 골라 주십시오.", taken: true };   // 0107
     if (c === "22023") return { t: m && /[가-힣]/.test(m) ? m : "입력한 값의 형식이 맞지 않습니다." };
     return { t: "예약자 정보를 불러오지 못했습니다. 잠시 뒤 다시 열어 주십시오.", net: true };
   }
@@ -112,6 +113,24 @@
       S.room.clear(); S.board.clear(); S.list.clear(); changed();
       return data && data.row;
     },
+    // [web] 2026-12-27 결정 530 = 가(DB 규칙 0107): 「금일 입실」에서 바로 입실 — guest_first_put · move · cancel · same.
+    //   firstCan(): null = 아직 모름 · "none" = 0107이 없는 서버(화면은 예전 안내 그대로) · true / false = 이 계정이 쓸 수 있나(공용 PIN = false)
+    firstCan() {
+      const c = sb(), A = OPS.Auth; if (!c || !A) return "none";
+      const u = (A.kind || "") + "|" + (A.uid || ""), F = S.first && S.first.u === u ? S.first : (S.first = { u, v: null, at: 0 });
+      if (!F.busy && (F.v == null || F.v === "none") && Date.now() - F.at > (F.v ? 600e3 : 60e3)) {
+        F.busy = true; F.at = Date.now();
+        c.rpc("guest_first_can", {}).then(({ data, error }) => { F.busy = false; const w = error ? why(error) : null, v = w ? (w.off || error.status === 404 ? "none" : F.v) : typeof data === "boolean" ? data : "none"; if (v !== F.v) { F.v = v; changed(); } }, () => { F.busy = false; });
+      }
+      return F.v;
+    },
+    async first(fn, args) {
+      const c = sb(); if (!c) throw new Error("서버에 연결되지 않았습니다.");
+      const { data, error } = await c.rpc("guest_first_" + fn, args);
+      if (error) { const w = why(error); if (w.off && S.first) S.first.v = "none"; throw Object.assign(new Error(w.off ? "이 서버에는 아직 바로 입실 기능이 없습니다." : /^(57014|55P03)$/.test(error.code || "") ? "예약표를 반영하는 중이라 저장하지 못했습니다. 잠시 뒤 다시 눌러 주십시오." : w.net ? "저장하지 못했습니다. 인터넷을 확인하고 다시 눌러 주십시오." : w.t), w); }
+      Guest.clear(); changed();
+      return data;
+    },
     // 자동 삭제가 36시간 넘게 멈춤(관리 · OWNER 화면 경고용)
     stale() { return S.stale; },
     // 최근 7일 퇴실 시각 옮겨 적기 실패 건수(서버가 시각만 남김)
@@ -151,6 +170,13 @@
       }
       return x && x.at ? x : null;
     },
+    // 먼저 입실 · 방 바꾸기 뒤(결정 530): 성함 묶음을 지우지 않고 "오래됨"으로만 — 새 값이 올 때까지 지금 성함을 그대로 보인다. 읽는 중이던 것은 옛 값일 수 있어 끝난 뒤 한 번 더
+    refresh(again) {
+      let busy = false;
+      [S.recon, S.board].forEach(M => M && M.forEach(x => { if (x.busy) busy = true; else if (x.at) x.at = 1; }));
+      if (busy && !again) setTimeout(() => Guest.refresh(true), 2500);
+      changed();
+    },
     async reconNow(from, to) {
       const c = sb(); if (!c) throw new Error("서버에 연결되지 않았습니다.");
       const { data, error } = await c.rpc("guest_recon", { p_from: from, p_to: to });
@@ -174,6 +200,73 @@
         sum.ok += +r.ok || 0; sum.changed += +r.changed || 0; sum.skipped += +r.skipped || 0;
       }
       this.clear(); changed();
+      return sum;
+    },
+
+    // [web] 2026-12-27 지난 손님 채우기(대표 결정 129 = 가): 예약표 파일의 이미 퇴실한 손님만 장부에 넣는다. 판 · 객실 상태 · 투숙 기간은 건드리지 않는다.
+    //   기간: 서버에 0108(예약번호 색인)이 있으면 1년, 없으면 이번 달 포함 3개월. 색인 없이 약 2만 줄이 되면 매일 도는 예약표 연동이
+    //   줄마다 표 전체를 훑어 몇 배 느려진다(로컬에서 잼). 0108인지는 손님 찾기가 예약번호 전체 칸(resNo)을 돌려주는지로 안다
+    async fillFrom(today) {
+      const yearAgo = OPS.Rooms.addDays((+today.slice(0, 4) - 1) + "-" + today.slice(5).replace("02-29", "02-28"), 1);
+      const d = await call("guest_search", { p_q: null, p_from: OPS.Rooms.addDays(today, -31), p_to: OPS.Rooms.addDays(today, 31), p_offset: 0 });
+      if (((d && d.rows) || []).some(r => "resNo" in r)) return yearAgo;
+      return new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 3, 1)).toISOString().slice(0, 10);
+    },
+    // 지금 장부에 있는 줄(지난 달부터 앞으로 90일). 판단에 필요한 칸만 쓴다. 서버는 한 번에 5000줄까지라 한 달씩 읽는다
+    async fillHave(from, today, onStep) {
+      const add = OPS.Rooms.addDays, out = [], end = add(today, 90);
+      for (let a = add(from, -31); a <= end; a = add(a, 31)) {
+        const b = add(a, 30), r = await this.reconNow(a, b < end ? b : end);
+        if (!r.full) throw new Error("이 계정으로는 예약번호를 맞춰 볼 수 없습니다.");
+        if (r.rows.length >= 5000) throw new Error("한 달 손님이 너무 많아 모두 읽지 못했습니다. 넣지 않았습니다.");
+        r.rows.forEach(x => out.push(x)); if (onStep) onStep(out.length);
+      }
+      return out;
+    },
+    // 무엇을 넣을지 정한다. 이미 있는 방 · 입실일은 보내지 않는다(이름 · 특이사항 · 퇴실 기록 · 사라짐 표시를 덮지 않게, 다시 눌러도 겹치지 않게)
+    //   hold = 넣지 않고 사람이 볼 것: over(같은 방에 날짜가 겹치는 다른 줄) · gone(같은 예약번호의 취소 줄 — 넣으면 서버가 그 줄의 특이사항을 옮기거나 줄을 지운다)
+    fillPlan(stays, bm, today, have, from) {
+      const RM = OPS.Rooms, yest = RM.addDays(today, -1), ph = RM.addDays(today, -89);
+      const key = t => String(t || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+      const past = (ci, co) => ci >= from && co < today;
+      const at = new Set(), by = {}, gone = new Set();
+      have.forEach(h => { at.add(h.room + "|" + h.ci); if (h.state === "gone") { if (h.resKey) gone.add(h.resKey); } else (by[h.room] = by[h.room] || []).push(h); });
+      const M = {}, m = ci => M[ci.slice(0, 7)] = M[ci.slice(0, 7)] || { all: 0, have: 0, add: 0, phone: 0, noName: 0, noInfo: 0, over: 0, gone: 0 };
+      const rows = [], hold = [], seen = new Set();
+      RM.guestRows(stays, bm, from, yest).filter(r => past(r.ci, r.out)).sort((a, b) => a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : a.room < b.room ? -1 : 1).forEach(r => {
+        const x = m(r.ci), k = r.room + "|" + r.ci; seen.add(k); x.all++;
+        if (at.has(k)) { x.have++; return; }
+        const w = (by[r.room] || []).some(h => r.ci < h.out && h.ci < r.out) ? "over" : r.resNo && gone.has(key(r.resNo)) ? "gone" : "";
+        if (w) { x[w]++; hold.push({ room: r.room, ci: r.ci, out: r.out, why: w }); return; }
+        x.add++; if (!r.name) x.noName++; if (r.phones.length && r.out >= ph) x.phone++;
+        rows.push(r);
+      });
+      const outOf = (room, ci) => {   // 그 방 · 입실일 숙박의 퇴실일(rooms.js는 서버 사본과 같아야 해서 여기 둔다)
+        const CT = OPS.SeochoCT;
+        for (const src of ["main", "annex"]) {
+          const R = stays[src] && room.indexOf(bm[src] + "-") === 0 && stays[src].rooms[room.slice(bm[src].length + 1)];
+          const c = R && Object.values(R.cells || {}).find(z => !z.txt && CT.stayStart(R, z) === ci);
+          if (c) return RM.addDays(CT.stayEnd(R, c), 1);
+        }
+        return "";
+      };
+      // 성함 · 번호를 하나도 못 읽은 숙박: 넣을 것이 없다. 이미 있는 줄이면 세지 않는다
+      RM.stayKeys(stays, bm, from, yest).forEach(([room, ci]) => { const k = room + "|" + ci; if (ci < from || seen.has(k)) return; const co = outOf(room, ci); if (!co || !past(ci, co)) return; const x = m(ci); x.all++; if (at.has(k)) x.have++; else x.noInfo++; });
+      return { from, today, rows, hold, months: Object.keys(M).sort().reverse().map(k => Object.assign({ m: k }, M[k])) };
+    },
+    // 100건씩 하나씩만 보내고 사이에 1초 쉰다(0107: 채우기 · 연동 · 직원 [입실]이 지점 잠금을 차례로 씀 — 채우는 동안 직원이 기다리지 않게).
+    // 서버가 바빠 끊기면 그 묶음은 저장되지 않은 것 — 3초 뒤 더 작게 다시 보낸다(같은 방 · 입실일은 합쳐지므로 두 번 가도 한 줄)
+    FILL_WAIT: [1000, 3000],
+    async fillSend(rows, onStep) {
+      const sum = { sent: 0, ok: 0, skipped: 0 }, rest = ms => new Promise(r => setTimeout(r, ms)); let i = 0, n = 100;
+      while (i < rows.length) {
+        const part = rows.slice(i, i + n); let r;
+        try { r = await call("guest_put_many", { p_rows: part, p_from: "resv" }); }
+        catch (e) { if (e.net && n > 10) { n = Math.max(10, n >> 1); await rest(this.FILL_WAIT[1]); continue; } this.clear(); throw Object.assign(new Error(e.message || "서버에 저장하지 못했습니다."), { sum }); }
+        i += part.length; sum.sent = i; sum.ok += +r.ok || 0; sum.skipped += +r.skipped || 0; if (onStep) onStep(sum);
+        if (i < rows.length) await rest(this.FILL_WAIT[0]);
+      }
+      this.clear();
       return sum;
     },
 

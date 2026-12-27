@@ -64,7 +64,7 @@
     const svg = `<svg class="hrs" viewBox="0 0 ${n1(W)} ${n1(Hh)}" width="${n1(W)}" height="${n1(Hh)}" aria-hidden="true">${lv === "oth" ? `<path class="hr-o" d="${path(m.top)}"/>` : `<path class="hr-s" d="${path(m.side)}"/><path class="hr-f" d="${path(m.front)}"/><path d="${path(m.front)}" fill="url(#hrFr)"/><path class="hr-t" d="${path(m.top)}"/><path d="${path(m.top)}" fill="url(#hrLt)"/><path class="hr-e" d="${path([m.top[3], m.top[2]], false)}"/><path class="hr-m" d="${path(mark, false)}"/><path class="hr-n" d="${path(inn)}"/>`}</svg>`;
     let bdg = ""; const body = html.replace(/<b class="ccbdg[^>]*>.*?<\/b>/, s => { bdg = s; return ""; });
     // 상태 글자는 자르지 않는다: 칸 크기에 맞는 첫 방법을 고른다 — 한 줄 → 띄어쓰기에서 두 줄 → 호수를 줄이고 두 줄 → 한 줄로 줄임(최소 10px). 폭은 한글 .9 · 그 밖 .55로 어림
-    const wd = t => [...t].reduce((a, c) => a + (/[가-힣]/.test(c) ? .9 : c === " " ? .25 : .55), 0), N = tw < 42 ? 12.5 : lo ? 13 : tw < 50 ? 13.5 : tw < 66 ? 15 : 17, n2 = Math.min(N, 14), big = f => Math.min(12, (tw - 5) / f), ok = (n, f, k) => f >= 10 && n * 1.1 + f * (lb ? 1.08 : 1.15) * k <= th - (lb && k > 1 ? 4 : 1);
+    const wd = t => [...t].reduce((a, c) => a + (/[가-힣]/.test(c) ? .9 : c === " " ? .25 : .55), 0), N = tw < 38 ? 12 : tw < 42 ? 12.5 : lo ? 13 : tw < 50 ? 13.5 : tw < 66 ? 15 : 17, n2 = Math.min(N, 14), big = f => Math.min(12, (tw - 5) / f), ok = (n, f, k) => f >= 10 && n * 1.1 + f * (lb ? 1.08 : 1.15) * k <= th - (lb && k > 1 ? 4 : 1);
     const pick = st => { const ws = st.split(" "), one = Math.max(1, wd(st)), two = Math.max(1, ws.length > 1 ? Math.min(...ws.slice(1).map((_, i) => Math.max(wd(ws.slice(0, i + 1).join(" ")), wd(ws.slice(i + 1).join(" "))))) : one);
       const q = [[N, big(one), 1, 11.95], [N, big(two), 2, 11.95], [N, big(one), 1, 11], [N, big(two), 2, 10.5], [n2, big(two), 2, 10.5], [n2, Math.min(big(two), 10.5), 2, 10], [n2, big(one), 1, 10]].find(([n, f, k, m]) => f >= m && ok(n, f, k)); return q && q.concat(one); };
     // 그래도 안 들어가는 낮은 칸(신관 16~18호 · 좁은 창)만: "입실 · 정비 전" → "정비 전"(할 일이 남은 뒤쪽 말). 전체 글은 카드 · 읽어 주는 글에 그대로
@@ -73,7 +73,7 @@
     const Lh = fn * 1.1 + fs * (lb ? 1.08 : 1.15) * lines, up = lb ? Math.max(0, Math.min((th - Lh) / 2 - 2, (Lh - th) / 2 + 7)) : 0;   // 낮은 칸(창 높이가 낮을 때 16 · 17 · 18호): 상태 글자가 아래 색 줄과 겹치지 않게 그만큼 위로
     if (bdg) {   // 업무 수: 오른쪽 위. 호수와 옆으로 겹치는 폭이면(숫자가 넓은 글꼴에서 가렸음 — 숫자 한 자 .7로 어림) 호수 위로 올린다
       const top = m.top[1][1], bx = m.top[1][0] - (lb ? 0 : tw < 90 ? 6 : 11), by = top + (lb ? -10 : tw < 66 ? -5 : tw < 90 ? 1 : 12), no = (html.match(/<span class="fpn">([^<]*)/) || ["", ""])[1].trim().length;
-      const hit = bx - 14 < c[0] - l + no * .35 * fn; bdg = bdg.replace("<b ", `<b style="left:${n1(bx)}px;top:${n1(hit ? Math.max(top - 12, Math.min(by, c[1] - t - up - Lh / 2 - 8)) : by)}px" `); }
+      const hit = bx - 17 < c[0] - l + no * .35 * fn; bdg = bdg.replace("<b ", `<b style="left:${n1(bx)}px;top:${n1(hit ? Math.max(top - 12, Math.min(by, c[1] - t - up - Lh / 2 - 12)) : by)}px" `); }
     return body.replace(/^<(\w+) ([^>]*)>([\s\S]*)<\/\1>$/, (_, tag, at, inner) => `<${tag} ${at.replace(/class="/, `data-hk="1" class="hr v-${lv} l${lines}${tw < 66 ? " nar" : ""}${tight ? " tight" : ""}${lb ? " lo" : ""} `).replace(/style="[^"]*"/, `style="left:${n1(l)}px;top:${n1(t)}px;width:${n1(W)}px;height:${n1(Hh)}px"`)}>${svg}<span class="hrl" style="left:${n1(c[0] - l)}px;top:${n1(c[1] - t - up)}px;width:${n1(tw - 1)}px;--fs:${n1(fs)}px;--fn:${n1(fn)}px">${short ? inner.replace(st, tail) : tight ? inner.replace(" · ", "·") : inner}</span>${bdg}</${tag}>`);
   }
 

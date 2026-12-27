@@ -186,7 +186,7 @@
         if (!me.result && !(HK_OPEN && me.hkHead)) deny("권한 없음");
         ["cause", "action", "evidence_note", "room"].forEach(f => { const v = x[f]; if (v && (String(v).replace(/\d{4}-\d{2}-\d{2}/g, " ").match(LONG) || []).some(r => r.replace(/\D/g, "").length >= 9)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); } });
         if (x.res_last4 && !/^[A-Za-z0-9]{1,4}$/.test(x.res_last4)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); }
-        const d = load(); const it = Object.assign({ id: "i" + Date.now().toString(36), version: 1, period: String(x.occurred_on).slice(0, 7), status: "미처리", created_at: new Date().toISOString(), created_by: "local" }, x); d.issues.push(it); save(d); return { id: it.id, version: 1, period: it.period };
+        const d = load(); const it = Object.assign({ id: "i" + Date.now().toString(36) + d.issues.length, version: 1, period: String(x.occurred_on).slice(0, 7), status: "미처리", created_at: new Date().toISOString(), created_by: "local" }, x); d.issues.push(it); save(d); return { id: it.id, version: 1, period: it.period };
       },
       async updateIssue(id, version, patch) {
         const d = load(), x = d.issues.find(i => i.id === id); if (!me.result || (x && x.kind === "month" && !me.detail)) deny("권한 없음");

@@ -38,7 +38,7 @@
   // (0원 예약은 확인할 금액이 없어 목록에 넣지 않는다 — 2026-12-24 Ops 11기)
   // 지금 상태: todo 확인 전 · 취소함 / changed 확인 뒤 예약표 금액이 바뀜 / ok 확인함(말로 적은 특이사항 포함)
   function judge(b, issues) {
-    const I = G.SettleIssues, k = I.key(b.d, b.room, b.l4), L = (issues || []).map((x, i) => [x, i]).filter(([x]) => (x.kind === "daily" || x.kind === "month") && I.keyOf(x) === k)
+    const I = G.SettleIssues, k = I.key(b.d, b.room, b.l4), L = (issues || []).map((x, i) => [x, i]).filter(([x]) => (x.kind === "daily" || x.kind === "month") && I.keyOf(x) === k && !(G.SettleNotes && G.SettleNotes.parse(x).type))   // [+ 이 날 특이사항 적기]로 적은 것은 「직접 확인」이 아니다(537)
       .sort((a, c) => (Date.parse(a[0].created_at || 0) - Date.parse(c[0].created_at || 0)) || a[1] - c[1]).map(a => a[0]), row = L[L.length - 1] || null;
     if (!row || String(row.cause).indexOf(NO) === 0) return { k: "todo", row };
     return { k: row.amount_before !== null && row.amount_before !== undefined && Number(row.amount_before) !== b.amt ? "changed" : "ok", row };

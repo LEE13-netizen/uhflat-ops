@@ -11,6 +11,7 @@
   const toks = r => String(r || "").split(/\s*[·,]\s*/).map(x => x.replace(/[^0-9]/g, "")).filter(Boolean);
   // 적은 특이사항 ↔ 예약: 같은 날짜 · 예약번호 뒤 4자리 · 방이 겹침(월은 여러 방을 한 줄로 적음). 번호가 없으면 날짜 · 방 글자가 똑같을 때만
   function hit(p, x) {
+    if (G.SettleNotes && G.SettleNotes.loose(x)) return false;   // 「이상 없음」 · 예약을 고르지 않고 적은 것은 불일치 한 건을 정리한 것이 아니다(537 · 539)
     if (G.SettleDirect && G.SettleDirect.isDirect(x) && p.ch && !G.SettleDirect.noMethod(p.ch)) return false;   // 파일 없이 「직접 확인함」 한 기록이 파일로 찾은 차이를 정리한 것으로 만들지 않는다
     if (String(x.occurred_on || "") !== p.date || String(x.res_last4 || "") !== p.l4) return false;
     if (!p.l4) return G.SettleIssues.roomKey(x.room) === G.SettleIssues.roomKey(p.room);

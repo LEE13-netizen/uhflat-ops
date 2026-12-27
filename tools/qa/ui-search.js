@@ -87,7 +87,7 @@ const sweep = async page => { const bad = [], seen = new Set(); for (const q of 
     // 권한(프론트)
     const tplFo = await ask(page, '템플릿'), reFo = await ask(page, '예약 오류'), stFo = await ask(page, '통계'), naFo = await ask(page, '월정산');
     const swFo = await sweep(page);
-    rec('③ 프론트: 템플릿 · 야간 기록(예약 오류)은 나오고, 관리자 전용(통계 · 월정산·특이사항)은 안 나옴', tplFo[0] === 'tpl' && reFo[0] === 'nlog-re' && !stFo.includes('dash') && !naFo.includes('naudit') && !swFo.seen.has('dash') && !swFo.seen.has('naudit'), `템플릿 ${tplFo.join(',')} · 예약 오류 ${reFo.join(',')} · 통계 ${stFo.join(',') || '없음'} · 월정산 ${naFo.join(',') || '없음'}`);
+    rec('③ 프론트: 템플릿 · 예약 오류(일일 정산) · 특이사항은 나오고, 관리자 전용(통계 · 정산 마감)은 안 나옴', tplFo[0] === 'tpl' && reFo[0] === 'nlog-re' && !stFo.includes('dash') && !naFo.includes('naudit-mg') && !swFo.seen.has('dash') && !swFo.seen.has('naudit-mg'), `템플릿 ${tplFo.join(',')} · 예약 오류 ${reFo.join(',')} · 통계 ${stFo.join(',') || '없음'} · 월정산 ${naFo.join(',') || '없음'}`);
     rec('③ 프론트: 여러 물음의 모든 결과가 지금 메뉴에 보이는 곳', swFo.bad.length === 0, swFo.bad.slice(0, 4).join(' | ') || `${swFo.seen.size}개 항목 모두 보이는 곳`);
     await closeDlg(page);
     // 화면 안 상태
@@ -149,7 +149,7 @@ const sweep = async page => { const bad = [], seen = new Set(); for (const q of 
       const { ctx, page, log } = await open(b, { role, time: T });
       await openFind(page);
       const tpl = await ask(page, '템플릿'), re = await ask(page, '예약 오류'), nl = await ask(page, '야간 기록'), st = await ask(page, '통계'), na = await ask(page, '일일 정산'), rv = await ask(page, '예약표'), rc = await ask(page, '룸체인지');
-      const sw = await sweep(page), front = ['tpl', 'nlog-re', 'nlog-cp', 'nlog-close', 'dash', 'naudit', 'settle-db', 'settle-clean', 'settle-daily', 'settle-month', 'staynote', 'resv', 'roomchange'];
+      const sw = await sweep(page), front = ['tpl', 'nlog-re', 'nlog-cp', 'nlog-close', 'dash', 'naudit', 'naudit-mg', 'settle-db', 'settle-clean', 'settle-daily', 'settle-month', 'staynote', 'resv', 'roomchange'];
       const leak = front.filter(id => sw.seen.has(id) || [tpl, re, nl, st, na, rv, rc].some(a => a.includes(id)));
       rec(`③ ${name}: 프론트 전용(템플릿 · 야간 기록 · 예약표 · 룸체인지 · 재실 안내 · 정산 4개) · 관리자 전용(통계 · 월정산)은 어떤 물음에도 안 나옴`, leak.length === 0 && tpl.length === 0, leak.join(',') || `템플릿 ${tpl.length} · 예약 오류 ${re.join(',') || '없음'} · 통계 ${st.join(',') || '없음'} · 야간 검수 ${na.join(',') || '없음'}`);
       rec(`③ ${name}: 여러 물음의 모든 결과가 지금 메뉴에 보이는 곳 · 분실물 · 불출은 찾음`, sw.bad.length === 0 && (await ask(page, '분실물'))[0] === 'lost' && (await ask(page, '수건'))[0] === 'deliv', sw.bad.slice(0, 4).join(' | ') || `${sw.seen.size}개 항목`);

@@ -280,7 +280,7 @@ html .openbar.openbar .ob.obf.hot.dup:not(.more)::before{background:var(--muted)
 #dutyRow{width:max-content;max-width:100%;margin:0 0 8px;padding:4px 4px 4px 12px;min-height:52px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--card)}
 #dutyRow .dcst small{margin-left:8px}
 @media(max-width:600px){#dutyRow{width:auto}}
-@media(min-width:601px){#dutyRow{float:left;margin-right:10px;min-height:52px}#conn,#ccWrap,.obpanel{clear:both}}   /* 접힌 폭 · F1 · 태블릿: 「미마감」 띠와 같은 줄에 나란히(표가 밀리지 않게) */
+@media(min-width:1100px){#dutyRow{float:left;margin-right:10px;min-height:52px}#conn,#ccWrap,.obpanel{clear:both}}   /* 노트북 청소표 · F1: 「미마감」 띠와 같은 줄에 나란히(표가 밀리지 않게). 태블릿은 띠가 좁아져 급한 칩이 숨으므로 따로 한 줄 */
 #dutyRow[data-ds=late]{border-color:var(--warn-line);background:var(--warn-bg)}
 #dutyRow[data-ds=late] .dcst :is(b,small){color:var(--warn)}
 #dutyRail{flex:none;flex-direction:column;align-items:stretch;gap:8px;margin:8px 0 4px;padding:10px;border:1px solid rgb(255 255 255/.16);border-radius:var(--r-card);background:var(--rail);color:var(--rail-ink);position:sticky;bottom:0;z-index:1}   /* sticky: 낮은 화면에서 메뉴가 넘쳐도 근무 칸은 늘 보임 */

@@ -12,6 +12,10 @@
   D["트래블로카"] = { signature: ["Itinerary ID", "Net Fare"], resNoCols: ["Itinerary ID"], nameCol: "Guests", amountCol: "Net Fare", checkinCol: "Check In", checkoutCol: ["Check Out"], cancelCol: "Status", isCancelled: cancel, defaultFeePct: 0 };
   D["에어비앤비"] = { signature: ["확인 코드", "순입금(예약별)"], resNoCols: ["확인 코드"], nameCol: "게스트", amountCol: "순입금(예약별)", checkinCol: "시작일", checkoutCol: ["종료일"], nightsCol: ["숙박 일수"], cancelCol: null, paidOnly: true, isCancelled: () => false, defaultFeePct: 0 };   // paidOnly = 실제로 들어온 돈만 적힌 파일이라 취소를 가릴 상태 칸이 필요 없음
 
+  // 링크페이(2026-12-27 대표 답 544 "링크페이는 스테이션에 따로 없긴해"): 플랫 자체예약 · 공홈 파일에 없다 → 스테이션과 다른 플랫폼으로 두고 파일과 비교하지 않는다([직접 확인함], settle/direct.js NOFILE).
+  //   엔진 별명표(링크페이 → FLAT 자체예약)는 na/ 원본이라 그대로 두고, 이름이 같은 정의가 먼저 쓰이는 것을 이용한다. 머리 칸은 어떤 파일과도 맞지 않는 말
+  D["링크페이"] = { signature: ["(링크페이는 파일 없음)"], resNoCols: [], nameCol: null, amountCol: "(없음)", checkinCol: "(없음)", cancelCol: null, isCancelled: () => false, defaultFeePct: 0 };
+
   // 네이버 「26. 11. 3.(화) ~ 26. 11. 5.(목)」 — 끝 날짜에 연도가 없으면 시작 연도(시작보다 앞이면 다음 해)
   D["네이버"].checkoutParser = raw => {
     const t = String(raw == null ? "" : raw), i = t.search(/[~～∼]/); if (i < 0) return null;

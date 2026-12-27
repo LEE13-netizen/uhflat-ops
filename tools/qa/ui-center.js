@@ -2,7 +2,7 @@
 //   ① 0074 전: 메뉴에 커맨드 센터 없음 · 첫 화면 그대로
 //   ② 0074 있으면: 메뉴 맨 위 커맨드 센터 · 프론트 첫 화면 = 커맨드 센터 · 「같이」 = 기록 왼쪽 · 배치도 오른쪽(306)
 //   ③ 기록 흐름: 해석된 글 꼬리표(불출) · 사람 글만(자동 글은 「자동 기록」 칸, 결정 363) · 쓰던 글이 화면을 다시 그려도 그대로
-//   ④ 배치도(결정 349 = 나): 흐린 칸 없음 · 할 일 있는 방 = 운영판 테두리 규칙(315) + 숫자 · 테두리 뜻 한 줄 · 누르면 객실 창 · [현황판 크게] = 모든 층, 할 일 있는 층이 맨 위(324)
+//   ④ 배치도(결정 349 = 나): 흐린 칸 없음 · 할 일 있는 방 = 운영판 테두리 규칙(315) + 숫자 · 테두리 뜻 한 줄 · 누르면 객실 창 · [현황판 크게] = 모든 층, 높은 층 → 낮은 층(564) · 할 일은 층 이름 옆 숫자
 //   ⑤ 다른 메뉴로 가면 채팅 칸이 빠지고(오른쪽 창으로 뜨지 않음) 돌아오면 그대로 · 머리줄 [업무 대화] = 커맨드 센터로
 //   ⑥ 휴대폰: [대화 | 배치도] · 넘침 0
 //   ⑮ KPI 한 줄(결정 367 = 가): 진행 · 업무 상태 · 열린 하자, 같은 숫자 한 번
@@ -31,8 +31,8 @@ const OOO = async (page, ph) => {   // ㉕ 재검수 ⑤ B1: 판매 중지 방�
   const r = await page.evaluate(id => { const e = document.querySelector(`.fpw.cc .fpc.ops[data-room="${id}"]`); return { t: e.innerText.replace(/\s+/g, ' '), ooo: e.classList.contains('s-ooo'), over: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 }; }, id); await put(false); await page.waitForTimeout(500);
   return { id, ...r, ok: r.ooo && /판매 중지/.test(r.t) && !r.over }; };
 async function boot(b, auth, opt) {
-  opt = opt || {};
-  const { ctx, page, log } = await open(b, { role: auth.dept === 'HK' ? 'hk' : auth.dept === 'FM' ? 'fm' : 'fo', mobile: !!opt.mobile });
+  const { pre, ...rest } = opt || {}; opt = rest;
+  const { ctx, page, log } = await open(b, { role: auth.dept === 'HK' ? 'hk' : auth.dept === 'FM' ? 'fm' : 'fo', mobile: !!opt.mobile, old: !!opt.old });   // old: 배치도 모양을 보는 곳은 [기존 배치]로(2026-12-27 541). 새 배치의 같은 규칙은 ui-hero · ui-hero-all
   await page.evaluate(([auth, rows, opt]) => {
     window.__calls = []; window.__rows = rows.map(r => Object.assign({ lang: null, tr: null, parse: null, photos: [], deleted_at: null }, r)); window.__ch = null; window.__fail = 0;
     OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', name: '시험', owner: false, head: false, lead: false, dept: 'FO', homeB: '', allowed: [auth.dept || 'FO'] }, auth);   // allowed = 실제 로그인과 같게(메뉴 그리기에 필요)
@@ -86,6 +86,7 @@ async function boot(b, auth, opt) {
     await page.addStyleTag({ url: 'http://127.0.0.1:8765/web/chat.css' }); await page.addStyleTag({ url: 'http://127.0.0.1:8765/web/ops-board.css' });
     for (const f of ['js/chatparse.js', 'web/chat-data.js', 'web/chat.js']) await page.addScriptTag({ url: 'http://127.0.0.1:8765/' + f });   // 시험 페이지(local.html)는 앱 파일만 싣는다
   }
+  if (pre) await pre(page);   // 커맨드 센터가 처음 열리기 전에 넣을 자료(처음 여는 동 · 층을 보는 시험)
   await page.evaluate(() => window.OPS_CHAT.mount());
   await page.waitForTimeout(500);
   return { ctx, page, log };
@@ -97,7 +98,7 @@ async function boot(b, auth, opt) {
     { const { ctx, page } = await boot(b, { dept: 'FO' }, { missing: true });
       const m = await page.evaluate(() => ({ cc: !!document.querySelector('#tabs [data-tab="center"]'), on: document.body.classList.contains('cc-on') }));
       rec('① 0074 전: 메뉴에 커맨드 센터 없음 · 센터 화면 아님', !m.cc && !m.on, JSON.stringify(m)); await ctx.close(); }
-    { const { ctx, page, log } = await boot(b, { dept: 'FO' });
+    { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { old: true });
       // 열린 업무 2건(같은 방 · 다른 층) — 배치도 「살아 있는 방」
       await page.evaluate(async () => { const a = { name: 'qa', uid: '', role: 'FO' }; const M = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.values((M.main || {}).rooms || {}); window.__jobRooms = [R[0], R[R.length - 1]].filter(Boolean).map(r => r.no);
         for (const no of window.__jobRooms) await OPS.Core.createTask({ kind: 'issue', title: '센터 시험 ' + no, room: no, toDept: 'FM', priority: '일반' }, a); });
@@ -127,9 +128,9 @@ async function boot(b, auth, opt) {
         const T15 = { id: 15, at: '2026-12-02T00:25:00Z', uid: 'u-hk2', name: '시험메이드2', dept: 'HK', kind: 'user', body: 'Thank you, all good', lang: 'en', tr: { ko: '고마워요, 다 괜찮아요', en: 'Thank you, all good' }, rooms: [], bld: 'common', mention_uids: [], mention_depts: [], parse: null, photos: [], deleted_at: null };
         await page.evaluate(x => { window.__ch.h.INSERT({ new: x }); }, T15); await page.waitForTimeout(400);   // 이 점검 동안만(보관함 ⑬ 줄 수에 섞이지 않게 기록 목록(__rows)에는 넣지 않음)
         const r = await page.evaluate(() => { const ob = document.getElementById('openbar'), bar = document.getElementById('ccBar'), m = [...document.querySelectorAll('#chatFeed .chmsg')], b = m[0] && m[0].querySelector('.bub'), tr = document.querySelector('#chatFeed details.chtr'), cell = document.querySelector('.fpw.cc .fpc.ops.blk[data-room]'), oth = document.querySelector('.fpw.cc .fpc.other');
-          return { line: !!ob && ob.classList.contains('ccline') && !ob.hidden, h: ob ? Math.round(ob.getBoundingClientRect().height) : 0, duty: !!(ob && ob.querySelector('.obx .dutybar [data-dutyb], .obx .dutybar [data-tab="shift"], .obx .dutybar button')), dutyOut: bar.querySelectorAll('.dutybar').length,
+          return { line: !!ob && ob.classList.contains('ccline') && !ob.hidden, h: ob ? Math.round(ob.getBoundingClientRect().height) : 0, duty: !!document.querySelector('#rail .dutycell button'), dutyOut: document.querySelectorAll('.dutycell button').length - 1 + (ob ? ob.querySelectorAll('[data-duty]').length : 0) + bar.querySelectorAll('[data-duty]').length,
             card: m.length && m.every(x => { const s = getComputedStyle(x); return parseFloat(s.borderBottomWidth) >= 1 && parseFloat(s.borderTopWidth) === 0; }), fs: b ? parseFloat(getComputedStyle(b).fontSize) : 0, trShut: !!tr && !tr.open, trTxt: tr ? tr.querySelector('summary').textContent : '', word: cell ? (cell.querySelector('.fpw2') || {}).textContent || '' : '', othBg: oth ? getComputedStyle(oth).backgroundImage : 'x' }; });
-        rec('⑭ PC 위쪽 한 줄: 미마감 · 진행 · [근무 시작]이 한 띠(높이 ≤ 60) · 커맨드 센터 아래 근무 줄 0', r.line && r.h <= 60 && r.duty && r.dutyOut === 0, JSON.stringify(r));
+        rec('⑭ PC 위쪽 한 줄: 미마감 띠 높이 ≤ 60 · 근무 시작 · 끝은 메뉴 줄 근무 칸 한 곳(결정 542)', r.line && r.h <= 60 && r.duty && r.dutyOut === 0, JSON.stringify(r));
         rec('⑭ 기록 흐름: 글마다 아래 얇은 선(2026-12-23 결정 481 — 상자 대신) · 본문 16px · 번역 = 접힌 [번역 보기] · 배치도 칸 상태 글자 · 타 운영사 빗금 없음', r.card && r.fs >= 16 && r.trShut && /번역 보기/.test(r.trTxt) && !!r.word && r.othBg === 'none', JSON.stringify(r));
         await page.click('#chatFeed details.chtr summary'); await page.waitForTimeout(250);
         const o2 = await page.evaluate(() => { const t = document.querySelector('#chatFeed details.chtr'); return { open: !!(t && t.open), txt: t ? t.textContent : '', sel: document.querySelectorAll('#chatFeed .chmsg.sel').length }; });
@@ -151,10 +152,11 @@ async function boot(b, auth, opt) {
         rec('⑯ 채팅 탭: 업무 대화 · 오늘 업무 · 알림 · 오늘 업무 = 처리 대기(또는 없음 안내) · 알림 = 미마감 항목(같은 가는 곳) · 업무 대화로 돌아오면 흐름 그대로', tabs[0] === 'chat' && tabs.includes('todo') && tabs.includes('alert') && t1.x && !t1.feed && t1.body.length > 0 && t2.n > 0 && t2.go && !t3.x && t3.feed, JSON.stringify({ tabs, t1: { x: t1.x, feed: t1.feed, body: t1.body.slice(0, 40) }, t2, t3 }));
       }
       await page.click('[data-ccmode="map"]'); await page.waitForTimeout(500);
-      const mp = await page.evaluate(() => { const rows = [...document.querySelectorAll('.fpw.cc .opsr')]; const firstQuiet = rows.findIndex(r => r.classList.contains('quiet')); const lastLive = rows.map((r, i) => r.classList.contains('quiet') ? -1 : i).reduce((x, y) => Math.max(x, y), -1);
-        return { rows: rows.length, chat: !document.getElementById('ccChat').hidden, order: firstQuiet === -1 || lastLive < firstQuiet, mem: localStorage.getItem('opsFrameUi:ccmode') }; });
+      const mp = await page.evaluate(() => { const rows = [...document.querySelectorAll('.fpw.cc .opsr')]; const P = Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms), b1 = rows[0].closest('.cc1b') && rows[0].querySelector('[data-room]').dataset.room.split('-')[0];
+        const all = [...new Set(P.filter(r => !b1 || r.b === b1).map(r => +r.no.slice(0, -2)))].sort((x, y) => y - x), fl = rows.map(r => parseInt(r.querySelector('.opsfn').textContent)), live = rows.filter(r => !r.classList.contains('quiet')).length, top = rows[0].getBoundingClientRect(), box = document.querySelector('.fpw.cc').getBoundingClientRect();
+        return { rows: rows.length, chat: !document.getElementById('ccChat').hidden, order: fl.every((f, i) => !i || f < fl[i - 1]), miss: all.filter(f => !fl.includes(f)), live, cnt: rows.filter(r => r.querySelector('.opsfn .ccjn')).length, bad: rows.filter(r => r.classList.contains('quiet') !== !r.querySelector('.opsfn .ccjn')).length, seen: top.top >= box.top && top.top < innerHeight - 60, mem: localStorage.getItem('opsFrameUi:ccmode') }; });
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/center-map.png' });
-      rec('④ [현황판 크게] = 모든 층 · 할 일 있는 층이 맨 위(324) · 채팅 칸 숨김 · 고른 보기 기억', mp.rows > 1 && !mp.chat && mp.order && /map/.test(mp.mem || ''), JSON.stringify(mp));
+      rec('④ [현황판 크게] = 모든 층(빠짐 0) · 높은 층 → 낮은 층(564) · 처음 자리 = 맨 위 · 할 일 있는 층은 이름 옆 숫자 · 채팅 칸 숨김 · 고른 보기 기억', mp.rows > 1 && !mp.chat && mp.order && !mp.miss.length && mp.live > 0 && mp.cnt === mp.live && !mp.bad && mp.seen && /map/.test(mp.mem || ''), JSON.stringify(mp));
       { const o = await OOO(page); rec('㉕ [현황판 크게]: 판매 중지 방 = 「판매 중지」 칸 · 넘침 없음', !!o.ok, JSON.stringify(o)); }
       await page.click('[data-ccmode="both"]'); await page.waitForTimeout(400);
       await shut(page); await go(page, 'board'); await page.waitForTimeout(500);
@@ -484,7 +486,7 @@ async function boot(b, auth, opt) {
         R[1440].ok && R[1280].ok && R.ph.ok && !R[1440].err.length && !R[1280].err.length, JSON.stringify(R)); }
     { // ㉑ 2026-12-20 결정 382 = 가: 커맨드 센터 「금일 입실」 탭 = 「오늘 입실」 목록(284) 그대로 — 같은 [입실](0054 ci) · [노쇼] · 판에 바로 반영 · 키핑은 탭 없음
       const D = '2026-12-02';
-      { const { ctx, page, log } = await boot(b, { dept: 'FO', name: '시험프론트' });
+      { const { ctx, page, log } = await boot(b, { dept: 'FO', name: '시험프론트' }, { old: true });
         await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
         const t0 = await page.evaluate(() => [...document.querySelectorAll('#chatTabs [data-chtab]')].map(b => b.dataset.chtab + ':' + ((b.querySelector('.num') || {}).textContent || '0')));
         await page.click('#chatTabs [data-chtab="arr"]'); await page.waitForTimeout(400);
@@ -578,7 +580,7 @@ async function boot(b, auth, opt) {
       const m = await run(true, true);
       rec('㉒ 휴대폰 390: 찾기 칸 44px 이상 · 넘침 0 · 성함 일부로 1줄', m.h.i >= 44 && m.h.ov <= 0 && m.sNm.vis === 1 && !m.err.length, JSON.stringify({ h: m.h, nm: m.sNm.vis }));
     }
-    { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });
+    { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true, old: true });
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
       const m = await page.evaluate(() => ({ modes: [...document.querySelectorAll('[data-ccmode]')].map(b => b.textContent).join('|'), ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('[data-ccmode], #chatSend')].filter(e => e.getBoundingClientRect().height < 43.5).length }));
       rec('⑥ 휴대폰: [대화 | 배치도](결정 367) · 넘침 0 · 단추 44', m.modes === '대화|배치도' && m.ov <= 0 && m.small === 0, JSON.stringify(m));
@@ -593,26 +595,26 @@ async function boot(b, auth, opt) {
       for (const t of ['todo', 'alert', 'chat']) { await page.click(`#chatTabs [data-chtab="${t}"]`); await page.waitForTimeout(250); W[t] = await page.evaluate(() => Math.round(document.getElementById('chatPane').getBoundingClientRect().width)); }
       rec('⑥ 휴대폰 키핑: 「오늘 업무」 · 「알림」에서도 채팅 칸이 화면 폭 그대로(반쪽으로 줄지 않음)', W.todo >= 340 && W.alert >= 340 && W.chat >= 340, JSON.stringify(W)); await ctx.close(); }
     // ㉔ 2026-12-21 시험 운영 리허설 R2: 「같이」 배치도가 처음 여는 동 = 담당 동 → 근무 동 → 이 기기에서 지난번 고른 동(할 일 많은 신관이 아니라)
-    { const pick = async (auth, pre) => { const { ctx, page } = await boot(b, auth);
-        await page.evaluate(async pre => { if (pre) localStorage.setItem('opsFrameUi:ccB', pre); const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.values((P.annex || {}).rooms || {}).slice(0, 3);
-          for (const r of R) await OPS.Core.createTask({ kind: 'issue', title: '센터 R2 ' + r.no, room: r.no, building: 'annex', toDept: 'FM', priority: '일반' }, { name: 'qa', uid: '', role: 'FO' }); }, pre || '');
+    for (const old of [false, true]) { const T = old ? '기존 배치 ' : '새 배치 ', pick = async (auth, pre) => { const seed = async page => {
+        await page.evaluate(async pre => { const g = window.__guardRole; window.__guardRole = 'FO'; if (pre) localStorage.setItem('opsFrameUi:ccB', pre); const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.entries((P.main || {}).rooms || {}).filter(([k]) => k.startsWith('annex-')).map(x => ({ no: x[0].split('-')[1] })).slice(0, 3); if (R.length < 3) throw new Error('신관 방 없음 — 일감 0건이면 이 시험은 뜻이 없음');
+          for (const r of R) await OPS.Core.createTask({ kind: 'issue', title: '센터 R2 ' + r.no, room: r.no, building: 'annex', toDept: 'FM', priority: '일반' }, { name: 'qa', uid: '', role: 'FO' }); window.__guardRole = g; }, pre || ''); };
+        const { ctx, page } = await boot(b, auth, { old, pre: seed });
         await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
-        const on = await page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc .chips [data-ccfloor]')].find(x => x.getAttribute('aria-pressed') === 'true'); return c ? c.dataset.ccfloor.split('|')[0] : ''; });
+        const on = await page.evaluate(() => { const c = [...document.querySelectorAll('#view .chips [data-ccfloor]')].find(x => x.getAttribute('aria-pressed') === 'true'); return c ? c.dataset.ccfloor.split('|')[0] : ''; });
         let after = '';
-        if (!pre && !auth.homeB) { await page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc .chips [data-ccfloor]')].find(x => x.dataset.ccfloor.startsWith('main|')); if (c) c.click(); }); await page.waitForTimeout(300); after = await page.evaluate(() => localStorage.getItem('opsFrameUi:ccB')); }
+        if (!pre && !auth.homeB) { await page.evaluate(() => { const c = [...document.querySelectorAll('#view .chips [data-ccfloor]')].find(x => x.dataset.ccfloor.startsWith('main|')); if (c) c.click(); }); await page.waitForTimeout(300); after = await page.evaluate(() => localStorage.getItem('opsFrameUi:ccB')); }
         await ctx.close(); return { on, after }; };
       const k = await pick({ dept: 'HK', head: true, allowed: ['HK'], homeB: 'main', name: '시험키핑장' });
       const f = await pick({ dept: 'FO', name: '시험프론트' }, 'main');
       const n = await pick({ dept: 'FO', name: '시험프론트' });
-      rec('㉔ R2: 담당 동 본관 키핑 부서장 = 본관으로 열림 · 지난번 본관 고른 기기 = 본관 · 기억 없으면 할 일 많은 동 · 동 칩을 누르면 이 기기에 기억', k.on === 'main' && f.on === 'main' && n.on === 'annex' && n.after === 'main', JSON.stringify({ k, f, n })); }
+      rec(T + '㉔ R2: 담당 동 본관 키핑 부서장 = 본관으로 열림 · 지난번 본관 고른 기기 = 본관 · 기억 없으면 할 일 많은 동 · 동 칩을 누르면 이 기기에 기억', k.on === 'main' && f.on === 'main' && n.on === 'annex' && n.after === 'main', JSON.stringify({ k, f, n })); }
     // ㉔-2 2026-12-22 2차 리허설 R2: 고른 동이 없어 할 일 많은 동(신관)으로 열린 뒤, 본관 할 일이 더 많아져도(채팅 · 업무) 보던 동이 저절로 바뀌지 않음
-    { const { ctx, page } = await boot(b, { dept: 'FO', name: '시험프론트' });
-      const mk = (bld, n, tag) => page.evaluate(async ([bld, n, tag]) => { const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.values((P[bld] || {}).rooms || {}).slice(0, n);
+    for (const old of [false, true]) { const mk = (page, bld, n, tag) => page.evaluate(async ([bld, n, tag]) => { const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.keys((P.main || {}).rooms || {}).filter(k => k.startsWith(bld + '-')).map(k => ({ no: k.split('-')[1] })).slice(0, n); if (R.length < n) throw new Error(bld + ' 방 부족');
         for (const r of R) await OPS.Core.createTask({ kind: 'issue', title: '센터 R2b ' + tag + r.no, room: r.no, building: bld, toDept: 'FM', priority: '일반' }, { name: 'qa', uid: '', role: 'FO' }); }, [bld, n, tag]);
-      await mk('annex', 3, 'a'); await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
-      const onB = () => page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc .chips [data-ccfloor]')].find(x => x.getAttribute('aria-pressed') === 'true'); return c ? c.dataset.ccfloor.split('|')[0] : ''; });
-      const b0 = await onB(); await mk('main', 8, 'm'); await page.waitForTimeout(900); const b1 = await onB();
-      rec('㉔-2 R2: 처음 연 동(할 일 많은 신관)은 본관 할 일이 늘어도 그대로 — 저절로 동이 바뀌지 않음', b0 === 'annex' && b1 === 'annex', JSON.stringify({ b0, b1 }));
+      const { ctx, page } = await boot(b, { dept: 'FO', name: '시험프론트' }, { old, pre: page => mk(page, 'annex', 3, 'a') }); await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+      const onB = () => page.evaluate(() => { const c = [...document.querySelectorAll('#view .chips [data-ccfloor]')].find(x => x.getAttribute('aria-pressed') === 'true'); return c ? c.dataset.ccfloor.split('|')[0] : ''; });
+      const b0 = await onB(); await mk(page, 'main', 8, 'm'); await page.waitForTimeout(900); const b1 = await onB();
+      rec((old ? '기존 배치 ' : '새 배치 ') + '㉔-2 R2: 처음 연 동(할 일 많은 신관)은 본관 할 일이 늘어도 그대로 — 저절로 동이 바뀌지 않음', b0 === 'annex' && b1 === 'annex', JSON.stringify({ b0, b1 }));
       await ctx.close(); }
     // ㉕ R4: 하우스맨 「불출 대기 n」 칩 → 커맨드 센터 「오늘 업무」(할 단추가 있는 곳). 전에는 운영판 거르기(단추 없음)
     { const { ctx, page, log } = await boot(b, { dept: 'HK', allowed: ['HK'], name: '시험하우스맨', title: '하우스맨', homeB: 'main' });

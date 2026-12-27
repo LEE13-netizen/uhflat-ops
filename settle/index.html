@@ -91,7 +91,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
 <link rel="stylesheet" href="settle-v7.css?v=dev"><script src="shell-v7.js?v=dev"></script><!-- 2026-12-22 결정 433~436: v7 머리줄 탭 · PC 왼쪽 메뉴 줄 · 판정 · KPI · 표(모양만) -->
-<script src="issues.js?v=dev"></script><!-- 2026-12-22 특이사항 되읽기 --><script src="explain.js?v=dev"></script><!-- 2026-12-22 차이 풀이 한 줄 --><script src="selfcheck.js?v=dev"></script><script src="bld.js?v=dev"></script><script src="ledger.js?v=dev"></script><script src="flat.js?v=dev"></script><script src="direct.js?v=dev"></script><script src="dayview.js?v=dev"></script><script src="daystate.js?v=dev"></script><!-- 2026-12-22 대표 지시 D: 날짜별 완료 상태 --><!-- 2026-12-22 결정 442 · 443: [전체 | 본관 | 신관] --><!-- 2026-12-21 플랫폼별 금액표 --><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
+<link rel="stylesheet" href="notes.css?v=dev"><script src="notes.js?v=dev"></script><script src="issues.js?v=dev"></script><script src="note-ui.js?v=dev"></script><!-- 2026-12-22 특이사항 되읽기 --><script src="explain.js?v=dev"></script><!-- 2026-12-22 차이 풀이 한 줄 --><script src="selfcheck.js?v=dev"></script><script src="bld.js?v=dev"></script><script src="ledger.js?v=dev"></script><script src="flat.js?v=dev"></script><script src="direct.js?v=dev"></script><script src="dayview.js?v=dev"></script><script src="daystate.js?v=dev"></script><!-- 2026-12-22 대표 지시 D: 날짜별 완료 상태 --><!-- 2026-12-22 결정 442 · 443: [전체 | 본관 | 신관] --><!-- 2026-12-21 플랫폼별 금액표 --><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
 </head>
 <body>
 <header><div class="wrap top">
@@ -113,9 +113,11 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       <div><span class="av-k">대조 범위</span><span class="av-v" id="srcRange"><span class="av-dot n"></span>파일에서 자동</span></div>
       <div class="av-upload"><label class="btn main" id="drop">파일 올리기<input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.csv,.xlsm"></label></div>
     </div>
+    <p class="sub warnTxt" id="firstLine" role="status" hidden></p>
     <div class="av-more"><p class="sub" id="syncLine" aria-live="polite">예약표 연동 확인 중…</p><p class="sub f-sum" id="filesSum"></p><ul class="files" id="files"></ul><div id="wPw"></div></div>
     <div id="errs"></div>
   </section>
+  <section class="card" id="ntAlone" hidden><div class="nt-h"><h2>특이사항</h2><input type="date" id="ntPick" aria-label="특이사항 날짜"></div></section><!-- 예약표를 못 읽을 때 특이사항 자리 -->
   <section class="card" id="wOnly" hidden></section><!-- 윙스만 올렸을 때: 예약표 ↔ 윙스(결정 519) -->
 
   <!-- 2026-12-21 대표 지시: 플랫폼별 금액표가 먼저(파일 없이도 연동 자료로) → 파일을 올리면 바로 옆 칸 → 불일치는 그 플랫폼 줄 아래로 -->
@@ -127,13 +129,13 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     </div>
     <div id="verdict"></div><div id="memUse"></div>
     <div id="notes"></div>
+    <div id="ntHome"><div class="nt-box" id="issBox" hidden></div></div><!-- 537 · 538: 이 날 특이사항 — 적기 · 이상 없음 · 상태(settle/note-ui.js) -->
     <ul class="probs pl" id="probs"></ul>
     <div id="wMore"></div>
-    <div class="is-box" id="issBox" hidden></div><!-- 2026-12-22 이 날 적은 특이사항(표 줄과 맞지 않은 것 · 파일을 올리기 전) -->
     <div class="av-okline" id="okline" hidden><b>✓ 이 날짜 · 플랫폼 파일 범위에서 틀린 줄이 없습니다</b>파일이 없는 플랫폼은 「파일 없음」 — 그 플랫폼 파일을 올리면 다시 계산합니다</div>
     <div class="save" id="save"></div>
     <p class="av-foot" id="est25" hidden></p>
-    <details class="av-foot av-how"><summary>계산 기준</summary><p id="srcRule">허용차 <span id="tolTxt">0</span>원</p><p>금액 = 그날 체크인한 예약의 숙박 전체 금액</p><p id="lineAll"></p><p>예약번호는 뒤 4자리만 보이고 손님 이름 · 연락처는 없습니다 · 같은 파일은 다시 저장하지 않습니다</p></details>
+    <details class="av-foot av-how"><summary>계산 기준</summary><p id="srcRule">허용차 <span id="tolTxt">0</span>원</p><p>스테이션(하늘색)은 플랫 자체예약 파일이나 플랫 공홈 파일로 대조합니다 · 링크페이는 플랫폼 파일에 없어 [직접 확인함]으로 끝냅니다(예약표 맨 아래 「기타 결제」 줄에 적은 링크페이는 「기타 결제」 금액에 들어 있습니다)</p><p>금액 = 그날 체크인한 예약의 숙박 전체 금액</p><p id="lineAll"></p><p>예약번호는 뒤 4자리만 보이고 손님 이름 · 연락처는 없습니다 · 같은 파일은 다시 저장하지 않습니다</p></details>
   </section>
   <!-- 1단계 예약표 자체 점검(결정 374 = 가) — 맨 아래 접힌 한 줄(2026-12-21 대표 지시: "전부 안 맞는다"로 보이지 않게). 처음엔 어제 · 오늘, 파일을 올리면 그 기간 -->
   <section class="card av-list" id="scCard" hidden>
@@ -255,13 +257,13 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const seen = await Promise.all(res.files.map(f => S.api.fileSeen(f.kind === "sheet" ? "sheet" : f.kind === "wings" ? "sdb" : "platform", f.sha256).catch(() => null)));
     $("files").innerHTML = res.files.map((f, i) => {
       const bad = f.kind === "locked" || f.kind === "bad";
-      const what = f.kind === "platform" && f.channel ? f.channel + " " + f.rows + "건" : f.kind === "wings" ? "윙스 " + f.rows + "줄(이 기기에서만 읽고 저장하지 않음)" : f.kind === "sheet" ? "예약표 금액 대조 대상 " + f.rows + "건" : (KIND[f.kind] || "");
+      const what = f.kind === "platform" && f.channel ? SettleLedger.label(f.channel) + " " + f.rows + "건" : f.kind === "wings" ? "윙스 " + f.rows + "줄(이 기기에서만 읽고 저장하지 않음)" : f.kind === "sheet" ? "예약표 금액 대조 대상 " + f.rows + "건" : (KIND[f.kind] || "");
       const old = seen[i] ? ' · <span class="k">전에 올린 파일과 같음</span>' : "";
       return `<li class="${bad ? "bad" : ""}"><span class="n">${bad || f.kind === "nomethod" || f.inf && (f.inf.k || f.inf.unk.length || f.inf.noCol || f.inf.fx.length || f.inf.neg.length) ? "! " : "✓ "}${esc(f.name)}</span><span class="k">${esc(what)} · 지문 ${esc(String(f.sha256 || "").slice(0, 4))}…${esc(String(f.sha256 || "").slice(-4))}</span>${SettleInfile.html(f.inf)}${old}${f.msg ? `<span>${esc(f.msg)}</span>` : ""}</li>`;
     }).join("");
     F.files($("files"), $("filesSum")); $("srcWings").innerHTML = SettleWings.srcHtml(res.files);
     const pl = res.files.filter(f => f.kind === "platform"), badN = res.files.filter(f => f.kind === "locked" || f.kind === "bad").length;
-    $("srcPlat").innerHTML = `<span class="av-dot ${badN ? "h" : pl.length && !pl.some(f => f.inf && (f.inf.k || f.inf.unk.length || f.inf.noCol || f.inf.fx.length || f.inf.neg.length)) ? "" : "w"}"></span>${pl.length ? pl.length + "개 · " + A.esc(pl.map(f => f.channel || "?").join(" · ")) : "없음"}${badN ? " · 못 읽음 " + badN : ""}`;
+    $("srcPlat").innerHTML = `<span class="av-dot ${badN ? "h" : pl.length && !pl.some(f => f.inf && (f.inf.k || f.inf.unk.length || f.inf.noCol || f.inf.fx.length || f.inf.neg.length)) ? "" : "w"}"></span>${pl.length ? pl.length + "개 · " + A.esc(pl.map(f => SettleLedger.label(f.channel || "?")).join(" · ")) : "없음"}${badN ? " · 못 읽음 " + badN : ""}`;
   }
   function drawWonly() { $("wOnly").hidden = !st.wonly; $("wOnly").innerHTML = st.wonly ? SettleWings.aloneHtml(st.wonly, SettleBld.get()) : ""; }
   function showErr(list) { $("errs").innerHTML = list.map(m => `<div class="err">! ${esc(m)}</div>`).join(""); }
@@ -299,8 +301,9 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   }
   const I = window.SettleIssues;
   function drawLedger() {
+    { const D = selDates().map(d => String(d).slice(0, 10)).sort(); if (D.length) SettleStore.ready().then(S => SettleStore.first($("firstLine"), S.api, D[0], D[D.length - 1], true)); }   // 결정 530
     const L = window.SettleLedger, r = st.res;
-    if (!r && !(st.sync && st.sync.ok)) { $("resCard").hidden = true; return; }
+    if (!r && !(st.sync && st.sync.ok)) { $("resCard").hidden = true; const d0 = selDates(); drawIss(d0); ensureIss(d0); return; }
     $("resCard").hidden = false; syncLine();
     const all = st.sel === "all", dates = selDates(), one = dates[0];
     let byDate, fileChs = null;
@@ -338,7 +341,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const cur = dates.map(d => st.days.find(s => s.d === d) || dayState(d));
     $("okline").hidden = !r || r.status === "확인 대기" || !!shownBad || !!(r && r.open) || !cur.every(s => s.k === "ok" || s.k === "none");   // 대조하지 않은 날 · 설명 안 됨이 남은 날에는 「틀린 줄이 없습니다」를 보이지 않음
     drawVerdict(cur, list);
-    drawIss(dates, r ? r.problems.filter(p => inSel(p) && (inB(p) || !p.bld)) : []);
+    drawIss(dates);
     ensureIss(dates);
     if (!r && !st.out && !(st.files && st.files.length)) noFileSteps(alone);
   }
@@ -364,11 +367,18 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     drawLedger();
   }
   $("issBox").addEventListener("click", e => { if (e.target.closest("[data-iss-retry]")) { st.iss.err = null; drawLedger(); } });
-  function drawIss(dates, shown) {
-    const box = $("issBox"), set = new Set(dates), keys = new Set(shown.map(pKey).concat((st.dxB || []).map(b => I.key(b.d, b.room, b.l4))));   // 직접 확인 줄 아래에 이미 보이는 것도 뺌
-    const rest = st.iss.rows.filter(x => x.kind === "daily" && set.has(x.occurred_on) && !keys.has(I.keyOf(x)));
-    box.hidden = !rest.length && !st.iss.err;
-    box.innerHTML = (st.iss.err ? I.errLine(st.iss.err) : "") + (rest.length ? `<h3>${shown.length ? "이 날 다른 특이사항" : "이 날 적은 특이사항"} ${rest.length}건</h3>` + rest.map(x => I.line(x, st.iss.names, st.me, { where: true })).join("") : "");
+  // 537: 이 날 특이사항(적기 · 이상 없음 · 상태) — 불일치 줄에서 적은 것도 여기 함께 보인다. 예약표를 못 읽는 날도 적을 수 있게 표가 없으면 맨 위 카드 아래로 옮김
+  const NU = SettleNoteUi.mount({ box: $("issBox"), api: async () => (await SettleStore.ready()).api, mode: () => SettleStore.state.mode, me: () => st.me, names: () => st.iss.names, rows: () => st.iss.rows,
+    bookings: d => SettleNoteUi.bookings(st.res && st.res.book ? st.res.book : st.sync && st.sync.ok ? st.sync.parts : [], d, SettleBld.get()),
+    first: d => new Set((st.res ? st.res.problems : []).filter(p => p.date === d).map(pKey)),
+    push: x => { st.iss.rows.push(x); }, redraw: () => drawLedger() });
+  let ntDay = "";
+  $("ntPick").addEventListener("change", e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { st.sel = e.target.value; drawLedger(); } });
+  function drawIss(dates) {
+    const d = dates.length === 1 ? dates[0] : "", home = $("resCard").hidden ? $("ntAlone") : $("ntHome");
+    if (ntDay !== d) { ntDay = d; NU.clearMsg(); }
+    if ($("issBox").parentNode !== home) home.appendChild($("issBox")); $("ntAlone").hidden = !$("resCard").hidden; $("ntPick").value = d;
+    NU.draw({ d, dates, ready: !st.iss.busy && !!d && st.iss.yms.has(d.slice(0, 7)), err: st.iss.err });
   }
   // 결정 442: 동 화면의 「동 모름」 — 예약표와 맞추지 못한 플랫폼 줄(객실 없음 · 상품명에 동 없음) · 동을 못 나눈 기타 결제. 어느 동에서나 보인다
   function noneHtml(r, dates, inSel) {

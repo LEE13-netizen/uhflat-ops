@@ -12,11 +12,11 @@ const D = '2026-12-02';
   await page.reload(); await page.waitForTimeout(900);
   const pick = page.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await pick.count()) { await pick.click(); await page.waitForTimeout(600); }
   await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
-  const state = () => page.evaluate(() => ({ bar: !!document.querySelector('.dutybar'), txt: (document.querySelector('.dutybar') || {}).innerText || '' }));
+  const state = () => page.evaluate(() => ({ bar: !!document.querySelector('.dutycell[data-ds="off"]'), txt: (document.querySelector('.dutycell[data-ds="off"]') || {}).innerText || '' }));
   const s0 = await state();
   rec('준비: 근무 시작 전 줄이 보임', s0.bar, JSON.stringify(s0));
   // ① 근무 시작(화면 단추)
-  await page.evaluate(() => { const e = document.querySelector('.dutybar [data-duty="start"]'); if (e) e.click(); }); await page.waitForTimeout(800);
+  await page.evaluate(() => { const e = document.querySelector('.dutycell [data-duty="start"]'); if (e) e.click(); }); await page.waitForTimeout(800);
   await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
   const s1 = await state();
   const startId = await page.evaluate(D => { const o = JSON.parse(localStorage.getItem('opsFrame:v1:duty') || '{}'); return Object.keys(o).find(k => o[k].type === 'start' && o[k].name === '가프론트' && o[k].date === D) || ''; }, D);
@@ -25,7 +25,7 @@ const D = '2026-12-02';
   await page.evaluate(([id, D]) => { const g = window.__guardRole; window.__guardRole = 'MG'; return window.OPS.Store.set('duty', id + '__cancel', { cancelOf: id, cancelAudit: 1, at: Date.now(), date: D, dept: 'FO', propertyId: 'p1' }).finally(() => { window.__guardRole = g; }); }, [startId, D]);
   await page.waitForTimeout(900);
   const s2 = await state();
-  rec('① 근무 시작을 되돌림(취소 기록) → 화면이 다시 "근무 시작 전"', s2.bar && /근무 시작 전/.test(s2.txt), JSON.stringify(s2));
+  rec('① 근무 시작을 되돌림(취소 기록) → 화면이 다시 "근무 시작 전"', s2.bar && /근무 전/.test(s2.txt), JSON.stringify(s2));
   // ② 다른 모음: 순수 함수
   const lv = await page.evaluate(() => { const f = window.OPS.liveDocs;
     const hv = f([{ id: 'h1', memo: 'a' }, { id: 'h2' }, { id: 'h1__cancel', cancelOf: 'h1' }]).map(x => x.id).join(',');

@@ -242,6 +242,7 @@
     return `${m}월 특이사항 ${S.total}건 · ${amountText(S)} · 미처리 ${S.pend}건`;
   }
   function basisText(S) {
+    if (S.noFile) return "야간 기록에서 적는 즉시 반영 · 기록 날짜(야간 근무일) 기준";   // 2026-12-27 대표 지시 537: 나이트 오딧 파일은 더 받지 않음
     if (!S.latest) return "아직 받은 나이트 오딧 파일이 없습니다";
     const d = new Date((S.latest.exportedAt || 0) + 9 * 36e5);
     return `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}에 ${S.latest.direct ? "마감한 기록" : "보낸 파일"}까지 받은 자료 기준(${mdOf(S.lastShift)} 밤 근무까지) · 기록 날짜(야간 근무일) 기준 · 같은 기록은 한 번만 셈 · OPS에서 직접 적은 기록은 적는 즉시 반영`;
@@ -249,8 +250,8 @@
   function reportText(S) {
     const T = (rows, head) => [head.join("\t")].concat(rows).join("\n");
     const amtCell = g => g.net || !g.undir ? signed(g.net) + (g.undir ? ` (방향 미기록 ${won(g.undir)})` : "") : won(g.undir) + " (방향 미기록)";
-    const lines = [`[나이트 오딧 특이사항 · ${S.ym}] ${headline(S)}`, basisText(S),
-      `예약 오류 ${S.re.length}건 · 컴플레인 ${S.cp.length}건 · 가장 많은 유형: ${S.top ? S.top.k + " " + S.top.n + "건" : "없음"} · 파일 안 받은 날 ${S.miss}일`, "",
+    const lines = [`[${S.noFile ? "시설·컴플레인 기록" : "나이트 오딧 특이사항"} · ${S.ym}] ${headline(S)}`, basisText(S),
+      `예약 오류 ${S.re.length}건 · 컴플레인 ${S.cp.length}건 · 가장 많은 유형: ${S.top ? S.top.k + " " + S.top.n + "건" : "없음"}${S.noFile ? "" : ` · 파일 안 받은 날 ${S.miss}일`}`, "",
       "■ 유형별", T(S.byType.map(g => [g.k, g.n, amtCell(g), g.pend].join("\t")), ["유형", "건수", "금액 영향(원)", "미처리"]), "",
       "■ 채널별(예약 오류)", T(S.byCh.map(g => [g.k, g.n, amtCell(g), g.pend].join("\t")), ["채널", "건수", "금액 영향(원)", "미처리"]), "",
       "■ 처리할 것", T(S.todo.slice(0, 20).map(x => [mdOf(x.date), x.room || "-", x.ch || "-", x.type, x.amt ? (x.dir ? signed(x.dir === "-" ? -x.amt : x.amt) : won(x.amt)) : "-", STATE_LABEL[x.s]].join("\t")), ["날짜", "객실", "채널", "유형", "금액(원)", "상태"])];

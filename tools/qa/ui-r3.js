@@ -46,7 +46,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     const asked = await page.evaluate(() => document.getElementById('dlg').open && /근무 시작/.test(document.getElementById('dlgBody').textContent));
     const noPick = await page.evaluate(() => !document.querySelector('#dlg #dutyName') && /김민지\s*님/.test(document.getElementById('dlgBody').textContent));
     if (asked) { await page.locator('#dlg [data-duty="start"][data-dutyb="main"]').click(); await page.waitForTimeout(500); }
-    const closed = !(await page.evaluate(() => document.getElementById('dlg').open)), bar = await page.locator('.dutybar').count();
+    const closed = !(await page.evaluate(() => document.getElementById('dlg').open)), bar = await page.locator('.dutycell[data-ds="off"]').count();
     await page.reload(); await page.waitForTimeout(900); if (await k.count()) { await k.click(); await page.waitForTimeout(600); }
     const again = await page.evaluate(() => document.getElementById('dlg').open);
     rec('로그인 바로 근무 시작 창(이름 고르기 없이 로그인 이름 · 근무마다 한 번)', asked && noPick && closed && bar === 0 && !again, `창 ${asked} · 이름 고르기 없음 ${noPick} · 시작 후 닫힘 ${closed} · 근무 시작 줄 ${bar} · 다시 들어와도 안 뜸 ${!again}`);

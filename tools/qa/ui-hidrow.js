@@ -53,9 +53,8 @@ const HID = ['1216', '1217', '1218', '1219', '1220'];   // 36실 중 5실(14%)
     const k = p.locator('#lock button:visible', { hasText: NM[role] }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600); return p; };
   const tab = async (p, t) => { await p.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="' + x + '"]'); if (e) e.click(); }, t); await p.waitForTimeout(500); };
   const click = async (p, sel) => { await p.evaluate(x => { const e = document.querySelector(x); if (e) e.click(); }, sel); await p.waitForTimeout(350); };
-  const upload = async (p, file, where) => { await tab(p, where || 'svc'); const before = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; });
-    await p.setInputFiles('#rFile', [file]); { const g = await p.waitForSelector('#rvGo', { timeout: 2500 }).catch(() => null); if (g) await g.click(); } /* 2026-12-07 ERR-029 확인 창이 뜨면 "올리기" */ const t0 = Date.now(); let msg = before;
-    while (Date.now() - t0 < 15000) { msg = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; }); if (msg && msg !== before && !/읽는 중/.test(msg)) break; await p.waitForTimeout(120); }
+  const upload = async (p, file, where) => { await tab(p, where || 'svc');
+    const msg = await require('./ui-common.js').resvUpload(p, [file]);
     await p.waitForTimeout(600); return msg; };
   const board = async p => { await tab(p, 'board'); await click(p, '[data-rb="main"]'); return p.evaluate(() => {
     const one = e => ({ id: e.dataset.room, txt: (e.querySelector('.ts') || {}).textContent || '', cls: e.className, tag: ((e.querySelector('.tf') || {}).textContent || '').trim(), inNs: !!e.closest('.nsfloor'), floor: ((e.closest('.floor') || document).querySelector('.fl') || {}).textContent || '' });
@@ -66,7 +65,7 @@ const HID = ['1216', '1217', '1218', '1219', '1220'];   // 36실 중 5실(14%)
 
   // ---------- A. 프론트: 숨긴 행이 없는 파일 → 있는 파일 ----------
   {
-    const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await ctx.addInitScript(init, seed);
+    const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await ctx.addInitScript(init, seed); await require('./ui-common.js').localLibs(ctx);
     const p = await open(ctx, 'fo');
     let msg = await upload(p, await book([])); let t = await board(p); const sale0 = num(t.head, '판매'), ns0 = num(t.head, '비판매'), n0 = (await prop(p)).n;
     rec('A1 숨긴 행이 없는 파일: 6실 모두 현황판에 있음 · 숨김 알림 없음', ['1215', '1216', '1217', '1219', '1220'].every(n => t.by[n] && !t.by[n].inNs) && t.by['1218'] && t.by['1218'].inNs && !/숨긴 행/.test(msg), `${t.head} · 1218 비판매 줄 ${t.by['1218'] && t.by['1218'].inNs}`);
@@ -107,7 +106,7 @@ const HID = ['1216', '1217', '1218', '1219', '1220'];   // 36실 중 5실(14%)
   }
   // ---------- B. 키핑: 청소 목록 ----------
   {
-    const ctx = await b.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await ctx.addInitScript(init, seed);
+    const ctx = await b.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await ctx.addInitScript(init, seed); await require('./ui-common.js').localLibs(ctx);
     const f = await open(ctx, 'fo'); await upload(f, await book(HID)); await f.close();
     const p = await open(ctx, 'hk'); const t = await board(p); await tab(p, 'svc');
     const txt = await p.evaluate(() => (document.querySelector('#view') || document.body).textContent);
@@ -116,7 +115,7 @@ const HID = ['1216', '1217', '1218', '1219', '1220'];   // 36실 중 5실(14%)
   }
   // ---------- C. 관리: 월 매출(보이는 줄만) ----------
   {
-    const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await ctx.addInitScript(init, seed);
+    const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await ctx.addInitScript(init, seed); await require('./ui-common.js').localLibs(ctx);
     const p = await open(ctx, 'mg');
     const where = await p.evaluate(() => document.querySelector('[data-tab="svc"]') ? 'svc' : 'set');
     const sales = () => p.evaluate(async () => { const O = window.OPS, all = await O.Store.all(O.Sales.COL), o = {}; all.forEach(d => { if (d.main) o[d.id] = { tot: O.Sales.tot1(d.main), hid: d.main.hid || null, log: (d.log || []).length, notes: (O.Sales.month(d, d.id, '2026-12-02') || { notes: [] }).notes.map(n => n.t) }; }); return o; });

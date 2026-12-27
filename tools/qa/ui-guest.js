@@ -63,9 +63,8 @@ const FAKE = (o) => {
     await p.evaluate(FAKE, fake); await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); return { ctx, p };
   };
   const tab = async (p, t) => { await p.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="' + x + '"]'); if (e) e.click(); }, t); await p.waitForTimeout(500); };
-  const upload = async p => { await tab(p, 'svc'); const before = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; });
-    await p.setInputFiles('#rFile', [book()]); { const g = await p.waitForSelector('#rvGo', { timeout: 2500 }).catch(() => null); if (g) await g.click(); }
-    const t0 = Date.now(); let msg = before; while (Date.now() - t0 < 15000) { msg = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; }); if (msg && msg !== before && !/읽는 중/.test(msg)) break; await p.waitForTimeout(120); }
+  const upload = async p => { await tab(p, 'svc');
+    const msg = await require('./ui-common.js').resvUpload(p, [book()]);
     await p.waitForTimeout(600); return msg; };
   const roomWin = async (p, id) => { await tab(p, 'board'); await p.evaluate(x => { const e = document.querySelector(`[data-room="${x}"]`); if (e) e.click(); }, id); await p.waitForTimeout(900);
     return p.evaluate(() => { const g = document.getElementById('gBox'); return g ? { txt: g.innerText, html: g.innerHTML } : null; }); };

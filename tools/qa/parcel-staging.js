@@ -16,7 +16,8 @@ const say = (ok, t, x) => { if (!ok) bad++; console.log((ok ? 'PASS ' : 'FAIL ')
 const post = (p, body, tok) => fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY, authorization: 'Bearer ' + (tok || KEY) }, body: JSON.stringify(body) }).then(async r => ({ s: r.status, j: await r.json().catch(() => null) }));
 const rpc = async (f, a) => { const r = await post('/rest/v1/rpc/' + f, a || {}, T); if (r.s !== 200) throw new Error(f + ' ' + r.s + ' ' + JSON.stringify(r.j)); return r.j; };
 const put = (name, body, type) => fetch(`${BASE}/storage/v1/object/${B}/${name}`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + T, 'content-type': type || 'image/jpeg' }, body }).then(r => r.status);
-const get = (name, tok, pub) => fetch(`${BASE}/storage/v1/object/${pub ? 'public' : 'authenticated'}/${B}/${name}`, { headers: { apikey: KEY, authorization: 'Bearer ' + (tok || KEY) } }).then(async r => ({ s: r.status, n: (await r.arrayBuffer()).byteLength }));
+// ?x= : 저장소 앞 캐시를 거치지 않고 서버 답을 본다(12/27 — 같은 로그인 · 같은 주소는 지워질 때까지 캐시 사본이 나왔음)
+const get = (name, tok, pub) => fetch(`${BASE}/storage/v1/object/${pub ? 'public' : 'authenticated'}/${B}/${name}?x=${crypto.randomUUID()}`, { headers: { apikey: KEY, authorization: 'Bearer ' + (tok || KEY) } }).then(async r => ({ s: r.status, n: (await r.arrayBuffer()).byteLength }));
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
 (async () => {
   if (process.argv[2] === 'signup') {

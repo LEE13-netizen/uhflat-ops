@@ -87,6 +87,16 @@ const T = {
     await p.click('.av558 .did summary'); await p.click('[data-av="undo"] >> nth=0'); await p.waitForTimeout(400); v = await n(); c = await txt(p, '.av558'); rec('⑤-8 회수 취소 → 다시 회수 확인으로', /회수 확인 1/.test(c), [v, c]);
     await p.click('.av558 [data-av="edit"]'); await p.click('.av558 [data-av="ext"]'); await p.selectOption('#avx-i', 'mat'); await p.fill('#avx-q', '2'); await p.click('[data-av="extok"]'); await p.waitForTimeout(400); const x = await p.evaluate(() => OPS.Avail.snap().main.I.mat); rec('⑤-9 직접 더한 회수 예정 +2 → [회수함] → 지금 가능 +2', x.due === 2, x.due); await p.click('[data-av="xgot"]'); await p.waitForTimeout(400); rec('⑤-10', (await p.evaluate(() => OPS.Avail.snap().main.I.mat.r.n)) === 7, ''); await ctx.close();
   },
+  async widths(b) {   // ⑧ 새 배치(541)에서 폭마다: 한 줄이 채팅 칸 안 · 글 쓰는 칸 바로 위 · 겹침 · 잘림 없음 · 펼친 표가 화면 안
+    const { page: p, ctx } = await up(b, FO, 'center', CNT);
+    for (const [w, h] of [[1280, 800], [1440, 900], [1920, 1080]]) {
+      await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(450); await p.evaluate(() => { [...document.querySelectorAll('button')].filter(e => e.textContent.trim() === '다시 연결').forEach(e => { const c = e.closest('section,.card,.warnbox') || e.parentElement; c.style.display = 'none'; }); dispatchEvent(new Event('resize')); }); await p.waitForTimeout(400);
+      if (await p.$('.avp')) await p.click('.avl1'); await shot(p, 'w' + w); await p.click('.avl1'); await p.waitForTimeout(150); await shot(p, 'w' + w + '-open');
+      const g = await p.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), l = r('.avl1'), c = r('#chatPane'), i = r('#chatIn'), o = r('.avp'), e = document.querySelector('.avl1'), K = [...e.children].filter(x => !x.hidden); return { hero: document.body.classList.contains('heroon'), inp: Math.round(i.bottom), pane: Math.round(c.width), feed: Math.round(r('#chatFeed').height), in: l.left >= c.left - 1 && l.right <= c.right + 1, above: l.bottom <= i.top + 1 && i.top - l.bottom < 30, vis: i.bottom <= innerHeight, over: e.scrollWidth - e.clientWidth, hit: K.some((x, n) => n && x.getBoundingClientRect().left < K[n - 1].getBoundingClientRect().right - .5), open: o.top >= 0 && o.bottom <= l.top + 1, side: document.documentElement.scrollWidth - innerWidth }; });
+      rec('⑧ ' + w + '폭', g.in && g.above && g.vis && g.over <= 1 && !g.hit && g.open && g.side <= 0, Object.assign(g, { t: await txt(p, '.avl1') }));
+    }
+    await ctx.close();
+  },
   async others(b) {
     for (const [n, w] of [['메이드', { dept: 'HK', name: '시험메이드', homeB: 'main' }], ['시설', { dept: 'FM', name: '시험시설' }]]) { const { ctx, page } = await open(b, { role: w.dept.toLowerCase(), mobile: true }); await page.evaluate(a => { OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', owner: false, head: false, lead: false, allowed: [a.dept] }, a); }, w); await seed(page, CNT); await page.waitForTimeout(400); rec('⑥-2 ' + n + ' 화면에는 없음', !(await page.$('.avl1,.av558,.hm558')), ''); await ctx.close(); }
   }

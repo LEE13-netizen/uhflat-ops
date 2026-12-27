@@ -54,7 +54,7 @@ body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355
 .hero .hrl{position:absolute;transform:translate(-50%,-50%);display:block;pointer-events:none;line-height:1.2}
 .hero .hr .hrl :is(.fpn,.fpw2,.fpnm,.fpoth){display:block;max-width:100%;margin:0;color:var(--i);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .hero .hr.hr .hrl .fpn{font-size:var(--fn,17px);font-weight:650;letter-spacing:-.01em;line-height:1.1}
-.hero .hr.hr .hrl .fpw2{font-size:var(--fs,12px);font-weight:500;line-height:1.15;letter-spacing:-.03em;white-space:normal;word-break:keep-all;overflow:visible;text-overflow:clip}.hero .hr.hr.l1 .hrl .fpw2{white-space:nowrap}.hero .hr.hr.tight .hrl .fpw2{letter-spacing:-.07em}
+.hero .hr.hr .hrl .fpw2{font-size:var(--fs,12px);font-weight:500;line-height:1.15;letter-spacing:-.03em;white-space:normal;word-break:keep-all;overflow:visible;text-overflow:clip}.hero .hr.hr.l1 .hrl .fpw2{white-space:nowrap}.hero .hr.hr.nar .hrl .fpw2{letter-spacing:-.07em;word-spacing:-.06em}.hero .hr.hr.tight .hrl .fpw2{letter-spacing:-.07em}
 .hero .hr.hr.hr .hrl .fpnm{display:none}   /* 성함 · 타입은 카드에서(결정 493) */
 .hero .hr.hr.v-oth .hrl .fpn{font-size:13px;font-weight:400;color:var(--h-tx)}.hero .hr.hr.v-oth .fpoth{display:none}
 .hero.hero .hr.hr.hr.hr .ccbdg.ccbdg{position:absolute;right:auto;transform:translate(-50%,-50%);min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#0C0C0D;color:#fff;font-size:12px;line-height:18px;box-shadow:0 0 0 1px rgb(255 255 255/.28);pointer-events:none}

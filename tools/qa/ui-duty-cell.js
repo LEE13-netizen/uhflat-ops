@@ -12,7 +12,7 @@ const see = p => p.evaluate(() => { const vis = e => !!e && e.getClientRects().l
 const tap = async p => { await p.locator('.dutycell button:visible').click(); await p.waitForTimeout(600); };
 const err = log => log.filter(x => /pageerror/.test(x));
 (async () => { const b = await chromium.launch(); try {
-  const J = [['PC 1440', 1440, 900, 'dutyRail'], ['PC 1366×768', 1366, 768, 'dutyRail'], ['낮은 노트북 1366×600', 1366, 600, 'dutyRail'], ['낮은 PC 1440×640', 1440, 640, 'dutyRail'], ['휴대폰 390', 390, 780, 'dutyRow'], ['휴대폰 360', 360, 700, 'dutyRow'], ['태블릿 820', 820, 1100, 'dutyRow']];
+  const J = [['PC 1440', 1440, 900, 'dutyRail'], ['PC 1366×768', 1366, 768, 'dutyRail'], ['낮은 노트북 1366×600', 1366, 600, 'dutyRail'], ['낮은 PC 1440×640', 1440, 640, 'dutyRail'], ['휴대폰 390', 390, 780, 'dutyRow'], ['휴대폰 360', 360, 700, 'dutyRow'], ['휴대폰 320', 320, 640, 'dutyRow'], ['태블릿 820', 820, 1100, 'dutyRow']];
   await Promise.all([1, 2, 3].map(async () => { while (J.length) { const [nm, w, h, id] = J.shift(); const { ctx, page, log } = await boot(b, { w, h, busy: false }); await off(page); await goTab(page, 'center'); await shut(page);
     const fit = s => s.n === 1 && s.id === id && s.all === 1 && s.h >= 44 && !s.cut && s.hov <= 0 && s.cell.t >= 0 && s.cell.b <= s.vh && (id === 'dutyRow' || (s.fb && s.cell.b <= s.fb.t && s.fb.t - s.cell.b <= 24 && s.cell.t >= s.menu.b));
     const a = await see(page); rec(`① ${nm}: 근무 전 = [근무 시작] 하나 · ${id === 'dutyRail' ? '「의견」 바로 위 · 메뉴와 겹침 0' : '화면 위 한 줄'} · 44px · 글자 잘림 0`, fit(a) && a.ds === 'off' && a.b === '근무 시작:start', JSON.stringify(a));

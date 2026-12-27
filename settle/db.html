@@ -246,6 +246,7 @@ details.opt{margin-top:var(--sp-3)}
     <button type="button" class="btn fold" id="rcMore" hidden aria-expanded="false" aria-controls="rcFold"></button>
     <div id="rcFold" hidden>
     <div id="rcList"></div>
+    <p class="sub" id="firstLine" role="status" style="margin-top:var(--sp-3);color:var(--c-warn);font-weight:600" hidden></p>
     <p class="sub" id="rcHelp" style="margin-top:var(--sp-3)"></p>
     </div>
   </section>
@@ -386,6 +387,7 @@ details.opt{margin-top:var(--sp-3)}
       // 연장을 새 번호로 받은 손님 = 「같은 방 겹침」 아님 — 예약표 칸 메모 번호(뒤섞은 값)와 윙스 번호 비교. 열쇠를 못 읽으면 이 확인 없이(겹침으로 남음)
       if (got.length && S.api.sheetSalt && window.SettleSync) { try { memoHas = R().memoIndex(ps, await S.api.sheetSalt(), window.SettleSync); } catch (e) { memoHas = null; } }
     } catch (e) { sheet = null; }
+    SettleStore.first($("firstLine"), S.api, from, to, false);   // 결정 530
     st.rc = { res: R().compare(W, list, { full, sheet, sheetFrom, sheetTo, memoHas }), list, full, lastSync, from, to, sheetAt, name: st.parts.map(p => p.name).join(" + ") };
     drawRc();
   }

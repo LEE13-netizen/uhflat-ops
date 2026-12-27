@@ -49,7 +49,7 @@
   //   밖으로 나가는 것은 정해 둔 코드뿐 — 완료 칸 글 그대로는 보내지 않는다
   const TAIL = " — 청구에서 뺌. 실제로 정비했으면 판정 상세에서 인정";
   const OMITS = [["omit", "누락", /^누락/], ["canc", "청소취소", /^청소취소/], ["clnx", "청소 X", /^청소[xX×✕╳]/], ["noin", "입실금지", /^입실금지/], ["cut", "객실차감", /^객실차감/], ["stay", "미퇴실", /^미퇴실/], ["dlv", "청소취소 배달만", null]]
-    .map(([code, word, re]) => ({ code, word, re, why: `완료 칸 「${word}」`, text: code === "dlv" ? "완료 칸이 청소는 안 하고 배달만 — 청소는 청구에서 뺌. 배달 1회로 셀지 확인해 「실제」 칸에 넣기" : `완료 칸이 「${word}」${TAIL}` }));
+    .map(([code, word, re]) => ({ code, word, re, why: `완료 칸 「${word}」`, text: code === "dlv" ? "완료 칸이 청소는 안 하고 배달만 — 청소는 청구에서 뺌. 배달 1회로 셀지 확인해 「배달」 칸에 넣기" : `완료 칸이 「${word}」${TAIL}` }));
   const flat = v => String(v === null || v === undefined ? "" : v).replace(/\s+/g, "");
   const omitOf = v => { const t = flat(v); if (/완료/.test(t)) return null; const o = OMITS.find(x => x.re && x.re.test(t)); return o && /배달/.test(t) ? OMITS.find(x => x.code === "dlv") : o || null; };
   // 완료 대신 적힌 글(세는 것은 그대로, 화면에 보이기만): 0 = 빈칸, 아는 말은 번호, 모르는 글은 9(글자는 보내지 않음)

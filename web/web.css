@@ -2721,7 +2721,10 @@ ol.rsl{list-style:none;margin:6px 0;padding:0}
 }
 /* 자리가 모자란 폭(SYSTEM OWNER는 단추가 하나 더 있음 · 320px · 글자 크게): 부서 그림 단추를 뺀다 — 누르면 메뉴 단추와 같은 서랍이 열려 잃는 기능 없음(부서 이름은 서랍 안) */
 @media(max-width:430px){.top:has(>.adminbtn:not([hidden]))>.whoami,:root[data-size=lg] .top>.whoami{display:none}}
-@media(max-width:350px){.top>.whoami{display:none}header .wrap{padding-inline:10px}body.webhead .top{column-gap:3px}.top>.rsv .rsvb{padding:0 1px}.rsv .rsk{font-size:10.5px}.rsv .rst{font-size:11px;letter-spacing:-.02em}.rsv .rsx{display:none}}
+@media(max-width:350px){.top>.whoami{display:none}}
+@media(max-width:335px){header .wrap.wrap{padding-inline:8px}body.webhead .top.top{column-gap:2px}}
+/* 370px까지 좁힘(2026-12-27: 351~359px에서 "47시간 전" · "checking"이 화면 밖으로 나가던 것) */
+@media(max-width:370px){header .wrap{padding-inline:10px}body.webhead .top{column-gap:3px}.top>.rsv .rsvb{padding:0 1px}.rsv .rsk{font-size:10.5px}.rsv .rst{font-size:11px;letter-spacing:-.02em}.rsv .rsx{display:none}}
 /* 좁은 휴대폰의 영어: "Sheet 38m"으로 짧게 — 글꼴이 넓은 휴대폰에서도 한 줄에 들어가게 */
 .rsv .rss{display:none}@media(max-width:380px){.rsv .rsl,.rsv .rsx{display:none}.rsv .rss{display:inline}}
 /* 끌고 오는 동안: 칩 자리가 커짐(어두운 막 위에 그림만) */

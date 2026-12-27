@@ -224,21 +224,30 @@
   function srcHtml(files) { const F = (files || []).filter(f => f.kind === "wings"), W = F.map(f => f.w).filter(w => w && !w.bad); if (!F.length) return `<span class="av-dot n"></span>없음(선택)`; if (!W.length) return `<span class="av-dot h"></span>못 읽음`; return `<span class="av-dot"></span>${W.reduce((a, w) => a + w.rows - (w.cxl || 0), 0)}줄 · 입실 ${md(W.map(w => w.from).sort()[0])}~${md(W.map(w => w.to).sort().pop())}`; }
   // 윙스와 나머지를 따로 바꾼다(윙스를 나중에 올려도 플랫폼 파일이 남고, 플랫폼 파일을 다시 올려도 윙스가 남음). 공용 PIN 계정은 윙스를 올리지 못함(「DB 명단」과 같음)
   function mix(old, add, me) {
-    const kind = f => f.kd || (f.kd = locked(f) ? "lock" : G.SettleDaily.isSheet(f.bytes) ? "sheet" : is(f.bytes) ? "wings" : "plat"), err = []; let L = add;
+    const err = [], up = Date.now() + Math.random(); add.forEach(f => { f.up = up; }); let L = add;
     if (me && me.legacy && add.some(f => kind(f) === "wings")) { err.push("윙스 파일은 개인 계정으로 로그인해야 올릴 수 있습니다 — 플랫폼 파일만 계산합니다."); L = add.filter(f => kind(f) !== "wings"); }
-    // 윙스(또는 잠긴 파일)만 더 올림 = 나머지는 그대로 · 플랫폼이나 예약표를 올림 = 예전처럼 그것들만 새로, 윙스는 남음
-    const kinds = new Set(L.map(kind)), only = L.length && [...kinds].every(k => k === "wings" || k === "lock"); return { files: (old || []).filter(f => kind(f) !== "lock" && (kind(f) === "wings" ? !kinds.has("wings") : only)).concat(L), err };
+    // 윙스(또는 잠긴 파일)만 더 올림 = 나머지는 그대로(아직 안 푼 파일도) · 플랫폼이나 예약표를 올림 = 예전처럼 그것들만 새로, 윙스는 남음. 같은 파일(지문)을 다시 올리면 하나만
+    const kinds = new Set(L.map(kind)), only = L.length && [...kinds].every(k => k === "wings" || k === "lock"), same = new Set(L.map(f => f.sha256).filter(Boolean)); return { files: (old || []).filter(f => !same.has(f.sha256) && (kind(f) === "wings" ? !kinds.has("wings") : only)).concat(L), err };
   }
+  const kind = f => f.kd || (f.kd = locked(f) ? "lock" : G.SettleDaily.isSheet(f.bytes) ? "sheet" : is(f.bytes) ? "wings" : "plat");
   const locked = f => { try { return !!G.OPS.Settle.recon.isEncryptedOfficeFile(f.bytes); } catch (e) { return false; } };
-  // 비밀번호 걸린 윙스: 입력 칸에서만 쓰고 저장 · 기록하지 않는다. 푸는 도구는 필요할 때만 불러온다
+  // 비밀번호 걸린 파일(플랫폼 · 예약표 · 윙스): 입력 칸에서만 쓰고 저장 · 기록하지 않는다. 푸는 도구는 필요할 때만 불러온다
   const TOOL = [["https://cdn.jsdelivr.net/npm/node-forge@1.4.0/dist/forge.min.js", "sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq"], ["../js/office-crypto.js?v=dev", ""]];
   const load = async () => { for (const [src, sri] of TOOL) await new Promise((ok, no) => { if (G.document.querySelector(`script[src="${src}"]`)) return ok(); const s = G.document.createElement("script"); s.src = src; if (sri) { s.integrity = sri; s.crossOrigin = "anonymous"; } s.onload = ok; s.onerror = () => { s.remove(); no(new Error("TOOL")); }; G.document.head.appendChild(s); }); };
+  //   푼 뒤 종류는 mix와 같은 kind()가 정하고, 까닭(어느 플랫폼인지 모름 등)은 잠기지 않은 파일과 똑같이 계산이 말한다. files = 지금 올린 파일 목록(제자리에서 고침)
   function askPw(box, files, me, done) {
-    box.innerHTML = ""; if (me && me.legacy) return; files.filter(locked).forEach(f => {
-      const el = G.document.createElement("div"); el.className = "pwbox"; el.innerHTML = `<label>${esc(f.name)} — 윙스 파일이면 비밀번호 <input type="password" autocomplete="off" data-pw></label><button type="button" class="btn">잠금 풀기</button><span class="failed" data-m role="status"></span>`; box.appendChild(el);
-      const m = el.querySelector("[data-m]"), inp = el.querySelector("[data-pw]"), go = async () => { const pw = inp.value; inp.value = ""; m.textContent = "푸는 중…"; await new Promise(r => setTimeout(r, 20));
-        try { await load(); const b = G.OPS.decryptOfficeFile(f.bytes, pw); if (!is(b)) { m.textContent = "윙스 파일이 아닙니다 — 비밀번호를 푼 파일로 다시 올려 주세요."; return; } f.bytes = b; f.kd = "wings"; el.remove(); await done(); }
-        catch (e) { m.textContent = e && e.message === "WRONG_PASSWORD" ? "비밀번호가 틀렸습니다. 다시 넣어 주세요." : "풀지 못했습니다 — 인터넷 연결과 파일을 확인해 주세요."; } };
+    box.innerHTML = ""; files.filter(locked).forEach(f => {
+      const el = G.document.createElement("div"); el.className = "pwbox"; el.innerHTML = `<label>${esc(f.name)} — 비밀번호 <input type="password" autocomplete="off" data-pw></label><button type="button" class="btn">잠금 풀기</button><span class="failed" data-m role="status"></span>`; box.appendChild(el);
+      const m = el.querySelector("[data-m]"), inp = el.querySelector("[data-pw]"), go = async () => { if (box.dataset.busy) return; const pw = inp.value; if (!pw) { m.textContent = "비밀번호를 넣어 주세요."; return; }
+        box.dataset.busy = "1"; m.textContent = "푸는 중… 몇 초 걸릴 수 있습니다"; await new Promise(r => setTimeout(r, 20));
+        try { let b; try { await load(); } catch (e) { m.textContent = "잠금 푸는 도구를 받지 못했습니다 — 인터넷 연결을 확인한 뒤 다시 눌러 주세요."; return; }
+          try { b = G.OPS.decryptOfficeFile(f.bytes, pw); } catch (e) { m.textContent = e && e.message === "WRONG_PASSWORD" ? "비밀번호가 틀렸습니다. 다시 넣어 주세요." : "이 파일의 잠금 방식은 풀지 못합니다 — 엑셀에서 비밀번호를 없앤 뒤 다시 올려 주세요."; return; }
+          const k = kind({ bytes: b });
+          if (k === "wings" && me && me.legacy) { m.textContent = "윙스 파일은 개인 계정으로 로그인해야 올릴 수 있습니다 — 이 파일은 계산에서 뺐습니다."; inp.disabled = true; el.querySelector("button").disabled = true; const i = files.indexOf(f); if (i >= 0) files.splice(i, 1); if (files.length) await done(); return; }
+          // 예약표 · 윙스는 한 벌만: 앞서 올린 것이 있으면 방금 푼 것으로 바꿈. 플랫폼 파일은 모두 남김
+          if (k !== "plat") for (let i = files.length - 1; i >= 0; i--) if (files[i] !== f && kind(files[i]) === k && files[i].up !== f.up) files.splice(i, 1);
+          f.bytes = b; f.kd = k; el.remove(); await done(); }
+        finally { inp.value = ""; delete box.dataset.busy; } };
       el.querySelector("button").onclick = go; inp.addEventListener("keyup", e => { if (e.key === "Enter") go(); }); });
   }
   G.SettleWings = { alone, aloneHtml, finder, rowTxt, evRows, chTxt, moreHtml, csvCols, csvEarly, srcHtml, mix, askPw, is, read, use, on, before, day, month, wTxt };

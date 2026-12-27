@@ -151,10 +151,10 @@
       return `<div class="r"><b>${esc(lg(i))}</b><span class="st"><button type="button" data-av="dec" data-b="${s.b}" data-i="${i}" aria-label="${esc(lg(i))} 하나 빼기">−</button><input type="number" inputmode="numeric" min="0" max="999" id="avn-${s.b}-${i}" data-avn="${s.b}|${i}" value="${esc(v)}" placeholder="–" aria-label="${esc(lg(i))} 창고 수"><button type="button" data-av="inc" data-b="${s.b}" data-i="${i}" aria-label="${esc(lg(i))} 하나 더하기">＋</button></span><span>${note}</span></div>`; }).join("");
   }
   const opts = s => s.on.map(i => `<option value="${i}">${esc(lg(i))}</option>`).join("");
-  function formHtml(s) {
+  function formHtml(s, dlg) {
     const first = !s.told, warn = s.back.length ? `<p class="sub"><b>회수 확인이 ${s.back.length}방 남았습니다.</b> 창고에 돌아온 것은 먼저 [회수함]을 누른 뒤 수를 고치세요.</p>` : "";
     return `<p class="sub">지금 창고에 있는 수${s.any ? "입니다. 전에 적은 수에서 이어 셌으니 다를 때만 고치세요." : "를 적으세요. 처음이라 비어 있습니다."}</p>${warn}${rowsHtml(s)}
-      <div class="go"><button type="button" class="btn main" data-av="save" data-b="${s.b}"${F.busy ? " disabled" : ""}>${first ? "오늘 수량 알리기" : "저장"}</button><button type="button" class="lnk" data-av="ext" data-b="${s.b}">퇴실 뒤 돌아올 것 더하기</button>${H.boss() ? `<button type="button" class="lnk" data-av="pick" data-b="${s.b}">품목 고르기</button>` : ""}${s.today ? `<button type="button" class="lnk" data-av="fold" data-b="${s.b}">접기</button>` : ""}</div>
+      <div class="go"><button type="button" class="btn main" data-av="save" data-b="${s.b}"${F.busy ? " disabled" : ""}>${first ? "오늘 수량 알리기" : "저장"}</button><button type="button" class="lnk" data-av="ext" data-b="${s.b}">퇴실 뒤 돌아올 것 더하기</button>${H.boss() ? `<button type="button" class="lnk" data-av="pick" data-b="${s.b}">품목 고르기</button>` : ""}${s.today && !dlg ? `<button type="button" class="lnk" data-av="fold" data-b="${s.b}">접기</button>` : ""}</div>
       ${F.ext === s.b ? `<div class="sf avsf"><label>품목<select id="avx-i">${opts(s)}</select></label><label>수<input type="number" inputmode="numeric" id="avx-q" min="1" max="99" value="1"></label><label>호수(선택)<input id="avx-r" inputmode="numeric" maxlength="4"></label><button type="button" class="btn" data-av="extok" data-b="${s.b}">더하기</button><p class="sub">불출로 올리지 않고 미리 넣어 둔 것만 더합니다. 불출로 올린 것은 저절로 셉니다.</p></div>` : ""}
       ${F.pick === s.b ? `<div class="sf avsf pk">${OPS.Desk.ITEMS.map(i => `<label class="tg"><input type="checkbox" data-avon="${i.id}"${s.on.includes(i.id) ? " checked" : ""}> ${esc(lg(i.id))}</label>`).join("")}<button type="button" class="btn" data-av="pickok" data-b="${s.b}">품목 저장</button></div>` : ""}`;
   }
@@ -172,7 +172,7 @@
     if (!H) return ""; const s = snap()[b]; if (!s || !H.can(b)) return "";
     const open = dlg || F.open === b || (!s.today && F.open !== "-" + b && H.boss() && H.duty()), one = s.on.map(i => cell(s, i, !s.today)).join("");
     const head = `<h2>오늘 가능 <small>${esc(H.bName(b))}${s.today ? ` · <span data-noi18n>${esc(hm(lastAt(s)))} ${esc(who(s))}</span>` : " · 아직 안 적음"}</small>${dlg ? `<button type="button" class="lnk x" data-av="close">닫기</button>` : ""}</h2>`;
-    const body = open ? formHtml(s) : `<div class="one">${s.today ? one : ""}<button type="button" class="${s.today ? "lnk" : "btn main"}" data-av="edit" data-b="${b}">${s.today ? "고치기" : "적기"}</button></div>`;
+    const body = open ? formHtml(s, dlg) : `<div class="one">${s.today ? one : ""}<button type="button" class="${s.today ? "lnk" : "btn main"}" data-av="edit" data-b="${b}">${s.today ? "고치기" : "적기"}</button></div>`;
     return `<section class="card av558${open ? " open" : ""}">${open ? `<i class="avsf" hidden></i>` : ""}${head}${body}${backHtml(s)}${F.msg ? `<p class="msg" role="status">${esc(F.msg)}</p>` : ""}</section>`;
   }
   // 하우스맨 첫 화면(커맨드 센터) 위 한 줄: 안 적은 아침 또는 회수 확인이 남았을 때만

@@ -42,7 +42,7 @@
   }
   const put = r => { if (!r || !r.id) return; P.held = P.held.filter(x => x.id !== r.id); P.done = P.done.filter(x => x.id !== r.id); (r.st === "held" ? P.held : P.done)[r.st === "held" ? "push" : "unshift"](r); };
   const inRoom = () => { const d = $("dlg"); return d && d.open && $("pcRoom") ? $("pcRoom").dataset.id : ""; };
-  const say = (t, tone) => { P.msg = t; P.mtone = tone || ""; P.mrid = inRoom(); if (!tone || tone === "hot") P.undo = null; };
+  const say = (t, tone) => { P.msg = t; P.mtone = tone || ""; P.mrid = inRoom(); P.ml = false; if (!tone || tone === "hot") P.undo = null; };
   const at = r => r.now || r.room || "";   // 지금 그 손님의 방
   const nm = r => (at(r) ? room(at(r)) + "호" : r.name || (r.phone ? "연락처 " + r.phone : "이름 없음"));
 
@@ -115,7 +115,8 @@
   }
 
   // ---- 목록의 단추 ----
-  async function run(key, f) { if (P.act.has(key)) return; P.act.add(key); changed(); try { await f(); } catch (e) { say(e.message, "hot"); if (!e.net) P.at = 0; } P.act.delete(key); changed(); if (!P.at) load(true); }
+  async function run(key, f) { if (P.act.has(key)) return; P.act.add(key); changed(); try { await f(); } catch (e) { say(e.message, "hot"); if (!e.net) P.at = 0; } if (key[0] !== "p") { P.ml = true; clearTimeout(P.mt); P.mt = setTimeout(() => { if (P.ml) { say(""); changed(); } }, 15e3); }   // 목록에서 누른 것은 목록 아래에 떠 있는 줄로 알린다(휴대폰에서 위쪽 받기 칸은 안 보임)
+    P.act.delete(key); changed(); if (!P.at) load(true); }
   const END = { taken: "찾아감", returned: "반송", disposed: "폐기" };
   const end = (ids, st) => run("e" + ids[0], async () => { const L = P.held.filter(x => ids.includes(x.id)), t = L[0] ? nm(L[0]) : ""; ids.forEach(dropPhoto);
     const r = await call("parcel_end", { p_ids: ids, p_st: st }); (r.rows || []).forEach(put);
@@ -164,7 +165,7 @@
       <label class="f">호수 · 이름 · 전화 뒤 4자리<input id="pcQ" maxlength="60" autocomplete="off" data-noi18n value="${esc(P.q)}" placeholder="예: 1203 또는 홍길동"></label>
       <div id="pcCand">${candHtml()}</div><div id="pcPl">${placeHtml()}</div>
       <div class="pcsave"><label class="btn main${P.saving ? " dis" : ""}">송장 찍고 저장<input type="file" accept="image/*" capture="environment" data-pcfile="new"></label>${btn("save", "", "사진 없이 저장", P.saving ? "dis" : "")}</div>
-      <div id="pcMsg" aria-live="polite">${msgHtml()}</div><p class="w">손님이 찾아가면 사진과 이름은 10분 뒤 지워집니다.</p></form>`;
+      <div id="pcMsg" aria-live="polite">${P.ml ? "" : msgHtml()}</div><p class="w">손님이 찾아가면 사진과 이름은 10분 뒤 지워집니다.</p></form>`;
   }
   const TAG = { left: ["퇴실한 손님", "hot"], today: ["오늘 퇴실", "warn"], coming: ["입실 전", ""] };
   // 같은 방 · 같은 손님 것은 한 묶음([2개 찾아감])
@@ -204,9 +205,9 @@
       const G0 = groups(P.held.filter(hit)), first = G0.filter(g => g[0].guest === "left" || g[0].guest === "today"), rest = G0.filter(g => !first.includes(g));
       return `<section class="card pccard" id="pcCard"><h2>택배 <span class="c">보관 중 ${P.held.length}</span></h2>${P.err ? `<p class="pcmsg hot">${esc(P.err)} ${btn("reload", "", "다시 불러오기", "sm")}</p>` : ""}${P.late ? `<p class="pcmsg hot">지워야 할 사진 · 이름 ${P.late}건이 1시간 넘게 밀렸습니다. 관리자가 서버를 확인해야 합니다.</p>` : ""}
         <div class="pc2">${form()}<div class="pclist">${P.held.length > 5 || q ? `<label class="f">찾기 (호수 · 이름)<input id="pcFind" type="search" data-noi18n value="${esc(P.find)}"></label>` : ""}
-          ${first.length ? `<h3>먼저 볼 것 <span class="c">${first.length}</span></h3>${first.map(g => group(g)).join("")}` : ""}
-          ${rest.length || !first.length ? `<h3>보관 중 <span class="c">${rest.reduce((n, g) => n + g.length, 0)}</span></h3>` : ""}${rest.map(g => group(g)).join("") || (first.length ? "" : `<div class="empty">${q ? "찾는 택배가 없습니다." : "보관 중인 택배가 없습니다."}</div>`)}
-          ${P.done.length ? `<details class="rfold" data-pcfold${P.dopen ? " open" : ""}><summary>끝난 택배 <span class="sub">최근 7일 · ${P.done.length}</span></summary>${P.done.map(doneRow).join("")}</details>` : ""}</div></div></section>`;
+          ${first.length ? `<h3>먼저 볼 것 <span class="c">${first.reduce((n, g) => n + g.length, 0)}</span></h3>${first.map(g => group(g)).join("")}` : ""}
+          ${rest.length && first.length ? `<h3>그 밖 <span class="c">${rest.reduce((n, g) => n + g.length, 0)}</span></h3>` : ""}${rest.map(g => group(g)).join("") || (first.length ? "" : `<div class="empty">${q ? "찾는 택배가 없습니다." : "보관 중인 택배가 없습니다."}</div>`)}
+          ${P.done.length ? `<details class="rfold" data-pcfold${P.dopen ? " open" : ""}><summary>끝난 택배 <span class="sub">최근 7일 · ${P.done.length}</span></summary>${P.done.map(doneRow).join("")}</details>` : ""}<div id="pcMsgL" aria-live="polite">${P.ml && !inRoom() ? msgHtml() : ""}</div></div></div></section>`;
     },
     roomHtml(id) {
       if (!Parcel.can()) return ""; load(); if (!Parcel.on()) return "";
@@ -227,11 +228,13 @@
     else if (a === "more") { P.more.has(v) ? P.more.delete(v) : P.more.add(v); if (!P.more.has(v)) P.linkId = ""; changed(); }
     else if (a === "maybe") { const r = P.held.find(x => x.id === v); if (r && r.maybe) link(v, { gid: r.maybe.gid }); }
     else if (a === "lk") { P.linkId = P.linkId === v ? "" : v; changed(); }
-    else if (a === "unlink") { const t = ($("pcLk") || {}).value || ""; if (!t.trim()) { say("이름이나 연락처를 적어 주세요.", "hot"); return changed(); } link(v, Object.assign({ unlink: true }, /^[\d\s+()-]+$/.test(t) ? { phone: t } : { name: t })); }
+    else if (a === "unlink") { const t = ($("pcLk") || {}).value || ""; if (!t.trim()) { say("이름이나 연락처를 적어 주세요.", "hot"); P.ml = true; return changed(); } link(v, Object.assign({ unlink: true }, /^[\d\s+()-]+$/.test(t) ? { phone: t } : { name: t })); }
     else if (a === "again") reshoot(v, P.bad[v], true); else if (a === "reload") load(true); else if (a === "recv") { Parcel.start(v); if (H.goParcel) H.goParcel(); }
   });
   document.addEventListener("input", e => { const t = e.target; if (t.id === "pcQ") { if (P.msg && P.mtone !== "go") say(""); typed(t.value); } else if (t.id === "pcPhone") { P.phone = t.value; P.id = ""; } else if (t.id === "pcFind") { P.find = t.value; changed(); } });
   document.addEventListener("change", e => { const t = e.target; if (!t.dataset || !t.dataset.pcfile) return; const f = t.files && t.files[0]; t.value = ""; if (!f) return; if (t.dataset.pcfile === "new") save(f); else reshoot(t.dataset.pcfile, f); });
   document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "pcQ") { e.preventDefault(); if (!P.pick && P.cand.length === 1) choose(P.cand[0]); } });
+  // 받은 파일이 그림으로 안 열리면(깨짐) 빈칸 대신 글로 알린다
+  document.addEventListener("error", e => { const t = e.target; if (!t || !t.classList || !t.classList.contains("pcph")) return; const id = Object.keys(P.ph).find(k => P.ph[k].url === t.src); if (id) { dropPhoto(id); P.ph[id] = { err: "사진을 열 수 없습니다. [더 보기] → [다시 찍기]로 새로 올려 주세요." }; changed(); } }, true);
   document.addEventListener("toggle", e => { if (e.target && e.target.matches && e.target.matches("[data-pcfold]")) P.dopen = e.target.open; }, true);
 })(typeof window !== "undefined" ? window : globalThis);

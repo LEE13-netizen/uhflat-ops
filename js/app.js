@@ -9504,7 +9504,7 @@
   if (OPS.DoorPw) OPS.DoorPw.onChange = () => { const d = $("dlg"), rh = d && d.open && !st.openRoomId && $("rhBox"); if (d && d.open && st.openRoomId && !st.dpEdit) openRoom(st.openRoomId, true); else if (rh && !st.dpEdit) dpShow(rh.dataset.id); if (!(document.activeElement && document.activeElement.id === "dpTxt")) soon(); };   // 0095 비번(고치는 중 · 붙여 넣는 중이면 그 칸을 다시 그리지 않음)
   // 2026-12-27 택배(web/parcel.js): 객실 창이 열려 있으면 그 칸만, 아니면 화면을 다시 그린다. 켜졌는지(서버에 있는지)는 처음 그릴 때 한 번 물어본다
   if (OPS.Parcel) { OPS.Parcel.init({ room: id => gRoomTxt(id).replace(/호$/, ""), no: id => ((boardM() || {}).rooms || {})[id] ? boardM().rooms[id].no : String(id).split("-").pop(), roomsNo: no => Object.values((boardM() || {}).rooms || {}).filter(r => String(r.no) === String(+no)).map(r => r.id || OPS.Rooms.roomId(r.b, r.no)),
-      shrink: f => phShrink(f), goParcel: () => { const d = $("dlg"); if (d && d.open) d.close(); st.tab = "rooms"; st.ak = "parcel"; st.as = "all"; st.ac = ""; render(); const f = $("pcForm"); if (f) f.scrollIntoView({ block: "center" }); } });
+      shrink: f => phShrink(f), goParcel: () => { const d = $("dlg"); if (d && d.open) d.close(); st.tab = "rooms"; st.ak = "parcel"; st.as = "all"; st.ac = ""; render(); pcTop(); } });
     OPS.Parcel.onChange = () => { const d = $("dlg"), b = $("pcRoom"); if (d && d.open && st.openRoomId) { const h = OPS.Parcel.roomHtml(st.openRoomId); if (b) b.outerHTML = h; else if (h && $("roomNew")) $("roomNew").closest(".acts").insertAdjacentHTML("beforebegin", h); } soon(); }; }
   if (OPS.Guest) OPS.Guest.onChange = () => { const d = $("dlg"); if (d && d.open && st.openRoomId && !st.gEdit && ($("gBox") || $("gStay"))) openRoom(st.openRoomId, true); gwPaint(); soon(); };
   function switchRole(r) { if (!canRole(r)) { flash(OPS.deptName(OPS.Auth.dept) + " 로그인은 다른 부서로 바꿀 수 없습니다. 잠금 후 해당 부서 계정으로 들어오십시오."); return; } st.role = r;   /* [web] */ fitTab(); mem.set("role", st.role); history.replaceState(history.state, "", "#" + st.role.toLowerCase()); st.formTo = null; render(); toTop(); }
@@ -11408,6 +11408,8 @@
   }
   // [web] 2026-12-12 대표 검수 ⑥ "pc 프론트에서 화면이 전환되진않음 검색할시 상단 고정": 분실물은 「재고·분실물」 맨 아래 칸이라
   //   메뉴는 바뀌어도 화면 맨 위(수건 재고)만 보여 바뀌지 않은 것처럼 보였다 → 찾은 칸(to.at)으로 내려 주고 잠깐 테두리로 표시한다
+  // 2026-12-27 택배: 휴대폰은 보관함 칩이 5줄이라 받기 칸이 화면 아래로 밀린다 → 들어오면 택배 칸 맨 위로 내린다(PC는 그대로 보임)
+  function pcTop() { if (innerWidth < 1000) requestAnimationFrame(() => { const el = $("pcCard"); if (el) el.scrollIntoView({ block: "start", behavior: "instant" }); }); }
   function findAt(id) {
     if (!id) return;
     const go = () => { const el = $(id); if (!el) return; try { el.scrollIntoView({ block: "start", behavior: "instant" }); } catch (e) { el.scrollIntoView(); }
@@ -11811,7 +11813,7 @@
     // [web] 작업대: 종류 거르기 · 보낼 종류 고르기(적던 객실·내용은 그대로 옮긴다)
     // [web] 보관함 거르기
     const akb = e.target.closest("[data-ak]");
-    if (akb && !akb.dataset.tab) { st.ak = akb.dataset.ak; st.ac = ""; st.aMore = false; render(); return; }
+    if (akb && !akb.dataset.tab) { st.ak = akb.dataset.ak; st.ac = ""; st.aMore = false; render(); if (st.ak === "parcel") pcTop(); return; }
     { const x = e.target.closest("[data-acd]"); if (x) { st.acd = x.dataset.acd; st.acr = null; st.chaMsg = ""; render(); return; } }
     if (e.target.closest("[data-acnight]")) { const t = OPS.ymd(Date.now()), d = st.acd && st.acd <= t ? st.acd : t; st.acr = nightOf(d); st.chaMsg = ""; render(); return; }
     if (e.target.closest("[data-acrx]")) { st.acr = null; render(); return; }

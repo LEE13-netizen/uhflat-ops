@@ -294,9 +294,8 @@ end $f$;
 -- 3) 당일 손님 넣기. p = {room, ci, out, name, resNo?, platform?, key}  key = 화면이 만든 번호(느린 망에서 두 번 눌러도 한 번)
 create or replace function public.guest_first_put(p jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $f$
-declare a jsonb := private.guest_actor(); b text := private.fb_branch(); r text := btrim(p ->> 'room'); ci date := (p ->> 'ci')::date; o date := (p ->> 'out')::date;
+declare was text := coalesce(current_setting('ops.first', true), ''); a jsonb := private.guest_actor(); b text := private.fb_branch(); r text := btrim(p ->> 'room'); ci date := (p ->> 'ci')::date; o date := (p ->> 'out')::date;
   nm text := left(nullif(btrim(p ->> 'name'), ''), 60); why text; d text := r || '__' || ci; k text := left(coalesce(p ->> 'key', ''), 40); g public.guest_info;
-declare was text := coalesce(current_setting('ops.first', true), '');
 begin
   perform set_config('ops.first', '1', true);
   perform private.guest_first_day(ci);
@@ -321,8 +320,7 @@ end $f$;
 -- 4) 입실 전 손님의 방 바꾸기. 원래 방으로 되돌리는 것도 이 함수(새 방 = 처음 방이면 표시가 없어짐)
 create or replace function public.guest_first_move(p_room text, p_ci date, p_new text)
 returns jsonb language plpgsql security definer set search_path = '' as $f$
-declare a jsonb := private.guest_actor(); b text := private.fb_branch(); g public.guest_info; why text; d text := btrim(p_new) || '__' || p_ci; pre jsonb; o date; home text;
-declare was text := coalesce(current_setting('ops.first', true), '');
+declare was text := coalesce(current_setting('ops.first', true), ''); a jsonb := private.guest_actor(); b text := private.fb_branch(); g public.guest_info; why text; d text := btrim(p_new) || '__' || p_ci; pre jsonb; o date; home text;
 begin
   perform set_config('ops.first', '1', true);
   perform private.guest_first_day(p_ci);
@@ -358,8 +356,7 @@ end $f$;
 -- 5) 빼기(잘못 넣음). 새로 넣은 손님만 — 옮긴 손님은 4)로 원래 방에. 예약표가 제3의 방을 가리킬 때(pre.other)는 [예약표대로 ○○호] = 이 함수(예약표 줄은 이미 그 방에 있음). [입실]이 남아 있으면 먼저 [입실 취소]
 create or replace function public.guest_first_cancel(p_doc text)
 returns jsonb language plpgsql security definer set search_path = '' as $f$
-declare a jsonb := private.guest_actor(); b text := private.fb_branch(); g public.guest_info; pre jsonb;
-declare was text := coalesce(current_setting('ops.first', true), '');
+declare was text := coalesce(current_setting('ops.first', true), ''); a jsonb := private.guest_actor(); b text := private.fb_branch(); g public.guest_info; pre jsonb;
 begin
   perform set_config('ops.first', '1', true);
   perform private.guest_first_lock(b);
@@ -379,8 +376,7 @@ end $f$;
 -- [같은 손님입니다]: 예약표의 성함 표기가 달라 멈춘 줄(pre.conf) — 다음 연동부터 같은 손님으로 받는다
 create or replace function public.guest_first_same(p_doc text)
 returns jsonb language plpgsql security definer set search_path = '' as $f$
-declare a jsonb := private.guest_actor(); b text := private.fb_branch();
-declare ok boolean; was text := coalesce(current_setting('ops.first', true), '');
+declare ok boolean; was text := coalesce(current_setting('ops.first', true), ''); a jsonb := private.guest_actor(); b text := private.fb_branch();
 begin
   perform set_config('ops.first', '1', true);
   perform private.guest_first_lock(b);
@@ -601,8 +597,7 @@ end $f$;
 
 create or replace function public.guest_put_many(p_rows jsonb, p_from text)
 returns jsonb language plpgsql security definer set search_path = '' as $f$
-declare a jsonb; e jsonb; ok int := 0; skip int := 0; changed int := 0; r jsonb;
-declare was text := coalesce(current_setting('ops.first_doc', true), '');
+declare was text := coalesce(current_setting('ops.first_doc', true), ''); a jsonb; e jsonb; ok int := 0; skip int := 0; changed int := 0; r jsonb;
 begin
   perform set_config('ops.first_doc', '1', true);
   a := private.guest_actor();
@@ -630,8 +625,7 @@ end $f$;
 -- 9) 30분 알림 · 끝난 숙박 정리(5분마다). 글에는 호수 · 시각만(0028 조건 3)
 create or replace function private.guest_first_tick()
 returns int language plpgsql security definer set search_path = '' as $f$
-declare r record; t timestamp := now() at time zone 'Asia/Seoul'; n int := 0; pre jsonb; txt text;
-declare was text := coalesce(current_setting('ops.first', true), '');
+declare was text := coalesce(current_setting('ops.first', true), ''); r record; t timestamp := now() at time zone 'Asia/Seoul'; n int := 0; pre jsonb; txt text;
 begin
   perform set_config('ops.first', '1', true);
   for r in select x.id, x.branch_id b, x.data from public.ops_docs x where x.col = 'manualStays' and x.data ? 'pre' loop

@@ -69,6 +69,10 @@ begin
   perform t.who(null); select version into v0 from public.guest_info where room_id = 'main-9701' and gone_at is null;
   j := t.sheet(jsonb_build_array(A), '{"9705":"입실","9709":"연박","9710":"퇴실"}'); select * into g from public.guest_info where room_id = 'main-9701' and gone_at is null;
   perform t.ck(g.id is not null and g.version = v0 and (j ->> 'goneCur')::int = 0, '예약표에 없어도 연동이 지우지 않음 · 줄도 그대로', j::text);
+  -- gsheet-resv는 답이 늦으면 같은 내용으로 한 번 더 부르고, 멈춤 때는 p_seen = null로 부른다
+  select count(*) into n from private.biz_audit; select count(*) into v0 from public.guest_info;
+  j := t.sheet(jsonb_build_array(A), null); perform t.ck((j ->> 'changed')::int = 0 and (select count(*) from private.biz_audit) = n and (select count(*) from public.guest_info) = v0, '같은 연동을 다시 불러도 새 줄 · 감사 기록 없음', j::text);
+  j := public.guest_put_sync(p_rows => jsonb_build_array(A), p_branch => 'SEOCHO', p_seen => null); perform t.ck((j ->> 'gone')::int = 0 and (select count(*) from public.guest_info where gone_at is null and first_doc is not null) = 1, '멈춤 때(p_seen = null)도 그대로', j::text);
   -- 예약표에 들어옴: 손님 줄 먼저 → 판은 아직(확인 대기) → 표시 유지 → 판이 바뀌면 끝
   perform t.sheet(jsonb_build_array(A, X - 'key' || jsonb_build_object('resNo', 'ZZ2001', 'out', d + 2)), null);
   select data into doc from public.ops_docs where col = 'manualStays' and id = 'main-9701__' || d; select * into g from public.guest_info where room_id = 'main-9701' and gone_at is null;

@@ -1,0 +1,25 @@
+// 「오늘 가능」 셈(web/avail.js) — 브라우저 없이. node tools/qa/avail-test.js · 숫자는 가짜
+const { remain, outs, due } = require("../../web/avail.js"), c = { n: 5, at: 100 }; let bad = 0, k = 0;
+const ck = (n, a, b) => { k++; const ok = JSON.stringify(a) === JSON.stringify(b); if (!ok) bad++; console.log(`[${ok ? "PASS" : "FAIL"}] ${n}${ok ? "" : ` — ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`}`); };
+const d = (o, q = 1) => Object.assign({ items: { topper: q } }, o), T = (D, R) => remain(c, D, R, "topper").n, back = at => [{ items: { topper: 1 }, at }];
+ck("적은 뒤 접수 → 줄어듦", T([d({ at: 110 })]), 4);
+ck("적기 전에 접수했고 아직 안 나감 → 줄어듦", T([d({ at: 90 })]), 4);
+ck("적기 전에 나감 → 두 번 빼지 않음", T([d({ at: 80, done: { at: 90 } })]), 5);
+ck("적기 전에 들고 출발, 적은 뒤 완료 → 두 번 빼지 않음", T([d({ at: 80, go: { at: 95 }, done: { at: 105 } })]), 5);
+ck("접수 → 완료로 바뀌어도 그대로", T([d({ at: 110, done: { at: 120 } })]), 4);
+ck("취소 → 돌아옴", T([d({ at: 110, cancel: { at: 120 } })]), 5);
+ck("완료를 되돌림(완료 + 취소) → 돌아옴", T([d({ at: 110, done: { at: 115 }, cancel: { at: 120 } })]), 5);
+ck("못 드림 → 돌아옴", T([d({ at: 110, go: { at: 112 }, fail: { at: 120 } })]), 5);
+ck("적기 전에 들고 나갔다가 못 드림 → 하나 늘어남", T([d({ at: 80, go: { at: 95 }, fail: { at: 120 } })]), 6);
+ck("회수 → 늘어남", T([d({ at: 110, done: { at: 120 } })], back(130)), 5);
+ck("적기 전 회수 → 두 번 더하지 않음", T([], back(90)), 5);
+ck("동시에 마지막 하나 → −1", remain({ n: 1, at: 100 }, [d({ at: 110 }), d({ at: 110 })], [], "topper").n, -1);
+ck("다른 품목은 안 셈", T([{ at: 110, items: { water: 3 } }]), 5);
+ck("안 적은 동 = 숫자 없음", remain(null, [], [], "topper"), null);
+ck("다음 날 처음 값 = 창고 수(접수분 포함)", remain(c, [d({ at: 110 })], [], "topper"), { n: 4, wait: 1, shelf: 5 });
+const D = [{ id: "a", roomId: "m-1", items: { topper: 1 }, done: { at: 90 } }, { id: "b", roomId: "m-2", items: { topper: 1 }, done: { at: 90 } }, { id: "c", roomId: "m-1", items: { topper: 1 } }, { id: "old", roomId: "m-1", items: { topper: 1 }, done: { at: 10 } }, { id: "new", roomId: "m-1", items: { topper: 1 }, done: { at: 160 } }];
+const lv = r => r === "m-1" ? { from: 50, till: 150, at: "11:00" } : null, ids = (R, L = lv) => due(outs(D, R), L).flatMap(x => x.list.map(o => x.rid + o.id));
+ck("회수 예정 = 이번 숙박 때 나간 것만(지난 손님 · 퇴실 뒤 새 손님 · 연박 · 접수만은 아님)", ids([]), ["m-1a"]);
+ck("[회수함] → 빠짐", ids([{ dlv: "a", how: "all", at: 155 }]), []);
+ck("[새 방으로 가져감] → 새 방이 나갈 때", ids([{ dlv: "a", how: "move", to: "m-2", at: 120 }], r => r === "m-2" ? { from: 100, till: null, at: "11:00" } : null), ["m-2a"]);
+console.log(`결과: ${k - bad}/${k} 통과`); process.exit(bad ? 1 : 0);

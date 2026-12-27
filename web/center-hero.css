@@ -13,6 +13,8 @@ body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355
   body.heroon .shell.wrap{max-width:none;padding-inline:16px}
   body.heroon .ccwrap.ccwrap{column-gap:16px;row-gap:8px}
   body.heroon.cc-both .ccwrap.ccwrap{grid-template-columns:clamp(360px,27vw,460px) minmax(0,1fr);grid-template-areas:"chat bar" "chat view";grid-template-rows:auto 1fr}
+  @media(max-width:1279px){body.heroon.cc-both .ccwrap.ccwrap{grid-template-columns:320px minmax(0,1fr)}}   /* 좁은 창: 배치도 자리를 넓혀 신관 한 층이 다 들어오게 */
+  body.heroon .cckpi .chst{flex-wrap:wrap}body.heroon .cckpi .chst>*{flex:none}   /* 좁은 창: 숫자가 이름과 겹치지 않게 아랫줄로 */
   body.heroon.cc-both.cc-auto .ccwrap.ccwrap{grid-template-columns:minmax(560px,1fr) minmax(0,1.3fr)}
   body.heroon .ccwrap>#view.view,body.heroon.cc-both .ccwrap>#view{max-height:none;overflow:visible}
 }
@@ -51,7 +53,7 @@ body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355
 .hero .hr-o{fill:none;stroke:var(--line);stroke-dasharray:3 4}
 .hero .hr:hover .hr-t{filter:brightness(1.1)}
 .hero .hr:focus-visible{outline:none}.hero .hr:focus-visible .hr-t{stroke:var(--ink);stroke-width:3}
-.hero .hrl{position:absolute;transform:translate(-50%,-50%);display:block;pointer-events:none;line-height:1.2}
+.hero .hrl{position:absolute;transform:translate(-50%,-50%);display:block;pointer-events:none;line-height:1.2}.hero .hr.lo .hrl{line-height:1.08}
 .hero .hr .hrl :is(.fpn,.fpw2,.fpnm,.fpoth){display:block;max-width:100%;margin:0;color:var(--i);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .hero .hr.hr .hrl .fpn{font-size:var(--fn,17px);font-weight:650;letter-spacing:-.01em;line-height:1.1}
 .hero .hr.hr .hrl .fpw2{font-size:var(--fs,12px);font-weight:500;line-height:1.15;letter-spacing:-.03em;white-space:normal;word-break:keep-all;overflow:visible;text-overflow:clip}.hero .hr.hr.l1 .hrl .fpw2{white-space:nowrap}.hero .hr.hr.nar .hrl .fpw2{letter-spacing:-.07em;word-spacing:-.06em}.hero .hr.hr.tight .hrl .fpw2{letter-spacing:-.07em}

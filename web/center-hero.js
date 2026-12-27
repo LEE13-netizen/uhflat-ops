@@ -4,7 +4,7 @@
    좌표는 web/plan-seocho.js PlanGeo 그대로. 바깥벽 선(OUT)만 여기 있다. 도면이 없는 동은 null을 돌려주고 app.js가 지금 화면을 그린다. */
 (function (G0) {
   const OPS = G0.OPS = G0.OPS || {};
-  const MODE = { pc: "all", phone: "all" }, MIN_W = 1100, CELL = 46.6;   // CELL = 가장 좁은 방의 폭(px) — 1440 「같이」에서 신관 한 층이 한 화면에 들어오는 값(541 보강, 상태 글자는 두 줄로 접음). 더 좁아지면 줄이지 않고 옆으로 밀어 본다(처음 자리 = 급한 방, 안내 한 줄)
+  const MODE = { pc: "all", phone: "all" }, MIN_W = 1100, CELL = 36;   // CELL = 가장 좁은 방의 가장 작은 폭(px) — 창 1100px 「같이」에서도 신관 한 층이 한 화면에(대표 조건 "신관만 짤리는거 교정되면", 상태 글자는 두 줄로 접음). 더 좁아지면 줄이지 않고 옆으로 밀어 본다(처음 자리 = 급한 방, 안내 한 줄)
   const OUT = {
     "본관": [{ wing: "A동", p: [[273, 486], [383, 486], [383, 366], [491, 366], [491, 321], [655, 321], [655, 286], [802, 286], [802, 408], [828, 408], [828, 236], [1095, 236], [1095, 369], [1107, 369], [1107, 538], [1067, 538], [1067, 680], [273, 680]] }, { wing: "B동", p: [[28, 13], [182, 13], [182, 648], [28, 648]] }],
     "신관": [{ wing: "", p: [[13, 8], [1459, 8], [1459, 399], [13, 399]] }]
@@ -60,14 +60,15 @@
     const cls = (html.match(/class="([^"]*)"/) || ["", ""])[1], lv = LV(cls), x = r.x + 4, y = r.y + 4, w = r.w - 8, h = r.h - 17;
     const z = lv === "oth" ? 0 : H[lv], b = box(V, x, y, w, h, 0, z), all = b.top.concat(b.front, b.side), X = all.map(p => p[0]), Y = all.map(p => p[1]), l = Math.min(...X), t = Math.min(...Y), W = Math.max(...X) - l, Hh = Math.max(...Y) - t;
     const mv = o => { const q = {}; for (const k in o) q[k] = o[k].map(p => [p[0] - l, p[1] - t]); return q; }, m = mv(b), c = V.P(x + w / 2, y + h / 2, z), tw = m.top[1][0] - m.top[0][0], th = m.top[3][1] - m.top[0][1];
-    const mark = [V.P(x + 8, y + h - 8, z), V.P(x + w - 8, y + h - 8, z)].map(p => [p[0] - l, p[1] - t]), ed = tw < 66 ? 1 : 4, inn = [V.P(x + ed, y + ed, z), V.P(x + w - ed, y + ed, z), V.P(x + w - ed, y + h - ed, z), V.P(x + ed, y + h - ed, z)].map(p => [p[0] - l, p[1] - t]);
+    const lo = th < 46, mb = lo ? 4 : 8, mark = [V.P(x + 8, y + h - mb, z), V.P(x + w - 8, y + h - mb, z)].map(p => [p[0] - l, p[1] - t]), ed = tw < 66 ? 1 : 4, inn = [V.P(x + ed, y + ed, z), V.P(x + w - ed, y + ed, z), V.P(x + w - ed, y + h - ed, z), V.P(x + ed, y + h - ed, z)].map(p => [p[0] - l, p[1] - t]);
     const svg = `<svg class="hrs" viewBox="0 0 ${n1(W)} ${n1(Hh)}" width="${n1(W)}" height="${n1(Hh)}" aria-hidden="true">${lv === "oth" ? `<path class="hr-o" d="${path(m.top)}"/>` : `<path class="hr-s" d="${path(m.side)}"/><path class="hr-f" d="${path(m.front)}"/><path d="${path(m.front)}" fill="url(#hrFr)"/><path class="hr-t" d="${path(m.top)}"/><path d="${path(m.top)}" fill="url(#hrLt)"/><path class="hr-e" d="${path([m.top[3], m.top[2]], false)}"/><path class="hr-m" d="${path(mark, false)}"/><path class="hr-n" d="${path(inn)}"/>`}</svg>`;
     let bdg = ""; const body = html.replace(/<b class="ccbdg[^>]*>.*?<\/b>/, s => { bdg = s.replace("<b ", `<b style="left:${n1(m.top[1][0] - (tw < 90 ? 6 : 11))}px;top:${n1(m.top[1][1] + (tw < 66 ? -5 : tw < 90 ? 1 : 12))}px" `); return ""; });
     // 상태 글자는 자르지 않는다: 칸 크기에 맞는 첫 방법을 고른다 — 한 줄 → 띄어쓰기에서 두 줄 → 호수를 줄이고 두 줄 → 한 줄로 줄임(최소 10px). 폭은 한글 .9 · 그 밖 .55로 어림
     const st = ((html.match(/<span class="fpw2">([^<]*)/) || ["", ""])[1]).trim(), wd = t => [...t].reduce((a, c) => a + (/[가-힣]/.test(c) ? .9 : c === " " ? .25 : .55), 0), ws = st.split(" "), one = Math.max(1, wd(st));
-    const two = Math.max(1, ws.length > 1 ? Math.min(...ws.slice(1).map((_, i) => Math.max(wd(ws.slice(0, i + 1).join(" ")), wd(ws.slice(i + 1).join(" "))))) : one), N = tw < 50 ? 13.5 : tw < 66 ? 15 : 17, big = f => Math.min(12, (tw - 5) / f), ok = (n, f, k) => f >= 10 && n * 1.1 + f * 1.15 * k <= th - 1;
-    const [fn, fs, lines] = [[N, big(one), 1, 11], [N, big(two), 2, 10.5], [14, big(two), 2, 10.5], [14, Math.min(big(two), 10.5), 2, 10], [14, big(one), 1, 10]].find(([n, f, k, lo]) => f >= lo && ok(n, f, k)) || [13, 10, ok(13, 10, 2) ? 2 : 1], tight = lines === 1 && one * fs > tw - 5;   // tight = 아주 짧은 방(16 · 17호)의 긴 글자: 가운뎃점 띄어쓰기를 빼고 글자 사이를 조금 좁힘
-    return body.replace(/^<(\w+) ([^>]*)>([\s\S]*)<\/\1>$/, (_, tag, at, inner) => `<${tag} ${at.replace(/class="/, `data-hk="1" class="hr v-${lv} l${lines}${tw < 66 ? " nar" : ""}${tight ? " tight" : ""} `).replace(/style="[^"]*"/, `style="left:${n1(l)}px;top:${n1(t)}px;width:${n1(W)}px;height:${n1(Hh)}px"`)}>${svg}<span class="hrl" style="left:${n1(c[0] - l)}px;top:${n1(c[1] - t)}px;width:${n1(tw - 1)}px;--fs:${n1(fs)}px;--fn:${n1(fn)}px">${tight ? inner.replace(" · ", "·") : inner}</span>${bdg}</${tag}>`);
+    const two = Math.max(1, ws.length > 1 ? Math.min(...ws.slice(1).map((_, i) => Math.max(wd(ws.slice(0, i + 1).join(" ")), wd(ws.slice(i + 1).join(" "))))) : one), N = tw < 42 ? 12.5 : lo ? 13 : tw < 50 ? 13.5 : tw < 66 ? 15 : 17, n2 = Math.min(N, 14), big = f => Math.min(12, (tw - 5) / f), ok = (n, f, k) => f >= 10 && n * 1.1 + f * 1.15 * k <= th - 1;
+    const [fn, fs, lines] = [[N, big(one), 1, 11], [N, big(two), 2, 10.5], [n2, big(two), 2, 10.5], [n2, Math.min(big(two), 10.5), 2, 10], [n2, big(one), 1, 10]].find(([n, f, k, lo]) => f >= lo && ok(n, f, k)) || [13, 10, ok(13, 10, 2) ? 2 : 1], tight = lines === 1 && one * fs > tw - 5;   // tight = 아주 짧은 방(16 · 17호)의 긴 글자: 가운뎃점 띄어쓰기를 빼고 글자 사이를 조금 좁힘
+    const Lh = fn * 1.1 + fs * 1.15 * lines, up = Math.max(0, Math.min((th - Lh) / 2, (Lh - th) / 2 + 8));   // 낮은 칸(창 높이가 낮을 때 16 · 17 · 18호): 상태 글자가 아래 색 줄과 겹치지 않게 그만큼 위로
+    return body.replace(/^<(\w+) ([^>]*)>([\s\S]*)<\/\1>$/, (_, tag, at, inner) => `<${tag} ${at.replace(/class="/, `data-hk="1" class="hr v-${lv} l${lines}${tw < 66 ? " nar" : ""}${tight ? " tight" : ""}${lo ? " lo" : ""} `).replace(/style="[^"]*"/, `style="left:${n1(l)}px;top:${n1(t)}px;width:${n1(W)}px;height:${n1(Hh)}px"`)}>${svg}<span class="hrl" style="left:${n1(c[0] - l)}px;top:${n1(c[1] - t - up)}px;width:${n1(tw - 1)}px;--fs:${n1(fs)}px;--fn:${n1(fn)}px">${tight ? inner.replace(" · ", "·") : inner}</span>${bdg}</${tag}>`);
   }
 
   // 방에 마우스를 올리거나 키보드로 고르면 뜨는 작은 카드(결정 493 = 가: 성함은 칸이 아니라 여기). 내용은 app.js가 준다(볼 사람 규칙 그대로)
@@ -129,7 +130,7 @@
     if (el._head !== D.head) { hd.innerHTML = el._head = D.head; }
     if (el._foot !== D.foot) { ft.innerHTML = el._foot = D.foot; }
     if (D.line) D.line(el.children[3]);   // 채팅 한 줄(web/chat.js)
-    const room = Math.max(400, Math.round(innerHeight - (scr.getBoundingClientRect().top + scrollY) - ft.offsetHeight - el.children[3].offsetHeight - 14)), W = Math.max(320, scr.clientWidth), key = [D.bn, D.f, D.keys.join(), D.ours.join(), D.lang, W, room].join("|");
+    const room = Math.max(260, Math.round(innerHeight - (scr.getBoundingClientRect().top + scrollY) - ft.offsetHeight - el.children[3].offsetHeight - 14)), W = Math.max(320, scr.clientWidth), key = [D.bn, D.f, D.keys.join(), D.ours.join(), D.lang, W, room].join("|");
     const keys = D.keys.slice().sort((a, b) => { const p = g.rooms[a], q = g.rooms[b], c = k => Math.abs(k.x + k.w / 2 - g.w / 2) / 1e4; return p.y + p.h - c(p) - (q.y + q.h - c(q)); });   // 뒤 → 앞
     if (el._key !== key) {
       const V = el._V = proj(g, outs, W, room, [34, 26, 20, 26], Math.min(...keys.map(k => g.rooms[k].w))), B = base(V, g, outs, D.ours), at = `viewBox="0 0 ${V.w} ${V.h}" width="${V.w}" height="${V.h}" aria-hidden="true"`;

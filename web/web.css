@@ -2711,6 +2711,21 @@ ol.rsl{list-style:none;margin:6px 0;padding:0}
   .arrcard .arr-r:has([data-wk="move"]){grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"no nm rd" "mt mt mt" "w w w" "act act act" "tag tag tag"}
   .arrcard .arr-r:has([data-wk="move"]) .arr-act{justify-content:stretch;margin-top:4px;flex-wrap:nowrap}.arrcard .arr-r:has([data-wk="move"]) .arr-act .btn{flex:1;min-height:44px}.arrcard .arr-r:has([data-wk="move"]) .arr-act .btn.main{flex:1.4}
 }
+/* 2026-12-27 급한 고침: PC도 채팅 칸은 300~440px라 단추 3개(방 바꾸기 · 노쇼 · 입실)가 성함을 한 글자씩 세로로 밀어냈다 → 창 폭이 아니라 카드 너비로 정한다.
+   520px보다 좁으면 윗줄 = 호수 · 성함 · 상태, 단추 = 아랫줄(휴대폰과 같은 모양). 넓은 칸은 그대로 */
+.arrcard{container:arr/inline-size}
+@container arr (max-width:520px){
+  .arrcard .arr-r:has(.btn){grid-template-columns:auto minmax(84px,1fr) fit-content(48%);grid-template-areas:"no nm rd" "mt mt mt" "w w w" "act act act" "tag tag tag"}
+  .arrcard .arr-r:has(.btn) .arr-rd{text-align:right}
+  .arrcard .arr-r:has(.btn) .arr-act{justify-content:stretch;margin-top:4px;flex-wrap:wrap}
+  .arrcard .arr-r:has(.btn) .arr-act .btn{flex:1 0 auto;min-width:0;padding-inline:8px;white-space:nowrap}.arrcard .arr-r:has(.btn) .arr-act .btn.main{flex:1.4 0 auto}
+  .arrcard .arr-r:has(.btn) .arr-act>span{flex:1 1 auto}
+  .arrcard .arr-r.has .arr-tag{grid-area:tag}
+}
+@container arr (max-width:384px){   /* 더 좁으면(창 1240~1440의 새 배치 · 휴대폰) 상태를 둘째 줄로 — 첫 줄은 호수와 성함만 */
+  .arrcard .arr-r:has(.btn){grid-template-columns:max-content minmax(0,1fr) auto;grid-template-areas:"no nm nm" "mt mt rd" "w w w" "act act act" "tag tag tag"}
+  .arrcard .arr-r .arr-no{white-space:nowrap}   /* 영어 "New wing 1001"이 세 줄로 접히지 않게 */
+}
 dialog#wkDlg{border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);padding:18px;width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 32px);box-sizing:border-box;overflow:auto;box-shadow:var(--shadow-float)}
 dialog#wkDlg::backdrop{background:var(--scrim,rgb(0 0 0/.5))}
 #wkDlg h3{margin:0 0 2px;font-size:19px}#wkDlg .sub{margin:0 0 8px;font-size:13px}

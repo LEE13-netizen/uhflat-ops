@@ -38,9 +38,9 @@ Tap [Record cleaning ▶]. You will see how many pieces this room needs. If you 
 Tap [Put in a different number]. Use − and + only for the items that were different. Leave the rest.
 
 ## You finished cleaning |insp
-Tap [✔ Done]. For a stay-over room, that is all.
-For a check-out room, check the list next. Tap [O] if it is good, or [X] if there is a problem. If you tap [X] for something broken, maintenance gets an alert at once. When everything is checked, tap [✔ Check done · wait for inspection].
-Note: Was the room extremely dirty? Tick "Dirty room" before you tap [✔ Done].
+Always tap [✔ Done]. It is your proof if a guest says the room was not cleaned. The Google sheet does not count. A stay-over room ends here.
+For a check-out room, check the list next. Tap [O] if it is good, or [X] if there is a problem. [X] on something broken alerts maintenance at once. Then tap [✔ Check done · wait for inspection].
+Note: Very dirty room? Tick "Dirty room" first.
 
 ## It says "To inspect" |waitinsp
 Your part is finished. A supervisor or houseman will check the room. Go to your next room.
@@ -62,7 +62,7 @@ Open [Problem] and choose the room. Write what it is in the memo, for example "b
 Note: Do not take photos of guests' faces, ID cards or bank cards.
 
 ## You need help |help
-Tap [Help] at the bottom, then a picture. Your supervisor gets an alert. If you need to explain more, write in "Command center".
+Tap [Help] at the bottom, then a picture. Your supervisor gets an alert. To say more, write it in "Command center" with the room number.
 
 ## Danger |sos|urgent
 Call 119 and phone first. If someone is hurt or trapped, or you see fire or smoke or smell gas, open "Command center", tap [Emergency] and choose one of the two. Everyone is alerted. Then write the room number.

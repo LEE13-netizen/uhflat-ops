@@ -7935,6 +7935,7 @@
     const canEdit = d => st.role === d && !demo;
     if (!$("dlg").open) st.rhRoom = null;   // 객실 창을 새로 열면 객실 이력의 거르기 · 더 보기는 처음으로
     const pl = !demo && pastLock();   // [web] 2026-12-09 결정 96: 이틀 전 날짜에서 연 방 창 = 그날 기록 단추(연박 확정 · 청소 단계 · 요청 · VIP · 고정 규칙 · 예약 추가) 없음
+    const phBack = phHold(refresh);
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>
       ${demo ? `<p class="demo">예시 객실입니다. 실제 객실을 등록하면 이 자리에 그 객실 정보가 나옵니다.</p>` : ""}
       <h3>${multiB() ? esc(r.building) + " " : ""}${esc(r.no)}호 <span class="meta" style="font-weight:400">${esc(r.type || "")}${r.dong ? " · " + esc(r.dong) + "동" : ""}</span></h3>
@@ -7957,6 +7958,7 @@
       ${demo ? "" : rhFold(id)}
       ${""/* 2026-12-19 대표 결정 362 = 가: 「부서별 비고」 칸을 객실 창에서 뺌(입력 · 표시). 저장 칸(roomNotes) · 저장 함수 saveNote · 감사 기록은 지우지 않음(기록 보존) — 운영에 저장된 비고 0건(12/19 확인) */}
       ${""/* 2026-12-20 Ops 11기(대표 지시 "청소 요청 입력하기 폼 아래 전체 제거", 표 확인 뒤): 「인수인계 정리(최근 24시간)」 칸을 뺌 — 같은 업무 이력은 아래 「객실 이력」의 [업무] 거르기에 더 길게 있음 */}`;
+    phBack();
     keepF.forEach(f => { const n = $(f.id); if (n && n !== f && n.dataset.id === f.dataset.id && (n.dataset.ci || "") === (f.dataset.ci || "")) n.replaceWith(f); });
     if (keepFoc && keepFoc.isConnected) { try { keepFoc.focus({ preventScroll: true }); if (keepSel) keepFoc.setSelectionRange(keepSel[0], keepSel[1]); } catch (e) {} }
     if (keepLt.length) {
@@ -10485,11 +10487,13 @@
     if (!phCan(e)) return `<div class="phv"><span>📷 사진 1장 · 올린 사람 · 시설 · 부서장급만 볼 수 있습니다</span> <span class="w">${who}</span></div>`;
     return `<div class="phv"><button type="button" class="btn sm" data-phview="${esc(t.id)}">📷 사진 보기</button> <span class="w">${who}</span>${phOwner() ? ` <button type="button" class="lnk" data-phdel="${esc(t.id)}">사진 지우기</button>` : ""}<div class="phimg" id="phImg-${esc(t.id)}"></div></div>`;
   }
+  // 열어 둔 사진은 창을 다시 그려도(다른 직원의 일 · 연동 줄이 바뀜) 그대로: 다시 그리기 전에 떼어 두었다가 같은 자리에 붙인다. 그 자리가 없어졌으면(지워짐 · 1년) 붙이지 않는다
+  const phHold = on => { const L = on ? [...$("dlgBody").querySelectorAll(".phimg[id]")].filter(x => x.firstElementChild).map(x => [x.id, [...x.childNodes]]) : []; return () => L.forEach(([id, n]) => { const x = $(id); if (x) x.replaceChildren(...n); }); };
   async function phView(id, b) {
     const box = $("phImg-" + id); if (b) b.disabled = true;
     try {
       const blob = await phGet(id), u = URL.createObjectURL(blob);
-      if (box) { box.innerHTML = `<img src="${u}" alt="사진">`; }
+      if (box) { const x = $("phImg-" + id); if (x) x.innerHTML = `<img src="${u}" alt="사진">`; }
       else { const K = phKey(id), t = K.k === "l" || K.k === "d" ? null : K.k === "t" ? st.tasks.find(x => x.id === K.id.replace(/-\d$/, "")) : fmT(id), L = K.k === "l" ? st.lost.find(x => x.id === K.id) : null;
         const D = K.k === "d" && st.lg ? (st.lg.rows || []).find(x => String(x.id) === K.id) : null, LL = OPS.LinenLedger;
         const ttl = D && LL ? `<p class="fsttl">${D.room ? `<b data-noi18n>${esc(D.room)}</b> ` : ""}<span>${LL.FN[LL.flowOf(D)]}</span> <span>${esc(LL.itemName(D.item))}</span> <b data-noi18n>${D.qty}</b><span>장</span></p>` : t ? `<p class="fsttl">${t.room ? `<b data-noi18n>${esc(t.room)}</b> ` : ""}<span data-noi18n>${esc(t.title)}</span></p>` : L ? `<p class="fsttl"><b data-noi18n>${esc(L.no)}</b> <span>분실물</span> <span data-noi18n>${esc(L.item)}</span></p>` : "";
@@ -11052,6 +11056,7 @@
     const fin = t.status === "진행 중" && acts.some(a => a.to === "완료 대기" || a.to === "완료"), phIn = (fin || fo) && phDoneN(id) < PHW_MAX;
     if (!refresh) phClear();
     if (Core.needsAck(t, st.role)) Core.ack(t, actor()).catch(() => {});
+    const phBack = phHold(refresh);
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>${st.backRoom ? `<button type="button" class="lnk" id="backRoom">← 객실로</button>` : st.backGw ? `<button type="button" class="lnk" id="backGw">← 손님 정보로</button>` : ""}
       <h3><span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${t.room ? (bTag(t) ? esc(bTag(t)) + " " : "") + esc(t.room) + " · " : ""}${esc(t.title)}</h3>
       <div class="meta">${esc(OPS.kindName(t.kind))}${t.category ? " · " + esc(t.category) : ""} · ${route(t)} · ${fmPlanSt(t) ? fmPlanSt(t) + (t.status === "보류" ? holdMeta(t) : "") : `<b>${esc(t.status)}</b>`}${foChip(t)} · 등록 ${esc(whoLine({ uid: t.createdUid, by: t.createdBy, role: t.createdRole || t.fromDept, at: t.createdAt }))}${t.doneAt ? " · 완료 " + esc(hm(t.doneAt)) : ""}${readChip(t, st.events) ? " · " + readChip(t, st.events) : ""}</div>
@@ -11061,6 +11066,7 @@
       ${fo ? `<p class="sub hint fohint">${esc(OPS.deptName(t.toDept))}${iGa(OPS.deptName(t.toDept))} 없는 시간에 프론트가 직접 해결했을 때만 누릅니다. 누르면 이 업무가 끝나고 ${esc(OPS.deptName(t.toDept))} 화면에 「프론트 처리」로 남습니다.</p>` : ""}
       <form class="cmt" id="cmtForm"><input id="cmtText" placeholder="댓글·조치 내용" maxlength="1000" aria-label="댓글"><button class="btn" type="submit">남기기</button></form>
       <ol class="tl">${ev.map(e => `<li><b>${esc(e.action)}</b>${e.field ? ` ${esc(e.field)}: ${esc(e.from)} → ${esc(e.to)}` : e.to && e.action !== "댓글" ? ` <span class="w">${esc(e.from ? e.from + " → " : "")}${esc(e.to)}</span>` : ""}${e.note ? `<br>${esc(e.note)}` : ""}<br><span class="w">${esc(whoLine(e))}</span></li>`).join("")}</ol>`;
+    phBack();
     if (prevCmt) $("cmtText").value = prevCmt;
     if (phIn) phPickShow();
     mineSlot($("dlgBody"), { doc_id: t.id }, "이 업무 — 최근 내 기록");   // [web] 2026-12-08 (0039 · 0047)

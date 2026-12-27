@@ -156,6 +156,10 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   await page.locator('#dlg .phv [data-phview]').click().catch(() => {}); await page.waitForTimeout(900);
   const hdImg = await page.evaluate(() => { const i = document.querySelector('#dlg .phimg img'); return i ? i.naturalWidth : 0; });
   rec('⑦-4 부서장: 업무 창에 [📷 사진 보기] + 올린 사람 → 누르면 그 자리에 사진', !!hdV && hdV.btn && /박하나/.test(hdV.t) && hdImg === 1280, `${JSON.stringify(hdV)} · 그림 ${hdImg}px`);
+  // 2026-12-27: 사진을 연 채로 화면이 다시 그려져도(다른 직원의 일 · 예약표 연결 줄) 사진이 사라지지 않는다. 받는 중에 다시 그려져도 새 자리에 들어간다
+  const redraw = async () => { await paint(page); await page.waitForTimeout(400); return page.evaluate(() => { const i = document.querySelector('#dlg .phimg img'); return i ? i.naturalWidth : 0; }); };
+  const hdKeep = await redraw();
+  rec('⑦-4c 사진을 연 채로 화면을 다시 그려도 사진이 그대로', hdKeep === 1280, `그림 ${hdKeep}px`);
   await noDlg(page);
   // 91일 지남(옛 기준 90일을 넘김): 아직 볼 수 있어야 한다(2026-12-08 결정 84 — 1년)
   const setAt = (id, days) => page.evaluate(async ([id, days]) => { const k = 'opsFrame:v1:taskEvents', all = JSON.parse(localStorage.getItem(k) || '{}'); const e = Object.entries(all).find(([, v]) => v.action === '사진 첨부' && v.taskId === id); window.__guardRole = 'MG'; await window.OPS.Store.update('taskEvents', e[0], { at: Date.now() - days * 864e5 }); window.__guardRole = ''; }, [id, days]);

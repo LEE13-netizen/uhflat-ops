@@ -19,7 +19,7 @@ async function maid(b, o) {
 const st = P => P.evaluate(() => { const t = e => (e ? e.innerText : '').replace(/\s+/g, ' ').trim(); return { ids: [...document.querySelectorAll('#fsView .fsrow')].map(e => e.dataset.fsrow), ne: [...document.querySelectorAll('#fsView .fsrow.ne')].map(e => e.dataset.fsrow), sum: t(document.querySelector('.fssum')), head: t(document.querySelector('.fsneh')), over: document.documentElement.scrollWidth - innerWidth, low: [...document.querySelectorAll('#fsView .fsrow button')].filter(b => { const h = b.getBoundingClientRect().height; return h && h < 44; }).map(b => t(b)), text: t(document.getElementById('fsView')) }; });
 const card = (P, id) => P.evaluate(id => (document.querySelector(`#fsView [data-fsrow="${id}"]`) || {}).innerText.replace(/\s+/g, ' '), id), doc = (P, id) => P.evaluate(([D, id]) => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc')) || {})[D + '__' + id], [D, id]);
 const no = async (P, id, why) => { await P.locator(`[data-neask="${id}"]`).click(); await P.waitForTimeout(150); await P.locator(`[data-svc="noent"][data-id="${id}"][data-why="${why}"]`).click(); await P.waitForTimeout(500); };
-const shot = async (P, n) => { if (SHOT) await P.locator('#fsView').screenshot({ path: `${SHOT}/ne-${n}.png` }); };
+const shot = async (P, n) => { if (SHOT) { await P.waitForTimeout(3500); await P.evaluate(() => scrollTo(0, document.getElementById('fsView').getBoundingClientRect().top + scrollY)); await P.waitForTimeout(200); await P.screenshot({ path: `${SHOT}/ne-${n}.png` }); }; };
 const jobs = {
   async ko(b) {
     const { page: P, log, ctx } = await maid(b); let s = await st(P); await shot(P, '1-ko');

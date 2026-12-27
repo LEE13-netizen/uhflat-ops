@@ -21,7 +21,7 @@ function world(o) {
       if (/drive\/v3\/files\?/.test(url)) return res(200, { files: /PAPA/.test(du) ? o.found || [{ id: 'PF', name: 'PAPA 밴 수요조사', parents: [] }] : [] });
       if (/spreadsheets\/PF\/values:batchGet/.test(url)) return res(200, { valueRanges: [...du.matchAll(/ranges='픽업\/샌딩'!([A-Z])1:([A-Z])/g)].map(m => { const v = W.rows.map(r => r.slice(col(m[1]), col(m[2]) + 1)); while (v.length && !v[v.length - 1].length) v.pop(); return { values: v }; }) });
       return res(200, {}); } } };
-  Object.assign(W, new Function(...Object.keys(env), src + '\nreturn { sync, papaTick_, papaDry, papaOn, papaOff, papaTo_, status, use24_, PAPA_HEAD, PAPA_RANGES };')(...Object.values(env)));
+  Object.assign(W, new Function(...Object.keys(env), src + '\nreturn { sync, papaTick_, papaDry, papaTestOnce, papaOn, papaOff, papaTo_, status, use24_, PAPA_HEAD, PAPA_RANGES };')(...Object.values(env)));
   W.tick = min => { if (min) W.now += min * 6e4; W.ops.length = 0; W.google.length = 0; W.papaTick_(0); return W; };
   return W;
 }
@@ -45,13 +45,14 @@ W = world({ on: '' }); W.tick(); ok(!W.ops.length && !W.google.length && !W.papa
 W = world({ deny: 403 }); W.tick(); ok(steps(W) === 'prod:fail(gperm)', '보기 권한이 없으면 까닭을 알림'); W.tick(5); ok(!W.ops.length, '실패 뒤 15분은 기다림');
 W = world({ deny: 503 }); W.tick(); ok(steps(W) === 'prod:fail(gapi)', '구글 오류도 알림');
 W = world({ server: (b, res) => res(500, {}) }); W.tick(); ok(!JSON.parse(W.props.PAPA_DONE || '{}').prod, '서버가 못 받으면 "보냄"으로 적지 않음'); W.o.server = null; W.tick(16); ok(steps(W) === 'prod:put', '다음에 다시 보냄');
-W = world(); W.props.USE24_papa = JSON.stringify({ [Math.floor(W.now / 36e5)]: 3.1 * 6e4 }); W.tick(); ok(steps(W) === 'prod:fail(budget)' && !W.google.length, '하루 3분을 넘기면 쉬고 까닭만');
+W = world(); W.props.USE24_papa = JSON.stringify({ [Math.floor(W.now / 36e5)]: 3.1 * 6e4 }); W.tick(); ok(steps(W) === 'prod:fail(budget)' && !W.google.length, '하루 3분을 넘기면 쉬고 까닭만'); W = world(); W.props.PAPA_OK = String(W.now - 36e5); W.props.USE24_resv = JSON.stringify({ [Math.floor(W.now / 36e5)]: 83.2 * 6e4 }); W.tick(); ok(!W.ops.length && !W.google.length && /한도/.test(W.props.PAPA_LAST), '한도 1분 앞(예약표가 느려지기 시작하는 때)부터 PAPA가 먼저 쉼 · 방금 읽었으면 화면에 멈춤으로 알리지 않음', [steps(W), W.props.PAPA_LAST]);
 W = world(); W.props.USE24_resv = JSON.stringify({ [Math.floor(W.now / 36e5)]: 84 * 6e4 }); W.tick(); ok(steps(W) === 'prod:fail(budget)' && !W.google.length, '전체 한도에 닿으면 쉼');
 W = world(); W.sync(); ok(steps(W) === 'prod:put' && W.use24_('papa') > 0 && /prod:nochange/.test(W.props.LAST), '5분 실행: 청소표가 끝난 뒤 이어서 · 시간은 따로 셈', [steps(W), W.props.LAST]);
 W = world({ server: () => { throw new Error('x'); } }); W.sync(); ok(/prod:nochange/.test(W.props.LAST) && /오류/.test(W.props.PAPA_LAST), 'PAPA 오류는 청소표에 영향 없음', [W.props.LAST, W.props.PAPA_LAST]);
 W = world({ clean: 1 }); let threw = 0; try { W.sync(); } catch (e) { threw = 1; } ok(threw && steps(W) === 'prod:put', '청소표가 실패해도 PAPA는 돌고, 청소표 실패는 그대로 드러남');
 W = world({ on: '' }); delete W.props.PAPA_FILE; W.papaOn(); ok(!W.papaTo_().length, '파일을 찾기 전에는 켜지지 않음'); W.papaDry(); ok(/전체 3줄 중 서초 2줄/.test(W.log.join()) && W.props.PAPA_FILE === 'PF' && !W.ops.length, 'papaDry: 이름으로 찾음 · 건수만 · 보내지 않음', W.log); W.papaOn(); W.status(); ok(/PAPA\(prod\)/.test(W.log.join()), 'papaOn · status 한 줄');
 W.papaOff(); W.tick(); ok(!W.ops.length, 'papaOff');
+W.log.length = 0; W.papaTestOnce(); ok(steps(W) === 'staging:put' && W.ops[0].rows.every(r => /^시험\d+$/.test(r[1]) && r[9] === '' && r[15] === '') && !/가짜|0109999|77000/.test(JSON.stringify(W.ops)) && /받음/.test(W.log.join()) && !W.papaTo_().length, 'papaTestOnce: 시험 DB로만 1번 · 성함 · 연락처 · 금액은 가림 · 건수만 적음 · 켜지지 않음', [W.ops, W.log]);
 const L = W.log.join(); ok(!/가짜|0109999|77000|1203|PF/.test(L), '기록에 값 · 파일 번호 없음', L);
 W = world({ on: '', found: [{ id: 'A' }, { id: 'B' }] }); delete W.props.PAPA_FILE; W.papaDry(); ok(/2개 찾음/.test(W.log.join()) && !W.props.PAPA_FILE, '같은 이름이 둘이면 고르지 않음');
 console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

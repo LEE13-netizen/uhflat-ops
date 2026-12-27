@@ -29,15 +29,15 @@ function sim(o) {
   const csLeft = { '2026-12': 26, '2026-11': 30, '2026-10': 31, '2026-09': 30 };
   G.csMonth_ = (ym, tg, s, left) => { t(2000); if (!csLeft[ym]) { t(C.csOne); return { done: true, note: '' }; } while (csLeft[ym] && left()) { csLeft[ym]--; t(C.csDay); } return { done: !csLeft[ym], note: '' }; };
   const run = (at, k, f) => { W.now = at; const a = W.now; f(); if (W.now > a) runs.push([a, W.now - a, k]); if (W.now - a > 6 * MIN) ok(false, '한 실행 6분 안', [k, W.now - a]); };
-  const end = K(o.to), ev = [];
+  let rest = 0; const end = K(o.to), ev = [];
   for (let x = K(o.from); x < end; x += 5 * MIN) { const h = new Date(x + 9 * HR).getUTCHours(), m = new Date(x).getUTCMinutes(); ev.push([x + 200e3, 'resv']); if (h >= 9 && h < 11 || h >= 7 && h < 22 && m === 0) ev.push([x + 50e3, 'clean']); if (h === 0 && m <= 10) ev.push([x + 50e3, 'clean']); if (m === 15) ev.push([x + 180e3, 'settle']); if (o.papa && h >= 7 && m === 5) ev.push([x + 60e3, 'papa']); }
   (o.press || []).forEach(p => ev.push([K(p[0]), p[1]]));
-  ev.sort((a, b) => a[0] - b[0]).forEach(([x, k]) => run(x, k, () => { if (k === 'resv') { const before = props.RESV_LAST; G.syncResv(); } else if (k === 'clean') { t(C.clean); G.useAdd_('clean', C.clean); } else if (k === 'papa') { t(o.papa); G.useAdd_('papa', o.papa); } else if (k === 'settle') G.syncSettle(); else G[k](); }));
+  ev.sort((a, b) => a[0] - b[0]).forEach(([x, k]) => run(x, k, () => { if (k === 'resv') { const before = props.RESV_LAST; G.syncResv(); } else if (k === 'clean') { t(C.clean); G.useAdd_('clean', C.clean); } else if (k === 'papa') { if (G.use24_() >= 83) { rest++; return; } t(o.papa); G.useAdd_('papa', o.papa); } else if (k === 'settle') G.syncSettle(); else G[k](); }));
   const all = (o.past || []).concat(runs), worst = [0, 0]; for (const [a] of runs) { const z = all.reduce((s, [b, ms]) => s + (b > a - 24 * HR && b <= a ? ms : 0), 0) / MIN; if (z > worst[0]) { worst[0] = z; worst[1] = a; } }
   const kh = x => new Date(x + 9 * HR).getUTCHours(), kd = x => new Date(x + 9 * HR).toISOString().slice(0, 10), days = [...new Set(runs.map(r => kd(r[0])))];
   const gaps = (f, d) => { const g = []; for (let i = 1; i < reads.length; i++) if (f(kh(reads[i - 1])) && f(kh(reads[i])) && kd(reads[i]) === kd(reads[i - 1]) && (!d || kd(reads[i]) === d)) g.push((reads[i] - reads[i - 1]) / MIN); return g; }, avg = g => Math.round(g.reduce((a, b) => a + b, 0) / (g.length || 1) * 10) / 10, dayH = h => h >= 7;
   const table = days.map(d => ({ d, 합: Math.round(runs.filter(r => kd(r[0]) === d).reduce((s, r) => s + r[1], 0) / MIN), 낮간격: avg(gaps(dayH, d)), 최대: Math.round(Math.max(0, ...gaps(dayH, d))), 정산: settles.filter(x => kd(x) === d).length }));
-  return { worst: Math.round(worst[0] * 10) / 10, at: new Date(worst[1] + 9 * HR).toISOString().slice(5, 16), table, day: avg(gaps(dayH)), night: avg(gaps(h => h < 6)), max: Math.round(Math.max(0, ...gaps(() => true)) * 10) / 10, over20: gaps(dayH).filter(g => g > 21).length, nGap: gaps(dayH).length, settles, skips, props, G, W, runs, csLeft };
+  return { worst: Math.round(worst[0] * 10) / 10, at: new Date(worst[1] + 9 * HR).toISOString().slice(5, 16), table, day: avg(gaps(dayH)), night: avg(gaps(h => h < 6)), max: Math.round(Math.max(0, ...gaps(() => true)) * 10) / 10, over20: gaps(dayH).filter(g => g > 21).length, nGap: gaps(dayH).length, settles, skips, rest, papaRuns: runs.filter(r => r[2] === 'papa').length, props, G, W, runs, csLeft };
 }
 // 붙여 넣기 전 24시간: 12/24 운영과 같게(예약표 76분 · 청소표 6분 = 하루 82~83분)를 시간마다 고르게
 const past = at => { const a = []; for (let i = 24; i > 0; i--) a.push([K(at) - i * HR, 82 / 24 * MIN, 'past']); return a; };
@@ -54,6 +54,10 @@ ok(r.table.every(x => x.낮간격 <= DAY_WAS), `낮 예약표 간격: 전 평균
 // PAPA(결정 545)를 켜면: 한 번 8초 × 하루 17번(약 2.3분)으로 어림 — 실제 초는 papaDry로 잰 뒤 고친다
 const pp = sim(Object.assign({}, base, { papa: 8000, props: Object.assign({ PAPA_TARGETS: 'prod' }, props) })); show('PAPA 켬', pp);
 ok(pp.worst <= 84.5 && !pp.skips.length && pp.table.slice(1, -1).every(x => x.정산 === 6 && x.낮간격 <= DAY_WAS), 'PAPA를 켜도 24시간 84.5분 이하 · 정산 6번 · 낮 예약표 간격 그대로 18분 이하', [pp.worst, pp.table]);
+console.log(`       PAPA 읽음 ${pp.papaRuns}번 · 한도 때문에 쉼 ${pp.rest}번`);
+// 실제로 두 배(16초) 걸려도: 예약표 간격 · 정산은 그대로이고 PAPA가 쉰다
+const p2 = sim(Object.assign({}, base, { papa: 16000, props: Object.assign({ PAPA_TARGETS: 'prod' }, props) })); show('PAPA 한 번 16초', p2); console.log(`       PAPA 읽음 ${p2.papaRuns}번 · 한도 때문에 쉼 ${p2.rest}번`);
+ok(p2.worst <= 85 && !p2.skips.length && p2.table.slice(1, -1).every(x => x.정산 === 6 && x.낮간격 <= DAY_WAS), 'PAPA가 두 배 걸려도 예약표 낮 간격 · 정산은 그대로(한도가 차면 PAPA가 쉼)', [p2.worst, p2.table]);
 // 읽기가 1.3배 느려져도(새해 파일 등) 한도는 지키고, 예약표가 느려질 뿐 멈춤(30분)으로 보이지 않는다
 const s = sim(Object.assign({}, base, { cost: { read: 50000 }, props: Object.assign({}, props) })); show('읽기 1.3배', s);
 ok(s.worst <= 87 && s.max <= 30.5 && s.table.slice(1, -1).every(x => x.정산 >= 5), '읽기가 갑자기 1.3배 느려져도 87분 이하 · 가장 긴 간격 30분 이하 · 정산 5번 이상', [s.worst, s.max]);

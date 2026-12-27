@@ -30,6 +30,7 @@ for f in $FILES; do
     na/*|js/naudit.js) addglob 'ui-na.*' ui-night ui-nlog; add base;;
     web/hk-linen.js|web/linen-ledger.js|web/laundry.js) addglob 'ui-linen.*' ui-laundry ui-settle-hk ui-hk-stock-width;;
     web/hk-insp.js) addglob 'ui-insp.*' ui-vip; add base;;
+    web/avail.js|web/avail.css) add ui-avail ui-center ui-chat ui-work base;;
     web/csv.js|web/csv-sets.js) add ui-csv-sets ui-linen-csv;;
     js/guest.js) addglob 'ui-guest.*' 'ui-stay.*' ui-resvsync ui-board-ci;;
     js/tpl.js) addglob 'ui-tpl.*';;
@@ -41,7 +42,8 @@ for f in $FILES; do
     web/mine.js) add ui-mine ui-hvmine;;
     web/staff.js) add ui-grade ui-mgr ui-auditlog;;
     web/icons.js|web/web.css|web/tokens.css|web/ui-v2.css|web/ui-a.css|web/ui-b.css|web/ui-c.css|web/header.js) add ui-color ui-d-contrast ui-floorplan ui-roomdlg-v3 ui-title ui-ver ui-board-fit ui-brand;;
-    web/center-hero.js|web/center-hero.css) add ui-hero ui-hero-all ui-center ui-center-one ui-board-align ui-slim;;
+    web/center-v8.css) add ui-map-color ui-center-one ui-center ui-board-align ui-hero-all;;
+    web/center-hero.js|web/center-hero.css) add ui-map-color ui-hero ui-hero-all ui-center ui-center-one ui-board-align ui-slim;;
     web/papa.js|web/papa.css) add ui-papa;;
     web/roommix.js|web/plan-seocho.js) addglob 'ui-board.*' ui-floorplan;;
     js/app.js|js/core.js|js/svc.js|js/desk.js|js/store.js|js/model.js|js/dash.js|js/layout.js|js/i18n.js|web/store-supabase.js|web/presence.js)

@@ -4,7 +4,7 @@
    → 장부에 있는데 대조하지 못한 예약(miss)과, 합계는 맞는데 날짜 · 달로 나뉘어 보이는 차이(items)를 따로 돌려준다 — 차이 풀이 · 상태가 쓴다. */
 (function (G) {
   "use strict";
-  const N = { split: "나눠 적음(월 경계 · 방 옮김, 합계는 맞음)", tol: "허용차 안 차이", frac: "원 아래 소수점(1박으로 나눈 금액)", other: "칸 색이 다른 예약", span: "달을 넘는 칸(밤으로 나눔)", place: "다른 날짜 · 다른 동 칸에 적힌 몫", miss: "예약표에 있는데 대조 못 함", range: "파일 기간 밖", prev: "지난달부터 묵은 예약(월 정산에서 확인)" };
+  const N = { split: "나눠 적음(월 경계 · 방 옮김, 합계는 맞음)", tol: "허용차 안 차이", frac: "원 아래 소수점(1박으로 나눈 금액)", other: "칸 색이 다른 예약", span: "달을 넘는 칸(밤으로 나눔)", place: "다른 날짜 · 다른 동 칸에 적힌 몫", miss: "예약표에 있는데 대조 못 함", range: "파일 기간 밖", prev: "지난달부터 묵은 예약(월 정산에서 확인)", edge: "예약표 자료 없는 달에 걸침" };
   const EPS = 0.005;   // 이보다 작은 것은 계산 찌꺼기(소수 여섯째 자리 반올림)
   const rooms = x => String(x == null ? "" : x).split(/\s*[·,]\s*/).filter(Boolean).map(r => String(Number(r) || r));
   const day = v => (typeof v === "string" ? v.slice(0, 10) : v && v.toISOString ? v.toISOString().slice(0, 10) : "");
@@ -25,13 +25,14 @@
     const inR = d => !o.rg || (d >= o.rg.from && d <= o.rg.to);
     B.forEach(b => b.rooms.forEach(r => at.set(r + "|" + b.ad, b)));
     o.recon.forEach(r => { if (num(r.sheetAmount) === null) return; const d = day(r.date), k = o.kindOf(r);
-      [d].concat(r.__dates || []).forEach(d => rooms(r.room).forEach(rm => { const b = at.get(rm + "|" + d); if (!b) return; if (!b.hit || b.hit === "skip") { b.hit = k; b.prv = !!r.__prev; } if (b.tok) tokHit.set(b.tok, b.hit); if (r.resNo && k !== "skip") { b.res = o.normKey(r.resNo); if (b.tok) tokRes.set(b.tok, b.res); const ec = r.status !== "취소건" && r.channel ? o.chKey(r.channel) : null; if (!b.ech || ec === b.ch) b.ech = ec; if (ec) { const E1 = b.echs || (b.echs = {}); E1[ec] = (E1[ec] || 0) + (num(r.sheetAmount) || 0); } } })); });   // __dates = 한 줄로 합친 다른 날짜 칸(settle/daily.js fixCells)
+      [d].concat(r.__dates || []).forEach(d => rooms(r.room).forEach(rm => { const b = at.get(rm + "|" + d); if (!b) return; if (!b.hit || b.hit === "skip") { b.hit = k; b.prv = !!r.__prev; b.edge = r.__edge || null; } if (b.tok) tokHit.set(b.tok, b.hit); if (r.resNo && k !== "skip") { b.res = o.normKey(r.resNo); if (b.tok) tokRes.set(b.tok, b.res); const ec = r.status !== "취소건" && r.channel ? o.chKey(r.channel) : null; if (!b.ech || ec === b.ch) b.ech = ec; if (ec) { const E1 = b.echs || (b.echs = {}); E1[ec] = (E1[ec] || 0) + (num(r.sheetAmount) || 0); } } })); });   // __dates = 한 줄로 합친 다른 날짜 칸(settle/daily.js fixCells)
     B.forEach(b => { if (!b.hit && b.tok && tokHit.has(b.tok)) { b.hit = tokHit.get(b.tok); if (!b.res) b.res = tokRes.get(b.tok); } });   // 같은 예약의 이어진 칸(2차 합산)
     B.forEach(b => { if (b.ech && L.isNoCh(b.ch)) b.ch = b.ech; });   // 장부가 채널을 못 읽은 칸만 엔진이 맞춘 플랫폼 줄로 옮긴다(합계는 그대로)
     B.forEach(b => { if (!b.hit && b.a && o.prev && b.ad.slice(8) === "01" && inR(b.ad) && files.has(b.ch) && o.prev(b)) { b.hit = "skip"; b.prv = true; b.nores = true; } });   // 번호 없는 칸도 지난달부터 묵은 예약이면 불일치 · 못 함이 아님
     const miss = B.filter(b => inR(b.ad) && b.a && !b.hit && files.has(b.ch) && !L.isNonPlat(b.ch) && !L.isNoCh(b.ch)).map(b => ({ d: b.ad, bld: b.bld, ch: b.ch, room: b.rooms[0], n: b.rooms.length, amt: b.a, why: b.tok ? "대조하지 못한 칸" : "예약표 메모에 예약번호가 없습니다 → 메모에 플랫폼 · 예약번호를 적으면 다음 반영 때 대조됩니다" }));
     const items = miss.map(m => ({ d: m.d, bld: m.bld, ch: m.ch, k: N.miss, v: m.amt }));
-    B.forEach(b => { if (b.hit === "skip" && b.a && inR(b.ad) && files.has(b.ch) && !L.isNoCh(b.ch)) items.push({ d: b.ad, bld: b.bld, ch: b.ch, k: b.prv ? N.prev : N.range, v: b.a }); });   // N8: 그 플랫폼 파일 기간 밖 — 월과 같은 말로 풀이
+    B.forEach(b => { if (b.hit === "skip" && b.a && !b.edge && inR(b.ad) && files.has(b.ch) && !L.isNoCh(b.ch)) items.push({ d: b.ad, bld: b.bld, ch: b.ch, k: b.prv ? N.prev : N.range, v: b.a }); });
+    o.recon.forEach(r => { if (!r.__edge) return; const s = num(r.sheetAmount) || 0, x = { bld: o.resBld ? o.resBld(r) : "", ch: (o.gapCh || o.chKey)(r.channel), k: N.edge }, d = day(r.date), p = r.__edge.ci === d ? r.__edge.p : 0; if (inR(d) && files.has(x.ch)) items.push(Object.assign({ d, v: s - p, p }, x)); });   // 자료 없는 달에 걸친 예약: 예약표 칸 · 파일 금액 모두 「대조 못 함」으로   // N8: 그 플랫폼 파일 기간 밖 — 월과 같은 말로 풀이
     const old = [];
     // 한 예약이 두 방이고 메모의 플랫폼이 서로 다르면 다른 플랫폼 줄로 나온 방의 금액만 옮긴다(예약 전체를 옮기면 두 번 뺀다)
     B.forEach(b => { if (b.hit !== "bad" || !b.echs || !inR(b.ad)) return; const ks = Object.keys(b.echs), all = !ks.includes(b.ch) && ks.length === 1;
@@ -58,7 +59,7 @@
   function merge(eng, led, miss, files, prv) {
     const out = {}, F = new Set(files || []), cell = (d, ch) => { const o = out[d] || (out[d] = {}); return o[ch] || (o[ch] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0, n_skip: 0, n_miss: 0, n_lack: 0 }); };
     Object.keys(led).forEach(d => Object.keys(led[d]).forEach(ch => { const e = cell(d, ch); e.sheet = led[d][ch].sheet; e.n_all = led[d][ch].n_all; if (led[d][ch].n_zero) e.n_zero = led[d][ch].n_zero; }));
-    Object.keys(eng).forEach(d => Object.keys(eng[d]).forEach(ch => { const x = eng[d][ch]; if (!x.platform && !x.n_bad && !x.n_ok && !x.n_skip && !x.n_prev && !((led[d] || {})[ch])) return; const e = cell(d, ch); e.platform = x.platform; e.n_ok = x.n_ok; e.n_bad = x.n_bad; e.n_skip = x.n_skip || 0; if (x.n_prev) e.n_prev = x.n_prev; if (x.n_nop) e.n_nop = x.n_nop; if (F.has(ch)) e.n_lack += e.n_skip + (x.n_prev || 0); }));
+    Object.keys(eng).forEach(d => Object.keys(eng[d]).forEach(ch => { const x = eng[d][ch]; if (!x.platform && !x.n_bad && !x.n_ok && !x.n_skip && !x.n_prev && !((led[d] || {})[ch])) return; const e = cell(d, ch); e.platform = x.platform; e.n_ok = x.n_ok; e.n_bad = x.n_bad; e.n_skip = x.n_skip || 0; if (x.n_prev) e.n_prev = x.n_prev; if (x.n_nop) e.n_nop = x.n_nop; if (x.n_edge) { e.n_edge = x.n_edge; e.edgeM = x.edgeM; } if (F.has(ch)) e.n_lack += e.n_skip + (x.n_prev || 0); }));
     miss.forEach(m => { const e = cell(m.d, m.ch); e.n_miss++; e.n_lack++; });
     (prv || []).forEach(m => { const e = cell(m.d, m.ch); e.n_prev = (e.n_prev || 0) + 1; e.n_lack++; });
     return out;

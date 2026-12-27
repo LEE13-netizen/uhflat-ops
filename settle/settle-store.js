@@ -73,7 +73,7 @@
       },
       // 특이사항 고치기(537): 읽은 판(version)이 지금 판일 때만. 0줄 = 그 사이 다른 직원이 고침(또는 권한 없음) → 덮어쓰지 않음
       async updateIssue(id, version, patch) {
-        const { data, error } = await T("settle_issues").update(patch).eq("id", id).eq("version", version).select("id, version, period, status");
+        const { data, error } = await T("settle_issues").update(patch).eq("id", id).eq("version", version).select("id, version, period, status, updated_at");
         if (error) throw korErr(error); if (!data || !data.length) { const e = new Error("먼저 고쳤습니다"); e.code = "40001"; throw korErr(e); } return data[0];
       },
       async listIssues(period) {
@@ -196,7 +196,7 @@
       async updateIssue(id, version, patch) {
         const d = load(), x = d.issues.find(i => i.id === id); if (!me.result || (x && x.kind === "month" && !me.detail)) deny("권한 없음");
         if (!x || x.version !== version) { const e = new Error("먼저 고쳤습니다"); e.code = "40001"; throw korErr(e); }
-        Object.assign(x, patch, { version: version + 1, updated_at: new Date().toISOString(), updated_by: "local" }); save(d); return { id, version: x.version, period: x.period, status: x.status };
+        Object.assign(x, patch, { version: version + 1, updated_at: new Date().toISOString(), updated_by: "local" }); save(d); return { id, version: x.version, period: x.period, status: x.status, updated_at: x.updated_at };
       },
       async listIssues(period) { return load().issues.filter(x => x.period === period); },
       async names() { return {}; },
@@ -259,7 +259,7 @@
       if (isLocalHost()) {
         // 시험판: 주소 ?grade=staff|detail|manage|legacy|hkhead|none 로 등급을 흉내(기본 = 프론트 일반, legacy = 프론트 공용 PIN 계정, hkhead = 키핑 부서장)
         const g = new URLSearchParams(location.search).get("grade") || "staff";
-        S.me = { name: "시험", branch: "SEOCHO", result: g !== "none" && g !== "hkhead", detail: g === "detail" || g === "manage", manage: g === "manage", legacy: g === "legacy", hkHead: g === "hkhead", grade: g };
+        S.me = { name: "시험", branch: "SEOCHO", result: g !== "none" && g !== "hkhead", detail: g === "detail" || g === "manage", manage: g === "manage", legacy: g === "legacy", head: g === "detail" || g === "manage", hkHead: g === "hkhead", grade: g };
         S.api = localApi(S.me);
         if (!S.me.result && !(HK_OPEN && S.me.hkHead)) { S.mode = "nologin"; block("권한 없음 — 정산 화면은 프론트 · 관리자만 씁니다"); return S; }
         S.mode = "local"; return S;
@@ -277,7 +277,7 @@
       const owner = p.role === "super_admin", code = p.departments && p.departments.code;
       const dept = ["FO", "HK", "FM"].includes(code) ? code : (code === "MG" && owner ? "MG" : "FO");
       const manage = owner || (code === "MG" && p.role !== "staff");
-      S.me = { name: p.name, uid: user.id, branch: p.branch_id, owner, result: owner || dept === "FO", manage, hkHead: dept === "HK" && p.role === "dept_admin",
+      S.me = { name: p.name, uid: user.id, branch: p.branch_id, owner, head: manage || (p.role === "dept_admin" && dept === "FO"), result: owner || dept === "FO", manage, hkHead: dept === "HK" && p.role === "dept_admin",
                detail: manage || (dept === "FO" && (p.role === "dept_admin" || (p.role === "staff" && p.lead === true))) };
     } else if (!p) {
       // 예전 공용 계정(프로필 없음): 로그인 정보의 부서 · 소유자 표시. 실제 허용은 서버가 정한다.

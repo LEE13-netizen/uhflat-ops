@@ -601,7 +601,7 @@ function ledUndo() {
 // ---- PAPA 밴 수요조사 → OPS(결정 545 · 548, docs/PAPA-연동-545-설계메모.md 5장). 이 시트는 다른 지점과 함께 쓰므로 읽기만 한다 ----
 //   읽는 칸 = 번호 ~ 금액(브랜드 D는 뺌) + 배차여부(V). 결제방식 · 결제 완료 여부 · 승인요청 · 예약 경로 · 비고는 읽지 않는다. 다른 지점 줄은 여기서 버린다.
 //   머리글이 하나라도 다르면 줄은 보내지 않고 "머리글 다름"만 알린다. 기록에는 건수 · 초만. 파일 번호는 속성 PAPA_FILE에만(papaDry가 이름으로 찾아 넣음)
-//   대표가 누르는 함수: papaDry(보내지 않고 건수만 · 처음 1번) · papaOn(운영으로 보내기 시작) · papaOff
+//   대표가 누르는 함수: papaDry(보내지 않고 건수만 · 처음 1번) · papaTestOnce(시험 DB로 1번, 성함 · 연락처 · 금액은 가려서) · papaOn(운영으로 보내기 시작) · papaOff
 var PAPA_NAME = 'PAPA 밴 수요조사', PAPA_TAB = "'픽업/샌딩'!", PAPA_RANGES = ['B1:C', 'E1:R', 'V1:V'], PAPA_MAX = 3;   // PAPA_MAX = 24시간에 이만큼(분) 쓰면 그날은 쉼
 var PAPA_HEAD = ['N', '탑승자명', '지점', '숙박호수', '종류', '공항', '승하차시간', '출/도', '항공편명', '연락처', '예약일시', '탑승일시', '리드타임', '탑승인원', '러기지수량', '금액', '배차여부'];   // papa-core.js HEAD와 같게(시험이 비교)
 function papaTo_() { return (P.getProperty('PAPA_TARGETS') || '').split(',').filter(function (k) { return PAPA_URLS[k]; }); }
@@ -622,7 +622,8 @@ function papaTick_(before) {
   if (!to.length || !id || h < NIGHT_END || now < +(P.getProperty('PAPA_NEXT') || 0) || before > 180e3) return;
   var secret = P.getProperty('SYNC_SECRET'), hour = (Math.floor(now / 36e5) + 1) * 36e5, say = '', good = false, sent = 0;
   var tell = function (list, body) { list.forEach(function (k) { try { var r = post_(PAPA_URLS[k], secret, body); if (r.status === 'ok' || r.status === 'nochange') sent++; else say += ' ' + k + ':' + (r.code || r.status); } catch (e) { say += ' ' + k + ':오류'; } }); };
-  if (use24_('papa') >= PAPA_MAX || use24_() >= CAP_MIN) { P.setProperty('PAPA_NEXT', String(hour)); tell(to, { step: 'fail', code: 'budget' }); useAdd_('papa', Date.now() - now); P.setProperty('PAPA_LAST', new Date().toISOString() + ' 건너뜀(한도)'); return; }
+  // 한도가 가까우면 예약표가 느려지는 때(CAP_MIN - 1)부터 PAPA가 먼저 쉰다. 까닭은 두 시간 넘게 못 읽었을 때만 화면에 알림(한 번 쉰 것은 멈춤이 아님)
+  if (use24_('papa') >= PAPA_MAX || use24_() >= CAP_MIN - 1) { P.setProperty('PAPA_NEXT', String(hour)); if (now - +(P.getProperty('PAPA_OK') || 0) > 2 * 36e5) tell(to, { step: 'fail', code: 'budget' }); useAdd_('papa', Date.now() - now); P.setProperty('PAPA_LAST', new Date().toISOString() + ' 건너뜀(한도)'); return; }
   P.setProperty('PAPA_NEXT', String(now + RETRY_MS));   // 끝까지 못 가면 15분 뒤 다시
   try {
     var done = {}; try { done = JSON.parse(P.getProperty('PAPA_DONE') || '{}') || {}; } catch (e) {}
@@ -635,7 +636,7 @@ function papaTick_(before) {
       tell(to.filter(function (k) { return need.indexOf(k) < 0; }), { step: 'same' }); P.setProperty('PAPA_DONE', JSON.stringify(done));
       good = sent === to.length; say = (need.length ? ' 서초 ' + S.rows.length + '줄 보냄' : ' 그대로') + say;
     }
-    if (good) P.setProperty('PAPA_NEXT', String(hour));
+    if (good) { P.setProperty('PAPA_NEXT', String(hour)); P.setProperty('PAPA_OK', String(now)); }
   } finally { var ms = Date.now() - now; useAdd_('papa', ms); P.setProperty('PAPA_LAST', new Date().toISOString() + ' ' + Math.round(ms / 1000) + '초 ·' + say); }
 }
 // 진단: 보내지 않고 권한 · 머리글 · 건수 · 걸린 초만. 파일 번호가 없으면 이름으로 찾아 하나일 때만 속성에 넣는다
@@ -648,6 +649,17 @@ function papaDry() {
   }
   var S = google_(function () { papaMod_(id); return papaRead_(id); }), sec = Math.round((Date.now() - t0) / 100) / 10; useAdd_('papa', Date.now() - t0);
   console.log('PAPA 진단: ' + (S.fail ? '구글 ' + S.fail + '(' + GERR + ')' : S.bad ? '권한 됨 · 머리글이 달라 멈춤' : '권한 됨 · 전체 ' + S.all + '줄 중 서초 ' + S.rows.length + '줄') + ' · ' + sec + '초 · 보내지 않음');
+}
+// 시험 DB로 한 번만: 시트 → 서버 함수 → DB가 끝까지 이어지는지. 성함은 「시험 + 번호」, 연락처 · 금액은 비워 보낸다(실제 손님 값은 시험 DB에 넣지 않음). 켜고 끄는 값은 바꾸지 않음
+function papaTestOnce() {
+  var t0 = Date.now(), id = P.getProperty('PAPA_FILE'); if (!id) { console.log('papaDry를 먼저 실행하세요'); return; }
+  var S = google_(function () { var at = papaMod_(id), r = papaRead_(id); r.at = at; return r; }), say;
+  if (S.fail || S.bad) say = S.fail ? '구글 ' + S.fail + '(' + GERR + ')' : '머리글이 달라 멈춤';
+  else {
+    var rows = S.rows.map(function (r) { r = r.slice(); r[1] = '시험' + r[0]; r[9] = ''; r[15] = ''; return r; }), k = function (v) { return v == null ? 0 : v; };
+    try { var a = post_(PAPA_URLS.staging, P.getProperty('SYNC_SECRET'), { step: 'put', modified: S.at, head: S.head, rows: rows }); say = '서초 ' + rows.length + '줄 보냄 → ' + (a.status === 'ok' ? '받음 ' + k(a.rows) + ' · 새로 ' + k(a['new']) + ' · 바뀜 ' + k(a.changed) + ' · 없어짐 ' + k(a.gone) + ' · 못 읽음 ' + k(a.skipped) : '서버 ' + (a.code || a.status)); } catch (e) { say = '서버에 보내지 못함(비밀 값 · 주소 확인)'; }
+  }
+  useAdd_('papa', Date.now() - t0); console.log('PAPA 시험 DB: ' + say + ' · ' + Math.round((Date.now() - t0) / 100) / 10 + '초');
 }
 
 // ---- 5분마다 깨어남(청소표는 07~22시 정시마다 1번 · 22~24시 쉼 · 새벽 새 파일 1번) ----

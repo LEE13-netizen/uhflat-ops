@@ -74,6 +74,7 @@ node "$QA/hub-rt-test.js" "$ROOT" || FAIL=1
 node "$QA/rt-channel-test.js" "$ROOT" || FAIL=1   # 2026-12-24 채팅 · 공지 구독도 같은 방식
 say "3-0b. 불출 동시 처리: [완료] ↔ [불가] 하나만(50명 점검 11-2 X3)"
 node "$QA/desk-race-test.js" "$ROOT" || FAIL=1
+node "$QA/avail-test.js" || FAIL=1   # 2026-12-27 「오늘 가능」 셈(결정 558)
 say "3-1. 저장 창구: 바꾼 칸만 저장한 뒤 화면 사본 유지(전수 검사 ERR-004)"
 node "$QA/store-merge-test.js" "$ROOT" > "$W/store-merge.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/store-merge.log"
@@ -131,6 +132,7 @@ node "$QA/settle-fee-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\
 node "$QA/settle-soft-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-25 돈이 다른 것(빨강) · 예약표 고칠 것(주황)
 node "$QA/settle-wings-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-25 결정 516 · 519 윙스 한 줄 대조
 node "$QA/settle-notes-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-27 대표 지시 537 특이사항 앞머리(유형 · 플랫폼) · 상태 바꾸기
+node "$QA/settle-edge-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-27 숙박이 예약표 자료 없는 달에 걸친 예약 = 대조 못 함
 node "$QA/settle-linkpay-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-27 대표 답 544 링크페이 = 직접 확인
 node "$QA/settle-month-cross-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-24 달을 넘기는 예약
 node "$QA/settle-verdict-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
@@ -149,7 +151,7 @@ if node -e "require('playwright')" 2>/dev/null; then
   python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys
 src=open(sys.argv[1],encoding='utf-8').read(); i=src.index('<script>window.OPS_APP_SCRIPTS'); j=src.index('</body>')
-files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","settle/bld.js","settle/sheet-mode.js","settle/notes.js","web/settle-notes.js","js/sales.js","web/roommix.js","web/plan-seocho.js","web/center-hero.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/room-stay.js","web/linen-ledger.js","web/laundry.js","web/stock.js","web/hk-insp.js","js/search.js","js/guest.js","js/clean-make-core.js","web/ct-make.js","js/app.js","web/presence.js","web/icons.js"]
+files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","settle/bld.js","settle/sheet-mode.js","settle/notes.js","web/settle-notes.js","js/sales.js","web/roommix.js","web/plan-seocho.js","web/center-hero.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/room-stay.js","web/linen-ledger.js","web/laundry.js","web/stock.js","web/hk-insp.js","js/search.js","js/guest.js","web/parcel.js","js/clean-make-core.js","web/ct-make.js","web/avail.js","js/app.js","web/presence.js","web/icons.js"]
 out=src[:i]+'<style>#gate{display:none!important}</style>\n'+"\n".join(f'<script src="{f}"></script>' for f in files)+"\n"+src[j:]
 open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">','<body>'))
 PY

@@ -41,7 +41,7 @@ for f in $FILES; do
     web/mine.js) add ui-mine ui-hvmine;;
     web/staff.js) add ui-grade ui-mgr ui-auditlog;;
     web/icons.js|web/web.css|web/tokens.css|web/ui-v2.css|web/ui-a.css|web/ui-b.css|web/ui-c.css|web/header.js) add ui-color ui-d-contrast ui-floorplan ui-roomdlg-v3 ui-title ui-ver ui-board-fit ui-brand;;
-    web/center-hero.js|web/center-hero.css) add ui-hero ui-center ui-slim;;
+    web/center-hero.js|web/center-hero.css) add ui-hero ui-hero-all ui-center ui-center-one ui-board-align ui-slim;;
     web/papa.js|web/papa.css) add ui-papa;;
     web/roommix.js|web/plan-seocho.js) addglob 'ui-board.*' ui-floorplan;;
     js/app.js|js/core.js|js/svc.js|js/desk.js|js/store.js|js/model.js|js/dash.js|js/layout.js|js/i18n.js|web/store-supabase.js|web/presence.js)

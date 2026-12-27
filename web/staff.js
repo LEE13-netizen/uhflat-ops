@@ -100,7 +100,7 @@
   }
   async function loadLogs() {
     const { data, error } = await window.OPS.SB.from("audit_logs").select("at, actor_id, action, target_id, before, after").order("at", { ascending: false }).limit(60);
-    if (error) throw new Error("감사 로그를 읽지 못했습니다.");
+    if (error) throw new Error("계정 기록을 읽지 못했습니다.");
     st.logs = data || [];
   }
   const deptName = id => (st.depts.find(d => d.id === id) || {}).name || "";
@@ -127,7 +127,7 @@
         <p class="sp-g">처음 한 번만 합니다. 만든 뒤에는 이 계정(부서 공용)이 아니라 <b>개인 아이디</b>로 로그인해 직원을 등록합니다. 임시 PIN은 한 번만 보이니 바로 적어 두십시오.</p>
         <form id="spBoot" class="sp-form"><label>이름 <span class="sp-c">로그인 아이디</span><input name="name" required maxlength="20" placeholder="예: 홍길동"></label><label>직함<select name="title"><option value="관리자">관리자</option></select></label><button class="btn main">만들기</button></form></section>`;
     } else if (st.data) {
-      const tabs = [["staff", "직원·권한"]].concat(sup ? [["settings", "일반 설정"], ["audit", "감사 로그"]] : []);
+      const tabs = [["staff", "직원·권한"]].concat(sup ? [["settings", "일반 설정"], ["audit", "계정 기록"]] : []);
       body = `<div class="sp-tabs">${tabs.map(([k, n]) => `<button type="button" data-sptab="${k}" aria-pressed="${st.tab === k}">${n}</button>`).join("")}</div>`;
       if (st.tab === "staff") {
         const addDept = sup ? (st.addDept && st.depts.some(d => d.code === st.addDept) ? st.addDept : (st.depts.filter(d => d.code !== "MN")[0] || {}).code || "FO") : deptCode(st.data.me.dept_id);
@@ -192,7 +192,7 @@
           <button class="btn main">저장</button></form>
           <p class="sp-g">부서장은 직원·권한 탭에서 직함으로 정합니다(직원별 지정·해제 단추도 있습니다). 화면 조작이 없으면 설정한 시간 뒤 자동으로 로그인 화면으로 돌아갑니다.</p></section>` + resetCard();
       } else {
-        body += `<section class="sp-card"><h3>감사 로그 <span class="sp-c">최근 60건</span></h3>${st.logs ? `<div class="scroll"><table class="sp-t"><thead><tr><th>시각</th><th>누가</th><th>무엇을</th><th>대상</th></tr></thead><tbody>
+        body += `<section class="sp-card"><h3>계정 기록 <span class="sp-c">최근 60건</span></h3>${st.logs ? `<div class="scroll"><table class="sp-t"><thead><tr><th>시각</th><th>누가</th><th>무엇을</th><th>대상</th></tr></thead><tbody>
           ${st.logs.map(l => `<tr><td>${fmt(l.at)}</td><td>${esc(nameOf(l.actor_id))}</td><td>${esc(ACTION[l.action] || l.action)}</td><td>${esc(l.target_id && l.target_id !== l.actor_id ? (l.before && l.before.name && l.action === "staff_delete" ? l.before.name : nameOf(l.target_id)) : "")}${l.after && l.after.login_id ? " (" + esc(l.after.login_id) + ")" : ""}</td></tr>`).join("")}</tbody></table></div>` : "불러오는 중…"}</section>`;
       }
     } else body = `<p class="sp-g">불러오는 중…</p>`;

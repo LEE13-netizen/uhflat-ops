@@ -168,7 +168,7 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
     // 2026-12-18 결정 283(키핑은 한 동 고정): 내 방이 한 동에만 있으면 동 단추 없이 [근무 시작] 1개 = 그 동(예전: 두 동 단추 + 내 담당 동 진하게)
     rec('ERR-044 · 283 키핑 근무 시작 창: 내 방이 신관에만 → [근무 시작] 1개(신관) · 본관 단추 없음', d0.join(',') === 'annex:진하게:근무 시작 신관', d0.join(' / ') || '창 없음');
     // 동이 정해졌으므로 "근무 동을 골라 주세요" 카드는 없고, 근무 시작 줄의 단추도 [근무 시작] 1개
-    const bar = await page.evaluate(() => document.querySelectorAll('.bgate').length + ' / ' + [...document.querySelectorAll('.dutybar [data-dutyb]')].map(e => e.dataset.dutyb).join(','));
+    const bar = await page.evaluate(() => document.querySelectorAll('.bgate').length + ' / ' + [...document.querySelectorAll('.dutycell [data-dutyb]')].map(e => e.dataset.dutyb).join(','));
     rec('ERR-044 · 283 "근무 동을 골라 주세요" 카드 없음 · 근무 시작 줄 단추 = 신관 1개', bar === '0 / annex', bar);
     await page.locator('#dlg [data-dutyb="annex"]').click(); await page.waitForTimeout(700);
     const bw = await page.evaluate(() => [...document.querySelectorAll('.bwork')].map(e => e.textContent.trim()).join(','));

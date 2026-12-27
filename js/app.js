@@ -729,7 +729,7 @@
   addEventListener("ops-pending", () => soon());
   async function rcGuestMove(from, to) {
     // [web] 2026-12-14 대표 결정 239 = 나(최신 예약표만, 예외 없음): 손님 정보(성함 · 예약번호 · 연락처)는 OPS에서 옮기지 않는다 —
-    //   예약표에서 객실을 바꾸면 10분 안에 새 방으로 나온다. guest_move(0054) 함수 · OPS.Guest.move 코드는 지우지 않고 부르지만 않는다.
+    //   예약표에서 객실을 바꾸면 다음 읽기(RESV_WAIT) 때 새 방으로 나온다. guest_move(0054) 함수 · OPS.Guest.move 코드는 지우지 않고 부르지만 않는다.
     const T = OPS.ymd(Date.now()), S = OPS.Svc, a = actor(), parts = [];   // 예약표 안내는 결과 줄(rcResvLine)에 크게 — 여기서는 [입실] 옮김만
     const ci = (st.svc[from.roomId] || {}).ci;   // 그날 [입실] 기록도 새 방으로(옛 방은 공실)
     if (ci && st.rdate === T) {
@@ -745,8 +745,10 @@
   // 룸체인지 등록 = 키핑(이전 객실 정비·새 객실 확인) 업무 + (시설 하자면) 시설 수리 업무 + 요약 글을 클립보드로.
   // 템플릿은 고객 안내 문구. 손님 이름·연락처는 저장하지 않는다(복사할 때만 화면에서 채움).
   // [web] 2026-12-14 대표 결정 239: 객실 변경 · 새 예약은 예약표가 원본(OPS에서 손님 정보를 옮기거나 넣지 않음)
-  const RC_RESV_NOTE = "손님 정보(성함 · 예약번호 · 연락처)의 객실 변경은 예약표에서 → 10분 안에 OPS에 반영";
-  const ADD_RESV_NOTE = "새 예약 · 워크인 · 연장은 예약표에 적으면 → 10분 안에 OPS에 나옵니다";
+  // [web] 2026-12-27 예약표를 고친 뒤 OPS에 나오기까지 — 화면에 보이는 시간 글은 모두 이 한 곳(원칙 4). 근거 = 운영 서버 기록 12/25~26 이틀: 읽는 간격 평균 15분(09~24시 13~14분), 고친 순간부터 15분 안 85%, 25분 안 95%
+  const RESV_LATE = "25분쯤", RESV_WAIT = `보통 15분, 늦으면 ${RESV_LATE}`, RESV_IN = `보통 15분 안에(늦으면 ${RESV_LATE})`;
+  const RC_RESV_NOTE = `손님 정보(성함 · 예약번호 · 연락처)의 객실 변경은 예약표에서 → ${RESV_IN} OPS에 반영`;
+  const ADD_RESV_NOTE = `새 예약 · 워크인 · 연장은 예약표에 적으면 → ${RESV_IN} OPS에 나옵니다`;
   // [web] 2026-12-21 대표 결정 399 = 가 + 사유별 알림: 사유는 꼭 고르고, 사유마다 보낼 곳을 이 표 한 곳에서 정한다(원칙 4).
   //   to: "HK" = 키핑에 옛 방 중간점검(리터치) 업무 · 알림, "FM" = 시설에 옛 방 점검 업무 · 알림, "" = 업무 · 알림 없음(기록만 — 감사 기록 audit_note).
   //   g = 손님 안내 문구 {사유}에 들어가는 말(직원용 이름과 따로). 손님 위치는 예약표로 옮긴다(결정 239 그대로).
@@ -762,7 +764,7 @@
   OPS.RC_WHY = RC_WHY;   // 「감사 로그」 문장(web/auditlog.js)이 같은 사유 이름을 씀
   const rcWhyOpts = () => `<option value="">사유를 고르세요</option>` + RC_WHY.map(w => `<option value="${esc(w.k)}">${esc(w.t)}${w.to ? " — " + (w.to === "HK" ? "키핑" : "시설") + "에 알림" : " — 알림 없음"}</option>`).join("");
   const RC_ROUTE_NOTE = "리터치 → 키핑, 시설 점검 → 시설에 업무 · 알림. 그 밖 사유는 알림 없이 기록만 남습니다.";
-  const rcResvLine = to => `예약표에서도 ${to}호로 고쳐 주세요 → 10분 안에 OPS에 반영`;
+  const rcResvLine = to => `예약표에서도 ${to}호로 고쳐 주세요 → ${RESV_IN} OPS에 반영`;
   // 룸체인지 등록 한 곳(프론트 도구 카드 · 객실 창 [룸체인지]가 같이 씀 — 2026-12-20 대표 결정 377 = 가):
   //   사유별 업무(위 표) + 감사 기록 한 줄 + 요약 글 복사 + [입실] 기록 옮김. 손님 정보는 옮기지 않음(결정 239)
   //   돌려줌 { sum: 요약 · 결과 한 줄, resv: "예약표에서도 …" 크게 보일 줄 }
@@ -3325,13 +3327,13 @@
       const d = r.hold_diff || {}, b = d.before || {}, a = d.after || {}, ar = (k, t) => b[k] !== a[k] ? `${t} ${+b[k] || 0}→${+a[k] || 0}` : "";
       const nums = [ar("stay", "재실"), ar("out", "퇴실"), ar("inn", "입실"), d.lost ? `진행 중인 방 ${+d.lost}실이 빠짐` : ""].filter(Boolean).join(" · ");
       return canDrop()
-        ? `<div class="stale resvhold" role="alert">⚠️ <b>예약표가 크게 바뀌어 자동 반영을 멈췄습니다</b>${nums ? ` · ${resvNoBase() ? "멈춘 때 숫자: " : ""}${esc(nums)}` : ""}<br>예약표가 맞으면 → <button type="button" class="btn sm" data-resvok>확인하고 반영</button> · ${resvNoBase() ? "틀렸으면 예약표를 고치고 20분쯤 뒤에 누르세요(저절로 풀리지 않습니다 · 바로 누르면 고치기 전 내용이 들어갑니다)" : "틀렸으면 예약표를 고치면 10분 안에 다시 읽습니다"}</div>`
+        ? `<div class="stale resvhold" role="alert">⚠️ <b>예약표가 크게 바뀌어 자동 반영을 멈췄습니다</b>${nums ? ` · ${resvNoBase() ? "멈춘 때 숫자: " : ""}${esc(nums)}` : ""}<br>예약표가 맞으면 → <button type="button" class="btn sm" data-resvok>확인하고 반영</button> · ${resvNoBase() ? `틀렸으면 예약표를 고치고 ${RESV_LATE} 뒤에 누르세요(저절로 풀리지 않습니다 · 바로 누르면 고치기 전 내용이 들어갑니다)` : `틀렸으면 예약표를 고치면 ${RESV_IN} 다시 읽습니다`}</div>`
         : `<p class="stale" role="status">예약표가 크게 바뀌어 프론트가 확인하는 중입니다 — 확인 전까지는 지금 객실 상태 그대로</p>`;
     }
     const ok = r.last_ok_at ? Date.parse(r.last_ok_at) : 0;
     if (ok && Date.now() - ok <= RESV_STALE && (r.fail_streak || 0) < 3) {
       const yw = resvYear().warn;   // 해 넘김(2026-12-23): 반영은 되고 있지만 확인할 것(새해 예약표를 못 읽음 · 덜 채워짐 · 두 예약표가 다름)
-      return canDrop() && Array.isArray(yw) && yw.length ? `<p class="stale resvyr" role="alert">⚠️ <b>예약표 확인</b> · ${yw.map(x => esc(String(x).slice(0, 160))).join("<br>")} — 예약표를 고치면 10분 안에 다시 읽습니다</p>` : "";
+      return canDrop() && Array.isArray(yw) && yw.length ? `<p class="stale resvyr" role="alert">⚠️ <b>예약표 확인</b> · ${yw.map(x => esc(String(x).slice(0, 160))).join("<br>")} — 예약표를 고치면 ${RESV_IN} 다시 읽습니다</p>` : "";
     }
     const why = r.fail_streak && r.last_msg ? esc(String(r.last_msg).slice(0, 140)) : "자동 반영 소식이 없습니다(예약표 스크립트 확인)";
     return `<p class="stale" role="alert">⚠️ <b>예약표 자동 반영 멈춤</b> · 마지막 성공 ${ok ? esc(hm(ok)) : "없음"} · ${why} — 그동안은 예약표를 올려서 이어 가세요${canDrop() ? ` <button type="button" class="btn sm" data-resvgo="1">예약표 올리기 ▶</button>` : ""}</p>`;
@@ -3360,7 +3362,7 @@
     const r = st.resvSync, ys = +resvYear().src || 0, yn = ys && ys < +OPS.ymd(Date.now()).slice(0, 4) ? ` · ${ys}년 예약표 기준(${ys + 1}년 예약표가 채워지면 자동으로 바뀜)` : "";
     if (!r || !r.last_ok_at || r.hold_at || resvLine() !== "") return "";
     const ok = Date.parse(r.last_ok_at), m = Math.max(0, Math.floor((Date.now() - ok) / 60000));
-    return `<p class="sub resvage" role="status">예약표 마지막 반영 <b>${m < 1 ? "방금" : m + "분 전"}</b>(${esc(hm(ok))})${yn}${resvGuestMiss() ? "" : " · 화면의 예약자 정보 = 최신 예약표"} · 바꿀 것은 예약표에서 → 10분 안에 반영</p>`;
+    return `<p class="sub resvage" role="status">예약표는 24시간 자동으로 읽습니다 · 마지막 반영 <b>${m < 1 ? "방금" : m + "분 전"}</b>(${esc(hm(ok))})${yn} · 예약표를 고치면 ${RESV_WAIT}</p>`;
   }
   function staleLine() {
     const rl = resvLine(); if (rl !== null) return rl && canDrop() && OPS.SB ? "" : rl;
@@ -5525,7 +5527,7 @@
             <button type="button" class="btn sm" data-svc="ext" data-id="${esc(x.id)}">연장(오늘 청소 없음)</button>`}
             <label class="tw">입실<input type="time" id="pt-${esc(x.id)}" value="${esc(s.prio ? s.prio.time : "15:00")}"></label><button type="button" class="btn sm" data-svc="prio" data-id="${esc(x.id)}">우선 준비</button>${s.prio ? `<button type="button" class="btn sm" data-svc="unprio" data-id="${esc(x.id)}">우선 해제</button>` : ""}
             ${need ? "" : `<button type="button" class="btn sm" data-svc="close" data-id="${esc(x.id)}">닫기</button>`}</div>
-          <p class="sub hint" style="margin:6px 0 0">연장은 예약표에 적어야 다음 날부터 연박으로 잡힙니다(예약표에 적으면 10분 안에 반영).</p></div>`;
+          <p class="sub hint" style="margin:6px 0 0">연장은 예약표에 적어야 다음 날부터 연박으로 잡힙니다(예약표에 적으면 ${RESV_IN} 반영).</p></div>`;
   }
   function foView(list, ro, noStay) {
     const stay = list.filter(x => x.type === "stay").sort((a, b) => (a.s.reply ? 1 : 0) - (b.s.reply ? 1 : 0) || (+a.r.no - +b.r.no));
@@ -7494,8 +7496,8 @@
     if (!ciCan() || !s || !s.stay || s.ask) return "";
     const ci = ciOf(id), p = roomPhase(id, s), arrive = s.stay === "입실" || s.stay === "퇴실·입실";   // 2026-12-18 결정 284: 판정은 roomPhase 한 곳
     const rc = rcMap().get(id);   // 2026-12-19 결정 357: 룸체인지로 비운 방에는 [입실]을 두지 않는다(손님은 새 방, 예약표 반영 전)
-    if (rc && rc.from && !ci) { const to = boardM().rooms[rc.from.toRoomId]; return `<div class="cibox" role="status"><span>룸체인지로 비운 방입니다 — 손님은 ${esc(to ? rLabel(to) : rc.from.toRoom || "새 방")}호. 예약표에서 객실을 바꾸면 10분 안에 반영됩니다. 정비가 끝날 때까지 판에 "정비 전"으로 보입니다.</span></div>`; }
-    if (rc && rc.reg && !ci) { const to = boardM().rooms[rc.reg.to]; return `<div class="cibox" role="status"><span>룸체인지로 비운 방입니다 — 손님은 ${esc(to ? rLabel(to) : String(rc.reg.to || "").split("-")[1] || "새 방")}호. 예약표에서 객실을 바꾸면 10분 안에 반영되고 이 표시는 사라집니다.</span></div>`; }   // 결정 400
+    if (rc && rc.from && !ci) { const to = boardM().rooms[rc.from.toRoomId]; return `<div class="cibox" role="status"><span>룸체인지로 비운 방입니다 — 손님은 ${esc(to ? rLabel(to) : rc.from.toRoom || "새 방")}호. 예약표에서 객실을 바꾸면 ${RESV_IN} 반영됩니다. 정비가 끝날 때까지 판에 "정비 전"으로 보입니다.</span></div>`; }
+    if (rc && rc.reg && !ci) { const to = boardM().rooms[rc.reg.to]; return `<div class="cibox" role="status"><span>룸체인지로 비운 방입니다 — 손님은 ${esc(to ? rLabel(to) : String(rc.reg.to || "").split("-")[1] || "새 방")}호. 예약표에서 객실을 바꾸면 ${RESV_IN} 반영되고 이 표시는 사라집니다.</span></div>`; }   // 결정 400
     const cb = ci ? boardSt(id, s, svcRows().find(y => y.id === id)) : null;
     if (ci) return `<div class="cibox ok" role="status"><b>✓ 입실</b> <span data-noi18n>${esc(tAt(ci))}</span> · 판에 "${cb && cb.p === "in" ? cb.w : "입실 완료"}"로 보입니다 <button type="button" class="btn sm" data-cido="0" data-id="${esc(id)}">입실 취소</button></div>`;
     if (s.nsc) return `<div class="cibox" role="status"><b>노쇼</b> <span data-noi18n>${esc(mdTxt(s.nsc.date))}</span> 입실 예정이던 손님 · 판에 "노쇼 · 예약표 확인"으로 보이고 재실 청소 · 안내에서 빠집니다. <b>예약표에서도 정리해 주세요</b> <button type="button" class="btn sm" data-nsdo="0" data-id="${esc(id)}" data-date="${esc(s.nsc.date)}">노쇼 취소</button></div>`;   // A27
@@ -7753,7 +7755,7 @@
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button[data-arrmiss]"); if (!b) return; e.preventDefault();
     if (OPS.Audit) OPS.Audit.note("arrival_missing", { kind: "arrivals", n: 1 });
-    flash(`목록에 없는 손님 — 예약표에 먼저 적으세요 → 10분 안에 OPS 「${b.closest(".arrcc") ? "금일 입실" : "오늘 입실"}」에 나옵니다. 그다음 [입실]을 누르세요.`);   // 커맨드 센터 탭 안에서는 그 화면 이름(원칙 6, Ops 2026-12-20)
+    flash(`목록에 없는 손님 — 예약표에 먼저 적으세요 → ${RESV_IN} OPS 「${b.closest(".arrcc") ? "금일 입실" : "오늘 입실"}」에 나옵니다. 그다음 [입실]을 누르세요.`);   // 커맨드 센터 탭 안에서는 그 화면 이름(원칙 6, Ops 2026-12-20)
   });
   // ---------- [web] 2026-12-22 객실 도어락 비번(DB 규칙 0095, 대표 결정 448 = 나 · 449 = 가 · 450 = 다 · 451 = 가 · 452 = 가) ----------
   //   객실 창 한 줄 "도어락 비번 ○○○○ [고치기]". 볼 사람 · 고칠 사람은 서버(door_pw_can)가 정한다 — 룸메이드 · 공용 PIN · 0095 없는 서버 = 줄 자체가 없음.

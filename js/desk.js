@@ -22,7 +22,9 @@
     { id: "detergent", ko: "세제", en: "detergent" },
     { id: "bag", ko: "쓰레기봉투", en: "trash bag" },
     { id: "hanger", ko: "옷걸이", en: "hanger" },
-    { id: "iron", ko: "스팀다리미", en: "steam iron" }
+    { id: "iron", ko: "스팀다리미", en: "steam iron" },
+    { id: "mat", ko: "발매트", en: "bath mat" },   // 2026-12-27 결정 558 · 560: 「오늘 가능」 품목(대표가 말한 두 가지)
+    { id: "scent", ko: "발향기", en: "scent diffuser" }
   ];
   // 수량이 아니라 할 일인 것
   const TASKS = [

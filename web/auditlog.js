@@ -206,6 +206,14 @@
       else if (has("place")) { s = R + "분실물 보관 위치: " + (val(b.place, "place", c) || "없음") + " → " + (val(a.place, "place", c) || "없음"); skip = ["place", "placeFix"]; }
       else s = R + "분실물 고침";
     } else if (c === "roomNotes") { const d = tops.filter(k => DEPT[k]); s = R + (d.length ? d.map(k => DEPT[k]).join(" · ") + " " : "") + "객실 비고 " + (r.op === "delete" ? "지움" : "고침"); }
+    else if (c === "stock" && /^av[crxg]__/.test(r.doc_id || "")) {   // 2026-12-27 「오늘 가능」(558)
+      const k = r.doc_id.slice(2, 3), B = /__annex/.test(r.doc_id) ? "신관 " : "본관 ", nmI = i => OPS.Desk ? OPS.Desk.itemName(i) : i, L = o => Object.keys(o || {}).filter(i => o[i]).map(i => nmI(i) + " " + o[i]).join(" · ");
+      if (k === "c") { const n = tops.filter(t => t.indexOf("n_") === 0 && a[t]).map(t => nmI(t.slice(2)) + " " + (b[t] && b[t].n != null && b[t].n !== a[t].n ? b[t].n + " → " : "") + a[t].n); s = B + "오늘 가능" + (n.length ? " 적음: " + n.join(" · ") : " 알림"); }
+      else if (k === "r") s = B + (a.off ? "회수 취소" : a.how === "move" ? "불출한 물건을 새 방으로 옮김" : "회수함" + (L(a.items) ? ": " + L(a.items) : "") + (L(a.lost) ? " · 못 받음 " + L(a.lost) : ""));
+      else if (k === "x") s = B + (a.off ? "회수 예정 지움" : a.back ? "회수함(직접 더한 것)" : "회수 예정 더함") + (a.item ? ": " + nmI(a.item) + " " + (a.qty || "") : "");
+      else s = B + "오늘 가능 품목 고침";
+      skip = tops;
+    }
     else if (c === "stock") s = "수건 재고 입력";
     else if (c === "linenCfg" && r.doc_id === "insp") s = has("on") ? (a.on ? "인스펙 켬" : "인스펙 끔") : "인스펙 항목 고침";   // 2026-12-09 인스펙 항목(같은 모음의 문서 하나 — 모음 이름은 "린넨 기준표"로 남는다)
     else if (c === "linenCfg") s = "린넨 기준표 고침" + (tops.length ? "(" + tops.map(k => F.linenCfg[k] || k).join(" · ") + ")" : "");

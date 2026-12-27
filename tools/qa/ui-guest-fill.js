@@ -34,7 +34,7 @@ const login = (page, o, fail, neu) => page.evaluate(([o, HAVE, fail, neu]) => {
   window.OPS.SB = { from: () => q, async rpc(fn, a) {
     W.calls.push(fn);
     if (fn === 'guest_recon') return { data: { full: true, rows: W.db.filter(r => r.ci >= a.p_from && r.ci <= a.p_to) }, error: null };
-    if (fn === 'guest_put_many') { W.puts.push(a.p_rows.length);
+    if (fn === 'guest_put_many') { W.puts.push(a.p_rows.length); W.at = (W.at || []).concat(performance.now());
       if (W.fail && W.puts.length >= W.fail) return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
       a.p_rows.forEach(r => { W.sent = (W.sent || []).concat(r); if (!W.db.some(x => x.room === r.room && x.ci === r.ci)) W.db.push({ room: r.room, ci: r.ci, out: r.out, state: 'out', resKey: r.resNo || null, name: r.name }); });
       return { data: { ok: a.p_rows.length, changed: a.p_rows.length, skipped: 0 }, error: null }; }
@@ -48,7 +48,7 @@ const toGuest = async page => { const c = () => page.evaluate(() => { const d = 
 const view = page => page.evaluate(() => { const T = e => e ? e.innerText.replace(/\s+/g, ' ').trim() : '', B = document.querySelector('.gfl'); return { btn: T(document.querySelector('[data-gfl="open"]')), put: T(document.querySelector('[data-gfl="put"]')), ok: T(document.querySelector('.gflok')), err: T(B && B.querySelector('.rhwarn')),
   rows: Object.fromEntries([...document.querySelectorAll('.gflt tbody tr:not(.gflwhy),.gflt tfoot tr')].map(r => [T(r.cells[0]), [...r.cells].slice(1).map(c => +c.innerText)])), why: [...document.querySelectorAll('.gflwhy')].map(T), hold: [...document.querySelectorAll('.gflh li')].map(x => x.textContent), txt: T(B),
   small: B ? [...B.querySelectorAll('button,.gflf,summary')].filter(x => x.getBoundingClientRect().height < 43.5).map(T) : [], over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
-const put = async page => { await page.locator('[data-gfl="put"]').click(); await page.waitForFunction(() => { const c = document.querySelector('.gfl'); return c && (c.querySelector('.gflok') || c.querySelector('.rhwarn')) && !c.querySelector('progress'); }, null, { timeout: 15000 }); return view(page); };
+const put = async page => { await page.locator('[data-gfl="put"]').click(); await page.waitForFunction(() => { const c = document.querySelector('.gfl'); return c && (c.querySelector('.gflok') || c.querySelector('.rhwarn')) && !c.querySelector('progress'); }, null, { timeout: 40000 }); return view(page); };
 const read = async page => { await page.locator('[data-gfl="open"]').click(); await page.setInputFiles('#gflFile', [FILE]); await page.waitForSelector('.gflt,.gfl .rhwarn', { timeout: 20000 }); return view(page); };
 const HEAD = { uid: 'u-h', name: '가짜부서장', dept: 'FO', head: true };
 (async () => {
@@ -66,8 +66,9 @@ const HEAD = { uid: 'u-h', name: '가짜부서장', dept: 'FO', head: true };
     rec('⑤ 확인 필요 2건: 204 날짜 겹침 · 205 취소 줄(호수 · 날짜만, 성함 · 번호 없음)', v.hold.length === 2 && /204호.*겹치는/.test(v.hold.join('|')) && /205호.*취소/.test(v.hold.join('|')) && !/FAKE|41000/.test(v.txt), v.hold.join(' / '));
     rec('미리보기만으로는 서버에 저장 0', await page.evaluate(() => window.__f.puts.length === 0), '');
     v = await put(page); if (OUT) await page.screenshot({ path: OUT + '/pc-2-done.png', fullPage: true });
-    const f = await page.evaluate(() => ({ puts: window.__f.puts, sent: window.__f.sent, name: window.__f.db.find(r => r.room === 'main-203').name }));
+    const f = await page.evaluate(() => ({ at: window.__f.at, puts: window.__f.puts, sent: window.__f.sent, name: window.__f.db.find(r => r.room === 'main-203').name }));
     rec('넣기: 100건씩(100 · 100 · 45) · 결과 245건 · 달마다 예약표 n건 중 n건 · 못 넣은 까닭 남음', f.puts.join() === '100,100,45' && /245건/.test(v.ok) && v.rows['합계'].join() === '249,246,3' && /249건 중 246건/.test(v.ok) && v.why.length === 1 && !v.put, f.puts.join() + ' ' + v.ok + ' ' + JSON.stringify(v.rows['합계']));
+    rec('묶음 사이 1초 쉼(그동안 직원 입실이 기다리지 않게)', f.at.length === 3 && f.at.every((x, i) => !i || x - f.at[i - 1] >= 990), f.at.map((x, i) => i ? Math.round(x - f.at[i - 1]) : 0).join());
     const bad = f.sent.filter(r => r.ci < '2026-10-01' || r.out >= '2026-12-02' || ['main-203', 'main-204', 'main-205', 'main-207', 'main-208', 'main-209', 'main-210'].includes(r.room)), w = f.sent.filter(r => r.room === 'main-202');
     rec('② 보낸 줄: 묵는 손님 · 오늘 퇴실 · 앞으로 · 9월 · 이미 있음 · 확인 필요 0 · 어제 퇴실은 있음', !bad.length && f.sent.some(r => r.room === 'main-211'), JSON.stringify(bad));
     rec('④ 월 경계 숙박 = 10/30~11/4 한 줄', w.length === 1 && w[0].ci === '2026-10-30' && w[0].out === '2026-11-04', JSON.stringify(w));
@@ -76,7 +77,7 @@ const HEAD = { uid: 'u-h', name: '가짜부서장', dept: 'FO', head: true };
     await page.locator('[data-gfl="close"]').click(); await page.waitForTimeout(200); rec('닫으면 파일 내용 비움', !(await view(page)).txt, '');
     errs.push(...(log.errs || log.errors || [])); await ctx.close(); };
   const cut = async () => { const { ctx, page } = await open(b, { role: 'fo', time: '2026-12-02T10:00:00+09:00' }); await login(page, HEAD, 2); await toGuest(page); await read(page); let v = await put(page);
-    const p1 = await page.evaluate(() => window.__f.puts.join()); if (OUT) await page.screenshot({ path: OUT + '/pc-3-cut.png' });
+    const p1 = await page.evaluate(() => window.__f.puts.join()), gap = await page.evaluate(() => window.__f.at.map((x, i, a) => i ? x - a[i - 1] : 0).slice(2)); rec('⑥ 끊긴 뒤 3초 쉬고 다시', gap.length === 4 && gap.every(x => x >= 2990), gap.map(Math.round).join()); if (OUT) await page.screenshot({ path: OUT + '/pc-3-cut.png' });
     rec('⑥ 서버가 늦어 끊김: 더 작게 나눠 다시(100 → 50 → 25 → 12 → 10) → 멈춤 안내 · 들어간 100건 · 남은 145건', p1 === '100,100,50,25,12,10' && /100건까지/.test(v.err) && /남은 손님만/.test(v.err) && /145건/.test(v.put), p1 + ' ' + v.err + ' ' + v.put);
     await page.evaluate(() => { window.__f.fail = 0; window.__f.puts = []; }); v = await put(page);
     const d = await page.evaluate(() => { const k = window.__f.sent.map(r => r.room + r.ci); return [k.length, new Set(k).size]; });

@@ -228,14 +228,17 @@
       RM.stayKeys(stays, bm, from, yest).forEach(([room, ci]) => { const k = room + "|" + ci; if (ci < from || seen.has(k)) return; const co = outOf(room, ci); if (!co || !past(ci, co)) return; const x = m(ci); x.all++; if (at.has(k)) x.have++; else x.noInfo++; });
       return { from, today, rows, hold, months: Object.keys(M).sort().reverse().map(k => Object.assign({ m: k }, M[k])) };
     },
-    // 100건씩 보낸다. 서버가 늦어 끊기면 더 작게 나눠 다시 보낸다(같은 방 · 입실일은 합쳐지므로 두 번 가도 한 줄)
+    // 100건씩 하나씩만 보내고 사이에 1초 쉰다(0107: 채우기 · 연동 · 직원 [입실]이 지점 잠금을 차례로 씀 — 채우는 동안 직원이 기다리지 않게).
+    // 서버가 바빠 끊기면 그 묶음은 저장되지 않은 것 — 3초 뒤 더 작게 다시 보낸다(같은 방 · 입실일은 합쳐지므로 두 번 가도 한 줄)
+    FILL_WAIT: [1000, 3000],
     async fillSend(rows, onStep) {
-      const sum = { sent: 0, ok: 0, skipped: 0 }; let i = 0, n = 100;
+      const sum = { sent: 0, ok: 0, skipped: 0 }, rest = ms => new Promise(r => setTimeout(r, ms)); let i = 0, n = 100;
       while (i < rows.length) {
         const part = rows.slice(i, i + n); let r;
         try { r = await call("guest_put_many", { p_rows: part, p_from: "resv" }); }
-        catch (e) { if (e.net && n > 10) { n = Math.max(10, n >> 1); continue; } this.clear(); throw Object.assign(new Error(e.message || "서버에 저장하지 못했습니다."), { sum }); }
+        catch (e) { if (e.net && n > 10) { n = Math.max(10, n >> 1); await rest(this.FILL_WAIT[1]); continue; } this.clear(); throw Object.assign(new Error(e.message || "서버에 저장하지 못했습니다."), { sum }); }
         i += part.length; sum.sent = i; sum.ok += +r.ok || 0; sum.skipped += +r.skipped || 0; if (onStep) onStep(sum);
+        if (i < rows.length) await rest(this.FILL_WAIT[0]);
       }
       this.clear();
       return sum;

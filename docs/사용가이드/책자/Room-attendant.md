@@ -1,6 +1,6 @@
 # Room attendant guide
 Flow: Start shift → See my rooms → Clean → Record → End shift
-그림높이: 43
+그림높이: 34
 
 === When you arrive
 
@@ -27,6 +27,10 @@ Tap [▶ Start] at the door. OPS keeps the time for you. Work from the top of th
 
 ## The guest has not left yet |guest
 If you see that the guest has left, tap [Guest left ▶ Start]. If the guest is still inside, tap [Guest inside → Front desk] and go to another room. The front desk will check.
+
+## You could not enter a stay-over room |noent
+Tap [Couldn't enter] on that room and choose one reason. The room moves down to "Couldn't enter". If you can enter later, tap [▶ Start]. Tapped by mistake? Tap [Undo].
+Note: Always tap it. It is your record that you visited.
 
 ## It says "Do not enter" |late
 This guest leaves late. You can go in after the time shown. Do not enter a room that says it is being repaired.
@@ -59,7 +63,7 @@ Note: Tapping a picture sends it right away. Add a photo or memo before you tap 
 
 ## You found a guest's item |lost
 Open [Problem] and choose the room. Write what it is in the memo, for example "black umbrella". Then tap [Lost item found]. The front desk gets an alert. Put the item in the place shown on the screen.
-Note: Do not take photos of guests' faces, ID cards or bank cards.
+Note: No photos of faces, ID or bank cards.
 
 ## You need help |help
 Tap [Help] at the bottom, then a picture. Your supervisor gets an alert. To say more, write it in "Command center" with the room number.

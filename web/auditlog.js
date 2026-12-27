@@ -8,14 +8,17 @@
    - 줄 = 업무 문장(2026-12-09 대표 지적 "로그 기록이 현재 코드로 남아 업무 내용으로 남아야하는데"): "본관 1201호 청소 완료" + "칸 이름: 전 → 후"를 한국어로.
      칸 이름 · 내부 값 → 한국어 사전은 이 파일 한 곳(F · SUB · CODE). 사전에 없는 칸은 "기타 변경(칸 이름)"으로 보인다. 서버 기록 · DB 규칙은 그대로(화면에서만 바꿔 읽음)
    - CSV: 공통 함수 web/csv.js(개인 계정만 · 최대 1년). 메모는 감사 기록에 남은 "가린 글" 그대로, 손님 정보 칸은 원래 값이 없다
-   - 계정 동작(로그인 · 직원 관리, audit_logs)은 지금처럼 「직원·권한 → 감사 로그」 탭(OWNER)
+   - 계정 동작(로그인 · 직원 관리, audit_logs)은 지금처럼 「직원·권한 → 계정 기록」 탭(OWNER)
    - (2026-12-19 대표 결정 333 = 가 · 334, Ops 10기 전달 원문 "333 사람이 한일 334 감사기록도 나눠서 로그인기록 , 업무기록 나누자")
      · 두 칸: 「업무 기록」 · 「로그인 기록」. 「업무 기록」은 사람이 한 일(개인 · 공용 계정)만 기본으로 보이고,
        예약표 · 청소표 연동이 남기는 줄(actor_kind = system, 하루 약 450줄)은 [자동 연동도 보기]를 눌렀을 때만. CSV도 보이는 대로.
        서버 audit_list에는 사람 줄만 고르는 조건이 없어 화면이 500줄씩 최대 10번 읽어 사람 줄 100개를 모은다(DB 변경 없음)
-     · 「로그인 기록」: 서버 읽기 함수(audit_logins)가 있으면 그 목록, 없으면 OWNER에게만 칸을 보이고 「직원·권한 → 감사 로그」로 보낸다(빈 칸 금지)
+     · 「로그인 기록」: 서버 읽기 함수(audit_logins)가 있으면 그 목록, 없으면 OWNER에게만 칸을 보이고 「직원·권한 → 계정 기록」로 보낸다(빈 칸 금지)
      · (DB 규칙 0086) audit_list에 p.human을 보내 서버가 사람 줄만 돌려준다 — 예전 서버(0086 전)는 이 값을 모르고 다 돌려주므로 아래 반복 읽기는 대비로 남긴다.
-       audit_logins = 로그인 · PIN 틀림 · 잠김 · 로그아웃 · 잠금 해제 · PIN 변경 · 초기화. 보는 범위는 업무 기록과 같다(결정 139). IP · 아이디는 오지 않는다 */
+       audit_logins = 로그인 · PIN 틀림 · 잠김 · 로그아웃 · 잠금 해제 · PIN 변경 · 초기화. 보는 범위는 업무 기록과 같다(결정 139). IP · 아이디는 오지 않는다
+   - (2026-12-27 대표 결정 557 = 가 · 559 "그림대로") 「직원별」 칸: 직원을 고르면 그날 한 일이 시간순 업무 문장으로 · 맨 위 합계 · 근무 시작/끝. 「보관함」 아래 메뉴(js/app.js TABS audit)로 꺼내고,
+     「내 계정」 단추도 같은 화면을 연다. 앱 화면 안에 그릴 수 없을 때만(단순 화면 등) 예전처럼 덮는 창. 보는 사람 · 서버 · DB는 그대로. 직원끼리 비교 · 순위는 두지 않는다
+     세는 법 · 야간 묶음은 아래 「직원별」 묶음 한 곳(docs/감사로그-직원별-557-메모.md) */
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -35,7 +38,7 @@
   // 전체 범위: 서버 답(st.all)이 먼저, 아직 없으면 화면 짐작(OWNER · 프론트 부서장 — 0052, 책임 매니저 제외)
   const allOf = me => typeof st.all === "boolean" ? st.all : !!(me.owner || (me.head && me.dept === "FO"));
   const st = { all: null, avail: null, open: false, rows: [], more: false, busy: false, msg: "", err: false, f: { per: "7", from: "", to: "", dept: "", col: "", room: "", q: "", uid: "" },
-    tab: "work", auto: false, loginAvail: null, lg: { rows: [], more: false, busy: false, msg: "", err: false, act: "", uid: "" } };
+    tab: "staff", auto: false, people: null, sf: { d: "", per: "1", uid: "", k: "", open: 0, find: "", off: false, day: null, mine: null, busy: 0, seq: 0, err: "" }, loginAvail: null, lg: { rows: [], more: false, busy: false, msg: "", err: false, act: "", uid: "" } };
   // 334 「로그인 기록」 동작 이름(서버 audit_logins가 돌려주는 action)
   const LACT = { login: "로그인", login_fail: "PIN 틀림", login_locked: "잠김", logout: "로그아웃", unlock: "잠금 해제", pin_changed: "PIN 바꿈", pin_reset: "PIN 초기화(관리자)" };
   const human = r => r.actor_kind !== "system";   // 333: 사람이 한 일 = 개인 · 공용 계정 줄(연동 · 서버 자동 줄은 system)
@@ -68,7 +71,7 @@
     _: { status: "상태", memo: "메모", why: "사유", note: "메모", title: "제목", detail: "내용", name: "이름", dept: "부서", toDept: "받는 부서", items: "품목", photo: "사진", priority: "우선순위",
       category: "분류", kind: "종류", room: "객실", start: "시작", nights: "박수", text: "글", due: "희망 시각", urgent: "급함", method: "전달 방법", type: "구분", ack: "확인", hkAck: "키핑 확인", foAck: "프론트 확인" },
     roomSvc: { insp: "인스펙", done: "청소 완료", start: "청소 시작", cleaned: "청소 끝(인스펙 대기)", co: "퇴실 완료", hkAck: "키핑 확인", foAck: "프론트 확인(입실 가능)", foCoAck: "프론트 확인(키핑 퇴실 확인)", sent: "재실 안내 보냄",
-      reply: "재실 요청 · 회신", memo: "추가 내용", asg: "담당", kindSet: "청소 종류", stillIn: "손님 아직 있음", late: "레이트 체크아웃", ext: "연장(오늘 청소 없음)", prio: "우선 준비", pwGiven: "비번 제공 표시",
+      reply: "재실 요청 · 회신", memo: "추가 내용", asg: "담당", kindSet: "청소 종류", stillIn: "손님 있음 · 못 들어감", late: "레이트 체크아웃", ext: "연장(오늘 청소 없음)", prio: "우선 준비", pwGiven: "비번 제공 표시",
       pwTask: "비번 변경 업무 연결", vip: "VIP 지정", vipOk: "VIP 인스펙", defectOk: "하자 있는 채 입실 가능", reqTime: "청소 요청 시간", ci: "입실", ns: "노쇼" },
     tasks: { title: "제목", detail: "내용", room: "객실", toDept: "담당 부서", priority: "우선순위", category: "분류", dueAt: "기한", status: "상태", kind: "업무 종류", ack: "확인", toRoom: "옮길 객실" },
     taskEvents: { action: "동작", field: "고친 칸", note: "메모" },
@@ -89,7 +92,7 @@
       co_at: "퇴실 처리", noshow_at: "노쇼 처리" }
   };
   // 내부 값 → 한국어
-  const CODE = { stayPolicy: { default: "기본 정비(거절만 입력)", request: "요청한 방만" }, mode: { memo: "메모만", req: "요청 때만", days: "요일마다", daily: "매일", std: "기본값", edit: "고침" }, type: { start: "근무 시작", end: "근무 끝", time: "시간 지정", refuse: "청소 안 함", none: "무응답" }, phone1_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" }, phone2_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" } };
+  const CODE = { why: { dnd: "방해 금지", refuse: "손님이 거절", in: "안에 계심" }, stayPolicy: { default: "기본 정비(거절만 입력)", request: "요청한 방만" }, mode: { memo: "메모만", req: "요청 때만", days: "요일마다", daily: "매일", std: "기본값", edit: "고침" }, type: { start: "근무 시작", end: "근무 끝", time: "시간 지정", refuse: "청소 안 함", none: "무응답" }, phone1_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" }, phone2_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" } };
   // 새 기록(추가)에서 보일 칸 — 나머지는 문장에 이미 들어 있거나 빈 기본값
   const INS = { tasks: ["kind", "toDept", "priority", "category", "dueAt", "detail", "toRoom"], deliveries: ["items", "tasks", "other", "method", "due", "urgent", "guestIn"], lostFound: ["item", "place"], duty: [],
     handovers: ["memo", "why", "leftTotal"], handoffs: ["items"], taskEvents: ["note"], manualStays: ["memo"], ooo: ["why"], stock: ["big", "small", "dry"] };
@@ -288,7 +291,7 @@
     st.busy = false; render();
   }
   async function undo(id) {
-    const r = st.rows.find(x => String(x.id) === String(id)); if (!r) return;
+    const inStaff = st.tab === "staff", r = (inStaff ? (st.sf.mine || {}).rows || [] : st.rows).find(x => String(x.id) === String(id)); if (!r) return;
     try {
       const pv = await rpc("audit_undo", { p_id: +id, p_confirm: false });
       const lines = ["이 기록을 되돌립니다.", "", say(r).s, fmt(r.at) + " · " + who(r), "방법: " + (METHOD[pv.method] || pv.method)];
@@ -296,7 +299,8 @@
       lines.push("", pv.note || "OPS 안의 기록만 되돌립니다.");
       if (!confirm(lines.join("\n"))) return;
       await rpc("audit_undo", { p_id: +id, p_confirm: true });
-      await load(false, "되돌렸습니다. 이 일도 감사 기록에 남았습니다.");
+      const done = "되돌렸습니다. 이 일도 감사 기록에 남았습니다.";
+      if (inStaff) { await loadStaff(true); st.msg = done; st.err = false; render(); } else await load(false, done);
     } catch (e) { st.msg = e.message; st.err = true; render(); }
   }
   async function csv() {
@@ -320,20 +324,20 @@
 
   function render() {
     const box = document.getElementById("auditPanel"); if (!box || box.hidden) return;
-    const f = st.f, me = A(), names = [...new Map(st.rows.filter(r => r.actor_uid).map(r => [r.actor_uid, who(r)])).entries()];
+    const f = st.f, me = A(), names = nameList(st.rows.filter(r => r.actor_uid).map(r => [r.actor_uid, who(r)]));
     if (f.uid && !names.some(n => n[0] === f.uid)) names.unshift([f.uid, "고른 사람"]);
     const all = allOf(me), rows = seen(st.rows);
     const scope = all ? "이 지점 전체" : (DEPT[meDept(me)] || me.dept || "") + " 부서 기록(우리 부서 사람이 한 일 + 우리 부서 일을 다른 부서가 한 것)";
-    // 334: 칸 나누기 — 「로그인 기록」은 서버 읽기 함수가 있거나(loginAvail) OWNER일 때만(OWNER는 「직원·권한 → 감사 로그」로)
-    const tabs = st.loginAvail || me.owner ? [["work", "업무 기록"], ["login", "로그인 기록"]] : [];
-    if (!tabs.length) st.tab = "work";
+    // 334: 칸 나누기 — 「로그인 기록」은 서버 읽기 함수가 있거나(loginAvail) OWNER일 때만(OWNER는 「직원·권한 → 계정 기록」로)
+    const tabs = st.loginAvail || me.owner ? [["staff", "직원별"], ["work", "업무 기록"], ["login", "로그인 기록"]] : [["staff", "직원별"], ["work", "업무 기록"]];
     const tabBar = tabs.length ? `<div class="sp-tabs al-tabs" role="group" aria-label="기록 종류">${tabs.map(([k, n]) => `<button type="button" data-altab="${k}" aria-pressed="${st.tab === k}">${n}</button>`).join("")}</div>` : "";
-    const head = `<div class="sp-head"><b>감사 로그</b><button type="button" class="x2" data-al="close" aria-label="닫기">×</button></div>${tabBar}`;
-    if (st.tab === "login") { box.innerHTML = head + (st.loginAvail ? loginBody(me, all) : `<section class="sp-card"><p class="sp-g">로그인 · 로그아웃 · 직원 관리 기록은 지금 「직원·권한 → 감사 로그」에 있습니다(OWNER).</p>
+    const head = (box.classList.contains("sp") ? `<div class="sp-head"><b>감사 로그</b><button type="button" class="x2" data-al="close" aria-label="닫기">×</button></div>` : "") + tabBar;   // 앱 화면 안(보관함 아래 메뉴)에서는 제목 · 돌아가기 줄을 앱이 그린다
+    if (st.tab === "staff") { const fi = document.activeElement && document.activeElement.id === "asFind" ? document.activeElement.selectionStart : -1; box.innerHTML = head + staffBody(); find(); if (fi >= 0) { const i = document.getElementById("asFind"); i.focus(); try { i.setSelectionRange(fi, fi); } catch (e) {} } return; }
+    if (st.tab === "login") { box.innerHTML = head + (st.loginAvail ? loginBody(me, all) : `<section class="sp-card"><p class="sp-g">로그인 · 로그아웃 · 직원 관리 기록은 지금 「직원·권한 → 계정 기록」에 있습니다(OWNER).</p>
         <button type="button" class="btn main" data-staffopen="audit">로그인 기록 열기</button></section>`); return; }
     const sysN = st.auto ? 0 : st.rows.length - st.rows.filter(human).length;
     box.innerHTML = head + `
-      <section class="sp-card"><p class="sp-g"><b>① 찾기</b>(사람 · 날짜 · 객실) → <b>② 줄 확인</b>(무엇을 · 누가 · 언제 · 바뀐 내용) → <b>③ 필요하면 [되돌리기]</b>. 보는 범위: ${esc(scope)}.${tabs.length ? " 로그인 기록은 위 「로그인 기록」 칸." : ""}</p>
+      <section class="sp-card"><p class="sp-g"><b>① 찾기</b>(사람 · 날짜 · 객실) → <b>② 줄 확인</b>(무엇을 · 누가 · 언제 · 바뀐 내용) → <b>③ 필요하면 [되돌리기]</b>. 보는 범위: ${esc(scope)}.${tabs.length > 2 ? " 로그인 기록은 위 「로그인 기록」 칸." : ""}</p>
         <div class="sp-tabs" role="group" aria-label="기간">${PERIODS.map(([v, t]) => `<button type="button" data-alp="${v}" aria-pressed="${f.per === v}">${t}</button>`).join("")}</div>
         <form id="alF" class="sp-form" autocomplete="off">
           ${f.per === "x" ? `<label>시작 <input type="date" name="from" value="${esc(f.from || kday())}"></label><label>끝 <input type="date" name="to" value="${esc(f.to || kday())}"></label>` : ""}
@@ -359,7 +363,7 @@
   }
   // ───────── 334 「로그인 기록」(DB 규칙 0086 audit_logins) ─────────
   function loginBody(me, all) {
-    const L = st.lg, f = st.f, names = [...new Map(L.rows.filter(r => r.uid).map(r => [r.uid, r.name || "이름 없는 계정"])).entries()];
+    const L = st.lg, f = st.f, names = nameList(L.rows.filter(r => r.uid).map(r => [r.uid, r.name || "이름 없는 계정"]));
     if (L.uid && !names.some(n => n[0] === L.uid)) names.unshift([L.uid, "고른 사람"]);
     const scope = all ? "이 지점 전체 계정" : (DEPT[meDept(me)] || me.dept || "") + " 부서 계정";
     const what = r => {
@@ -368,7 +372,7 @@
       if (r.action === "login_locked") return a + (r.failed ? ` · ${r.failed}번 틀림` : "") + (r.until ? ` · ${fmt(r.until)}까지` : "");
       return a;
     };
-    return `<section class="sp-card"><p class="sp-g">누가 · 언제 · 어떤 기기로 들어오고 나갔는지 봅니다. 보는 범위: ${esc(scope)}. IP는 보이지 않습니다.${me.owner ? " 직원 추가 · 권한 바꿈 기록은 「직원·권한 → 감사 로그」." : ""}</p>
+    return `<section class="sp-card"><p class="sp-g">누가 · 언제 · 어떤 기기로 들어오고 나갔는지 봅니다. 보는 범위: ${esc(scope)}. IP는 보이지 않습니다.${me.owner ? " 직원 추가 · 권한 바꿈 기록은 「직원·권한 → 계정 기록」." : ""}</p>
         <div class="sp-tabs" role="group" aria-label="기간">${PERIODS.filter(([v]) => v !== "x").map(([v, t]) => `<button type="button" data-allp="${v}" aria-pressed="${f.per === v}">${t}</button>`).join("")}</div>
         <form id="alL" class="sp-form" autocomplete="off">
           <label>사람 <select name="uid"><option value="">모두</option>${names.map(([u, n]) => `<option value="${esc(u)}" ${L.uid === u ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
@@ -394,22 +398,217 @@
     } catch (e) { L.msg = e.message; L.err = true; }
     L.busy = false; render();
   }
-  function open() {
-    let box = document.getElementById("auditPanel");
-    if (!box) { box = document.createElement("div"); box.id = "auditPanel"; box.className = "sp"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "감사 로그"); document.body.appendChild(box); }
-    box.hidden = false; st.open = true; render(); load(false);
-    if (st.loginAvail === null) rpc("audit_logins", { p: { limit: 1 } }).then(() => true, () => false).then(v => { st.loginAvail = v; render(); });   // 0086이 있는 서버만
+  // ───────── 557 「직원별」 ─────────
+  //   읽기: 직원 목록의 「마지막 시각」 = 그날 사람 줄 전부 + 앞뒤 하루의 근무 시작 · 끝, 고른 직원 = 그 사람 줄만(앞뒤 하루 포함 — 야간 묶음). 새 서버 함수 없음
+  //   야간 묶음(타워 정리): 근무 시작 기록이 있으면 그 근무 동안 한 일은 자정이 지나도 근무 시작한 날의 일로 본다. 없으면 날짜대로
+  const SHIFT_MAX = 14 * 3600e3, SHIFT_TAIL = 10 * 60e3;   // [근무 끝]을 안 눌렀으면 시작 뒤 14시간까지만 그 근무로 본다 · 근무 끝을 누른 뒤 10분 안의 마무리 저장도 그 근무
+  const ONE_TAP = 5000;                                     // 한 번 누름으로 함께 저장된 줄을 묶는 시간
+  const T = r => Date.parse(r.at), kd = iso => kday(new Date(iso)), hm = iso => fmt(iso).slice(6), md = d => +d.slice(5, 7) + "/" + +d.slice(8);
+  const mdw = d => md(d) + " (" + "일월화수목금토"[new Date(d + "T00:00:00Z").getUTCDay()] + ")";
+  const dutyOf = r => r.col === "duty" && r.op === "insert" && !r.undone_by && r.after ? r.after.type : "";
+  const KN = { clean: "청소 끝낸 방", insp: "인스펙", ci: "입실·퇴실", dv: "불출", task: "업무", fm: "시설", etc: "그 밖" }, KS = { clean: "청소" }, KOPT = { insp: 1, ci: 1 };   // KOPT = 한 일이 있을 때만 보이는 칸
+  // 한 줄 → 칸. 시설 = 시설 부서가 낀 업무(서버가 붙인 depts). 퇴실 방의 완료 도장(객실청소)은 청소가 아니라 인스펙(결정 217 — 부서장 · 하우스맨이 누름)
+  function kindOf(r) {
+    const P = r.paths || [], has = k => P.some(p => p === k || p.indexOf(k + ".") === 0), dn = (r.after && r.after.done) || (r.before && r.before.done);
+    if (r.col === "roomSvc") {
+      if (has("ci") || has("co") || has("ns")) return "ci";
+      if (has("insp") || has("vipOk") || (has("done") && dn && dn.kind === "객실청소" && !has("cleaned"))) return "insp";
+      return ["start", "cleaned", "done", "inspM", "lnAdd", "redo"].some(has) ? "clean" : "etc";
+    }
+    if (r.col === "deliveries") return "dv";
+    if (r.col === "tasks" || r.col === "taskEvents") return (r.depts || []).indexOf("FM") >= 0 ? "fm" : "task";
+    return "etc";
   }
+  // 그 줄이 어느 날 몫인지. rows = 한 사람 줄(오래된 것 먼저)
+  function shiftsOf(rows) {
+    const out = []; let cur = null;
+    rows.forEach(r => {
+      const t = dutyOf(r); if (!t) return;
+      if (t === "start") { if (cur) cur.to = Math.min(cur.to, T(r) - 1); cur = { d: kd(r.at), from: T(r), to: T(r) + SHIFT_MAX, end: null }; out.push(cur); }
+      else if (cur && T(r) <= cur.to) { cur.end = r.at; cur.to = T(r) + SHIFT_TAIL; cur = null; }
+    });
+    return out;
+  }
+  const dayOf = (r, S) => { const t = T(r), s = S.find(x => t >= x.from && t <= x.to); return s ? s.d : kd(r.at); };
+  // 한 번 누름 = 한 줄: 5초 안에 함께 저장된 줄을 묶는다. 같은 종류(col)를 두 번 저장한 것은 따로 한 일이라 묶지 않는다(정산만 예외 — 한 번에 수십 줄). 방이 다르면 묶지 않는다
+  function groups(rows) {
+    const out = [], c = r => r.col || r.tbl || "", stl = r => /^(public\.)?settle/.test(c(r));
+    rows.forEach(r => {
+      const g = out[out.length - 1], bulk = g && stl(r) && g.all.every(stl), ok = g && r.op !== "undo" && r.op !== "note" && !r.undone_by && !dutyOf(r) && !g.solo;
+      if (ok && T(r) - (bulk ? g.last : T(g.all[0])) <= ONE_TAP && (bulk || g.all.every(x => c(x) !== c(r))) && (!r.room || !g.room || r.room === g.room)) { g.all.push(r); g.last = T(r); g.room = g.room || r.room; }
+      else out.push({ all: [r], last: T(r), room: r.room || "", solo: r.op === "undo" || r.op === "note" || !!r.undone_by || !!r.col && r.col === "duty" });
+    });
+    out.forEach(g => { g.r = g.all.find(x => kindOf(x) !== "etc") || g.all[0]; g.at = g.all[0].at; g.ks = new Set(g.all.map(kindOf)); if (g.ks.size > 1) g.ks.delete("etc"); g.k = kindOf(g.r); });
+    return out;
+  }
+  // 합계: 청소 = 청소를 끝낸 방 수(같은 방은 한 번) · 그 밖 = 누른 건. 되돌린 것 · 되돌리기 · 근무 시작/끝은 세지 않는다
+  function counts(gs) {
+    const c = { insp: 0, ci: 0, dv: 0, task: 0, fm: 0, etc: 0 }, rooms = new Set();
+    gs.forEach(g => {
+      if (g.r.undone_by || g.r.op === "undo" || g.r.col === "duty") return;
+      g.ks.forEach(k => { if (k !== "clean") c[k]++; });
+      g.all.forEach(r => { const a = r.after || {}; if (kindOf(r) === "clean" && (a.cleaned || a.done)) rooms.add(g.d + "|" + r.room); });
+    });
+    c.clean = rooms.size; return c;
+  }
+  function staffDays(rows) {   // 한 사람 줄 → 날짜별 묶음
+    const L = rows.slice().sort((a, b) => a.id - b.id), S = shiftsOf(L), D = {};
+    const put = d => D[d] || (D[d] = { rows: [], gs: [], start: "", end: "" });
+    L.forEach(r => put(dayOf(r, S)).rows.push(r));
+    S.forEach(s => { const x = put(s.d); if (!x.start) x.start = new Date(s.from).toISOString(); x.end = s.end || ""; });
+    Object.keys(D).forEach(d => { D[d].gs = groups(D[d].rows); D[d].gs.forEach(g => { g.d = d; }); });
+    return D;
+  }
+  // 직원 목록: 볼 수 있는 범위(전체 = OWNER · 프론트 부서장, 그 밖 부서장 = 자기 부서)만. 못 읽으면 불러온 줄에 나온 사람으로
+  async function loadPeople() {
+    if (st.people) return;
+    try {
+      const { data, error } = await sb().from("profiles").select("user_id, name, active, pending, departments(code)").order("name").limit(500);
+      if (error) throw error;
+      st.people = (data || []).filter(p => !p.pending).map(p => ({ uid: p.user_id, name: p.name || "이름 없는 계정", dept: (p.departments && p.departments.code) || "", active: !!p.active }));
+    } catch (e) { st.people = null; }
+  }
+  const people = () => { const me = A(), all = allOf(me), d = meDept(me); return (st.people || []).filter(p => all || p.dept === d); };
+  const nameList = pairs => { const m = new Map(people().filter(p => p.active).map(p => [p.uid, p.name])); pairs.forEach(([u, n]) => { if (!m.has(u)) m.set(u, n); }); return [...m.entries()]; };
+  async function readAll(p) {   // 사람 줄을 500줄씩 끝까지(최대 1만 줄)
+    let out = [], last = null;
+    for (let i = 0; i < 20; i++) {
+      const d = await rpc("audit_list", { p: Object.assign({ limit: 500, human: true }, p, last ? { before_id: last } : {}) }), got = (d && d.rows) || [];
+      if (d && typeof d.all === "boolean") st.all = d.all;
+      out = out.concat(got); if (got.length < 500) return { rows: out.filter(human), cut: false };
+      last = got[got.length - 1].id;
+    }
+    return { rows: out.filter(human), cut: true };
+  }
+  const minD = (a, b) => (a < b ? a : b);
+  async function loadStaff(keep) {
+    const F = st.sf, t = kday(); if (!F.d || F.d > t) F.d = t;
+    const seq = ++F.seq, d = F.d, uid = F.uid, per = F.per, to = minD(addDays(d, 1), t);
+    if (!keep) { F.mine = null; F.open = 0; }
+    if (!F.day || F.day.d !== d) F.day = null;
+    st.msg = ""; st.err = false; F.err = ""; F.busy = 1; render();
+    try {
+      const jobs = [loadPeople()];
+      if (per === "1") jobs.push(Promise.all([readAll({ from: d, to: d }), readAll({ from: addDays(d, -1), to, col: "duty" })]).then(([a, b]) => { if (seq === F.seq) F.day = { d, last: lastSeen(d, a.rows, b.rows), cut: a.cut }; }));
+      if (uid) jobs.push(readAll({ from: addDays(d, per === "7" ? -7 : -1), to, uid }).then(x => { if (seq === F.seq) F.mine = { uid, d, per, rows: x.rows, cut: x.cut, days: staffDays(x.rows) }; }));
+      await Promise.all(jobs);
+    } catch (e) { if (seq === F.seq) F.err = e.message; }
+    if (seq !== F.seq) return;
+    F.busy = 0; render();
+  }
+  // 직원마다 그날 몫의 마지막 기록 시각 { uid: { at, next } }. next = 다음 날 새벽(야간 근무)
+  function lastSeen(d, rows, duty) {
+    const by = {}, S = {}, out = {};
+    duty.slice().sort((a, b) => a.id - b.id).forEach(r => { if (r.actor_uid) (S[r.actor_uid] = S[r.actor_uid] || []).push(r); });
+    Object.keys(S).forEach(u => { S[u] = shiftsOf(S[u]); });
+    rows.forEach(r => { const u = r.actor_uid; if (u && dayOf(r, S[u] || []) === d && (!by[u] || by[u] < r.at)) by[u] = r.at; });
+    Object.keys(S).forEach(u => S[u].forEach(s => { if (s.d === d && s.end && (!by[u] || by[u] < s.end)) by[u] = s.end; }));
+    Object.keys(by).forEach(u => { out[u] = { at: by[u], next: kd(by[u]) > d }; });
+    return out;
+  }
+  const NOTE = `<p class="as-note"><b>기록이 적어도 일을 안 했다는 뜻이 아닙니다.</b> 청소표에만 적은 완료, 공용 계정으로 한 일, 다른 직원이 대신 누른 일은 안 나옵니다.</p>`;
+  function staffBody() {
+    const F = st.sf, P = people(), t = kday(), me = A();
+    const when = `<div class="as-day" role="group" aria-label="날짜"><button type="button" data-asd="-1" aria-label="${F.per === "7" ? "앞 7일" : "전날"}">‹</button><b>${F.per === "7" ? md(addDays(F.d, -6)) + "~" + md(F.d) : mdw(F.d)}</b><button type="button" data-asd="1" aria-label="${F.per === "7" ? "다음 7일" : "다음 날"}" ${F.d >= t ? "disabled" : ""}>›</button>${[["t", "오늘", F.per === "1" && F.d === t], ["y", "어제", F.per === "1" && F.d === addDays(t, -1)], ["7", "7일", F.per === "7"]].map(([k, n, on]) => `<button type="button" data-asq="${k}" aria-pressed="${on}">${n}</button>`).join("")}</div>`;
+    const last = p => { if (F.per === "7" || !F.day) return ""; const x = F.day.last[p.uid]; return x ? "마지막 " + (x.next ? "다음 날 " : "") + hm(x.at) : "기록 없음"; };
+    const btn = p => `<button type="button" class="as-p" data-asu="${esc(p.uid)}" data-asn="${esc(p.name)}" aria-current="${p.uid === F.uid}"><span>${esc(p.name)}</span><small>${esc(last(p))}</small></button>`;
+    const act = P.filter(p => p.active), off = P.filter(p => !p.active), ds = Object.keys(DEPT).concat("");
+    const list = `<nav class="sp-card as-list" aria-label="직원"><input id="asFind" type="search" autocomplete="off" placeholder="이름 찾기" aria-label="이름 찾기" value="${esc(F.find)}">
+      ${!st.people ? `<p class="sp-g">${F.busy ? "불러오는 중…" : "직원 목록을 불러오지 못했습니다."}</p>` : ds.map(d => { const L = act.filter(p => (DEPT[p.dept] ? p.dept : "") === d); return L.length ? `<div class="as-g"><h3>${d ? DEPT[d] : "부서 없음"} ${L.length}명</h3>${L.map(btn).join("")}</div>` : ""; }).join("")}
+      ${off.length ? `<div class="as-off"><button type="button" class="as-p" data-as="off" aria-expanded="${F.off}"><span>쉬는 계정 · 퇴사 ${off.length}명</span><small>${F.off ? "접기" : "펼치기"}</small></button>${F.off ? off.map(btn).join("") : ""}</div>` : ""}</nav>`;
+    const p = F.uid && (P.find(x => x.uid === F.uid) || (st.people ? null : { uid: F.uid, name: "고른 사람", dept: "" }));
+    const body = p ? staffOne(p, when, me, t) : `<section class="sp-card as-one"><div class="as-hd"><b class="as-nm">직원을 고르세요</b>${when}</div><p class="sp-g">고르면 그날 한 일이 시간순으로 나옵니다.</p></section>`;
+    return `<div class="as ${p ? "has" : ""}">${st.msg ? `<p class="sp-msg ${st.err ? "err" : ""}" role="status">${esc(st.msg)}</p>` : ""}${F.err ? `<p class="sp-msg err" role="alert">${esc(F.err)} <button type="button" class="btn sm" data-as="again">다시</button></p>` : ""}
+      ${p ? `<button type="button" class="btn as-bk" data-as="back">‹ 직원 목록</button>` : `<div class="sp-card as-when">${when}</div>`}<div class="as-two">${list}${body}</div></div>`;
+  }
+  function staffOne(p, when, me, t) {
+    const F = st.sf, M = F.mine && F.mine.uid === p.uid && F.mine.d === F.d && F.mine.per === F.per ? F.mine : null, wrap = x => `<section class="sp-card as-one"><div class="as-hd"><b class="as-nm">${esc(p.name)}</b><span class="sp-c">${esc(DEPT[p.dept] || "")}</span>${when}</div>${x}</section>`;
+    if (!M) return wrap(F.err ? "" : `<p class="sp-g" role="status">불러오는 중…</p>`);
+    const cutN = M.cut ? `<p class="sp-msg err">기록이 많아 최근 1만 줄까지만 셌습니다.</p>` : "";
+    const tiles = (c, tap) => `<div class="as-sum">${Object.keys(KN).filter(k => c[k] || !KOPT[k]).map(k => { const x = `<span>${KN[k]}</span><b class="${c[k] ? "" : "z"}">${c[k]}<i>${k === "clean" ? "실" : "건"}</i></b>`; return tap ? `<button type="button" data-ask="${k}" aria-pressed="${F.k === k}">${x}</button>` : `<div>${x}</div>`; }).join("")}</div>`;
+    const onNow = (d, x) => !x.end && (d === t || (d === addDays(t, -1) && Date.now() - Date.parse(x.start) <= SHIFT_MAX && kd(x.start) !== t));
+    const endTxt = (d, x) => x.end ? (kd(x.end) > d ? "다음 날 " : "") + hm(x.end) : x.start && onNow(d, x) ? "근무 중" : "기록 없음";
+    if (F.per === "7") {
+      const days = []; for (let i = 0; i < 7; i++) days.push(addDays(F.d, -i));
+      const all = [].concat(...days.map(d => (M.days[d] || { gs: [] }).gs)), c = counts(all), ks = Object.keys(KN).filter(k => c[k] || !KOPT[k]);
+      return wrap(`${cutN}${tiles(c)}${NOTE}<ul class="as-wk">${days.map(d => {
+        const x = M.days[d]; if (!x || !x.gs.length) return `<li><div class="as-wd"><b>${mdw(d)}</b><span class="n0">기록 없음</span></div></li>`;
+        const q = counts(x.gs), L = ks.filter(k => q[k]).map(k => (KS[k] || KN[k]) + " " + q[k]);
+        return `<li><button type="button" class="as-wd" data-asday="${d}"><b>${mdw(d)}</b><span>${x.start ? hm(x.start) + "~" + endTxt(d, x) : "근무 기록 없음"}</span><em>${L.join(" · ") || "센 것 없음"}</em><i aria-hidden="true">›</i></button></li>`; }).join("")}</ul>`);
+    }
+    const x = M.days[F.d];
+    if (!x || !x.gs.length) return wrap(`<p class="as-none"><b>${mdw(F.d)} 이 직원 이름으로 남은 기록이 없습니다.</b></p>${NOTE}`);
+    const c = counts(x.gs); if (F.k && !c[F.k]) F.k = "";
+    const show = x.gs.filter(g => !F.k || g.ks.has(F.k)); let pd = F.d;
+    const li = g => {
+      const r = g.r, S = say(r), op = String(F.open) === String(r.id), d = kd(g.at), sep = d > pd ? `<li class="as-nx">다음 날 ${mdw(d)}</li>` : ""; pd = d > pd ? d : pd;
+      const more = g.all.filter(z => z !== r), C = op ? changes(r, S.skip, S.s) : [];
+      return sep + `<li class="${r.undone_by ? "un" : ""}"><button type="button" class="as-r" data-asr="${esc(r.id)}" aria-expanded="${op}"><time>${hm(g.at)}</time><span class="as-k">${r.col === "duty" ? "근무" : KS[g.k] || KN[g.k]}</span><span class="as-s">${esc(S.s)}</span><small>${r.undone_by ? "되돌림됨" : op ? "접기" : more.length ? "+" + more.length : ""}</small></button>${op ? `<div class="as-ex">${C.map(z => `<div>${esc(z)}</div>`).join("")}${more.slice(0, 20).map(z => `<div>함께 저장: ${esc(say(z).s)}</div>`).join("")}${more.length > 20 ? `<div>… 외 ${more.length - 20}줄</div>` : ""}${r.undone_by ? `<div>되돌림됨(${esc(r.undone_name || "")}${r.undone_at ? " · " + esc(fmt(r.undone_at)) : ""})</div>` : ""}${canUndo(r) ? `<button type="button" class="btn sm" data-alundo="${esc(r.id)}">되돌리기</button>` : r.undone_by || r.op === "undo" || r.op === "note" ? (C.length || more.length ? "" : `<div>더 볼 내용이 없습니다.</div>`) : `<div>되돌리기는 누른 본인 · ${esc(DEPT[rowDept(r)] || "그 부서")} 부서장 · OWNER만 할 수 있습니다.</div>`}</div>` : ""}</li>`; };
+    const L = x.gs[x.gs.length - 1].all, lastAt = L[L.length - 1].at;
+    return wrap(`${cutN}<p class="as-tm"><span>근무 시작 <b>${x.start ? hm(x.start) : "기록 없음"}</b></span><span>근무 끝 <b>${endTxt(F.d, x)}</b></span><span>첫 기록 <b>${hm(x.gs[0].at)}</b></span><span>마지막 기록 <b>${kd(lastAt) > F.d ? "다음 날 " : ""}${hm(lastAt)}</b></span></p>${tiles(c, true)}${NOTE}
+      <ol class="as-tl">${show.map(li).join("")}</ol>
+      <div class="as-ft"><span>저장된 줄 ${x.rows.length}개를 누른 순서대로 ${x.gs.length}줄로 보입니다.${F.k ? ` 지금 ${show.length}줄만 보는 중.` : ""}</span><button type="button" class="btn" data-as="towork">「업무 기록」에서 보기 · CSV</button></div>`);
+  }
+  // 전체 화면이 아니라 앱 화면 안(보관함 아래 메뉴)에 그린다: 앱이 자리(host)를 주면 같은 상자를 거기에 붙인다. 앱이 다시 그려도 상자는 그대로라 적던 글자 · 펼친 줄이 남는다
+  function panel() {
+    let box = document.getElementById("auditPanel");
+    if (!box) { box = document.createElement("div"); box.id = "auditPanel"; box.setAttribute("aria-label", "감사 로그"); }
+    return box;
+  }
+  function start() {
+    st.open = true; if (st.sf.on !== kday()) { st.sf.on = st.sf.d = kday(); }   // 날이 바뀌면 오늘부터
+    if (st.loginAvail === null) rpc("audit_logins", { p: { limit: 1 } }).then(() => true, () => false).then(v => { st.loginAvail = v; render(); });   // 0086이 있는 서버만
+    if (st.tab === "staff") loadStaff(); else if (st.tab === "work") { loadPeople().then(render); render(); load(false); } else { render(); if (st.loginAvail) loadLogins(false); }
+  }
+  function show(host) {
+    const box = panel(), fresh = !st.host || st.host !== host || box.parentNode !== host;
+    if (!fresh) return;
+    const again = st.host && st.shown;   // 앱이 화면을 다시 그린 것뿐이면(메뉴는 그대로) 새로 읽지 않는다
+    box.classList.remove("sp"); box.classList.add("alpage"); box.removeAttribute("role"); box.hidden = false; host.appendChild(box); st.host = host; st.shown = true;
+    if (!again) start();
+  }
+  const hide = () => { st.shown = false; st.host = null; };
+  function open() {
+    if (OPS.auditGo && OPS.auditGo()) return;   // 「보관함」 아래 메뉴와 같은 화면(이름 하나 — 원칙 6)
+    const box = panel(); box.classList.remove("alpage"); box.classList.add("sp"); box.setAttribute("role", "dialog"); document.body.appendChild(box); hide();
+    box.hidden = false; start();
+  }
+  // 직원 고름 · 뒤로(휴대폰): 앱의 뒤로가기 기록과 맞춘다(OPS.auditMoved)
+  function pick(uid) { st.sf.uid = uid; st.sf.k = ""; if (uid) loadStaff(); else { st.sf.mine = null; render(); } moved(); }
+  const moved = () => { try { if (OPS.auditMoved) OPS.auditMoved(); if (innerWidth <= 700) scrollTo(0, 0); } catch (e) {} };
+  function staffClick(e) {
+    const F = st.sf, q = s => e.target.closest(s), t = kday(); let x;
+    if ((x = q("[data-asu]"))) { pick(x.dataset.asu); return true; }
+    if ((x = q("[data-asd]"))) { F.d = minD(addDays(F.d, +x.dataset.asd * (F.per === "7" ? 7 : 1)), t); loadStaff(); return true; }
+    if ((x = q("[data-asq]"))) { const k = x.dataset.asq; F.per = k === "7" ? "7" : "1"; F.d = k === "y" ? addDays(t, -1) : t; loadStaff(); return true; }
+    if ((x = q("[data-asday]"))) { F.d = x.dataset.asday; F.per = "1"; F.k = ""; loadStaff(); return true; }
+    if ((x = q("[data-ask]"))) { F.k = F.k === x.dataset.ask ? "" : x.dataset.ask; render(); return true; }
+    if ((x = q("[data-asr]"))) { F.open = String(F.open) === x.dataset.asr ? 0 : x.dataset.asr; render(); const b = document.querySelector(`#auditPanel [data-asr="${x.dataset.asr}"]`); if (b) b.focus({ preventScroll: true }); return true; }
+    if ((x = q("[data-as]"))) {
+      const k = x.dataset.as;
+      if (k === "off") { F.off = !F.off; render(); find(); } else if (k === "back") pick(""); else if (k === "again") loadStaff();
+      else if (k === "towork") { st.f = Object.assign(st.f, { per: "x", from: F.d, to: F.d, uid: F.uid, dept: "", col: "", room: "", q: "" }); st.tab = "work"; load(false); }
+      return true;
+    }
+    return false;
+  }
+  function find() {   // 이름 찾기: 다시 그리지 않고 감추기만(한글 조합이 끊기지 않게)
+    const v = String(st.sf.find || "").trim().toLowerCase();
+    document.querySelectorAll("#auditPanel .as-p[data-asn]").forEach(b => { b.hidden = !!v && b.dataset.asn.toLowerCase().indexOf(v) < 0; });
+    document.querySelectorAll("#auditPanel .as-g").forEach(g => { g.hidden = ![...g.querySelectorAll(".as-p")].some(b => !b.hidden); });
+  }
+  document.addEventListener("input", e => { if (e.target.id === "asFind") { st.sf.find = e.target.value; find(); } });
   document.addEventListener("click", e => {
     if (e.target.closest("#auditBtn")) { open(); return; }
     const box = document.getElementById("auditPanel"); if (!box || box.hidden || !box.contains(e.target)) return;
     const b = e.target.closest("[data-al]"), p = e.target.closest("[data-alp]"), u = e.target.closest("[data-alundo]");
+    if (st.tab === "staff" && staffClick(e)) return;
     if (b && b.dataset.al === "close") { box.hidden = true; st.open = false; return; }
-    if (e.target.closest("[data-staffopen]")) { box.hidden = true; st.open = false; return; }   // 334: 로그인 기록 → 「직원·권한」 창(web/staff.js가 엶)
+    if (e.target.closest("[data-staffopen]")) { if (!st.shown) { box.hidden = true; st.open = false; } return; }   // 334: 로그인 기록 → 「직원·권한」 창(web/staff.js가 엶)
     if (b && b.dataset.al === "more") { load(true); return; }
     if (b && b.dataset.al === "csv") { csv(); return; }
     if (b && b.dataset.al === "auto") { st.auto = !st.auto; load(false); return; }
-    const tb = e.target.closest("[data-altab]"); if (tb) { st.tab = tb.dataset.altab; render(); if (st.tab === "work" && st.workPer !== st.f.per) load(false); if (st.tab === "login" && st.loginAvail && !st.lg.rows.length) loadLogins(false); return; }
+    const tb = e.target.closest("[data-altab]"); if (tb) { st.tab = tb.dataset.altab; render(); if (st.tab === "staff" && !st.sf.day) loadStaff(); if (st.tab === "work" && st.workPer !== st.f.per) load(false); if (st.tab === "login" && st.loginAvail && !st.lg.rows.length) loadLogins(false); return; }
     if (b && b.dataset.al === "lmore") { loadLogins(true); return; }
     const lp = e.target.closest("[data-allp]"); if (lp) { st.f.per = lp.dataset.allp; loadLogins(false); return; }
     if (p) { st.f.per = p.dataset.alp; render(); if (st.f.per !== "x") load(false); return; }
@@ -428,11 +627,13 @@
     try { await rpc("audit_list", { p: { limit: 1 } }); return true; } catch (e) { return false; }
   }
   G.OPS_AUDITLOG = {
-    state: st, open, say, changes, roomName,
+    state: st, open, say, changes, roomName, show, hide, staffDays, counts,
+    can: () => { const me = A(); return me.kind === "personal" && !!(me.owner || me.head) && !!sb() && st.avail === true; },   // 메뉴에 보일지 — 서버에 물어본 뒤(빈 메뉴 금지)
+    sub: () => !!(st.shown && st.tab === "staff" && st.sf.uid), subClose: () => { st.sf.uid = ""; st.sf.mine = null; render(); },   // 뒤로가기: 고른 직원 → 직원 목록
     async mount() {
       const me = A();
       if (me.kind !== "personal" || !(me.owner || me.head) || !sb()) return;
-      if (st.avail === null) st.avail = await probe();
+      if (st.avail === null) { st.avail = await probe(); if (st.avail && OPS.auditReady) OPS.auditReady(); }
       if (!st.avail || document.getElementById("auditBtn")) return;
       const place = () => {
         const ap = document.querySelector("#acctDD .wpop") || document.querySelector(".me");

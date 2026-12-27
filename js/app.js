@@ -2573,7 +2573,7 @@
   // ---------- 커맨드 센터(2026-12-18 대표 지시 "채팅방이랑 현황판을 그 건물 배치도로 결합" · 결정 295 · 306 · 323 · 324) ----------
   //   기록 흐름(web/chat.js)은 #view 밖 #ccChat에 붙어 있다 — 화면을 다시 그려도 쓰던 글 · 스크롤 · 커서가 그대로.
   //   보기: PC [채팅 크게 | 같이 | 현황판 크게](같이 = 기록 왼쪽 · 배치도 오른쪽, 306), 휴대폰 [채팅 | 현황판]. 고른 보기는 이 기기에 기억
-  //   배치도 = 운영판과 같은 그림 한 벌(323), 모든 칸 같은 진하기(2026-12-19 결정 349 = 나), 할 일 있는 방 = 운영판 테두리 규칙(315) + 숫자, 「현황판 크게」는 할 일 있는 층이 맨 위(324)
+  //   배치도 = 운영판과 같은 그림 한 벌(323), 모든 칸 같은 진하기(2026-12-19 결정 349 = 나), 할 일 있는 방 = 운영판 테두리 규칙(315) + 숫자, 층은 실제 건물처럼 높은 층 → 낮은 층(564)
   const ccModes = () => fpPhone() ? [["chat", "대화"], ["map", "배치도"]]   /* 결정 367 = 가 ④: 휴대폰 [대화 | 배치도](시안 v7, 저장 값 chat · map 그대로) */ : [["chat", "채팅 크게"], ["both", "같이"], ["map", "현황판 크게"]];
   const ccMode = () => { const v = mem.get("ccmode", ""), L = ccModes().map(x => x[0]); return L.includes(v) ? v : fpPhone() ? "chat" : "both"; };
   const ccLineOn = () => !fieldSimple() && st.tab === "center" && chatOn() && !bNeedPick() && !fpPhone();   // 결정 366: 커맨드 센터 위쪽 한 줄(paintOpenBar) — PC만(휴대폰은 붙는 띠가 높아지지 않게 근무 줄을 따로 둠)
@@ -2767,14 +2767,17 @@
     const nh = needHot(by, false), C = fpCtx(M, by, nh.needIds, nh.hotIds, ""); C.ops = true; C.alive = true;   // 2026-12-19 결정 349 = 나: 흐리게 하지 않고 모든 칸 같은 진하기, 할 일 있는 방은 운영판 테두리 규칙(315)
     const jobs = (b, f) => fpRoomsOn(M, b, f).reduce((a, r) => a + ((by.get(OPS.Rooms.roomId(b, r.no)) || []).length ? 1 : 0), 0);
     const total = blds.reduce((a, bd) => a + OPS.Layout.floors(M, bd.id).reduce((x, f) => x + jobs(bd.id, f), 0), 0);
+    // 층 순서 = 실제 건물처럼 높은 층 → 낮은 층(564). 할 일 있는 층은 층 이름 옆 숫자(열린 업무가 있는 방 수), 긴급이 있으면 빨강
+    const hots = (b, f) => fpRoomsOn(M, b, f).reduce((a, r) => a + (nh.hotIds.has(OPS.Rooms.roomId(b, r.no)) ? 1 : 0), 0);
+    const flDesc = b => OPS.Layout.floors(M, b).slice().sort((x, y) => +y - +x), flHot = b => flDesc(b).find(f => hots(b, f));
+    const jn = (n, h, pre) => n ? ` <em class="ccjn${h ? " hot" : ""}" title="열린 업무 있는 방 ${n}${h ? " · 긴급 " + h : ""}">${pre || ""}${n}</em>` : "";
     // 결정 366 = 가: 범례 = 색 칩 4개(긴 회색 문장 대신). 뜻은 같음(315 테두리 · 264 타 운영사)
     const head = `<div class="ccmh"><b>열린 업무 있는 방 <span class="num">${total}</span>실</b><ul class="cclg" aria-label="${esc(FP_EDGE)} · 숫자 = 건수 · 방을 누르면 객실 창"><li><i class="e-hot"></i>긴급</li><li><i class="e-need"></i>미확인</li><li title="칸의 숫자 = 열린 업무 건수"><i class="e-job"></i>열린 업무</li><li><i class="e-oth"></i>타 운영사</li></ul></div>`;   // 결정 473: 범례는 짧게(한 줄) — 「같이」에서는 동 칩과 같은 줄
     if (m === "map" || fpPhone()) {
-      // 「현황판 크게」(PC) · 휴대폰 [현황판]: 모든 층, 할 일 있는 층이 맨 위(324)
+      // 「현황판 크게」(PC) · 휴대폰 [현황판]: 모든 층, 높은 층부터(564)
       const fl = Array.from(new Set(blds.flatMap(bd => OPS.Layout.floors(M, bd.id)))).sort((x, y) => +y - +x);
       const has = f => blds.some(bd => OPS.Layout.floors(M, bd.id).includes(f) && jobs(bd.id, f));
-      const order = fl.filter(has).concat(fl.filter(f => !has(f)));
-      if (fpPhone()) return `<section class="card fpw ops cc">${head}${blds.map(bd => `<div class="opsbh"><b>${esc(bd.name)}</b></div>${order.filter(f => OPS.Layout.floors(M, bd.id).includes(f)).map(f => { const n = jobs(bd.id, f), on = st.ccOpen === bd.id + "|" + f; return `<div class="fpfl"><button type="button" class="fph" data-ccfl="${esc(bd.id + "|" + f)}" aria-expanded="${on}"><b class="num">${esc(f)}F</b>${opsThumb(M, bd.id, f, C)}<span class="fpn2 num">${n ? `<em class="ccjn">일 ${n}</em>` : ""} ${on ? "▴" : "▾"}</span></button>${on ? `<div class="fpx">${fpWings(M, bd.id, f).map(w => `${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(bd.id, f, w, C, true)}`).join("")}</div>` : ""}</div>`; }).join("")}`).join("")}</section>`;
+      if (fpPhone()) return `<section class="card fpw ops cc">${head}${blds.map(bd => `<div class="opsbh"><b>${esc(bd.name)}</b></div>${flDesc(bd.id).map(f => { const n = jobs(bd.id, f), on = st.ccOpen === bd.id + "|" + f; return `<div class="fpfl"><button type="button" class="fph" data-ccfl="${esc(bd.id + "|" + f)}" aria-expanded="${on}"><b class="num">${esc(f)}F</b>${opsThumb(M, bd.id, f, C)}<span class="fpn2 num">${jn(n, hots(bd.id, f), "일 ")} ${on ? "▴" : "▾"}</span></button>${on ? `<div class="fpx">${fpWings(M, bd.id, f).map(w => `${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(bd.id, f, w, C, true)}`).join("")}</div>` : ""}</div>`; }).join("")}`).join("")}</section>`;
       const gw = bd => (OPS.PlanGeo && OPS.PlanGeo[bd.name] || { w: 1100 }).w;
       const on = (bd, f) => OPS.Layout.floors(M, bd.id).includes(f), cell = (bd, f) => `<div class="opsc">${on(bd, f) ? fpGeoPlan(bd.id, f, fpWings(M, bd.id, f), C, true) || "" : ""}</div>`;
       const two = Math.round(blds.reduce((a, bd) => a + gw(bd) * 0.42, 46));   // 두 동을 나란히 두는 데 필요한 너비(이보다 좁으면 옆으로 밀어야 함)
@@ -2785,18 +2788,17 @@
         // 처음 여는 동 = 「같이」와 같은 규칙: 방금 고른 동 → 근무 동 → 이 기기에서 지난번 고른 동 → (없으면) 급한 일 → 할 일 → 우리 객실이 많은 동(한 번 정하면 그대로)
         const has1 = b => !!b && blds.some(x => x.id === b), known = [(st.ccFloor || "").split("|")[0], workB(), mem.get("ccB", ""), st.ccB0].find(has1);
         const cur = blds.find(x => x.id === known) || blds.slice().sort((x, y) => ht(y.id) - ht(x.id) || jb(y.id) - jb(x.id) || rn(y.id) - rn(x.id))[0]; if (!known) st.ccB0 = cur.id;
-        const ord = b => { const L = OPS.Layout.floors(M, b).slice().sort((x, y) => +y - +x); const q = L.filter(f => !jobs(b, f)), lone = f => fpRoomsOn(M, b, f).length < 2; return L.filter(f => jobs(b, f)).concat(q.filter(f => !lone(f)), q.filter(lone)); };   // 324: 고른 동에서 할 일 있는 층이 맨 위. 할 일 없고 우리 객실이 하나뿐인 층은 맨 뒤(첫 화면이 비어 보이지 않게, 473)
-        const seg = `<div class="viewsw ccbsw" role="group" aria-label="건물">${blds.map(bd => { const n = jb(bd.id), h = ht(bd.id); return `<button type="button" data-ccfloor="${esc(bd.id + "|" + (ord(bd.id)[0] || ""))}" aria-pressed="${bd.id === cur.id}">${esc(bd.name)}${h ? ` <em class="ccjn hot">긴급 ${h}</em>` : ""}${n ? ` <em class="ccjn">업무 ${n}</em>` : ""}</button>`; }).join("")}</div>`;
+        const seg = `<div class="viewsw ccbsw" role="group" aria-label="건물">${blds.map(bd => { const n = jb(bd.id), h = ht(bd.id); return `<button type="button" data-ccfloor="${esc(bd.id + "|" + (flHot(bd.id) || flDesc(bd.id).find(f => jobs(bd.id, f)) || flDesc(bd.id)[0] || ""))}" aria-pressed="${bd.id === cur.id}">${esc(bd.name)}${h ? ` <em class="ccjn hot">긴급 ${h}</em>` : ""}${n ? ` <em class="ccjn">업무 ${n}</em>` : ""}</button>`; }).join("")}</div>`;
         // 2026-12-25 Ops: 한 동 보기는 가로는 판 너비 그대로, 세로만 낮춰 900px 화면에 네 층 이상 — 가장 낮은 방(본관 B동 · 신관 16~18)에도 호수 + 상태 두 줄이 들어가는 높이
         C.planH = cur.name === "본관" ? 188 : 160;
-        return `<section class="card fpw ops cc cc1b">${head.replace('<ul class="cclg"', seg + '<ul class="cclg"')}<div class="opsscroll"><div class="opsgrid">${ord(cur.id).map(f => `<div class="opsr${jobs(cur.id, f) ? "" : " quiet"}${cur.name === "본관" ? " infl" : ""}"><span class="opsfn num">${esc(f)}F</span>${cell(cur, f)}</div>`).join("")}</div></div></section>`;
+        return `<section class="card fpw ops cc cc1b">${head.replace('<ul class="cclg"', seg + '<ul class="cclg"')}<div class="opsscroll"><div class="opsgrid">${flDesc(cur.id).map(f => `<div class="opsr${jobs(cur.id, f) ? "" : " quiet"}${cur.name === "본관" ? " infl" : ""}"><span class="opsfn num">${esc(f)}F${jn(jobs(cur.id, f), hots(cur.id, f))}</span>${cell(cur, f)}</div>`).join("")}</div></div></section>`;
       }
       C.side = blds.length > 1;   // 본관 · 신관 나란히
       const cols = `46px ${blds.map(bd => `minmax(0,${gw(bd)}fr)`).join(" ")}`;
-      const rows = order.map(f => `<div class="opsr${has(f) ? "" : " quiet"}" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F</span>${blds.map(bd => cell(bd, f)).join("")}</div>`);
+      const sum = (fn, f) => blds.reduce((x, bd) => x + (on(bd, f) ? fn(bd.id, f) : 0), 0), rows = fl.map(f => `<div class="opsr${has(f) ? "" : " quiet"}" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F${jn(sum(jobs, f), sum(hots, f))}</span>${blds.map(bd => cell(bd, f)).join("")}</div>`);
       return `<section class="card fpw ops cc">${head}<div class="opsscroll"><div class="opsgrid" style="min-width:${two}px">${rows.join("")}</div></div></section>`;
     }
-    // 「같이」(PC): 2026-12-19 결정 370 = 가 — 고른 동의 층을 할 일 있는 층부터 위에서 아래로 쌓음(324와 같은 방식) · 층 칩 = 그 층으로 내려감 · 칸은 72px 이상(넘치면 옆으로)
+    // 「같이」(PC): 2026-12-19 결정 370 = 가 — 고른 동의 층을 위에서 아래로 쌓음(순서는 564 = 높은 층부터) · 층 칩 = 그 층으로 내려감 · 칸은 72px 이상(넘치면 옆으로)
     const all = blds.flatMap(bd => OPS.Layout.floors(M, bd.id).map(f => ({ b: bd.id, f, n: jobs(bd.id, f) })));
     // [web] 2026-12-21 시험 운영 리허설 R2: 처음 여는 동 = 계정 담당 동 → 근무 동(workB) → 이 기기에서 지난번 고른 동 → (없으면) 할 일 많은 층의 동. 전에는 늘 할 일 많은 쪽(대개 신관)으로 열렸다
     // [web] 2026-12-22 2차 리허설 R2: 고른 동이 없을 때 한 번 정한 동(st.ccB0)은 이 화면을 쓰는 동안 그대로 — 전에는 그릴 때마다 할 일 많은 동을 다시 골라, 채팅 · 업무로 건수가 바뀌면 보던 동이 저절로 바뀌었다(신관 → 본관)
@@ -2806,12 +2808,13 @@
     if (!cur) return `<section class="card">${head}</section>`;
     if (!pb && !st.ccFloor) st.ccB0 = cur.b;
     const bn = (M.buildings.find(x => x.id === cur.b) || {}).name || "";
-    const ordOf = b => { const L = all.filter(x => x.b === b); return L.filter(x => x.n).sort((x, y) => +y.f - +x.f).concat(L.filter(x => !x.n).sort((x, y) => +y.f - +x.f)); }, order = ordOf(cur.b);
-    if (!st.ccFloor) cur = order[0];   // 고른 층이 없으면 맨 위에 그린 층의 칩을 켠다(전에는 칩은 5F, 그림은 9F부터였다)
-    const chipsB = blds.length > 1 ? `<div class="chips">${blds.map(bd => `<button type="button" data-ccfloor="${esc(bd.id + "|" + (ordOf(bd.id)[0] || { f: "" }).f)}" aria-pressed="${bd.id === cur.b}">${esc(bd.name)}</button>`).join("")}</div>` : "";
-    const chipsF = `<div class="chips ccfl">${all.filter(x => x.b === cur.b).map(x => `<button type="button" data-ccfloor="${esc(x.b + "|" + x.f)}" aria-pressed="${x.f === cur.f}"><span class="num">${esc(x.f)}F</span>${x.n ? ` <em class="ccjn">${x.n}</em>` : ""}</button>`).join("")}</div>`;
+    const order = all.filter(x => x.b === cur.b).sort((x, y) => +y.f - +x.f), at = b => { const f = flHot(b) || flDesc(b)[0]; return all.find(x => x.b === b && x.f === f); };
+    if (!st.ccFloor) {   // 고른 층이 없으면 긴급이 있는 층, 없으면 맨 위층에서 엶. 업무 · 객실 자료가 다 온 뒤 한 번만 정함 — 그 뒤로는 건수가 바뀌어도 보던 자리가 저절로 움직이지 않음
+      cur = all.find(x => x.b === cur.b && x.b + "|" + x.f === st.ccAuto) || at(cur.b); if (st.tasksGot && st.daysGot) st.ccAuto = cur.b + "|" + cur.f; }
+    const chipsB = blds.length > 1 ? `<div class="chips">${blds.map(bd => `<button type="button" data-ccfloor="${esc(bd.id + "|" + (at(bd.id) || { f: "" }).f)}" aria-pressed="${bd.id === cur.b}">${esc(bd.name)}</button>`).join("")}</div>` : "";
+    const chipsF = `<div class="chips ccfl">${all.filter(x => x.b === cur.b).map(x => `<button type="button" data-ccfloor="${esc(x.b + "|" + x.f)}" aria-pressed="${x.f === cur.f}"><span class="num">${esc(x.f)}F</span>${jn(x.n, hots(x.b, x.f))}</button>`).join("")}</div>`;
     C.cellMin = 72;
-    const floorH = x => { const wings = fpWings(M, x.b, x.f); return `<div class="ccflr${x.n ? "" : " quiet"}" id="ccf-${esc(x.b + "-" + x.f)}"><h3 class="cch3">${esc(bn)} <span class="num">${esc(x.f)}F</span>${x.n ? ` <em class="ccjn">${x.n}</em>` : ""}</h3><div class="opsc one ccfx" data-ccx="${esc(x.b + "|" + x.f)}">${fpGeoPlan(x.b, x.f, wings, C, true) || `<div class="fpwings">${wings.map(w => fpGrid(x.b, x.f, w, C, false)).join("")}</div>`}</div></div>`; };
+    const floorH = x => { const wings = fpWings(M, x.b, x.f); return `<div class="ccflr${x.n ? "" : " quiet"}" id="ccf-${esc(x.b + "-" + x.f)}"><h3 class="cch3">${esc(bn)} <span class="num">${esc(x.f)}F</span>${jn(x.n, hots(x.b, x.f))}</h3><div class="opsc one ccfx" data-ccx="${esc(x.b + "|" + x.f)}">${fpGeoPlan(x.b, x.f, wings, C, true) || `<div class="fpwings">${wings.map(w => fpGrid(x.b, x.f, w, C, false)).join("")}</div>`}</div></div>`; };
     return `<section class="card fpw ops cc"><div class="cctopb">${head.replace('<ul class="cclg"', chipsB + '<ul class="cclg"')}${chipsF}</div>${order.map(floorH).join("")}</section>`;
   }
   // 결정 498: 「현황판 크게」에 두 동이 들어가는지 = 그린 판의 실제 너비로 잼(왼쪽 메뉴 · 브라우저 확대 · 세로 막대까지 저절로 포함). 달라졌을 때만 한 번 더 그림
@@ -2850,12 +2853,12 @@
       const L = e.getBoundingClientRect().left - e.scrollLeft, x0 = Math.min(...R.map(c => c.getBoundingClientRect().left)) - L, seat = x0 + 72 > e.clientWidth ? Math.round(x0 - 8) : 0;
       e.scrollLeft = X[k] != null ? X[k] : seat; e.addEventListener("scroll", () => { X[k] = e.scrollLeft; }, { passive: true }); });
     const fl = V.querySelector('[data-ccfloor][aria-pressed="true"]:not(.ccmh *)'), key = fl ? fl.dataset.ccfloor : "", b = key.split("|")[0];
-    if (!key || (!force && st.ccSeatB === b)) return; st.ccSeatB = b;
+    if (!key || (!force && st.ccSeatB === b + (st.ccAuto || ""))) return; st.ccSeatB = b + (st.ccAuto || "");
     const box = document.getElementById("ccf-" + key.replace("|", "-")); if (!box) return;
     const own = V.scrollHeight > V.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(V).overflowY); if (!own) { if (force) box.scrollIntoView({ block: "start" }); return; }
     const V0 = V.getBoundingClientRect(), hh = top.getBoundingClientRect().height, y = e => e.getBoundingClientRect().top - V0.top + V.scrollTop, R = [...box.querySelectorAll(".fpc:not(.other)")];
     const y0 = y(box), r0 = R.length ? Math.min(...R.map(y)) : y0, rh = R.length ? R[0].getBoundingClientRect().height : 0;
-    V.scrollTop = r0 + rh - y0 > V.clientHeight - hh ? r0 - hh - 8 : force || y0 > V.clientHeight ? y0 - hh - 4 : 0;
+    V.scrollTop = r0 + rh - y0 > V.clientHeight - hh ? r0 - hh - 8 : force || box.previousElementSibling && box.previousElementSibling.matches(".ccflr") ? y0 - hh - 4 : 0;   // 맨 위층이 아니면 켜진 층으로 내려감
   }
   function boardView() {
     if (boardM() === DEMO && st.store !== "db") return connCard("운영판");
@@ -11860,7 +11863,7 @@
   // 부서·메뉴를 바꾸면 새 화면의 맨 위에서 시작한다(이전 화면의 스크롤 위치를 끌고 오지 않음)
   function toTop() {
     try { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); } catch (e) { window.scrollTo(0, 0); }
-    const v = $("view"); if (v) v.scrollTop = 0;
+    const v = $("view"); if (v) v.scrollTop = 0; if (st.tab === "center") { st.ccSeatB = ""; ccSeat(); }   /* 「같이」는 켜진 층 자리로(564) */
   }
   // 사이드바가 머리 바로 아래 붙도록 머리 높이를 잰다(글자 크게·줄바꿈에 따라 바뀜)
   // [web] 2026-12-14 UI 다듬기 v3.76 ①: 머리줄이 두 줄 이상(좁은 창 · Safari 확대 · 가+ · English)이면 따라오지 않게(html.hd-tall, web/web.css) — 붙은 머리줄 + 미마감 띠가 화면을 20~30% 덮던 것.

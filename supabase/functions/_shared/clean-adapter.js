@@ -112,6 +112,10 @@
   //    시간(14:00 · 3시 · 11~13)은 그대로. 청소 칸도 같은 처리(scrub과 같음).
   // 시간 범위 뒤에 호수가 띄어쓰기로 이어진 메모("13-21 1208")는 앞의 시간만 남기고 뒤는 그대로 가린다(2026-12-27)
   const maskPhone = v => String(v).replace(/\+?\d[\d\- ().]{6,}\d/g, m => { if (m.replace(/\D/g, "").length < 8) return m; const t = /^(\d{1,2})\s*-\s*(\d{1,2})(?=\s+[1-9]\d{2,3}(?!\d))/.exec(m); return (t && +t[1] < +t[2] && +t[2] <= 24 ? t[0] + " " : "") + "(연락처)"; });
+  // 메모에 "11-15" · "14:00"만 적으면 시트가 날짜 · 시각 값(숫자)으로 바꿔 둔다 → 사람이 보는 대로 시간으로 되돌림. 그대로 두면 요청 시간을 못 읽고, 끝낸 전체재실이 다음 날 또 전체재실이 된다(2026-12-27 본1316 · 신1317).
+  //   날짜는 시작 8~12 · 끝 22 이하 · 시작 < 끝일 때만(진짜 날짜를 시간으로 읽지 않게) — 정산 memoMd(settle/clean-calc.js) · csMd_(Settle.gs)와 같은 식(시험이 대조)
+  const memoMd = v => { if (v !== Math.floor(v) || v < 4e4 || v > 6e4) return ""; const d = new Date((v - 25569) * 864e5), a = d.getUTCMonth() + 1, b = d.getUTCDate(); return a >= 8 && a < b && b <= 22 ? a + "-" + b : ""; };
+  const memoHm = v => { if (!(v > 0 && v < 1)) return ""; const m = Math.round(v * 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
   function toWorkbook(resp, XLSX, layout) {
     layout = layout || LAYOUT;
     const maskCols = {};
@@ -127,7 +131,8 @@
       const ws = ensure(p.sheet);
       (v.values || []).forEach((row, i) => (row || []).forEach((val, j) => {
         if (val === "" || val === null || val === undefined) return;
-        const r = p.r + i, c = p.c + j;
+        const r = p.r + i, c = p.c + j, sh = layout.sheets[p.sheet];
+        if (typeof val === "number" && sh.memo && c === colNum(sh.memo) && r >= sh.hdr) val = memoMd(val) || memoHm(val) || val;
         const cell = typeof val === "number" ? { t: "n", v: val } : typeof val === "boolean" ? { t: "b", v: val } : { t: "s", v: maskCols[p.sheet].has(c) ? maskPhone(val) : String(val) };
         ws[XLSX.utils.encode_cell({ r, c })] = cell;
         if (r > ws._er) ws._er = r; if (c > ws._ec) ws._ec = c;
@@ -169,7 +174,7 @@
     return host === STAGING_REF + ".supabase.co" && String(env.OPS_FAKE_NAMES || "") !== "0";
   }
 
-  const API = { LAYOUT, NEVER, headerRanges, dataRanges, checkHeader, headRowsOf, toWorkbook, parseRange, fakeAssign, fakeNamesOn, patchOf, maskPhone, colNum, colLet };
+  const API = { LAYOUT, NEVER, headerRanges, dataRanges, checkHeader, headRowsOf, toWorkbook, parseRange, fakeAssign, fakeNamesOn, patchOf, maskPhone, memoMd, memoHm, colNum, colLet };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanAdapter = API;
 })(typeof window !== "undefined" ? window : globalThis);

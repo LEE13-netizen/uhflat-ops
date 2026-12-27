@@ -28,11 +28,16 @@
   // [web] VIP 객실(인스펙 필요): 청소·점검(done)이 끝나도 부서장·관리자의 VIP 인스펙(vipOk)까지 해야 입실 가능
   const vipWait = s => !!(s && s.vip && !s.vipOk);
   const isReady = s => !!(s && s.done && !vipWait(s));
+  // [web] 2026-12-27 대표 결정 554 = 가: 재실 방에 갔다가 못 들어감 + 까닭. 저장 = 이미 있는 칸 stillIn에 why를 더함(서버 0053 · 0061이 본인 담당 방 · 담당 동만 받음 — tools/qa/sql/554-noentry-test.sql)
+  //   그 뒤에 청소를 시작 · 완료했거나 손님 요청이 새로 들어오면 "못 들어감"은 끝난 것으로 본다(기록은 남음)
+  const NOENT = { dnd: "방해 금지", refuse: "손님이 거절", in: "안에 계심" };
+  function noEnt(row) { const s = row.s || {}, z = s.stillIn; return row.type === "stay" && z && NOENT[z.why] && !s.done && !(s.start && s.start.at > z.at) && !(s.reply && s.reply.at > z.at) ? z : null; }
   function status(row) {
     const s = row.s || {};
     if (s.done && vipWait(s)) return "VIP 인스펙 대기";
     if (row.type === "stay") {
       if (s.done) return "청소 완료";   // [web] 2026-12-04 ERR-067 재실은 "청소 완료"(입실 가능이 아님)
+      if (noEnt(row)) return "못 들어감 · " + NOENT[s.stillIn.why];
       if (s.start && hkTodo(row)) return "청소 중";   // [web] 2026-12-21 대표 결정 415 = 가: 재실도 [▶ 시작]
       if (!s.reply) return ruleSkip(row) ? (row.rule.mode === "days" ? "청소 없는 날" : "요청 시에만") : "요청 없음";
       if (s.reply.type === "time") return "시간 확정";
@@ -55,7 +60,7 @@
   // 키핑이 "손님 아직 있음"을 알렸는데 프론트가 아직 답(레이트·연장·퇴실 완료)을 안 한 퇴실 객실
   function foNeeds(row) {
     const s = row.s || {};
-    if (row.type !== "out" || !s.stillIn || s.co || s.ext || s.done) return false;
+    if (row.type !== "out" || !s.stillIn || s.stillIn.why || s.co || s.ext || s.done) return false;
     return !(s.late && s.late.at > s.stillIn.at);
   }
 
@@ -89,6 +94,7 @@
   function hkTodo(row) {
     const s = row.s || {};
     if (s.done) return false;
+    { const z = noEnt(row); if (z && z.why === "refuse") return false; }   // 554: 손님이 거절 = 오늘 청소 없음(손님이 "안 함"이라고 한 방과 같게). 방해 금지 · 안에 계심은 남은 일 그대로
     return row.type === "out" ? !!s.co && !s.ext : stayWork(s) || forceDue(row) || (!!row.mis && row.kind === "객실청소");   // [web] 2026-12-09 결정 116: 청소표가 객실청소인 방은 예약표가 달라도 키핑 일감
   }
   // [web] 장기 투숙 점검: 체크인 후 N일째마다(설정, 기본 7일) 요청이 없어도 전체 청소. 손님이 청소를 거절했으면 제외
@@ -294,7 +300,7 @@
   // [web] 2026-12-18 결정 326 = 가: 채팅 글로 넣은 재실 요청은 그 글 번호(cm)를 함께 남긴다 — 청소표 「채팅」 표시 · 누르면 그 글. 숫자만(글 본문 · 손님 정보 없음)
   const chatRef = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? { cm: n } : {}; };
   OPS.Svc = {
-    sid, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),
@@ -365,6 +371,8 @@
     // [web] 재실 청소 종류를 직접 바꾸기(객실 이동·손님 사정). 누가 바꿨는지 남는다
     setKind: (date, id, cur, actor, kind) => write(date, id, cur, { kindSet: kind ? by(actor, { kind }) : null }, actor, kind ? "청소 종류 → " + (kind === "전체재실" ? "전체재실" : "재실청소") : "청소 종류 자동으로"),
     stillIn: (date, id, cur, actor) => write(date, id, cur, { stillIn: by(actor) }, actor, "손님 아직 있음"),
+    noEntry: (date, id, cur, actor, why) => { if (!NOENT[why]) throw new Error("까닭을 골라 주십시오."); return write(date, id, cur, { stillIn: by(actor, { why }) }, actor, "못 들어감 · " + NOENT[why]); },
+    undoNoEntry: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, "못 들어감 되돌림")   /* "…취소"로 끝나면 채팅 자동 글(0075 규칙 22)이 올라간다 — 이 이름을 바꾸지 않는다 */,
     late: (date, id, cur, actor, time) => {
       if (!/^\d{1,2}:\d{2}$/.test(time || "")) throw new Error("레이트 체크아웃 시각을 골라 주십시오.");
       return write(date, id, cur, { late: by(actor, { time }) }, actor, "레이트 " + time);

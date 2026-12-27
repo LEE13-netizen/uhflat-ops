@@ -267,7 +267,7 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   rec('⑦-2 창을 닫으면 청소 끝은 저장되지 않고 줄의 단추가 "Continue record ▶"', !((await svcDoc(P, O4)) || {}).cleaned && /Continue record/.test(enRow), enRow);
   await tap(P, '[data-fslang]'); await P.waitForTimeout(900);
 
-  // ⑧ 끝난 방 칩 "문제 n건 ›" → 「인스펙 결과」 → [문제 취소] → [객실 기록으로] (점검한 본인 — 로그인 없는 시험판은 키핑 부서)
+  // ⑧ 끝난 방 칩 "문제 n건 ›" → 「인스펙 결과」 → [문제 취소] → [객실 이력으로] (점검한 본인 — 로그인 없는 시험판은 키핑 부서)
   await P.evaluate(() => { const f = document.querySelector('details.fsfold'); if (f) f.open = true; }); await P.waitForTimeout(200);
   const chipOf = () => P.evaluate(id => { const c = document.querySelector(`.fsm[data-inspview^="${id}|"]`); return c ? { t: c.textContent.replace(/\s+/g, ' ').trim(), h: c.getBoundingClientRect().height } : null; }, S1);
   let chip = await chipOf();
@@ -286,7 +286,7 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   rec('⑧-5 칩도 바로 "문제 1건 ›"', chip && /문제 1건/.test(chip.t), JSON.stringify(chip));
   await tap(P, '#dlg [data-rh]'); await P.waitForTimeout(800);
   const hist = await P.evaluate(() => { const li = [...document.querySelectorAll('#rhBox .rhist li')].find(x => /인스펙/.test(x.textContent)); return li ? li.textContent.replace(/\s+/g, ' ').trim() : ''; });
-  rec('⑧-1 [객실 기록으로] → 청소 줄: "… 인스펙 문제 1건(키핑 1) 보기"', /청소/.test(hist) && /인스펙 문제 1건\(키핑 1\)/.test(hist) && /보기/.test(hist), hist.slice(0, 160));
+  rec('⑧-1 [객실 이력으로] → 청소 줄: "… 인스펙 문제 1건(키핑 1) 보기"', /청소/.test(hist) && /인스펙 문제 1건\(키핑 1\)/.test(hist) && /보기/.test(hist), hist.slice(0, 160));
   await closeDlg(P);
 
   // ⑧-A 남의 방(대표 결정 146 — 룸메이드는 담당이 정해진 남의 방은 보기만): 목록에 없고(2026-12-21), 화면 밖에서 눌러도 창이 안 열린다. 부서장이 배정하면 나온다

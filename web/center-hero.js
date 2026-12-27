@@ -60,7 +60,7 @@
     const mv = o => { const q = {}; for (const k in o) q[k] = o[k].map(p => [p[0] - l, p[1] - t]); return q; }, m = mv(b), c = V.P(x + w / 2, y + h / 2, z), tw = m.top[1][0] - m.top[0][0], th = m.top[3][1] - m.top[0][1];
     const mark = [V.P(x + 8, y + h - 8, z), V.P(x + w - 8, y + h - 8, z)].map(p => [p[0] - l, p[1] - t]), inn = [V.P(x + 4, y + 4, z), V.P(x + w - 4, y + 4, z), V.P(x + w - 4, y + h - 4, z), V.P(x + 4, y + h - 4, z)].map(p => [p[0] - l, p[1] - t]);
     const svg = `<svg class="hrs" viewBox="0 0 ${n1(W)} ${n1(Hh)}" width="${n1(W)}" height="${n1(Hh)}" aria-hidden="true">${lv === "oth" ? `<path class="hr-o" d="${path(m.top)}"/>` : `<path class="hr-s" d="${path(m.side)}"/><path class="hr-f" d="${path(m.front)}"/><path d="${path(m.front)}" fill="url(#hrFr)"/><path class="hr-t" d="${path(m.top)}"/><path d="${path(m.top)}" fill="url(#hrLt)"/><path class="hr-e" d="${path([m.top[3], m.top[2]], false)}"/><path class="hr-m" d="${path(mark, false)}"/><path class="hr-n" d="${path(inn)}"/>`}</svg>`;
-    let bdg = ""; const body = html.replace(/<b class="ccbdg[^>]*>.*?<\/b>/, s => { bdg = s.replace("<b ", `<b style="left:${n1(m.top[1][0] - 11)}px;top:${n1(m.top[1][1] + 12)}px" `); return ""; });
+    let bdg = ""; const body = html.replace(/<b class="ccbdg[^>]*>.*?<\/b>/, s => { bdg = s.replace("<b ", `<b style="left:${n1(m.top[1][0] - 11)}px;top:${n1(m.top[1][1] + 12)}px" `); return ""; }).replace(/<span class="ppb"[^>]*>[\s\S]*?<\/span>/, s => { const X = m.front.map(p => p[0]), Y = m.front.map(p => p[1]); bdg += s.replace("<span ", `<span style="right:auto;bottom:auto;transform:translate(-50%,-100%);left:${n1((Math.min(...X) + Math.max(...X)) / 2)}px;top:${n1(Math.max(...Y) - 1)}px" `); return ""; });   // PAPA 표시(545)는 앞면 아래
     const lines = th >= 36 ? 2 : 1;
     return body.replace(/^<(\w+) ([^>]*)>([\s\S]*)<\/\1>$/, (_, tag, at, inner) => `<${tag} ${at.replace(/class="/, `data-hk="1" class="hr v-${lv} l${lines}${tw < 66 ? " nar" : ""} `).replace(/style="[^"]*"/, `style="left:${n1(l)}px;top:${n1(t)}px;width:${n1(W)}px;height:${n1(Hh)}px"`)}>${svg}<span class="hrl" style="left:${n1(c[0] - l)}px;top:${n1(c[1] - t)}px;width:${n1(tw - 4)}px">${inner}</span>${bdg}</${tag}>`);
   }
@@ -85,7 +85,7 @@
     const at = n => (html.match(new RegExp("^<\\w+ [^>]*?\\b" + n + '="([^"]*)"')) || ["", ""])[1], cls = at("class"), lv = LV(cls), g = c => (html.match(new RegExp('<(\\w+) class="' + c + '[^>]*>[\\s\\S]*?</\\1>')) || [""])[0], no = g("fpn");
     if (lv === "oth") return `<div class="hp v-oth" data-hk="${k}" style="${pos}" aria-hidden="true">${no}</div>`;
     const keep = cls.split(" ").filter(c => /^(s-\w+|need|mine|chg)$/.test(c)).join(" ");
-    return `<button type="button" class="hp v-${lv} ${keep}" data-hk="${k}" style="${pos}" data-fps="${at("data-room")}" aria-haspopup="dialog" aria-label="${at("aria-label")}">${no}${g("fpw2")}${g("ccbdg")}</button>`;
+    return `<button type="button" class="hp v-${lv} ${keep}" data-hk="${k}" style="${pos}" data-fps="${at("data-room")}" aria-haspopup="dialog" aria-label="${at("aria-label")}">${no}${g("fpw2")}${g("ccbdg")}${g("ppb")}</button>`;
   }
   function phWing(w, cell) {
     const T = Object.entries(w.rooms), at = (c, r, n, h) => `grid-row:${c}/span ${n || 1};grid-column:${r}/span ${h || 1}`, cap = w.name ? `<p class="hpcap">${w.name}</p>` : "";

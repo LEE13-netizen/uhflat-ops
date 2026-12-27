@@ -1008,7 +1008,8 @@
   function tabsHtml() {
     const ct = CT(), nl = ntcList(), td = ct ? ct.todo() : null, al = ct ? ct.alerts() : null, inB = new Set(nl && typeof OPS.Notices.band === "function" ? OPS.Notices.band().map(x => x.id) : []);
     const ar = ct && typeof ct.arr === "function" ? ct.arr() : null;   // 2026-12-20 「금일 입실」(프론트 · 관리 · OWNER)
-    const L = [["chat", "업무 대화", 0]].concat(ar ? [["arr", "금일 입실", ar.n]] : []).concat(nl ? [["ntc", "공지", nl.filter(n => n.unread).length, nl.some(n => n.unread && !inB.has("n:" + n.id))]] : []).concat(td ? [["todo", "오늘 업무", td.n, td.hot]] : []).concat(al ? [["alert", "알림", al.n]] : []);
+    const pp = OPS.Papa ? OPS.Papa.tab() : null;   // 결정 545: 오늘 · 내일 PAPA 예약이나 「호수 확인」이 있는 날만
+    const L = [["chat", "업무 대화", 0]].concat(ar ? [["arr", "금일 입실", ar.n]] : []).concat(pp ? [["papa", "PAPA", pp.n]] : []).concat(nl ? [["ntc", "공지", nl.filter(n => n.unread).length, nl.some(n => n.unread && !inB.has("n:" + n.id))]] : []).concat(td ? [["todo", "오늘 업무", td.n, td.hot]] : []).concat(al ? [["alert", "알림", al.n]] : []);
     if (!L.some(x => x[0] === S.ctab)) S.ctab = "chat";
     // 결정 520: 탭 숫자는 회색 — 위 긴급 줄 · 미마감 띠에 없는 것(긴급 아닌 업무 · 직원이 쓴 부서 공지)이 있을 때만 빨강
     return L.map(([k, nm, n, hot]) => `<button type="button" role="tab" data-chtab="${k}" aria-selected="${S.ctab === k}">${nm}${n ? ` <b class="num${hot ? " hot" : ""}">${n}</b>` : ""}</button>`).join("");
@@ -1016,6 +1017,7 @@
   function tabBody() {
     const ct = CT();
     if (S.ctab === "arr") { const a = ct && typeof ct.arr === "function" ? ct.arr() : null; return a ? a.html : ""; }
+    if (S.ctab === "papa") { const p = OPS.Papa && OPS.Papa.tab(); return p ? p.html : ""; }
     if (S.ctab === "todo") { const t = ct && ct.todo(); return t ? (t.html || `<p class="chempty">지금 처리할 것이 없습니다.</p>`) : ""; }
     if (S.ctab === "alert") { const a = ct && ct.alerts(); return a ? (a.html || `<p class="chempty">미마감 알림이 없습니다.</p>`) : ""; }
     if (S.ctab === "ntc") { const L = ntcList() || []; return `<p class="chntcw"><button type="button" class="btn sm" data-ntcopen="1">공지 쓰기 · 지난 공지</button></p>` + (L.length ? `<ul class="chntc">${L.map(n => `<li><button type="button" class="chntci${n.unread ? " un" : ""}" data-ntcopen="${esc(String(n.id))}"><span class="to">${esc(n.scopeName || "")}</span><span class="tt" data-noi18n>${esc(n.title || "")}</span><span class="mt">${n.unread ? "확인 전" : "확인함 ✓"}${n.by ? " · " + esc(n.by) : ""}</span></button></li>`).join("")}</ul>` : `<p class="chempty">공지가 없습니다.</p>`); }
@@ -1025,7 +1027,7 @@
     const tb = $("chatTabs"), tp = $("chatTabP"), P = $("chatPane"); if (!tb || !tp || !P) return;
     const on = !!S.embed && !!(CT() || ntcList());
     tb.hidden = !on; placeAuto(); if (!on) { S.ctab = "chat"; tp.hidden = true; P.classList.remove("tab-x"); return; }
-    tb.innerHTML = tabsHtml();
+    tb.innerHTML = tabsHtml(); tb.classList.toggle("t6", tb.childElementCount > 5);   // 탭이 여섯이면 세 개씩 두 줄(550)
     // 2026-12-21: 탭을 다시 그려도 쓰던 찾기 칸(금일 입실 #arrQ 등)의 글자 · 커서를 그대로 — 다시 그린 뒤 금일 입실 거르기(OPS.arrFilter)
     const ae = document.activeElement, keep = ae && tp.contains(ae) && ae.id ? { id: ae.id, a: ae.selectionStart, b: ae.selectionEnd } : null;
     const x = S.ctab !== "chat"; P.classList.toggle("tab-x", x); tp.hidden = !x; if (x) tp.innerHTML = tabBody();

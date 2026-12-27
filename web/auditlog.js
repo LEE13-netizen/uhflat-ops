@@ -86,7 +86,9 @@
     settings: { propertyName: "지점 이름", dayStart: "주간 근무 시작", nightStart: "야간 근무 시작", pwDept: "비번 변경 담당 부서", stayCycle: "재실 전체 청소 주기(일)", forceDays: "장기 투숙 점검(일)", stayPolicy: "재실 청소 방식",
       stayWin: "재실 청소 시간대", categories: "이슈 분류", excl: "운영 제외 객실", bothB: "두 동 함께 보기" },
     "public.guest_info": { name: "예약자명", res_no: "예약번호", phone1: "연락처(주)", phone2: "연락처(보조)", phone1_src: "연락처(주) 출처", phone2_src: "연락처(보조) 출처", ci_date: "입실일", plan_out: "퇴실 예정일",
-      co_at: "퇴실 처리", noshow_at: "노쇼 처리" }
+      co_at: "퇴실 처리", noshow_at: "노쇼 처리" },
+    "public.papa_rides": { n: "시트 번호", booked: "예약일", lead_days: "리드타임", bld: "동", rooms: "시트 호수", kind: "종류", dir: "출/도", airport: "공항", ride_date: "탑승일", ride_time: "시각", flight: "편명", people: "인원", bags: "러기지", car: "배차", rcode: "호수 읽기", flag: "확인 표시",
+      gone_at: "시트에서 없어짐", recheck: "다시 확인", mark: "직원이 정한 것", pick_room: "정한 방", mark_by: "정한 사람", mark_at: "정한 시각" }
   };
   // 내부 값 → 한국어
   const CODE = { stayPolicy: { default: "기본 정비(거절만 입력)", request: "요청한 방만" }, mode: { memo: "메모만", req: "요청 때만", days: "요일마다", daily: "매일", std: "기본값", edit: "고침" }, type: { start: "근무 시작", end: "근무 끝", time: "시간 지정", refuse: "청소 안 함", none: "무응답" }, phone1_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" }, phone2_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" } };
@@ -182,6 +184,10 @@
       skip = ["kind", "target", "fmt", "n"];
     }
     else if (r.op === "note") s = lab;
+    else if (r.tbl === "public.papa_rides" && r.op === "update" && has("mark")) {   // 결정 545: 사람이 누른 것 셋
+      s = "PAPA 예약 " + (a.mark === "pick" ? "방 정함: " + (roomName(a.pick_room) || a.pick_room || "?") : a.mark === "other" ? "「우리 객실 아님」으로 옮김" : "되돌림" + (b.mark === "pick" ? "(정한 방 " + (roomName(b.pick_room) || b.pick_room || "?") + ")" : "(우리 객실 아님)"));
+      skip = ["mark", "pick_room", "mark_by", "mark_at", "mark_uid", "recheck"];
+    }
     else if (c === "roomSvc") s = R + lab;
     else if (c === "tasks") {
       if ((m = /^업무 만들기: ([\s\S]*)$/.exec(lab))) { s = R + "업무 등록: " + m[1]; skip = ["title", "status", "ack", "room"]; }

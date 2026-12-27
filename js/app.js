@@ -3364,7 +3364,7 @@
   function resvWord(v, en) {   // [글자, 좁은 휴대폰에서 빼도 되는 뒷글자]
     const ago = v.at ? rsvAgo(v.at, en) : "";
     return v.k === "busy" ? [en ? "reading…" : "읽는 중…", ""] : v.k === "file" ? [ago, en ? " (file)" : "(파일)"] : v.k === "hold" ? [en ? "check" : "확인 필요", ""] : v.k === "chk" ? [en ? "checking" : "확인 중", ""]
-      : v.k === "stop" ? [en ? "stopped" : "멈춤", ago ? " · " + ago : ""] : v.k === "ok" ? [ago, ""] : [en ? "none yet" : "기록 없음", ""];
+      : v.k === "stop" ? [en ? "stopped" : "멈춤", ago ? " · " + ago : ""] : v.k === "ok" ? (/ ago$/.test(ago) ? [ago.slice(0, -4), " ago"] : [ago, ""]) : [en ? "none" : "기록 없음", ""];
   }
   const resvTip = (v, en) => (v.at ? (en ? `Last update ${hm(v.at)}` : `마지막 반영 ${hm(v.at)}`) + " · " : "") + (en ? "Read automatically 24 hours a day · edits usually show in 15 min, up to about 25" : `24시간 자동으로 읽음 · 예약표를 고치면 ${RESV_WAIT}`);
   function paintResv() {
@@ -3372,7 +3372,7 @@
     const c = $("resvChip"), en = rsvEn(), v = resvView(), w = resvWord(v, en);
     const fs = document.querySelector(".fsresv"); if (fs) { fs.textContent = resvFsText(); fs.dataset.k = v.k; }
     if (!c) return;
-    const b = $("resvBtn"), u = $("resvUp"), html = `<i aria-hidden="true"></i><span class="rsk">${en ? "Bookings" : "예약표"}</span> <b class="rst">${esc(w[0])}${w[1] ? `<span class="rsx">${esc(w[1])}</span>` : ""}</b>`, tip = resvTip(v, en);
+    const b = $("resvBtn"), u = $("resvUp"), html = `<i aria-hidden="true"></i><span class="rsk">${en ? `<span class="rsl">Bookings</span><span class="rss">Sheet</span>` : "예약표"}</span> <b class="rst">${esc(w[0])}${w[1] ? `<span class="rsx">${esc(w[1])}</span>` : ""}</b>`, tip = resvTip(v, en);
     c.hidden = false; if (c.dataset.k !== v.k) c.dataset.k = v.k;
     if (c.dataset.h !== html) { c.dataset.h = html; b.innerHTML = html; }
     if (b.title !== tip) { b.title = tip; b.setAttribute("aria-label", `${en ? "Bookings" : "예약표"} ${w.join("")} · ${tip}`); }

@@ -7,7 +7,8 @@ const SHOT = process.env.HERO_SHOT || '', D = '2026-12-02';
 async function boot(b, { owner = true, w = 1440, h = 900, time = '10:00', bld = '', mobile = false, day = false } = {}) {
   const { ctx, page, log } = await open(b, { role: 'fo', time: D + 'T' + time + ':00+09:00', bmode: '', mobile }); if (!mobile) await page.setViewportSize({ width: w, height: h });
   await page.evaluate(() => { const k = 'opsFrame:v1:property', d = JSON.parse(localStorage.getItem(k)), R = d.main.rooms, add = (b, f, L) => L.forEach(n => { const no = f + String(n).padStart(2, '0'); R[b + '-' + no] = R[b + '-' + no] || { b, no, dong: '', building: b === 'main' ? '본관' : '신관', type: '' }; }); add('annex', '12', Array.from({ length: 24 }, (_, i) => i + 1).filter(n => ![13, 17, 18].includes(n))); add('main', '7', [12, 14, 15, 17, 18]); localStorage.setItem(k, JSON.stringify(d)); }); await page.reload(); await page.waitForTimeout(700);   // 한 층이 거의 찬 모양(신관 21실 + 타 운영사 3)
-  await page.evaluate(([owner, bld]) => { Object.assign(OPS.Hero.MODE, { pc: 'owner', phone: 'owner' });
+  await page.evaluate(([owner, bld]) => { Object.assign(OPS.Hero.MODE, { pc: 'owner', phone: 'owner' }); OPS.Hero.MAP = 'one';   // 「현황판 크게」도 한 층(되돌릴 길) — 기본값 all(566)은 ui-hero-all ⑦
+
     OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', name: '시험직원', head: false, lead: false, dept: 'FO', role: 'staff', allowed: ['FO'], owner }); localStorage.setItem('opsFrameUi:ccmode', 'map'); if (bld) localStorage.setItem('opsFrameUi:ccB', bld);
     const msg = (id, m, x) => Object.assign({ id, at: '2026-12-02T00:' + m + ':00Z', uid: 'u-1', name: '시험프론트', dept: 'FO', kind: 'user', body: '', rooms: [], bld: 'main', mention_uids: [], mention_depts: [], lang: null, tr: null, parse: null, photos: [], deleted_at: null }, x);
     const rows = [msg(12, '10', { body: '1713 생수 3병 부탁해요', rooms: ['main-1713'] }), msg(14, '20', { body: '1405 뭔가 이상해요', rooms: ['annex-1405'], bld: 'annex' })];

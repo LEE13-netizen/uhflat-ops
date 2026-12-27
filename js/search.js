@@ -57,14 +57,14 @@
     { id: "tpl-extend", ko: "연장 안내 문구", en: "Extend-stay message", roles: FO, to: { tab: "tpl", tq: "연장" }, sub: ["찾기: 연장(날짜는 예약표에서 고침)", "Search: extend (change dates in the reservation sheet)"], w: ["연장", "숙박 연장", "연박 연장", "하루 더", "extend", "extension", "extend stay"] },
     // ---- 분실물(보관함 한 곳, 2026-12-17) · 린넨 · 세탁 ----
     { id: "lost", ko: "분실물", en: "Lost & found", to: { tab: "rooms", ak: "lost", at: "lostCard" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득물", "잃어버린", "두고 간", "놓고 간", "발견된 것", "lost", "found", "lost item", "left behind", "forgotten"] },
-    { id: "stock", ko: "린넨실 수 적기", en: "Linen room count", to: { tab: "desk", at: "stockCard" }, sub: ["① 린넨실 수 적기", "① Linen room count"], w: ["재고", "수건 재고", "린넨", "린넨실", "수건 수량", "재고 수량", "세탁", "세탁 대조", "폐기", "폐수건", "laundry", "towel stock", "linen", "stock", "inventory"] },
+    { id: "stock", ko: "재고 실사 적기", en: "Count stock", to: { tab: "desk", at: "stkCard" }, sub: ["실사 적기", "Count stock"], w: ["재고", "수건 재고", "린넨", "린넨실", "수건 수량", "재고 수량", "세탁", "세탁 대조", "폐기", "폐수건", "laundry", "towel stock", "linen", "stock", "inventory"] },
     // ---- 교대·인수인계 ----
     { id: "handover", ko: "인수인계", en: "Shift handover", to: { tab: "shift" }, sub: ["인수인계 기록", "Handover records"], w: ["교대", "인계", "인수", "인수인계 기록", "인수인계 받기", "다음 근무자", "전달 사항", "넘겨받은 일", "handover", "hand over", "shift notes", "next shift"] },
     { id: "shift-close", ko: "근무 시작 · 근무 끝", en: "Start · end my shift", to: { tab: "shift" }, sub: ["지금 남은 것 · 근무 끝", "Left to do · End shift"], w: ["근무 시작", "근무 끝", "마감", "퇴근", "출근", "남은 것", "지금 남은 것", "end shift", "start shift", "close shift", "clock out", "left to do"] },
     // ---- 야간 기록 ----
-    { id: "nlog-re", ko: "예약 오류 기록", en: "Reservation error log", to: { tab: "nlog", nl: "re" }, sub: ["예약 오류", "Reservation errors"], w: ["예약 오류", "예약 실수", "금액 정정", "판매가", "입금가", "요금 오류", "reservation error", "booking error", "rate correction", "wrong rate"] },
+    { id: "nlog-re", ko: "예약 오류 · 특이사항 적기", en: "Reservation error note", to: { ext: "settleLink" }, sub: ["+ 이 날 특이사항 적기", "Add a note for the day"], w: ["예약 오류", "예약 실수", "금액 정정", "판매가", "입금가", "요금 오류", "reservation error", "booking error", "rate correction", "wrong rate"] },
     { id: "nlog-cp", ko: "시설·컴플레인 기록", en: "Facility & complaint log", to: { tab: "nlog", nl: "cp" }, sub: ["시설·컴플레인", "Facility · complaints"], w: ["컴플레인", "불만", "항의", "시설 기록", "야간 기록", "밤 기록", "complaint", "complaints", "night log", "facility log"] },
-    { id: "nlog-close", ko: "야간 기록 마감", en: "Close night log", to: { tab: "nlog" }, sub: ["마감", "Close"], w: ["야간 마감", "이상 없음", "나이트 오딧 파일 올리기", "밤 마감", "close night", "nothing to report", "night close"] },
+    { id: "nlog-close", ko: "이상 없음 확인", en: "Nothing to report", to: { ext: "settleLink" }, sub: ["일일 정산", "Daily settlement"], w: ["야간 마감", "이상 없음", "밤 마감", "close night", "nothing to report", "night close"] },
     // ---- 보관함 ----
     { id: "arch", ko: "보관함", en: "Archive", to: { tab: "rooms" }, w: ["끝난 업무", "지난 기록", "완료된 업무", "과거 기록", "기록 찾기", "예전 기록", "증빙", "archive", "history", "past records", "finished tasks", "done"] },
     { id: "arch-issue", ko: "끝난 이슈", en: "Past issues", to: { tab: "rooms", ak: "issue" }, sub: ["이슈", "Issues"], w: ["지난 이슈", "이슈 기록", "반복 객실", "past issues", "issue history", "repeat rooms"] },
@@ -76,7 +76,8 @@
     { id: "arch-photo", ko: "사진 붙은 기록", en: "Records with photos", to: { tab: "rooms", ak: "photo" }, sub: ["📷 사진", "Photos"], w: ["사진", "사진 보기", "사진 찾기", "photo", "photos", "picture", "pictures"] },
     // ---- 통계 · 정산(관리자) ----
     { id: "dash", ko: "통계", en: "Stats", to: { tab: "dash" }, w: ["분석", "처리 시간", "부서별 열린 업무", "오래 열린 업무", "운영 기록", "업무 처리 분석", "stats", "statistics", "analytics", "kpi", "numbers"] },
-    { id: "naudit", ko: "특이사항", en: "Issues & month close", to: { tab: "naudit" }, w: ["특이사항", "정산 마감", "마감 차수", "월정산 특이사항", "보고서", "엑셀 내려받기", "month close", "issues", "report"] },
+    { id: "naudit", ko: "특이사항", en: "Settlement notes", to: { tab: "naudit" }, w: ["특이사항", "특이사항 찾기", "미처리", "처리 예정일", "환불 대기", "issues", "settlement notes"] },
+    { id: "naudit-mg", ko: "월 매출 · 정산 마감", en: "Month close", roles: ["MG", "MN"], to: { tab: "naudit" }, w: ["정산 마감", "마감 차수", "월정산 특이사항", "보고서", "엑셀 내려받기", "month close", "report"] },
     { id: "settle-db", ko: "DB 명단", en: "Guest DB file", to: { ext: "settleDbLink" }, w: ["db 명단", "디비 명단", "db 변환", "명단 파일", "db list", "guest list file"] },
     { id: "settle-clean", ko: "청소 정산", en: "Cleaning settlement", to: { ext: "settleCleanLink" }, w: ["청소 정산", "청소 단가", "청소 업체 정산", "더티룸", "배달 정산", "cleaning settlement", "cleaning cost", "cleaning invoice"] },
     { id: "settle-daily", ko: "일일 정산", en: "Daily settlement", to: { ext: "settleLink" }, w: ["일일 정산", "일정산", "하루 정산", "정산 대조", "플랫폼 정산 파일", "daily settlement", "reconciliation", "daily close"] },

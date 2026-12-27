@@ -15,7 +15,8 @@
   const STOCK_BASE = [["large", "바스 타월"], ["small", "페이스 타월"], ["mq", "매트리스 커버 퀸(침대)"], ["tq", "매트리스 커버 퀸(토퍼)"], ["ms", "매트리스 커버 싱글(침대)"],
     ["ts", "매트리스 커버 싱글(토퍼)"], ["pc", "베개 커버"], ["dc", "이불 커버"], ["water", "생수"], ["roll", "롤휴지"], ["tissue", "각티슈"], ["pillow", "베개"], ["blanket", "이불"],
     ["topper", "토퍼"], ["detergent", "세제"], ["bag", "쓰레기봉투"], ["hanger", "옷걸이"], ["iron", "스팀다리미"]];
-  const stockList = extra => STOCK_BASE.concat((Array.isArray(extra) ? extra : []).filter(x => x && /^[a-z0-9_]{1,20}$/.test(String(x.id || "")) && x.name).slice(0, 80).map(x => [x.id, String(x.name).slice(0, 20)]));
+  // 부르는 쪽이 켜진 품목 전부(바스 타올 포함)를 주면 그것만 — 품목표가 바뀌어도(0104 11품목) 코드 없이 따라감. 「기타」만 주면 예전처럼 기본에 더함
+  const stockList = extra => (Array.isArray(extra) && extra.some(x => x && x.id === "large") ? [] : STOCK_BASE).concat((Array.isArray(extra) ? extra : []).filter(x => x && /^[a-z0-9_]{1,20}$/.test(String(x.id || "")) && x.name).slice(0, 80).map(x => [x.id, String(x.name).slice(0, 20)]));
   const NOT_TODAY = /(내일|모레|글피|다음\s?날|tomorrow|day after|next day|(?<![0-9])[0-9]{1,2}\s?(\/|월\s?)[0-9]{1,2}(?![0-9:])\s?일?)/i;
   const DAY_KINDS = ["deliv", "defect", "lost", "request"];
   const DEPTS = ["FO", "HK", "FM", "MG", "ALL"];

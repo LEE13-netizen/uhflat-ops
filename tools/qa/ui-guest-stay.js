@@ -1,8 +1,8 @@
-// 2026-12-21 대표 결정 419 = 가(Ops 11기 전달): 손님 장부 줄을 펼치면 「이 투숙 기간 기록」 — 화면 시험(가짜 자료)
+// 2026-12-21 대표 결정 419 = 가(Ops 11기 전달): 손님 장부 줄을 누르면(12/27부터 손님 창) 「이 투숙 기간 기록」 — 화면 시험(가짜 자료)
 //   ① 특이사항(note) 한 줄 · 기록 0건이면 "이 기간 기록 없음"
 //   ② 30박 손님: 앞 손님(입실일 15:00 전) · 뒤 손님(퇴실 처리 시각 뒤) 기록이 섞이지 않음 — 경계일은 시각으로 나눔
 //   ③ 룸체인지: OPS 등록(rmChg) 옛 방 → 새 방 구간을 이어 붙임 · 같은 예약번호의 다른 방 줄(예약표가 나눈 것)도 합침
-//   ④ 인수인계(남긴 일 호수) · 채팅(글 안 호수) 포함 · 목록 줄에 손님 이름 없음 · 20건 + [더 보기]
+//   ④ 인수인계(남긴 일 호수) · 채팅(글 안 호수) 포함 · 목록 줄에 손님 이름 없음 · 2026-12-27부터 날짜순(기록 없는 날도 한 줄)
 //   ⑤ 누르면 기존 창(업무 창 · 분실물 칸) ⑥ 휴대폰 390 · PC 1440 넘침 없음 · 줄 44px
 // 서버 함수(guest_search · guest_get)와 채팅 읽기는 시험 안에서 대신 답한다. 이름 · 번호 · 기록은 지어낸 것
 const { open, chromium, go } = require('./ui-common.js');
@@ -60,11 +60,11 @@ const login = (page, o) => page.evaluate(([o, ROWS, FULL, SAME, OTHER]) => {
 }, [o, ROWS, FULL, SAME, OTHER]);
 const closeDlg = async page => { await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); await page.waitForTimeout(150); };
 const toGuest = async page => { await go(page, 'rooms'); await closeDlg(page); await page.locator('#view [data-ak="guest"]').click(); await page.waitForTimeout(600); };
-const stay = page => page.evaluate(() => { const s = document.querySelector('#view .gstay'); const d = document.querySelector('#view .gdet');
-  return s ? { h4: s.querySelector('h4').innerText, rows: [...s.querySelectorAll('.gstl > li')].map(li => li.innerText.replace(/\s+/g, ' ').trim()), text: s.innerText, more: (s.querySelector('[data-gsmore]') || {}).innerText || '', none: !!s.querySelector('.gsnone'), det: d ? d.innerText : '',
-    hs: [...s.querySelectorAll('.gsl, [data-gsmore]')].map(x => Math.round(x.getBoundingClientRect().height)), over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+const stay = page => page.evaluate(() => { const s = document.querySelector('#dlg[open] .gstay'); const d = document.getElementById('gwBox');
+  return s ? { h4: s.querySelector('h4').innerText, days: [...s.querySelectorAll('.rsday')].map(li => li.querySelector('.rsd b').innerText + (/청소 기록 없음/.test(li.innerText) ? '*' : '')), rows: [...s.querySelectorAll('.rsr')].map(li => li.innerText.replace(/\s+/g, ' ').trim()), text: s.innerText, det: d ? d.innerText : '',
+    hs: [...s.querySelectorAll('.gsl, button')].map(x => Math.round(x.getBoundingClientRect().height)), over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     out: [...s.querySelectorAll('.gsl')].some(x => x.getBoundingClientRect().right > document.documentElement.clientWidth + 1) } : { det: d ? d.innerText : '' }; });
-const expand = async (page, k) => { await page.locator(`#view .grow[data-gx="${k}"]`).click(); await page.waitForTimeout(1200); };
+const expand = async (page, k) => { await closeDlg(page); await page.locator(`#view .grow[data-gx="${k}"]`).click(); await page.waitForTimeout(1200); };
 
 (async () => {
   const b = await chromium.launch(); const errs = [];
@@ -73,37 +73,34 @@ const expand = async (page, k) => { await page.locator(`#view .grow[data-gx="${k
     await page.setViewportSize(size); await seedIn(page); await login(page, { uid: 'u-f', name: '가짜프론트', dept: 'FO' }); await closeDlg(page); await toGuest(page);
     await expand(page, 'main-201|2026-12-01'); let v = await stay(page);
     if (nm === 'PC 1440') {
-      rec('① 특이사항 한 줄', /특이사항 가짜 특이사항 — 엘리베이터 가까운 방 요청/.test(v.det), v.det.slice(0, 200));
-      rec('① 「이 투숙 기간 기록 n건」 머리 · 경계일 안내 한 줄', /이 투숙 기간 기록 \d+건/.test(v.h4 || '') && /같은 날 퇴실 · 입실이 겹친 방은 시각으로 나눕니다/.test(v.text || ''), v.h4);
-      rec(`⑥ ${nm}: 줄 · [더 보기] 44px 이상`, v.hs && v.hs.length >= 10 && v.hs.every(h => h >= 44) && v.over <= 0, JSON.stringify(v.hs && v.hs.slice(0, 6)));
-      const n0 = +((v.h4 || '').match(/(\d+)건/) || [])[1];
-      rec('④ 20건 + [더 보기]', v.rows.length === 20 && n0 > 20 && /더 보기/.test(v.more), `${v.rows.length} / ${n0} · ${v.more}`);
-      await page.locator('#view [data-gsmore]').click(); await page.waitForTimeout(400); v = await stay(page);
-      rec('④ [더 보기] → 전부', v.rows.length === n0 && !v.more, v.rows.length);
+      rec('① 특이사항 한 줄', /가짜 특이사항 — 엘리베이터 가까운 방 요청/.test(v.det), v.det.slice(0, 200));
+      rec('① 「이 투숙 기간 기록」 머리 · "기록 없음"의 뜻 한 줄', /이 투숙 기간 기록/.test(v.h4 || '') && /청소를 안 했다는 뜻이 아닙니다/.test(v.text || ''), v.h4);
+      rec('④ 입실~퇴실 하루도 빼지 않음(같은 예약번호 앞방 11/28부터 12/31까지 34일) · 기록 없는 날도 한 줄', v.days.length === 34 && v.days[0] === '11/28' && v.days[33] === '12/31' && v.days.filter(d => /\*$/.test(d)).length > 25, v.days.join(' '));
       const all = (v.text || '');
       rec('② 앞 손님 기록 빠짐(전날 · 입실날 15:00 전)', !/앞손님-전날업무|앞손님-입실날아침/.test(all), '');
       rec('② 입실날 15:00 뒤 기록 들어감', /이손님-입실날오후/.test(all), '');
       rec('②③ 룸체인지 뒤 옛 방 기록 빠짐 · 새 방 기록 들어감', !/옮긴뒤-옛방업무/.test(all) && /이손님-새방업무/.test(all), '');
       rec('② 퇴실날: 퇴실 처리(10:30) 전 들어감 · 뒤 손님(12:00) 빠짐', /이손님-퇴실날아침/.test(all) && !/뒤손님-퇴실뒤/.test(all), '');
       rec('③ 같은 예약번호의 다른 방 줄(301) 기록 합침 · "룸체인지 포함" 줄에 세 방', /이손님-앞방업무/.test(all) && /룸체인지 포함:.*301호.*201호.*202호/.test(all), (all.match(/룸체인지 포함:[^\n]*/) || [''])[0]);
-      rec('④ 인수인계(남긴 일 호수 201) 들어감 · 1201 인수인계는 빠짐', (all.match(/인수인계/g) || []).length >= 2 && v.rows.filter(r => /인수인계/.test(r)).length <= 1, v.rows.filter(r => /인수인계/.test(r)).join(' / '));
+      rec('④ 인수인계(남긴 일 호수 201) 들어감 · 1201 인수인계는 빠짐', (all.match(/인수인계/g) || []).length >= 2 && v.rows.filter(r => /인수인계/.test(r)).length === 1, v.rows.filter(r => /인수인계/.test(r)).join(' / '));
       rec('④ 채팅: 사람 글만(자동 글 빠짐) — 글 안 호수로 찾음', /201 수건 더 부탁\(가짜\)/.test(all) && !/자동 글/.test(all) && (await page.evaluate(() => window.__chatQ.every(q => /^main-/.test(q[0])))), '');
       rec('④ 목록 줄에 손님 이름 없음', !v.rows.some(r => /가짜장기손님/.test(r)), '');
       const C = await page.evaluate(() => window.__rpc.filter(c => c.fn === 'guest_search' && c.args.p_q).map(c => c.args));
       rec('③ 펼쳐도 손님 찾기를 다시 부르지 않음(받은 목록에서 같은 예약번호 줄을 고름) · 플랫폼 다른 302호는 안 합침', C.length === 0 && !/302호/.test(all), JSON.stringify(C));
       // ⑤ 누르면 기존 창
-      await page.locator('#view .gstay .gsl[data-open="t-in1"]').click(); await page.waitForTimeout(500);
+      await page.locator('#dlg .gstay .gsl[data-open="t-in1"]').click(); await page.waitForTimeout(500);
       const dlg = await page.evaluate(() => { const d = document.getElementById('dlg'); return d && d.open ? d.innerText : ''; });
-      rec('⑤ 업무 줄 → 업무 창', /이손님-입실날오후/.test(dlg), dlg.slice(0, 80)); await closeDlg(page);
-      await page.locator('#view .gstay .gsl[data-gslost]').click(); await page.waitForTimeout(500);
+      rec('⑤ 업무 줄 → 업무 창', /이손님-입실날오후/.test(dlg), dlg.slice(0, 80)); await page.locator('#backGw').click({ timeout: 4000 }); await page.waitForTimeout(500);
+      rec('⑤ [← 손님 정보로] → 같은 손님 창', /가짜장기손님/.test((await stay(page)).det), '');
+      await page.locator('#dlg .gstay .gsl[data-gslost]').click(); await page.waitForTimeout(500);
       const lc = await page.evaluate(() => (document.getElementById('lostCard') || {}).innerText || '');
       rec('⑤ 분실물 줄 → 분실물 칸(그 객실 · 날짜로 거름)', /가짜 충전기/.test(lc), lc.slice(0, 120));
       await toGuest(page);
       await expand(page, 'main-203|2026-12-05'); v = await stay(page);
-      rec('① 기록 0건 손님 → "이 기간 기록 없음" · 특이사항 줄 없음', v.none && /이 기간 기록 없음/.test(v.text) && !/특이사항/.test(v.det), v.text);
+      rec('① 기록 0건 손님 → 날마다 "기록 없음" · 특이사항 줄 없음', v.days.length === 2 && !v.rows.length && /기록 없음/.test(v.text) && !/가짜 특이사항/.test(v.det), v.text);
     } else {
       rec('⑥ 휴대폰 390: 넘침 없음 · 줄 칸 화면 안', v.over <= 0 && !v.out, JSON.stringify({ over: v.over }));
-      rec(`⑥ ${nm}: 줄 · [더 보기] 44px 이상`, v.hs && v.hs.length >= 10 && v.hs.every(h => h >= 44), JSON.stringify(v.hs && v.hs.slice(0, 6)));
+      rec(`⑥ ${nm}: 누르는 줄 · 단추 44px 이상`, v.hs && v.hs.length >= 8 && v.hs.every(h => h >= 44), JSON.stringify(v.hs && v.hs.slice(0, 6)));
     }
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/gstay-' + size.width + '.png', fullPage: true });
     errs.push(...log.filter(l => /pageerror/.test(l))); await ctx.close();

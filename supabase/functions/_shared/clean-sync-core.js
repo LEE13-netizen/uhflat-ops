@@ -190,7 +190,37 @@
   const DONE_FROM_HOUR = 9;
   const doneOk = (nowMs, date) => nowMs >= Date.parse(date + "T00:00:00+09:00") + DONE_FROM_HOUR * 3600e3;
 
-  const API = { kstDate, kstHour, DONE_FROM_HOUR, doneOk, addDays, fileNameOf, driveQuery, pickFile, checkDate, contentMatch, judgeDateDiff, CONTENT_MIN, rowGuard, ROWS_MIN, ROWS_DROP, HOLD_MS, diff, applyPayload, fnv, EARLY_HOUR, rootOk, boundsOf, fitRanges, PUSH_FAIL };
+  // ---- 매일 밤 OPS 완료 → 그날 청소표 완료 칸(대표 결정 506 = 가, docs/청소표-장부채움-506-설계메모.md) ----
+  // 스위치 = 함수 비밀 CLEAN_LEDGER: 없음 · 다른 값 = off(아무것도 안 함) / dry = 쓰지 않고 "썼다면"만 셈 / on = 빈칸에 씀
+  const ledgerMode = v => v === "on" || v === "dry" ? v : "off";
+  // 오늘(밤 실행) · 어제(아침 실행)만
+  const ledgerDateOk = (date, nowMs) => date === kstDate(nowMs) || date === addDays(kstDate(nowMs), -1);
+  // 그날 OPS 완료 → 동별 { 호수: 청소 종류 }. 이름 · 시각 · 메모는 넘기지 않는다(gsheet_make_input에도 없음). 끝에 완료 종류가 없는 기록(준비완료 등)은 이미 빠져 있음
+  function ledgerDone(inp, date) {
+    const P = (inp && inp.prop) || {}, bm = {}, out = { main: {}, annex: {} };
+    (P.buildings || []).forEach(x => { if (x.name === "본관") bm[x.id] = "main"; if (x.name === "신관") bm[x.id] = "annex"; });
+    Object.entries((inp && inp.svc) || {}).forEach(([id, k]) => {
+      if (!k || !id.startsWith(date + "__")) return;
+      const r = (P.rooms || {})[id.slice(date.length + 2)], b = r && bm[r.b];
+      if (b && /^\d{3,4}$/.test(String(r.no))) out[b][String(+r.no)] = String(k);
+    });
+    return out;
+  }
+  // 쓸 파일: 이름이 「MMDD 청소표」이고 정해 둔 폴더 안에 있는 것이 정확히 하나(지난해 같은 이름은 뺌)
+  function ledgerFile(files, chains, root, date) {
+    const t = Date.parse(date + "T00:00:00+09:00"), hit = (files || []).filter(f => String(f.name || "").trim() === fileNameOf(date) && Math.abs(Date.parse(f.createdTime || "") - t) < 7 * 864e5 && rootOk(f, ((chains || {})[f.id] || []).map(String), root));
+    return hit.length === 1 ? { ok: true, id: hit[0].id } : { ok: false, code: hit.length ? "dup" : "nofile" };
+  }
+  // 스크립트가 알린 결과 → 서버 기록 한 줄. 숫자와 호수만(다른 글자는 버림)
+  const LEDGER_CODES = ["ok", "cols", "date", "many", "moved", "google", "script", "nofile", "dup"];
+  const LEDGER_LISTS = ["wrote", "cleared", "text", "kind", "norow", "twice", "sheetonly", "missed"];
+  function ledgerNote(b) {
+    const o = { ledger: /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || "")) ? b.date : "", mode: ledgerMode(b.mode), when: b.when === "am" ? "am" : "pm", code: LEDGER_CODES.includes(b.code) ? b.code : "script" };
+    ["rows", "ops", "both", "blank", "stay"].forEach(k => { const v = Math.round(+b[k]); o[k] = v >= 0 && v < 2000 ? v : 0; });
+    LEDGER_LISTS.forEach(k => { const a = (Array.isArray(b[k]) ? b[k] : []).map(String).filter(x => /^[mn]\d{3,4}$/.test(x)); if (a.length) { o[k] = a.length; o[k + "_"] = a.slice(0, 60).join(","); } });
+    return o;
+  }
+  const API = { ledgerMode, ledgerDateOk, ledgerDone, ledgerFile, ledgerNote, kstDate, kstHour, DONE_FROM_HOUR, doneOk, addDays, fileNameOf, driveQuery, pickFile, checkDate, contentMatch, judgeDateDiff, CONTENT_MIN, rowGuard, ROWS_MIN, ROWS_DROP, HOLD_MS, diff, applyPayload, fnv, EARLY_HOUR, rootOk, boundsOf, fitRanges, PUSH_FAIL };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanSyncCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

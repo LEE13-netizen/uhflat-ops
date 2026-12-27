@@ -61,7 +61,7 @@ const arch = page => page.evaluate(() => ({ rows: [...document.querySelectorAll(
   depts: [...document.querySelectorAll('#view [data-apd]')].map(x => x.textContent.trim() + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')), kinds: [...document.querySelectorAll('#view [data-ak]')].map(x => x.textContent.trim()) }));
 const calls = page => page.evaluate(() => window.__fakeSt.calls.slice());
 const openRoom = async page => { await page.evaluate(id => { const c = document.querySelector('[data-room="' + id + '"]'); if (c) c.click(); }, RM); await page.waitForTimeout(700);
-  await page.evaluate(() => { const d = document.querySelector('#dlgBody details[data-rfold="hist"]'); if (d && !d.open) d.querySelector('summary').click(); }); await page.waitForTimeout(700); };   // 379: 객실 이력은 접힘 → 펼침
+  await page.evaluate(() => { const d = document.querySelector('#dlgBody details[data-rfold="hist"]'); if (d && !d.open) d.querySelector('summary').click(); }); await page.waitForTimeout(700); await page.evaluate(() => { const v = document.querySelector('#rhBox [data-rhv="all"]'); if (v) v.click(); }); await page.waitForTimeout(300);   /* 2026-12-27: 처음 보기 = 이번 투숙 → 예전 목록으로 */ };   // 379: 객실 이력은 접힘 → 펼침
 
 (async () => {
   const b = await chromium.launch(); const errs = [];
@@ -96,7 +96,7 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     const op = a.rows.find(r => /옷장 문 수리/.test(r.t)), lr = a.rows.find(r => /파란 우산/.test(r.t)), fr = a.rows.find(r => /창문 잠금 고장/.test(r.t));
     rec('③-3 줄: 무엇(완료 사진 · 분실물 · 고장 신고) · 상태(진행 중이면 그 상태) · 누가 · [📷 사진 보기]', !!op && /완료 사진 옷장 문 수리/.test(op.t) && /완료 대기/.test(op.t) && /최시설/.test(op.t) && op.btn === 't:topen001-1' && !!lr && /분실물 파란 우산/.test(lr.t) && /박하나/.test(lr.t) && lr.btn === 'l:lphoto0001', `${op && op.t} / ${lr && lr.t}`);
     rec('⑤ 고장 신고 사진은 볼 권한이 없으면 "📷 사진 있음"만(단추 없음)', !!fr && /고장 신고 창문 잠금 고장/.test(fr.t) && fr.span && !fr.btn, fr ? fr.t : '줄 없음');
-    rec('③-4 안내: 진행 중인 업무도 나온다 · 1년 뒤 지워진다 · 지운 사진 · 1년 지난 사진 · 사진 없는 기록은 없음', /진행 중인 업무 포함/.test(a.hint) && /1년/.test(a.hint) && /사진 보관함/.test(a.h2) && !a.rows.some(r => /오래된 수리|지운 사진 장갑|옛 기록 모자|사진 없는 수리/.test(r.t)), a.h2.replace(/\s+/g, ' ') + ' · ' + a.hint.slice(0, 60));
+    rec('③-4 안내: 진행 중인 업무도 나온다 · 1년 뒤 지워진다 · 지운 사진 · 1년 지난 사진 · 사진 없는 기록은 없음', /진행 중인 업무 사진 포함/.test(a.hint) && /1년/.test(a.hint) && /사진 보관함/.test(a.h2) && !a.rows.some(r => /오래된 수리|지운 사진 장갑|옛 기록 모자|사진 없는 수리/.test(r.t)), a.h2.replace(/\s+/g, ' ') + ' · ' + a.hint.slice(0, 60));
     // 부서 · 기간 · 호수
     rec('③-5 부서 칩: 모든 부서 · 프론트 · 키핑 · 시설(「📷 사진」에서만)', a.depts.join(' | ') === '모든 부서* | 프론트 | 키핑 | 시설', a.depts.join(' | '));
     await page.locator('#view [data-apd="HK"]').click(); await page.waitForTimeout(250); a = await arch(page);
@@ -127,7 +127,7 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     await closeDlg(page);
     // 다른 종류로 가면 부서 칩이 없다(다른 보관함은 그대로)
     await page.locator('#view [data-ak="repair"]').click(); await page.waitForTimeout(300); a = await arch(page);
-    rec('③-11 다른 종류(수리)는 그대로: 부서 칩 없음 · "끝난 기록만" 안내 · 진행 중 업무 없음', !a.depts.length && /끝난 기록만/.test(a.hint) && !a.rows.some(r => /옷장 문 수리/.test(r.t)) && a.rows.some(r => /세면대 물샘/.test(r.t)), a.hint.slice(0, 40) + ` · ${a.rows.length}줄`);
+    rec('③-11 다른 종류(수리)는 그대로: 부서 칩 없음 · 진행 중인 것 → 처리 대기 안내 · 진행 중 업무 없음', !a.depts.length && /진행 중인 것 → 처리 대기/.test(a.hint) && !a.rows.some(r => /옷장 문 수리/.test(r.t)) && a.rows.some(r => /세면대 물샘/.test(r.t)), a.hint.slice(0, 40) + ` · ${a.rows.length}줄`);
     // 업무 검색 "사진" → 보관함 「📷 사진」
     const sr = await page.evaluate(() => { const S = window.OPS.Search, f = q => S.find(q).map(e => e.id); return { a: f('사진')[0], b: f('photos')[0], c: f('분실물').includes('arch-photo'), d: f('고장 신고').includes('arch-photo'), to: (S.byId('arch-photo') || {}).to }; });
     rec('③-12 업무 검색 "사진" · "photos" → 보관함 「📷 사진」 · "분실물" · "고장 신고" 검색 결과에는 끼어들지 않음', sr.a === 'arch-photo' && sr.b === 'arch-photo' && !sr.c && !sr.d && !!sr.to && sr.to.tab === 'rooms' && sr.to.ak === 'photo', JSON.stringify(sr));
@@ -149,7 +149,7 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     await login(page, { uid: 'u-d', name: '김두리', dept: 'HK' }); await closeDlg(page);
     const pick = page.locator('#fsView [data-dutyb="annex"], #fsView [data-fsb="annex"]').first(); if (await pick.count()) { await pick.click(); await page.waitForTimeout(600); await closeDlg(page); }
     const nb = page.locator('#fsView .fsnb[data-rh="' + RM + '"]'); const has = await nb.count();
-    if (has) { await nb.first().click(); await page.waitForTimeout(700); }
+    if (has) { await nb.first().click(); await page.waitForTimeout(700); await page.evaluate(() => { const v = document.querySelector('#rhBox [data-rhv="all"]'); if (v) v.click(); }); await page.waitForTimeout(300); }
     let h = await hist(page);
     const lr = h && h.rows.find(r => /파란 우산/.test(r.t)), dr = h && h.rows.find(r => /세면대 물샘/.test(r.t)), fr = h && h.rows.find(r => /창문 잠금 고장/.test(r.t));
     rec('⑥-1 키핑 일반 직원(올린 사람 아님): 이력 창에서 분실물 사진 · 완료 사진 [보기]가 보임(결정 111) · 고장 신고 사진은 "있음"만', !!has && !!h && h.ro === '1' && !!lr && lr.btn.join() === 'l:lphoto0001' && !!dr && dr.btn.join() === 't:tdone001-1' && !!fr && fr.span && !fr.btn.length, h ? `${lr && lr.btn} · ${dr && dr.btn} · ${fr && fr.t.slice(0, 40)}` : `방 번호 단추 ${has}`);
@@ -162,7 +162,7 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
       rec('⑦-1 휴대폰: 이력 창 단추(칩 · 사진 보기)가 44px 이상 · 옆으로 넘치지 않음 · 사진이 화면 너비 안', m.small.length === 0 && m.over <= 0 && m.imgW <= m.w, JSON.stringify(m)); }
     // 영어
     await closeDlg(page); await page.locator('[data-fslang]').click(); await page.waitForTimeout(700); await closeDlg(page);
-    if (has) { await page.locator('#fsView .fsnb[data-rh="' + RM + '"]').click(); await page.waitForTimeout(700); }
+    if (has) { await page.locator('#fsView .fsnb[data-rh="' + RM + '"]').click(); await page.waitForTimeout(700); await page.evaluate(() => { const v = document.querySelector('#rhBox [data-rhv="all"]'); if (v) v.click(); }); await page.waitForTimeout(300); }
     const en = await page.evaluate(() => { const c = document.getElementById('dlgBody').cloneNode(true); c.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); const t = c.textContent.replace(/\s+/g, ' '); return { ko: [...new Set(t.match(/[가-힣][가-힣 ·:]*/g) || [])].slice(0, 20), chip: ([...document.querySelectorAll('#rhBox .rhf button')].map(x => x.textContent.replace(/\s+/g, ' ').trim()).find(x => /Photo/.test(x)) || '') }; });
     rec('⑦-2 영어 화면: 이력 창에 한글이 남지 않음 · 칩 "📷 Photos only 4"', en.ko.length === 0 && /Photos only 4/.test(en.chip), en.ko.length ? '남은 한글: ' + en.ko.join(' | ') : en.chip);
     errs.push(...log.filter(x => /pageerror/.test(x))); await ctx.close(); }

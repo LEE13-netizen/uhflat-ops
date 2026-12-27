@@ -5,8 +5,8 @@
   "use strict";
   const YMD = /^\d{4}-\d{2}-\d{2}$/, YM = /^\d{4}-(0[1-9]|1[0-2])$/, ROOM = /^\d{3,4}$/, ISO = /^\d{4}-\d{2}-\d{2}T[\d:.]{5,15}Z$/, ID = /^[A-Za-z0-9_-]{8,100}$/;
   const TYPES = { main: ["A", "B-1", "B", "C", "D"], annex: ["FS", "FT", "ST", "SD"] }, KINDS = ["청소", "전체", "재실"];
-  const WHY = ["", "neg", "time", "noshow", "x", "add", "part", "nokind"];
-  const ISS = ["dup", "nokind", "other", "ready", "notype", "skip", "skipdone", "xdone", "delivery", "timeval"];
+  const WHY = ["", "neg", "time", "noshow", "x", "add", "part", "nokind", "omit", "canc", "clnx", "noin", "cut", "stay", "dlv"];
+  const ISS = ["dup", "nokind", "other", "ready", "notype", "skip", "skipdone", "xdone", "delivery", "timeval", "omit", "canc", "clnx", "noin", "cut", "stay", "dlv"];
   const CODES = ["tab", "header", "gperm"];   // 읽지 못한 까닭(옛 자료는 그대로 두고 표시만)
   class Bad extends Error { constructor(m) { super(m); this.code = "shape"; } }
   const need = (c, m) => { if (!c) throw new Bad(m); };
@@ -22,13 +22,13 @@
     return { ym: b.ym, days: b.days, dup: b.dup };
   }
   function checkPart(p, b, date) {
-    keys(p, ["v", "rows", "dcol", "dsum", "dm", "list", "iss", "tab"], "묶음");
-    need(p.v === 1 && int(p.rows, 0, 1500) && [0, 1].includes(p.dcol) && int(p.dsum, 0, 9999) && [0, 1].includes(p.dm), "묶음 숫자");
+    keys(p, ["v", "rows", "dcol", "dsum", "dm", "list", "iss", "tab", "odd"], "묶음");
+    need([1, 2].includes(p.v) && int(p.rows, 0, 1500) && [0, 1].includes(p.dcol) && int(p.dsum, 0, 9999) && [0, 1].includes(p.dm), "묶음 숫자");
     need(Array.isArray(p.list) && p.list.length <= 1500, "방 목록");
     p.list.forEach(x => {
       need(Array.isArray(x) && x.length === 9, "방 줄");
       need(typeof x[0] === "string" && ROOM.test(x[0]) && (x[1] === "" || TYPES[b].includes(x[1])) && (x[2] === "" || x[2] === "정비X" || KINDS.includes(x[2])), "방 줄 이름");
-      need([0, 1, 2].includes(x[3]) && WHY.includes(x[4]) && [0, 1].includes(x[5]) && [0, 1].includes(x[6]) && int(x[7], 0, 99) && int(x[8], 1, 3000), "방 줄 판정");
+      need([0, 1, 2].includes(x[3]) && WHY.includes(x[4]) && [0, 1].includes(x[5]) && int(x[6], 0, 9) && int(x[7], 0, 99) && int(x[8], 1, 3000), "방 줄 판정");
     });
     need(Array.isArray(p.iss) && p.iss.length <= 3000 && p.iss.every(x => Array.isArray(x) && x.length === 3 && ISS.includes(x[0]) && typeof x[1] === "string" && ROOM.test(x[1]) && int(x[2], 1, 3000)), "확인 목록");
     need(p.tab && typeof p.tab === "object" && !Array.isArray(p.tab), "정산 탭");
@@ -37,6 +37,8 @@
       const D = p.tab[d]; need(D && typeof D === "object" && !Array.isArray(D), "정산 탭 줄");
       Object.keys(D).forEach(k => { const [t, kd, z] = k.split("|"); need(z === undefined && (k === "배달" || (k === "extra" && D[k] <= 9) || (TYPES[b].includes(t) && KINDS.includes(kd))) && int(D[k], 1, 999), "정산 탭 줄"); });
     });
+    // 판 2(2026-12-25): 정산 탭에서 나눈 표 하나만 읽은 값. odd = 어느 표인지 정하지 못해 읽지 않은 날짜(그 달)
+    if (p.odd !== undefined) need(p.v === 2 && Array.isArray(p.odd) && p.odd.length <= 31 && p.odd.every(d => realDay(d) && d.slice(0, 7) === date.slice(0, 7) && !p.tab[d]), "정산 탭 모양");
     const n = f => p.list.filter(f).length;
     return { payload: p, rows: p.rows, counted: n(x => x[3] === 1), skipped: n(x => x[3] === 0), deliv: p.dsum, checks: p.iss.filter(x => !["ready", "skip", "delivery", "timeval"].includes(x[0])).length };
   }

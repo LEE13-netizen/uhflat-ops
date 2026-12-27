@@ -25,11 +25,11 @@
     const inR = d => !o.rg || (d >= o.rg.from && d <= o.rg.to);
     B.forEach(b => b.rooms.forEach(r => at.set(r + "|" + b.ad, b)));
     o.recon.forEach(r => { if (num(r.sheetAmount) === null) return; const d = day(r.date), k = o.kindOf(r);
-      rooms(r.room).forEach(rm => { const b = at.get(rm + "|" + d); if (!b) return; if (!b.hit || b.hit === "skip") { b.hit = k; b.prv = !!r.__prev; } if (b.tok) tokHit.set(b.tok, b.hit); if (r.resNo && k !== "skip") { b.res = o.normKey(r.resNo); if (b.tok) tokRes.set(b.tok, b.res); const ec = r.status !== "취소건" && r.channel ? o.chKey(r.channel) : null; if (!b.ech || ec === b.ch) b.ech = ec; if (ec) { const E1 = b.echs || (b.echs = {}); E1[ec] = (E1[ec] || 0) + (num(r.sheetAmount) || 0); } } }); });
+      [d].concat(r.__dates || []).forEach(d => rooms(r.room).forEach(rm => { const b = at.get(rm + "|" + d); if (!b) return; if (!b.hit || b.hit === "skip") { b.hit = k; b.prv = !!r.__prev; } if (b.tok) tokHit.set(b.tok, b.hit); if (r.resNo && k !== "skip") { b.res = o.normKey(r.resNo); if (b.tok) tokRes.set(b.tok, b.res); const ec = r.status !== "취소건" && r.channel ? o.chKey(r.channel) : null; if (!b.ech || ec === b.ch) b.ech = ec; if (ec) { const E1 = b.echs || (b.echs = {}); E1[ec] = (E1[ec] || 0) + (num(r.sheetAmount) || 0); } } })); });   // __dates = 한 줄로 합친 다른 날짜 칸(settle/daily.js fixCells)
     B.forEach(b => { if (!b.hit && b.tok && tokHit.has(b.tok)) { b.hit = tokHit.get(b.tok); if (!b.res) b.res = tokRes.get(b.tok); } });   // 같은 예약의 이어진 칸(2차 합산)
     B.forEach(b => { if (b.ech && L.isNoCh(b.ch)) b.ch = b.ech; });   // 장부가 채널을 못 읽은 칸만 엔진이 맞춘 플랫폼 줄로 옮긴다(합계는 그대로)
     B.forEach(b => { if (!b.hit && b.a && o.prev && b.ad.slice(8) === "01" && inR(b.ad) && files.has(b.ch) && o.prev(b)) { b.hit = "skip"; b.prv = true; b.nores = true; } });   // 번호 없는 칸도 지난달부터 묵은 예약이면 불일치 · 못 함이 아님
-    const miss = B.filter(b => inR(b.ad) && b.a && !b.hit && files.has(b.ch) && !L.isNonPlat(b.ch) && !L.isNoCh(b.ch)).map(b => ({ d: b.ad, bld: b.bld, ch: b.ch, room: b.rooms[0], n: b.rooms.length, amt: b.a, why: b.tok ? "엔진이 대조하지 못한 칸" : "예약표 메모에 예약번호가 없습니다 → 메모에 플랫폼 · 예약번호를 적으면 다음 반영 때 대조됩니다" }));
+    const miss = B.filter(b => inR(b.ad) && b.a && !b.hit && files.has(b.ch) && !L.isNonPlat(b.ch) && !L.isNoCh(b.ch)).map(b => ({ d: b.ad, bld: b.bld, ch: b.ch, room: b.rooms[0], n: b.rooms.length, amt: b.a, why: b.tok ? "대조하지 못한 칸" : "예약표 메모에 예약번호가 없습니다 → 메모에 플랫폼 · 예약번호를 적으면 다음 반영 때 대조됩니다" }));
     const items = miss.map(m => ({ d: m.d, bld: m.bld, ch: m.ch, k: N.miss, v: m.amt }));
     B.forEach(b => { if (b.hit === "skip" && b.a && inR(b.ad) && files.has(b.ch) && !L.isNoCh(b.ch)) items.push({ d: b.ad, bld: b.bld, ch: b.ch, k: b.prv ? N.prev : N.range, v: b.a }); });   // N8: 그 플랫폼 파일 기간 밖 — 월과 같은 말로 풀이
     const old = [];
@@ -39,7 +39,7 @@
     // 합계가 맞는 예약: 날짜 · 동 · 플랫폼마다 예약표 − 파일이 0이 아니면 까닭을 붙인다(표에는 차이로 보이므로)
     B.forEach(b => { if (b.res && b.hit === "ok") { const g = byRes.get(b.res) || byRes.set(b.res, { s: 0, p: 0, e: new Map() }).get(b.res), k = b.ad + "|" + b.bld + "|" + b.ch; g.s += b.a; g.e.set(k, (g.e.get(k) || 0) + b.a); } });
     (o.plat || []).forEach(x => { const g = byRes.get((x.res || []).find(r => r && byRes.has(r))); if (!g) return; const k = x.d + "|" + (x.bld || "") + "|" + x.ch; g.p += x.a; g.e.set(k, (g.e.get(k) || 0) - x.a); });
-    byRes.forEach(g => { if (!g.p || Math.abs(g.s - g.p) > Math.max(1, o.tol || 0)) return; const e = [...g.e].filter(([, v]) => Math.abs(v) >= 1); g.e.forEach((v, k) => { const [d, bld, ch] = k.split("|"); if (Math.abs(v) < 1 && Math.abs(v) >= EPS && inR(d)) items.push({ d, bld, ch, k: N.frac, v }); }); const chs = new Set(e.map(([k]) => k.split("|")[2]));
+    byRes.forEach((g, res) => { if (!g.p || Math.abs(g.s - g.p) > Math.max(1, o.tol || 0, (o.snaps && o.snaps.get(res)) || 0)) return; const e = [...g.e].filter(([, v]) => Math.abs(v) >= 1); g.e.forEach((v, k) => { const [d, bld, ch] = k.split("|"); if (Math.abs(v) < 1 && Math.abs(v) >= EPS && inR(d)) items.push({ d, bld, ch, k: N.frac, v }); }); const chs = new Set(e.map(([k]) => k.split("|")[2]));
       e.forEach(([k, v]) => { const [d, bld, ch] = k.split("|"); if (inR(d)) items.push({ d, bld, ch, k: e.length < 2 ? N.tol : chs.size > 1 ? N.other : N.split, v }); }); });
     // 불일치가 있는 예약(2026-12-25): 표는 칸마다 그 날짜 · 그 동에, 불일치 줄과 파일 금액은 예약의 동 하나에 나온다 → (표 − 불일치 줄)의 합이 0이면 돈은 이미 다 설명됐고 자리만 다른 것이므로 옮긴다.
     //   합이 0이 아니면 손대지 않는다(「설명 안 됨」으로 남음)
@@ -76,7 +76,7 @@
     const two = (e, ch, r, own) => { if (e.bld === r.bldOf || !own) return; add(e.bld, ch, N.place, own); add(r.bldOf, ch, N.place, -own); };
     const miss = [], moves = [], noch = [];
     g.forEach(e => { const hit = cells.get(e.k);
-      if (!hit) { if (e.a && L.isNoCh(e.ch)) noch.push({ d: e.ad, bld: e.bld, room: e.room, amt: e.a }); if (e.a && files.has(e.ch) && !L.isNonPlat(e.ch) && !L.isNoCh(e.ch)) { miss.push({ d: e.ad, bld: e.bld, ch: e.ch, room: e.room, n: 1, amt: e.a, why: e.tok ? "엔진이 대조하지 못한 칸" : "예약표 메모에 예약번호가 없습니다 → 메모에 플랫폼 · 예약번호를 적으면 다음 반영 때 대조됩니다" }); add(e.bld, e.ch, N.miss, e.a); } return; }
+      if (!hit) { if (e.a && L.isNoCh(e.ch)) noch.push({ d: e.ad, bld: e.bld, room: e.room, amt: e.a }); if (e.a && files.has(e.ch) && !L.isNonPlat(e.ch) && !L.isNoCh(e.ch)) { miss.push({ d: e.ad, bld: e.bld, ch: e.ch, room: e.room, n: 1, amt: e.a, why: e.tok ? "대조하지 못한 칸" : "예약표 메모에 예약번호가 없습니다 → 메모에 플랫폼 · 예약번호를 적으면 다음 반영 때 대조됩니다" }); add(e.bld, e.ch, N.miss, e.a); } return; }
       const rc = o.chKey(hit.r.ch || ""), own = inM(hit.c.d) ? Number(hit.c.amt) || 0 : 0;
       if (rc && L.isNoCh(e.ch)) { moves.push({ bld: e.bld, from: e.ch, to: rc, v: e.a, n: e.n }); add(e.bld, rc, N.span, e.a - own); two(e, rc, hit.r, own); return; }   // 장부가 채널을 못 읽은 칸 → 엔진이 맞춘 플랫폼 줄
       add(e.bld, e.ch, N.span, e.a - own);

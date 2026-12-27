@@ -61,7 +61,7 @@ const WRITE_SEL = '[data-svc],[data-ctmemo],[data-ctmemoform],[data-asgopen],[da
     await p.evaluate(([act, id]) => { const x = document.createElement('button'); x.type = 'button'; x.dataset.svc = act; x.dataset.id = id; document.getElementById('view').appendChild(x); x.click(); }, [act, rid]); await p.waitForTimeout(250);
     forced.push(act);
   }
-  const msg = await p.evaluate(() => (document.getElementById('alert') || {}).textContent || '');
+  const msg = await p.evaluate(() => (() => { /* 결정 520: 안내는 알림 풍선 한 곳에만 — 글이 있는지가 아니라 화면 안에서 가려지지 않고 보이는지를 본다 */ const out = []; const t = document.getElementById('opsToast'), a = document.getElementById('alert'); if (t && /\bon\b/.test(t.className)) { const r = t.getBoundingClientRect(), c = getComputedStyle(t), x = r.left + r.width / 2, y = r.top + r.height / 2, pe = t.style.pointerEvents; t.style.pointerEvents = 'auto'; const h = document.elementFromPoint(x, y); t.style.pointerEvents = pe; if (r.width > 40 && r.height > 14 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && c.visibility !== 'hidden' && +c.opacity > .5 && h && t.contains(h)) out.push(t.textContent); } if (a && a.offsetParent) { const r = a.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) out.push(a.textContent); } return out.join(' '); })());   // 결정 520: 누른 뒤 안내는 알림 풍선 한 곳에만
   // 메모 칸에서 엔터(제출)
   await p.evaluate(id => { const f = document.createElement('form'); f.id = 'ctmf'; f.dataset.ctmemoform = id; f.innerHTML = '<input id="ctmi" value="시험 메모 지난 날짜"><button type="submit">저장</button>'; document.getElementById('view').appendChild(f); f.requestSubmit(); }, rid); await p.waitForTimeout(400);
   // 담당 고르기 · 연박 확정 · 배정 화면 열기 · 여러 실 요청

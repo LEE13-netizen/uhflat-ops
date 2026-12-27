@@ -335,7 +335,8 @@ body.cc-on.cc-both.cc-auto .ccwrap{grid-template-columns:minmax(560px,1fr) minma
 /* 「같이」: 채팅 + 배치도 두 칸이 주인공 — 배치도를 넓게(1440에서 칸 약 72px) */
 body.cc-on.cc-both .ccwrap{grid-template-columns:minmax(400px,1fr) minmax(0,2fr)}
 body.cc-on.cc-both.cc-auto .ccwrap{grid-template-columns:minmax(560px,1fr) minmax(0,1.3fr)}
-/* 결정 370 = 가: 「같이」 배치도 = 할 일 있는 층부터 쌓기 · 칸 72px 이상(330 · 321: 넘치면 옆으로 밀어 봄, 큰 화면은 늘림) */
+.fpw.cc :is(.opsfn,.fpn2,.cch3,.ccfl button:not([aria-pressed="true"])) .ccjn:not(.hot){color:var(--ink)}   /* 층 이름 옆 숫자: 긴급이 있는 층만 빨강(564) */
+/* 결정 370 = 가: 「같이」 배치도 = 층 쌓기(564: 높은 층부터) · 칸 72px 이상(330 · 321: 넘치면 옆으로 밀어 봄, 큰 화면은 늘림) */
 .fpw.cc .ccflr{margin-top:6px;scroll-margin-top:calc(var(--stk,0px) + 72px)}
 .fpw.cc .ccfx{overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:4px}
 .fpw.cc .ccflr .cch3 .ccjn{font-style:normal}
@@ -354,7 +355,8 @@ body.cc-on.cc-both.cc-auto .ccwrap{grid-template-columns:minmax(560px,1fr) minma
 .chtabs button{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 7px;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);font:700 13.5px var(--font-ui);letter-spacing:-.02em;white-space:nowrap;cursor:pointer}
 @media(max-width:600px){.chtabs{gap:0;padding:0 4px}.chtabs button{padding:0 4px;flex:1 0 auto;justify-content:center;font-size:13px}}
 .chtabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
-.chtabs button b{min-width:18px;padding:0 6px;border-radius:9px;background:var(--hot-line);color:var(--on-hot,#fff);font:700 11.5px/18px var(--font-num);text-align:center}
+.chtabs button b{min-width:18px;padding:0 6px;border-radius:9px;background:var(--line);color:var(--ink);font:700 11.5px/18px var(--font-num);text-align:center}
+.chtabs button b.hot{background:var(--hot-line);color:var(--on-hot,#fff)}   /* 결정 520: 위 띠에 없는 것만 빨강 */
 .chatpane.tab-x .chchips,.chatpane.tab-x .chbody,.chatpane.tab-x #chatInBox,.chatpane.tab-x #chatAutoBtn{display:none!important}
 .chtabp{flex:1;min-height:0;overflow-y:auto;padding:10px;background:var(--bg)}
 .chtabp .chempty{margin:16px 6px;color:var(--muted)}

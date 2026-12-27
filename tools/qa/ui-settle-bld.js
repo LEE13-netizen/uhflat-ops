@@ -67,11 +67,11 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
   const v = await pg.evaluate(() => { const r = window.__settleRes; let wrong = 0, inNone = 0, seenNone = false, noneTxt = '';
     [...document.querySelectorAll('#probs > li')].forEach(e => { if (e.classList.contains('pl-none')) { seenNone = true; noneTxt = e.textContent.replace(/\s+/g, ' ').trim(); return; } if (e.dataset.i == null) return; const p = r.problems[+e.dataset.i]; if (!p) return; if (seenNone) { inNone++; if (p.bld) wrong++; } else if (p.bld !== 'main') wrong++; });
     return { verdict: document.getElementById('verdict').textContent.replace(/\s+/g, ' ').trim(), wrong, inNone, noneTxt, note: (document.querySelector('.sv7-bld-note') || {}).textContent || '' }; });
-  rec('④ 일일 본관: 판정 = 본관 불일치 수 · "전체 판정은 [전체]에서" · 펼친 예약 = 본관 또는 「동 모름」 묶음', new RegExp('본관 불일치 ' + inv.pm + '건').test(v.verdict) && /전체 판정은 \[전체\]에서/.test(v.verdict) && !v.wrong && v.inNone === inv.pn && (inv.pn ? new RegExp('동 모름 ' + inv.pn + '건').test(v.noneTxt) : true) && /본관만 보는 중/.test(v.note),
+  rec('④ 일일 본관: 판정 = 본관 불일치 수 · "전체 판정은 [전체]에서" · 펼친 예약 = 본관 또는 「동 모름」 묶음', [...v.verdict.matchAll(/(?:불일치|예약표 고칠 것) (\d+)건/g)].reduce((n, x) => n + Number(x[1]), 0) === inv.pm && /본관 (불일치|금액은 맞음)/.test(v.verdict) && /전체 판정은 \[전체\]에서/.test(v.verdict) && !v.wrong && v.inNone === inv.pn && (inv.pn ? new RegExp('동 모름 ' + inv.pn + '건').test(v.noneTxt) : true) && /본관만 보는 중/.test(v.note),
     `${v.verdict.slice(0, 60)} | 동 모름 줄 "${v.noneTxt.slice(0, 30)}" · 묶음 안 ${v.inNone} · 잘못 ${v.wrong} (본관 ${inv.pm} · 신관 ${inv.pa} · 동 모름 ${inv.pn})`);
   await pick(pg, 'all');
   const vBack = await pg.evaluate(() => document.getElementById('verdict').textContent.replace(/\s+/g, ' ').trim());
-  rec('④ 일일 [전체]로 돌아오면 판정 그대로(엔진 결과)', vBack === vAll && /불일치 \d+건/.test(vAll), vAll.slice(0, 60));
+  rec('④ 일일 [전체]로 돌아오면 판정 그대로(엔진 결과)', vBack === vAll && /(불일치|예약표 고칠 것) \d+건/.test(vAll), vAll.slice(0, 60));
   // ⑤ 기타 결제 — 11/9 본관 30,000 · 신관 30,000(가짜 예약표)
   const mis = await pg.evaluate(() => { const S = JSON.parse(localStorage.getItem('opsSettleLocal:sheetSync')); const parts = []; Object.entries(S.months).forEach(([ym, L]) => L.forEach(p => parts.push({ ym, bld: p.bld, payload: p.payload })));
     const M = SettleBld.misc(parts); const sum = o => Object.values(o).reduce((a, x) => a + x, 0); return { all: sum(M.all), main: sum(M.main), annex: sum(M.annex), none: sum(M.none) }; });

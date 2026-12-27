@@ -245,6 +245,8 @@ x = P(cn({ room: '1405', only: 'none', kinds: ['정비', '쓰레기 수거'] }),
   const rs = C.parseRequest("바스 1000 페이스 700", Object.assign({ stock: [{ id: "xa1", name: "샴푸 리필" }] }, DICT));
   ok(rs.schema.properties.kind.enum.includes("stock") && rs.schema.properties.lines.items.properties.id.enum.includes("xa1") && rs.schema.properties.lines.items.properties.id.enum.includes("large"), "재고: 스키마 kind stock · 품목 id(기본 + 기타)");
   ok(/재고 품목 사전/.test(rs.system) && /xa1: 샴푸 리필/.test(rs.system), "재고: 시스템 프롬프트에 재고 품목 사전");
+  const r11 = C.parseRequest("x", Object.assign({ stock: [{ id: "large", name: "바스 타올" }, { id: "dcs", name: "이불 커버 S" }] }, DICT)).schema.properties.lines.items.properties.id.enum;
+  eq(r11, ["large", "dcs"], "재고: 서버 품목표 전부를 받으면 그것만(0104 11품목 — 끈 옛 품목은 고를 수 없음)");
   const SC = b => Object.assign(ctx(b), { stock: [{ id: "xa1", name: "샴푸 리필" }] });
   eq(C.normParse({ kind: "stock", sure: true, ask: false, b: "", lines: [{ id: "large", qty: 1000 }, { id: "fake", qty: 3 }, { id: "xa1", qty: 120000 }], urgent: false, lang: "ko", ko: "", en: "", more: [{ kind: "defect", room: "1405" }, { kind: "defect", room: "1713" }] }, "바스 1000", SC("main")),
     { ok: true, src: "ai", kind: "stock", room: "", rid: "", items: [], item: "", qty: 0, how: "", urgent: false, lang: "ko", ko: "", en: "", b: "main", lines: [{ id: "large", qty: 1000 }, { id: "xa1", qty: 99999 }] }, "재고: 지어낸 품목 버림 · 99999 상한 · 근무 동 · 여러 건 무시");

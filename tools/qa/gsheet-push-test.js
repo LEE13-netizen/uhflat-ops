@@ -12,13 +12,13 @@ let fail = 0; const ok = (c, m, x) => { if (!c && x) console.log("       " + x);
 const NOW0 = Date.parse('2026-12-09T10:00:00+09:00');
 function world(opt) {
   opt = opt || {};
-  const props = { CS_QUEUE: '' }, cache = {}, log = [], triggers = [];   // CS_QUEUE 비움 = 청소 정산 처음 채우기 끝난 상태(그 시험은 clean-settle-test.js)
+  const props = { CS_QUEUE: '', CS_QVER: 'c3' }, cache = {}, log = [], triggers = [];   // CS_QUEUE 비움 = 청소 정산 처음 채우기 끝난 상태(그 시험은 clean-settle-test.js)
   const W = {
     props, cache, log, triggers, ops: [], google: [], now: NOW0,
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-    Utilities: { sleep: ms => { W.slept = (W.slept || 0) + ms; }, getUuid: () => require('crypto').randomUUID(), formatDate: (d, tz, f) => (f === 'HHmm' ? '0130' : '2026-12-09'), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+    Utilities: { sleep: ms => { W.slept = (W.slept || 0) + ms; }, getUuid: () => require('crypto').randomUUID().replace(/\d/g, x => 'abcdefabcd'[x]), formatDate: (d, tz, f) => (f === 'HHmm' ? '0130' : '2026-12-09'), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (a, v, c) => [...require('crypto').createHash(a).update(String(v), c).digest()].map(x => x > 127 ? x - 256 : x) },
     ScriptApp: {
       getOAuthToken: () => 'gtok',
@@ -164,7 +164,8 @@ ok(man.webapp && man.webapp.executeAs === 'USER_DEPLOYING' && man.webapp.access 
 //   그 밖의 post는 OPS 서버로 보내는 post_ 하나뿐. 새 쓰기 함수(01:00 만들기 단계 등)를 넣으면 이 목록을 함께 고치며 검토한다.
 { const L = src.split('\n'), bad = [];
   let fn = '';
-  const WR = ['fillContacts_', 'copyClear_', 'paintRows_', 'makeTick_', 'makeNowStaging', 'makeTrash_', 'makeName_', 'makeReal_', 'post_', 'postRaw_'];   // 2026-12-24: [청소표 만들기] 버튼 셋(gsheet-make-test.js가 쓰는 파일을 확인)   // 구글 쓰기가 허락된 함수(2026-12-12: 01:00 만들기 단계 makeTick_ · 공용 copyClear_ · fillContacts_)
+  const WR = ['fillContacts_', 'copyClear_', 'paintRows_', 'makeTick_', 'makeNowStaging', 'makeTrash_', 'makeName_', 'makeFit_', 'makeReal_', 'post_', 'postRaw_', 'ledPut_', 'ledTry'];   // 2026-12-27: 장부 채우기(결정 506) — 쓰는 칸 · 파일은 gsheet-ledger-test.js가 확인
+     // 2026-12-24: [청소표 만들기] 버튼 셋(gsheet-make-test.js가 쓰는 파일을 확인)   // 구글 쓰기가 허락된 함수(2026-12-12: 01:00 만들기 단계 makeTick_ · 공용 copyClear_ · fillContacts_)
   L.forEach((l, i) => { const m = /^function ([A-Za-z0-9_]+)/.exec(l); if (m) fn = m[1];
     if (/method:\s*'(post|patch|put|delete)'/.test(l) && !WR.includes(fn)) bad.push(fn + ':' + (i + 1)); });
   ok(!bad.length, '구글 쓰기 호출은 ' + WR.join(' · ') + '에만: ' + (bad.join(', ') || '없음'));
@@ -222,7 +223,7 @@ ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.prop
   w1.settleYear(); ok(puts(w1).length === p1.length && /그대로 2/.test(w1.props.SETTLE_YEAR_LAST), '다시 누르면 바뀐 묶음만(바뀐 것 없으면 0개)');
   w1.props.SETTLE_TARGETS = 'staging,prod'; w1.settleYear(); const p2 = puts(w1).slice(p1.length); ok(p2.length === p1.length && p2.every(o => /vtlzett/.test(o.url)), '보낼 곳이 늘면 새 곳에만 보냄');
   // 느릴 때: 멈췄다가 1시간 트리거가 이어서
-  const w2 = world({ st: true, stFrom: '2026-01-01', stDays: 365, stSlow: 20000 }); w2.props.SYNC_SECRET = 's3cret'; w2.props.CS_QUEUE = ''; w2.now = Y; w2.settleYear();
+  const w2 = world({ st: true, stFrom: '2026-01-01', stDays: 365, stSlow: 20000 }); w2.props.SYNC_SECRET = 's3cret'; w2.props.CS_QUEUE = ''; w2.props.CS_QVER = 'c3'; w2.now = Y; w2.settleYear();
   const n1 = puts(w2).length, l1 = w2.props.SETTLE_YEAR_LAST; w2.now = Date.parse('2026-12-24T10:30:00+09:00'); w2.syncSettle(); w2.now = Date.parse('2026-12-24T12:30:00+09:00'); w2.syncSettle(); w2.now = Date.parse('2026-12-24T13:30:00+09:00'); w2.syncSettle();
   const c = puts(w2).map(o => o.b.part.ym + o.b.part.bld); ok(n1 > 0 && /남은 달 .*저절로 이어서/.test(l1) && /모두 끝/.test(w2.props.SETTLE_YEAR_LAST) && new Set(c).size === c.length && new Set(c.map(x => x.slice(0, 7))).size === 10, '6분 전에 멈춤 → 1시간 트리거가 이어서 끝냄 · 같은 묶음 두 번 없음', l1 + ' // ' + w2.props.SETTLE_YEAR_LAST);
   const n2 = w2.google.length; w2.now = Date.parse('2026-12-24T15:30:00+09:00'); w2.syncSettle(); ok(w2.google.length === n2, '다 끝난 뒤에는 트리거가 아무것도 하지 않음');
@@ -458,7 +459,7 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
 // ---- 2026-12-12 대표 "09:00~11시 사이로": 09~11시는 5분마다(바뀐 것만 읽음), 그 밖 낮은 정시마다(175), 22시 뒤 쉼 · syncNow ----
 { const K = s => Date.parse(s + '+09:00'), st = w => w.ops.map(o => o.b.step).join(','), clr = w => { w.ops.length = 0; w.google.length = 0; };
   const v = world({ seenMod: true, fileName: '1212 청소표' }); v.setup(); v.stagingOff(); v.props.MAKE_DONE = '2026-12-12'; v.fileMod = 'a1'; v.now = K('2026-12-12T08:01:00'); v.sync();
-  clr(v); v.now = K('2026-12-12T08:59:00'); v.fileMod = 'a2'; v.sync(); ok(st(v) === '', '08:59: 08시에 이미 확인 → 다음 정시까지(구글 · 서버 안 부름)');
+  clr(v); v.now = K('2026-12-12T08:59:00'); v.fileMod = 'a2'; v.sync(); ok(st(v) === 'ledger', '08:59: 08시에 이미 확인 → 다음 정시까지(구글 안 부름, 서버는 장부 스위치만 한 번 물음 — 506)');
   clr(v); v.now = K('2026-12-12T09:05:00'); v.sync(); ok(st(v) === 'file,data', '09:05: 5분 구간 — 바뀐 배정 바로 반영');
   clr(v); v.now = K('2026-12-12T09:10:00'); v.sync(); ok(!/data/.test(st(v)), '09:10: 파일 그대로면 시트를 읽지 않음(A)');
   clr(v); v.now = K('2026-12-12T10:55:00'); v.fileMod = 'a3'; v.sync(); ok(st(v) === 'file,data', '10:55: 5분 구간 — 반영');

@@ -68,8 +68,8 @@ async function dictFor(admin: any, branch: string) {
   if (c && Date.now() - c.at < 300e3) return c.d;
   const { data, error } = await admin.from("chat_dict").select("phrase, kind, item").eq("branch_id", branch).is("removed_at", null).order("id").limit(500);   // 순서 고정 = 프롬프트 글자가 같아 캐시가 맞음(결정 361)
   const m = CORE.mergeExtra(DICT.items, error ? [] : data);
-  // 재고 「기타」 품목(0092 stock_items, 결정 389) — 표가 없으면(0092 전) 기본 18품목만
-  const { data: si } = await admin.from("stock_items").select("id, name").eq("branch_id", branch).eq("cat", "etc").eq("on_", true).order("id").limit(80);
+  // 재고 품목 = 켜진 줄 전부(0092 stock_items, 결정 389 · 505) — 표가 없으면(0092 전) 기본 18품목만
+  const { data: si } = await admin.from("stock_items").select("id, name").eq("branch_id", branch).eq("on_", true).order("sort").order("id").limit(80);
   const d = { items: m.items, methods: DICT.methods, hints: m.hints, chat: m.chat, stock: si || [] };
   dictCache.set(branch, { at: Date.now(), d });
   return d;

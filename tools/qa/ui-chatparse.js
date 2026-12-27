@@ -152,6 +152,12 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
   const bad = T.filter(([t, x, w]) => S7(t, x) !== w).map(([t, x, w]) => JSON.stringify(t) + ' → ' + S7(t, x) + ' (기대 ' + w + ')');
   rec('⑦ 재고 ' + T.length + '문장(389) · 한글 수 ' + [P.stockNum('천'), P.stockNum('7백'), P.stockNum('1천2백'), P.stockNum('천오백'), P.stockNum('1만')].join('/'), !bad.length && P.stockNum('1천2백') === 1200 && P.stockNum('1만') === 10000, bad.join(' | ') || '모두 맞음');
 }
+// ⑦-2 재고 11품목(결정 505 · DB 규칙 0104) — 서버 품목표에 새 줄이 있을 때만. 이불 커버 S/Q를 안 쓰면 짐작하지 않고 확인 필요
+{ const I = ['dcs', 'dcq', 'mcs', 'mcq', 'pds', 'pdq', 'pc', 'large', 'small', 'dfs', 'dfq'], g = (t, ids) => { const p = P.parse(t, { rooms: ['main-1203'], bld: 'main', now: '09:00', stockIds: ids }); return p.kind + ':' + (p.lines || []).map(l => l.id + (l.qty == null ? '' : '=' + l.qty)).join() + (p.need ? '!' + p.need : ''); };
+  const T = [['본관 이불 커버 S 10 이불커버 퀸 20 매트 커버 S 30 매트커버Q 40 재고', 'stock:dcs=10,dcq=20,mcs=30,mcq=40'], ['본관 패드 싱글 5 패드 퀸 6 베개피 7 이불솜 s 8 이불솜 q 9 재고', 'stock:pds=5,pdq=6,pc=7,dfs=8,dfq=9'],
+    ['본관 퀸 커버 40 퀸 토퍼 커버 30 재고', 'stock:mcq=70'], ['본관 이불 커버 재고 1500', 'stock:dc=1500!check'], ['본관 이불 커버 재고 몇 장?', 'stock:dcs,dcq']];
+  const bad = T.filter(([t, w]) => g(t, I) !== w).map(([t, w]) => t + ' → ' + g(t, I) + ' (' + w + ')'); if (g('본관 퀸 커버 40 재고', ['large', 'mq']) !== 'stock:mq=40') bad.push('0104 전: ' + g('본관 퀸 커버 40 재고', ['large', 'mq']));
+  rec('⑦-2 재고 11품목 ' + T.length + '문장 · 0104 전에는 옛 품목 그대로', !bad.length, bad.join(' | ') || '모두 맞음'); }
 // ⑨ 수건 세트(2026-12-21 대표 결정 411 = 가): 1세트 = 바스 1 + 페이스 1, "수건"만 = 바스, 숫자 없는 "수건 셋" = 바스 3 + 확인 필요, 재고도 같은 규칙
 {
   const S9 = t => { const g = P.parse(t, { rooms, bld: 'main' }); return g.kind === 'stock' ? 'stock:' + g.lines.map(l => l.id + '=' + l.qty).join(',') + (g.need ? '!' + g.need : '')

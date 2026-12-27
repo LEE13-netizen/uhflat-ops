@@ -23,15 +23,15 @@ html .fpw.ops.ops .fpc.ops.need{--e:inset 0 0 0 2px var(--warn-line)}   /* 미�
 html .fpw.ops.ops .fpc.ops.need:not(.blk,.job,.hot):is(.s-stay,.s-cin,.s-vac){--e:inset 0 0 0 2px var(--warn-line),inset 7px 0 0 var(--sc)}
 html .fpw.ops.ops .fpc.ops.hot.hot.hot{--f:var(--a-hot);--i:var(--a-hot-ink);--m:var(--a-hot-ink);--e:0 0 0 0 transparent;--lip:inset 0 -3px 0 var(--a-lip)}
 html .fpw.ops.ops.ops .fpgeo .fpc.ops.ops.ops.ops,html .fpw.ops.ops.ops .fpg .fpc.ops.ops.ops.ops{background:var(--f);color:var(--i);box-shadow:var(--e),var(--lip)}
-html .fpw.ops.ops .fpgeo .fpc.ops.blk{border-color:transparent;border-radius:5px;padding:4px 5px}
+html .fpw.ops.ops .fpgeo .fpc.ops.blk{border-color:transparent;border-radius:5px;padding:3px}
 html .fpw.ops.ops .fpc.ops.ops .fpn.fpn{color:var(--i)}
 html .fpw.ops.ops.ops .fpc.ops.ops.ops :is(.fpw2,.fpw2 em,.fpnm,.fptyv,.fpstg){color:var(--m)}
 html .fpw.ops.ops.ops .fpgeo .fpc.ops.ops.s-rdy:not(.job,.need,.hot) .fpw2{color:var(--a-rdy-ink)}
 html .fpw.ops.ops.ops .fpgeo .fpc.ops.ops.s-rdy:not(.job,.need,.hot) .fpw2 em{color:var(--sunk-mut)}
 html .fpw.ops.ops .fpgeo .fpc.ops:not(.job,.need,.hot,.s-out,.s-ing) :is(.fpw2,.fpnm){font-weight:500}
-/* 판매 중지(재검수 ⑤ B1): 회색 칸 + 진한 글자, 좁은 칸에서도 「판매 중지」 한 줄 */
+/* 판매 중지(재검수 ⑤ B1): 회색 칸 + 진한 글자, 좁은 칸은 낱말에서 줄을 바꿈(2026-12-25 — 글자를 줄이지 않음) */
 html .fpw.ops.ops.ops .fpgeo .fpc.ops.ops.ops.s-ooo:not(.hot) .fpw2{color:var(--i);font-weight:700}
-html .fpw.ops.ops .fpgeo .fpc.ops.blk.s-ooo .fpw2,html .fpw.ops.ops .fpgeo .fpc.ops.blk.ooot .fpw2 em{white-space:nowrap;font-size:min(11px,21cqw)}
+html .fpw.ops.ops .fpgeo .fpc.ops.blk.s-ooo .fpw2,html .fpw.ops.ops .fpgeo .fpc.ops.blk.ooot .fpw2 em{font-size:min(11px,30cqw)}
 html .fpw.ops.ops .fpg .fpc.ops:not(.hot) .fpstg{color:var(--i)}
 html .fpw.ops .fpline .fpoooN.fpoooN{width:auto;margin:0 auto 0 0;padding:0 4px;font-size:13px;white-space:nowrap}.fpw.ops .fpline:has(.fpoooN) .fplamp{margin-right:0}
 @media(max-width:600px){html .fpw.ops .fpline .fpoooN.fpoooN{margin:-10px 0 -5px auto;padding:0}html .fpw.ops .fpline:has(.fpoooN) .fplamp.fplamp{flex:1 1 0;min-width:0;font-size:12px;letter-spacing:-.02em;gap:6px}}   /* 누르는 칸 44는 그대로, 줄 높이는 늘리지 않음 */
@@ -80,7 +80,7 @@ html .chatpane.embed .chmsg.job.job::before{border-radius:2px;top:14px;bottom:14
 
 /* ---- 위쪽 띠: 상자 · 알약 → 한 줄, 급한 것만 색 점 + 색 숫자. 순서 · 접기 · 폭 재기(obFit)는 그대로 ---- */
 @media(min-width:601px){
-  html .openbar.openbar.openbar{border-color:transparent;background:var(--bg);box-shadow:none;padding-left:0}
+  html .openbar.openbar.openbar{border-color:transparent;border-radius:0;background:var(--bg);box-shadow:none;padding-left:0}   /* 둥근 모서리면 붙었을 때 네 귀퉁이로 밑의 숫자 칸이 비침(2026-12-25) */
   html .openbar.openbar .ob:not(.more){border-color:transparent;padding-inline:3px;background:none;box-shadow:none;color:var(--ink);font-weight:500}
   html .openbar.openbar .ob:not(.more)::before{content:"";display:inline-block;flex:none;width:7px;height:7px;border-radius:2px;margin-right:4px;background:light-dark(#9A9A9E,#6E6F75);vertical-align:1px}
   html .openbar.openbar .ob.hot:not(.more)::before{background:var(--hot-line)}

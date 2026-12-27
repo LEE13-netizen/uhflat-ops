@@ -98,8 +98,8 @@ const sweep = async page => { const bad = [], seen = new Set(); for (const q of 
     await pick(page, '수리 요청', 'send-repair');
     const a3 = await page.evaluate(() => ({ sel: (document.querySelector('#tabs [aria-selected="true"]') || { dataset: {} }).dataset.tab, send: (document.querySelector('[data-send][aria-pressed="true"]') || { dataset: {} }).dataset.send }));
     await pick(page, '컴플레인', 'nlog-cp');
-    const a4 = await page.evaluate(() => ({ sel: (document.querySelector('#tabs [aria-selected="true"]') || { dataset: {} }).dataset.tab, kind: (document.querySelector('[data-nl^="kind-"][aria-pressed="true"]') || { dataset: {} }).dataset.nl }));
-    rec('④ 화면 안 상태까지: 보관함 › 판매 중지 · 현황판 「오늘 퇴실」만 · 처리 대기 보내기 = 수리 · 야간 기록 = 시설·컴플레인', a1.sel === 'rooms' && a1.ak === 'ooo' && a2.sel === 'board' && /오늘 퇴실/.test(a2.line) && a3.sel === 'work' && a3.send === 'repair' && a4.sel === 'nlog' && a4.kind === 'kind-cp', JSON.stringify([a1, a2, a3, a4]));
+    const a4 = await page.evaluate(() => ({ sel: (document.querySelector('#tabs [aria-selected="true"]') || { dataset: {} }).dataset.tab, kind: (document.querySelector('#nlForm') || { dataset: {} }).dataset.kind }));
+    rec('④ 화면 안 상태까지: 보관함 › 판매 중지 · 현황판 「오늘 퇴실」만 · 처리 대기 보내기 = 수리 · 야간 기록 = 시설·컴플레인', a1.sel === 'rooms' && a1.ak === 'ooo' && a2.sel === 'board' && /오늘 퇴실/.test(a2.line) && a3.sel === 'work' && a3.send === 'repair' && a4.sel === 'nlog' && a4.kind === 'cp', JSON.stringify([a1, a2, a3, a4]));
     await pick(page, '용어집', 'terms');
     const g3 = await page.evaluate(() => ({ dlg: document.getElementById('dlg').open, terms: !!document.querySelector('#dlgBody dl.terms'), find: !!document.getElementById('findQ') }));
     rec('④ 용어집: 같은 창이 용어집으로 바뀜', g3.dlg && g3.terms && !g3.find, JSON.stringify(g3));

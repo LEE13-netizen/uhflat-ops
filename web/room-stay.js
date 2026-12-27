@@ -43,7 +43,7 @@
   /* o = { segs:[{rid,from,to,ci,out}], docsOf(rid) → Map(날짜 → 청소 기록), reqOf(날짜, rid) → 청소표 요청 {from,to}|null, deliv:[불출], others:[{k,at,rid,h}], today, now, wait(rid) → "busy"|"err"|"" } */
   function build(o) {
     const segs = o.segs.slice().sort((a, b) => a.from - b.from), ci = segs.reduce((m, s) => s.ci < m ? s.ci : m, segs[0].ci), out = segs.reduce((m, s) => s.out > m ? s.out : m, segs[0].out);
-    const last = out < o.today ? out : o.today, days = [], sum = { clean: 0, fo: 0, hand: {}, auto: {}, noLn: 0, got: {}, part: 0, fail: 0, none: 0, no: 0, wait: "" };
+    const last = out < o.today ? out : o.today, days = [], sum = { clean: 0, fo: 0, hand: {}, auto: {}, noLn: 0, got: {}, part: 0, fail: 0, none: 0, no: 0, went: 0, wait: "" };
     const ymd = OPS.ymd, nx = d => OPS.Rooms.addDays(d, 1);
     const dv = (o.deliv || []).filter(d => !d.cancel && segs.some(s => s.rid === d.roomId && d.at >= s.from && d.at <= s.to));
     for (let d = ci, n = 0; d <= last && n < 400; d = nx(d), n++) {
@@ -62,7 +62,10 @@
         const q = o.reqOf && o.reqOf(d, s.rid);
         if (!D.in && !D.out && (x.reply || q)) D.rows.push({ k: "req", at: x.reply ? x.reply.at : t0, rid: s.rid, q: { r: x.reply || null, sheet: x.reply ? null : q } });
         if (x.sent && x.sent.at >= s.from && x.sent.at <= s.to) D.rows.push({ k: "sent", at: x.sent.at, rid: s.rid, by: x.sent });
-        if (x.stillIn && x.stillIn.at >= s.from && x.stillIn.at <= s.to) D.rows.push({ k: "still", at: x.stillIn.at, rid: s.rid, by: x.stillIn });
+        // 못 들어감(554): 칸에는 마지막 것만 있으므로 그날 이력(log)에서 간 때마다 모은다(취소한 것은 뺌)
+        const NE = /^못 들어감 · (.+)$/, went = []; (x.log || []).slice().sort((a, b) => a.at - b.at).forEach(l => { const m = l && NE.exec(l.act || ""); if (m) went.push({ l, t: m[1] }); else if (l && l.act === "못 들어감 취소") went.pop(); });
+        went.filter(w => w.l.at >= s.from && w.l.at <= s.to).forEach(w => D.rows.push({ k: "still", at: w.l.at, rid: s.rid, by: w.l, why: w.t }));
+        if (x.stillIn && !went.length && x.stillIn.at >= s.from && x.stillIn.at <= s.to) D.rows.push({ k: "still", at: x.stillIn.at, rid: s.rid, by: x.stillIn, why: (OPS.Svc && OPS.Svc.NOENT || {})[x.stillIn.why] || "" });
         if (!c) { const u = (x.log || []).find(l => l && l.act === "완료 취소" && l.at >= s.from && l.at <= s.to); if (u) D.rows.push({ k: "undo", at: u.at, rid: s.rid, by: u }); }
       });
       dv.filter(z => ymd(z.at) === d).forEach(z => { D.rows.push({ k: "got", at: z.at, rid: z.roomId, d: z });
@@ -71,7 +74,8 @@
       // 입실 · 퇴실 날은 재실 청소가 없는 것이 보통이라 "청소 기록 없음"을 세지 않는다
       const no = !D.clean && !D.in && !D.out && D.rows.some(r => r.k === "req" && r.q.r && r.q.r.type === "refuse");
       if (no) sum.no++;   // 손님이 청소 안 함이라고 한 날 = "기록 없음"과 다르다(그래도 청소했으면 청소로 센다)
-      D.none = !no && !D.clean && !D.in && !D.out && !D.wait; if (D.none && !D.today) sum.none++;
+      const went = !no && !D.clean && D.rows.some(r => r.k === "still" && r.why); if (went) sum.went++;   // 갔는데 못 들어간 날(554) = "기록 없음"과 다르다
+      D.none = !no && !went && !D.clean && !D.in && !D.out && !D.wait; if (D.none && !D.today) sum.none++;
       D.rows.sort((a, b) => a.at - b.at); days.push(D);
     }
     return { days, sum, ci, out, many: new Set(segs.map(s => s.rid)).size > 1 };
@@ -97,7 +101,7 @@
       if (q.type === "time") return `${rm}<b>청소 요청</b> <span data-noi18n>${esc(q.window)}</span> · ${esc((q.kinds || ["정비"]).join(" · "))} <span class="w"><span data-noi18n>${hm(q.at)}</span> 적음${who(h, q)}</span>`;
       return `${rm}<b class="rsno">${q.type === "refuse" ? q.items ? "청소는 안 함 · 수건 등만 요청" : "손님이 청소 안 함 요청" : "청소 안내에 답 없음"}</b> <span class="w"><span data-noi18n>${hm(q.at)}</span> 적음${who(h, q)}</span>`; }
     if (r.k === "sent") return `${rm}<b>청소 안내 보냄</b> <span data-noi18n>${hm(r.at)}${r.by.via ? " · " + esc(r.by.via) : ""}</span>${who(h, r.by)}`;
-    if (r.k === "still") return `${rm}<b class="rsno">방문했는데 손님이 안에 계심</b> <span data-noi18n>${hm(r.at)}</span>${who(h, r.by)}`;
+    if (r.k === "still") return `${rm}<b class="rsno">${r.why ? `방문했지만 못 들어감 · ${esc(r.why)}` : "방문했는데 손님이 안에 계심"}</b> <span data-noi18n>${hm(r.at)}</span>${who(h, r.by)}`;
     if (r.k === "undo") return `${rm}<b>청소 완료를 눌렀다가 취소함</b> <span data-noi18n>${hm(r.at)}</span>${who(h, r.by)}`;
     if (r.k === "got") { const d = r.d, D = OPS.Desk, m = d.done ? mins(d.done.at - d.at) : 0, mt = D.methodName(d.method, h.en);
       const nx = d.done ? (m ? `요청 ${hm(d.at)} → <b>전달 ${hm(d.done.at)}</b> (<span data-noi18n>${durT(h, m)}</span>)` : `<b>전달 ${hm(d.done.at)}</b>`) + who(h, d.done) : d.fail ? `요청 ${hm(d.at)} → <span class="warnt">못 드림 ${hm(d.fail.at)}</span>${d.fail.why ? ` · <span data-noi18n>${esc(d.fail.why)}</span>` : ""}${who(h, d.fail)}` : `요청 ${hm(d.at)} · <span class="warnt">${d.go ? "가는 중" : "아직 전달 기록 없음"}</span>`;
@@ -107,13 +111,13 @@
   // ---------- 하루 · 여러 방(보관함 「객실 기록」) ----------
   /* o = { cells:[{ rid, date, doc, req, sheet(청소표 종류), deliv:[], others:[] }], now, wait } → 칸마다 { rid, date, rows, none } — 셈은 위 build와 같은 규칙 */
   function cells(o) {
-    const sum = { clean: 0, fo: 0, no: 0, got: 0, gotDone: 0, fm: 0, task: 0, lost: 0, none: [] };
+    const sum = { clean: 0, fo: 0, no: 0, went: 0, got: 0, gotDone: 0, fm: 0, task: 0, lost: 0, none: [] };
     const L = o.cells.map(c => {
       const t0 = new Date(c.date + "T00:00:00").getTime(), nx = OPS.Rooms.addDays(c.date, 1);
       const V = build({ segs: [{ rid: c.rid, ci: OPS.Rooms.addDays(c.date, -1), out: nx, from: t0, to: new Date(nx + "T00:00:00").getTime() - 1 }], docsOf: () => new Map(c.doc ? [[c.date, c.doc]] : []), reqOf: () => c.req || null, deliv: c.deliv, others: c.others, today: nx, only: c.date });
-      const rows = V.days[0].rows; sum.clean += V.sum.clean; sum.fo += V.sum.fo; sum.no += V.sum.no;
+      const rows = V.days[0].rows; sum.clean += V.sum.clean; sum.fo += V.sum.fo; sum.no += V.sum.no; sum.went += V.sum.went;
       rows.forEach(r => { if (r.k === "got") { sum.got++; if (r.d.done) sum.gotDone++; } else if (sum[r.k] != null && r.x) sum[r.k]++; });
-      const none = !!c.sheet && !V.days[0].clean && !V.sum.no; if (none) sum.none.push(c);
+      const none = !!c.sheet && !V.days[0].clean && !V.sum.no && !V.sum.went; if (none) sum.none.push(c);
       return { rid: c.rid, date: c.date, rows, none, sheet: c.sheet };
     });
     return { L, sum };
@@ -129,7 +133,7 @@
   function sumHtml(V, en) {
     const u = (n, k) => en ? n : n + k, s = V.sum, hs = Object.values(s.hand).some(Boolean), as = Object.values(s.auto).some(Boolean), g = gotTxt(s.got, en);
     if (s.wait === "busy") return `<p class="rssum" role="status">청소 기록 불러오는 중… 합계는 다 읽은 뒤에 보입니다.</p>`;
-    return `<div class="rssum"><div><span class="rsk">청소</span><span><b>${u(s.clean, "회")}</b>${s.fo ? ` <span class="w">(프론트가 대신 누름 ${s.fo})</span>` : ""}${s.no ? ` · 손님이 안 함 요청 ${u(s.no, "일")}` : ""}${s.none ? ` · <span class="warnt">청소 기록 없는 날 ${u(s.none, "일")}</span>` : ""}</span></div>
+    return `<div class="rssum"><div><span class="rsk">청소</span><span><b>${u(s.clean, "회")}</b>${s.fo ? ` <span class="w">(프론트가 대신 누름 ${s.fo})</span>` : ""}${s.no ? ` · 손님이 안 함 요청 ${u(s.no, "일")}` : ""}${s.went ? ` · 방문했지만 못 들어감 ${u(s.went, "일")}` : ""}${s.none ? ` · <span class="warnt">청소 기록 없는 날 ${u(s.none, "일")}</span>` : ""}</span></div>
       <div><span class="rsk">청소 때 넣음</span><span>${hs || as ? lnHtml({ hand: hs ? nz(s.hand) : {}, auto: as ? nz(s.auto) : {} }, en) : `<span class="w">수 기록 없음</span>`}${(hs || as) && s.noLn ? `<span class="rsln w">수 기록 없는 청소 ${u(s.noLn, "회")}</span>` : ""}</span></div>
       <div><span class="rsk">따로 받은 비품</span><span>${g ? `<b data-noi18n>${esc(g)}</b>` : `<span class="w">전달 기록 없음</span>`}${s.part ? ` · 일부만 전달 ${u(s.part, "건")}(수량은 아래)` : ""}${s.fail ? ` · 못 드림 ${u(s.fail, "건")}` : ""}</span></div></div>`;
   }

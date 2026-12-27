@@ -296,8 +296,9 @@
     ["세탁 7일 누적 차이(업체 − 우리)", "Laundry 7-day diff (vendor − ours):"], ["세탁: 최근 7일 업체 숫자 없음", "Laundry: no vendor counts in the last 7 days"],
     ["세탁 7일 누적 일치", "Laundry 7-day totals match"], ["오늘 린넨실 수 다 셈", "Linen room counted today"], ["오늘 안 센 동", "Buildings not counted today:"],
     ["업체 숫자 안 적은 날", "Days without vendor count:"], ["업체 품목을 일부만 적은 날", "Days with some items left blank:"], ["세탁: 적은 품목은 7일 누적 같음", "Laundry: entered items match over 7 days"], ["폐기 확인 대기", "Discards to confirm:"],
+    ["방문했지만 못 들어감", "Visited, could not enter"], ["못 들어감 기록함", "Could not enter — saved"], ["못 들어감 취소함", "Could not enter — undone"], ["못 들어감", "Couldn't enter"], ["방해 금지", "Do not disturb"], ["손님이 거절", "Guest declined"], ["안에 계심", "Guest inside"], ["왜 못 들어갔나요?", "Why couldn't you enter?"], ["못 들어간 방", "Couldn't enter"], ["못 들어간 까닭", "Reason"],
     ["객실 기록", "Room log"], ["더 보기", "More"], ["다시 읽기", "Retry"], ["전체 정비", "Full cleaning"], ["거르기", "Filter"], ["두 동", "Both"], ["하루 앞으로", "Previous day"], ["하루 뒤로", "Next day"], ["호수로 찾기", "Find by room number"], ["청소표에 있는데 아직 청소 기록이 없는 방", "On the cleaning sheet, no cleaning record yet:"], ["청소표에 있는데 청소 기록이 없는 방", "On the cleaning sheet, no cleaning record:"],
-    ["「기록 없음」은 OPS에 적힌 것이 없다는 뜻입니다. 손님이 안 한다고 한 방은 여기에 없습니다.", "\"No record\" means nothing was written in OPS. Rooms where the guest declined are not listed here."], ["7일 · 30일은 호수를 끝까지 적으면 나옵니다.", "For 7 or 30 days, type the full room number."],
+    ["「기록 없음」은 OPS에 적힌 것이 없다는 뜻입니다. 손님이 안 한다고 했거나 갔는데 못 들어간 방은 여기에 없습니다.", "\"No record\" means nothing was written in OPS. Rooms where the guest declined or staff could not enter are not listed here."], ["7일 · 30일은 호수를 끝까지 적으면 나옵니다.", "For 7 or 30 days, type the full room number."],
     ["룸체인지한 손님 —", "Guest changed rooms —"], ["기록을 이어서 봅니다.", "records shown together."], ["청소 기록 불러오는 중…", "Loading cleaning records…"], ["청소 기록을 읽지 못했습니다", "Could not load cleaning records"], ["이 조건의 기록이 없습니다.", "No records match."],
     ["보내는 중…", "Sending…"], ["지운 글", "Deleted message"], ["나를 부름", "mentions you"], ["내 부서", "My dept"], ["내 동", "My building"],
   ];

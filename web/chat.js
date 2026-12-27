@@ -688,7 +688,7 @@
   //   결과 줄: 보낸 사람(수를 센 사람) + 물어본 사람(묻는 글이 없으면 재고 관리자) 두 쪽이 [확정] → 재고에 남음(교차 확인 — 대표 말).
   //   확정한 사람 중 그 동 재고 관리자가 있으면 실사, 없으면 참고(393). 쪽 · 권한은 서버(stock_chat_confirm)가 정하고, 화면은 단추를 보일지만.
   const STK_NAME = { large: "바스", small: "페이스", mq: "퀸 커버", tq: "퀸 토퍼 커버", ms: "싱글 커버", ts: "싱글 토퍼 커버", pc: "베개 커버", dc: "이불 커버", dcs: "이불 커버 S", dcq: "이불 커버 Q", mcs: "매트 커버 S", mcq: "매트 커버 Q", pds: "패드 S", pdq: "패드 Q", dfs: "이불솜 S", dfq: "이불솜 Q",
-    water: "생수", roll: "롤휴지", tissue: "각티슈", pillow: "베개", blanket: "이불", topper: "토퍼", detergent: "세제", bag: "쓰레기봉투", hanger: "옷걸이", iron: "스팀다리미" };
+    water: "생수", roll: "롤휴지", tissue: "각티슈", pillow: "베개", blanket: "이불", topper: "토퍼", detergent: "세제", bag: "쓰레기봉투", hanger: "옷걸이", iron: "스팀다리미", mat: "발매트", scent: "발향기" };
   const SKN = id => { const x = (CD() && CD().stockItems || []).find(i => i.id === id); return x ? x.name : STK_NAME[id] || id; };
   const linesTxt = p => (p.lines || []).map(l => SKN(l.id) + (l.qty != null ? " " + Number(l.qty).toLocaleString("ko-KR") + (l.unit || "") : "")).join(" · ");
   const SIDE = { writer: "보낸 사람", asker: "물어본 사람", mgr: "재고 관리자" };
@@ -712,6 +712,9 @@
   // 비품 재고(2026-12-25 대표 지시로 「재고」에서 뺌): 확정 없이 글로만. AI가 읽은 글은 서버 해석에 비품이 남아 있어 여기서도 가른다
   const supTxt = L => `비품(${L.map(l => SKN(l.id) + (l.qty != null ? " " + Number(l.qty).toLocaleString("ko-KR") + (l.unit || "") : "")).join(" · ")}) 재고는 따로 세지 않습니다 — 글로만 남음`;
   const SUPW = /재고|수량|몇|남|있는|실사|세어|카운트|inventory|stock|how many/i;
+  // 거둔 물건을 알리는 글(558): 서버에는 대화로만 남음 → 이 기기에서 같은 글을 다시 읽음
+  function backOf(m) { if (!OPS.Avail || !m || m.kind !== "user" || !m.parse || m.parse.kind !== "chat" || !/회수|수거|반납|돌려/.test(m.body || "") || !CD()) return null; const g = CD().parse(m.body, { at: m.at }); return g && g.kind === "chat" && g.back ? g : null; }
+  const avTxt = (p, st, m) => p.kind === "deliv" && OPS.Avail && (st === "open" || st === "doing") && m && new Date(m.at).toDateString() === new Date().toDateString() ? OPS.Avail.resTxt(p) : "";   // 「오늘 가능」 남은 수
   function supOf(m) { if (!m || m.kind !== "user" || !m.parse || m.parse.kind !== "chat" || m.parse_src === "edit" || !SUPW.test(m.body || "") || !CD()) return null; const g = CD().parse(m.body, { at: m.at }); return g && g.kind === "chat" && g.sup || null; }
   function stockLine(m, p0) {
     const p = CD() && CD().noSup ? CD().noSup(p0) : p0; if (p.kind === "chat") return `<div class="chres">→ ${esc(supTxt(p.sup))}</div>`;
@@ -776,6 +779,7 @@
   function resLine(m) {
     { const sp = supOf(m); if (sp) return `<div class="chres">→ ${esc(supTxt(sp))}</div>`; }
     if (m.parse && m.parse.kind === "stock") return stockLine(m, m.parse);
+    { const bk = backOf(m); if (bk) return OPS.Avail.backLine(bk); }   // "토퍼 회수했습니다" → [회수함](558)
     const mp = multiOf(m); if (mp) return multiLine(m, mp);
     const cp = cleanOf(m); if (cp) return cleanLine(m, cp);
     const p = m.parse; if (!p || !KN[p.kind]) return "";
@@ -788,7 +792,7 @@
       : `<div class="chres s-cancel">→ ${esc(roomTxt(p).trim())}${itemTxt(p) ? " " + esc(itemTxt(p)) : ""} 불출 · <b>되돌림(취소)</b></div>`;
     const open = st === "open" || st === "doing", can = open && canDone(m.ref_col);
     const cx = open && cxOk(m, m.ref_col);   // 결정 387 = 가: 여러 건 줄과 같은 조건
-    const hw = howTxt(m); return `<div class="chres s-${esc(endCls(m.ref_col, m.ref_id, st))}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""}${hw ? " · " + hw : ""} · ${endTxt(m.ref_col, m.ref_id, st)}${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${m.id}">취소</button>` : ""}</div>`;
+    const hw = howTxt(m); return `<div class="chres s-${esc(endCls(m.ref_col, m.ref_id, st))}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""}${hw ? " · " + hw : ""} · ${endTxt(m.ref_col, m.ref_id, st)}${avTxt(p, st, m)}${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${m.id}">취소</button>` : ""}</div>`;
   }
   // 이미 한 불출(결정 331 = 가): 글에 한 일을 쓴 말이 있으면(서버는 done 칸을 남기지 않음 → 이 기기에서 같은 규칙으로 다시 읽음)
   const doneOf = m => !!(m && m.kind === "user" && CD() && (m.parse && m.parse.done || (CD().parse(m.body || "") || {}).done));
@@ -1148,7 +1152,7 @@
   function inputHtml() {
     const sosB = G.OPS_SOS && G.OPS_SOS.btnHtml ? G.OPS_SOS.btnHtml() : "";   // [긴급] 단추(결정 486, web/sos.js) — 공용 계정도
     if (!personal()) return `<div class="chin ro">${sosB}<span>공용 계정은 읽기만 합니다. 글은 개인 계정으로 보내 주세요. <span class="sosro">사람이 위험하거나 불이 나면 [긴급].</span></span></div>`;
-    return `<div class="chatt" id="chatAtt" hidden></div><div class="chin">
+    return `<div id="chatAv"></div><div class="chatt" id="chatAtt" hidden></div><div class="chin">
       <div class="chpick" id="chatPick" hidden></div>
       <div class="chprev" id="chatPrev" aria-live="polite"></div>
       ${sosB}<button type="button" class="chcam" id="chatCam" aria-label="사진 찍기 · 앨범에서 고르기">${CAM}</button><input type="file" id="chatFile" accept="image/*" multiple hidden>
@@ -1210,7 +1214,7 @@
       <p class="chmsgline" id="chatMsg" role="status" hidden></p>
       <div class="chbody"><div class="chfeed" id="chatFeed" aria-live="polite"></div><aside class="chauto" id="chatAuto" aria-label="자동 기록" hidden></aside></div>
       <div id="chatInBox">${inputHtml()}</div>`;
-    document.body.appendChild(p);
+    document.body.appendChild(p); if (OPS.Avail) OPS.Avail.refresh();
     const f = $("chatFeed");
     f.addEventListener("scroll", () => { if (nearEnd()) markRead(); if (f.scrollTop < 40 && S.more && !S.busyOld) loadOlder().then(() => paint("old")); }, { passive: true });
   }
@@ -1414,6 +1418,7 @@
   }
   OPS.ChatPins = { list: pinList, open: pinOpen, set: pinSet, reload: loadPins };
   OPS.Chat = { mount, open, close, attach, detach, line, tab: k => { S.ctab = k || "chat"; paintTabs(); },   // 2026-12-21 리허설 R4: 다른 화면에서 「오늘 업무」 탭으로 바로(불출 대기 칩)
+    repaint: () => paint(),
     kpi: part => (S.on && S.embed ? statHtml(part || "kpi") : ""), refresh: () => Promise.all([refreshRefs(), refreshNeed()]), state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
   G.OPS_CHAT = { mount };
 })(window);

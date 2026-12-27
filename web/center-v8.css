@@ -55,6 +55,19 @@ html .fpw.ops.cc .cclg i.e-need{background:var(--sunk);box-shadow:inset 0 0 0 2p
 html .fpw.ops.cc .cclg i.e-job{background:var(--a-job);box-shadow:inset 0 -2px 0 var(--a-lip)}
 html .fpw.ops.cc .cclg i.e-oth{background:none}
 
+/* ---- 「현황판 크게」 모든 층(.cq, PC): 「같이」 새 배치와 같은 색 뜻(결정 494) — 퇴실 · 정비 전 · 정비 중 · 입실 대기 = 회색 칸 + 아래 한 줄, 꽉 찬 빨강은 긴급만. 줄 · 열린 업무 색은 web/center-hero.css와 같은 값 */
+.cq{--q-out:light-dark(#C1363E,#FF8078);--q-ing:light-dark(#A06C1C,#E9B355);--q-rdy:light-dark(#27845A,#5BD091);--q-job:light-dark(#8FD0C7,#989AA2);--q-job-ink:light-dark(#0A2F2B,#08080A)}
+html .fpw.ops.ops.cq .fpc.ops:is(.s-out,.s-ing,.s-rdy):not(.job,.hot){--f:var(--sunk);--i:var(--sunk-ink);--m:var(--sunk-ink)}
+html .fpw.ops.ops.cq .fpc.ops.job:not(.hot){--f:var(--q-job);--i:var(--q-job-ink);--m:var(--q-job-ink);--q-out:#8E1F19;--q-ing:#5C3A02;--q-rdy:#0E4A2A}
+html .fpw.ops.ops.cq .fpc.ops:is(.s-out,.s-ing,.s-rdy):not(.need,.job){--e:inset 0 0 0 1px var(--sunk-ln)}
+html .fpw.ops.ops.cq .fpc.ops.s-out{--ql:var(--q-out)}html .fpw.ops.ops.cq .fpc.ops.s-ing{--ql:var(--q-ing)}html .fpw.ops.ops.cq .fpc.ops.s-rdy{--ql:var(--q-rdy)}
+html .fpw.ops.ops.cq .fpc.ops:is(.s-out,.s-ing,.s-rdy):not(.hot){--lip:inset 0 -3px 0 var(--ql)}html .fpw.ops.ops.cq .fpc.ops.need:is(.s-out,.s-ing,.s-rdy):not(.hot){--lip:inset 0 -5px 0 var(--ql)}   /* 미확인 테두리(2px) 안쪽에 줄 3px */
+html .fpw.ops.ops.ops.cq .fpgeo .fpc.ops.ops.s-rdy:not(.job,.need,.hot) .fpw2{color:var(--m)}
+html .fpw.ops.cc.cq .cclg i:is(.e-out,.e-ing,.e-rdy){background:var(--sunk);box-shadow:inset 0 0 0 1px var(--sunk-ln),inset 0 -3px 0 var(--ql)}.cclg .e-out{--ql:var(--q-out)}.cclg .e-ing{--ql:var(--q-ing)}.cclg .e-rdy{--ql:var(--q-rdy)}
+@container (max-width:74px) and (max-height:70px){html .fpw.ops.ops.ops.cq.cc1b .fpgeo .fpc.ops.blk:is(.s-out,.s-ing):not(.ooot) .fpw2 em{display:none}}
+@container (max-width:95px) and (max-height:41px){html .fpw.ops.ops.ops.cq.cc1b .fpgeo .fpc.ops.blk:is(.s-out,.s-ing):not(.ooot) .fpw2 em{display:none}}   /* 좁고 낮은 칸: 꼬리표까지 세 줄이면 아래 색 줄에 닿음 — 상태만(꼬리표는 객실 창에) */
+html .fpw.ops.cc.cq .cclg i.e-job{background:var(--q-job)}
+
 /* ---- 숫자 칸: 상자 다섯 개 → 얇은 선으로 나눈 한 줄(PC) ---- */
 @media(min-width:601px){
   html .cckpi.cckpi{gap:0;margin:12px 0 2px;border-block:1px solid var(--hair)}

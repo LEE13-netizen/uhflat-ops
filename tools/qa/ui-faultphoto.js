@@ -160,6 +160,14 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   const redraw = async () => { await paint(page); await page.waitForTimeout(400); return page.evaluate(() => { const i = document.querySelector('#dlg .phimg img'); return i ? i.naturalWidth : 0; }); };
   const hdKeep = await redraw();
   rec('⑦-4c 사진을 연 채로 화면을 다시 그려도 사진이 그대로', hdKeep === 1280, `그림 ${hdKeep}px`);
+  // 쓰던 글 · 커서 · 창 스크롤도 그대로(다시 그릴 때마다 댓글 칸의 커서가 빠지면 한글이 끊긴다)
+  await page.setViewportSize({ width: 390, height: 420 }); await page.waitForTimeout(200);
+  await page.evaluate(() => { const c = document.getElementById('cmtText'); c.focus(); c.value = '부품 기다리는 중'; c.setSelectionRange(2, 2); });
+  const at = () => page.evaluate(() => { const c = document.getElementById('cmtText'), d = document.getElementById('dlg'), b = document.getElementById('dlgBody'); return { v: c && c.value, foc: document.activeElement === c, car: c && c.selectionStart, y: Math.round(Math.max(d.scrollTop, b.scrollTop)), max: Math.round(Math.max(d.scrollHeight - d.clientHeight, b.scrollHeight - b.clientHeight)) }; });
+  await page.evaluate(() => { [document.getElementById('dlg'), document.getElementById('dlgBody')].forEach(x => { x.scrollTop = 120; }); });
+  const w0 = await at(); await paint(page); await page.waitForTimeout(400); const w1 = await at();
+  rec('⑦-4d 댓글을 쓰던 중 화면을 다시 그려도 글 · 커서 · 창 스크롤이 그대로', w0.max > 0 && w1.v === '부품 기다리는 중' && w1.foc && w1.car === 2 && Math.abs(w1.y - w0.y) <= 2, JSON.stringify([w0, w1]));
+  await page.setViewportSize({ width: 1366, height: 900 });
   await noDlg(page);
   // 91일 지남(옛 기준 90일을 넘김): 아직 볼 수 있어야 한다(2026-12-08 결정 84 — 1년)
   const setAt = (id, days) => page.evaluate(async ([id, days]) => { const k = 'opsFrame:v1:taskEvents', all = JSON.parse(localStorage.getItem(k) || '{}'); const e = Object.entries(all).find(([, v]) => v.action === '사진 첨부' && v.taskId === id); window.__guardRole = 'MG'; await window.OPS.Store.update('taskEvents', e[0], { at: Date.now() - days * 864e5 }); window.__guardRole = ''; }, [id, days]);

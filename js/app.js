@@ -3600,6 +3600,9 @@
     try { const { data, error } = await Promise.race([q, late]); if (error && !syncNone(error)) throw error; return { row: error ? null : data || null, none: !!error }; }
     finally { clearTimeout(t); }
   }
+  // 연동 값 때문에 다시 그리는 것은 글을 쓰는 중(5초 안에 친 글자)이면 미룬다 — 한글 조합이 끊기지 않게. 쓰기를 멈추면 5초 안에 그린다
+  let typedAt = 0, syncPT = 0; document.addEventListener("input", () => { typedAt = Date.now(); }, true);
+  function syncPaint() { clearTimeout(syncPT); if (Date.now() - typedAt < 5000) syncPT = setTimeout(syncPaint, 5000); else soon(); }
   async function loadSync() {
     if (!OPS.SB || st.syncBusy) return;
     st.syncBusy = true; st.syncOn = true;
@@ -3611,7 +3614,7 @@
     } catch (e) { st.sync = Object.assign({}, old, { at: Date.now() }); st.syncBad = (st.syncBad || 0) + 1; }   // 못 읽음: 앞서 읽은 값은 그대로 두고 몇 번째인지만 셈
     finally { st.syncBusy = false; }
     // 바뀐 것이 없으면 다시 그리지 않음(0041 전 · 서버 없음). 「청소 · 재실」은 분 숫자 때문에 그리고, 그 밖에는 경고 줄이 달라질 때만 — 분 숫자는 그 줄만 바꿈
-    if (JSON.stringify([st.sync.row || null, st.resvSync || null]) !== before || (st.sync.row && st.tab === "svc") || (st.syncShown !== undefined && (resvLine() || "") !== st.syncShown)) soon();
+    if (JSON.stringify([st.sync.row || null, st.resvSync || null]) !== before || (st.sync.row && st.tab === "svc") || (st.syncShown !== undefined && (resvLine() || "") !== st.syncShown)) syncPaint();
     else { const v = $("view"), el = v && v.querySelector(".resvage"), a = el && resvAgeLine(); if (a) el.outerHTML = a; const lp = v && v.querySelector(".fplamp"); if (lp) lp.outerHTML = fpLamp(); }
   }
   // 화면이 보이는 동안 1분마다(못 읽었으면 15초마다) — 잠들었다 깨어나도 이어진다. 한 번이라도 읽기 시작한 뒤에만(로그인 전 · 서버 없는 판은 부르지 않음)
@@ -11051,7 +11054,7 @@
     st.openId = id; if (!refresh) { st.backRoom = st.openRoomId || st.backRoom; if (st.gw && $("gwBox")) { st.backGw = st.gw; st.backRoom = null; } st.gw = null; } st.openRoomId = null;
     const ev = st.events.filter(e => e.taskId === id).sort((a, b) => a.at - b.at);
     const acts = Core.actions(t, st.role), fo = Core.foCan(t, st.role);
-    const prevCmt = refresh && $("cmtText") ? $("cmtText").value : "";
+    const pc = refresh && $("cmtText"), prevCmt = pc ? pc.value : "", cmtAt = pc && document.activeElement === pc ? [pc.selectionStart, pc.selectionEnd] : null, dTop = refresh ? $("dlgBody").scrollTop : 0;
     // [web] 2026-12-09 완료 사진(결정 106): 이 창에서 끝낼 수 있을 때(진행 중인 업무의 완료 · 프론트 처리)만 사진 칸을 보인다. 요청 부서의 "완료 확인"에는 없다
     const fin = t.status === "진행 중" && acts.some(a => a.to === "완료 대기" || a.to === "완료"), phIn = (fin || fo) && phDoneN(id) < PHW_MAX;
     if (!refresh) phClear();
@@ -11071,6 +11074,8 @@
     if (phIn) phPickShow();
     mineSlot($("dlgBody"), { doc_id: t.id }, "이 업무 — 최근 내 기록");   // [web] 2026-12-08 (0039 · 0047)
     if (!dlg.open) dlg.showModal();
+    if (cmtAt && $("cmtText")) { const c = $("cmtText"); c.focus({ preventScroll: true }); c.setSelectionRange(cmtAt[0], cmtAt[1]); }   // 쓰던 커서 그대로(다시 그릴 때 글이 끊기지 않게)
+    if (dTop) $("dlgBody").scrollTop = dTop;
   }
 
   // ---------- [web] 처음 쓰는 분: 부서별 3장 안내 + 용어집. 이 기기에서 그 부서로 처음 들어올 때 한 번 뜬다 ----------

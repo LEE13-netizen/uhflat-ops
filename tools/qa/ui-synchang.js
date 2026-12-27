@@ -3,7 +3,7 @@
 //   ① 요청이 끝나지 않음 → 돌아오면 저절로 회복 ② 망 끊김(오류로 돌아옴) ③ 탭이 40분 숨었다 돌아옴 ④ 아무것도 누르지 않아도 1분마다 새로 읽음 ⑤ 정말 멈춘 때는 그대로 경고 ⑥ 청소표 줄도 같게
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
-const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html', NOW = Date.parse(`${D}T20:10:00+09:00`), MIN = 60000;
+const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html', NOW = Date.parse(`${D}T19:20:00+09:00`), MIN = 60000;
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 330)}`); };
 (async () => {
   const b = await chromium.launch(); const errs = [];
@@ -35,6 +35,11 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   rec('① 요청이 끝나지 않은 채 45분: "멈춤"이라고 하지 않음 · "이 화면이 새로 바뀌지 않고 있습니다" + [새로고침]', !L.stop && /이 화면이 새로 바뀌지 않고 있습니다/.test(L.top) && L.btn, JSON.stringify(L));
   await mode('ok'); await step(1.2); await step(0.5); L = await look();
   rec('①-2 연결이 돌아오면 아무것도 누르지 않아도 2분 안에 정상 줄', !L.stop && !L.top && /마지막 반영 [56]분 전/.test(L.age), JSON.stringify(L));
+  // ①-3 글을 쓰는 중에는 연결 글이 달라져도 화면을 다시 그리지 않고(한글 조합이 끊기지 않게), 쓰기를 멈춘 뒤에 바뀐다
+  { await mode('hang'); await watch(45, 'board');
+    await p.evaluate(() => { window.__t = setInterval(() => document.body.dispatchEvent(new Event('input', { bubbles: true })), 1000); }); await p.clock.runFor(1500); await mode('ok'); await p.clock.runFor(45000); await p.waitForTimeout(150); const a = await look(), n = await p.evaluate(() => window.__m.n);
+    await p.evaluate(() => clearInterval(window.__t)); await p.clock.runFor(12000); await p.waitForTimeout(150); const z = await look();
+    rec('①-3 글을 쓰는 동안은 다시 그리지 않음 → 멈추면 정상 줄로', n >= 2 && !!a.top && !z.top && !z.stop, JSON.stringify([n, a.top, z.top])); }
   // ② 망 끊김
   await mode('net'); seen.length = 0; L = await watch(45, 'board'); const net = L;
   await mode('ok'); await p.evaluate(() => window.dispatchEvent(new Event('online'))); await p.waitForTimeout(400); L = await look();

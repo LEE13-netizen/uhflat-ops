@@ -93,7 +93,7 @@ function makeBook(day) {
   for (const d of ['2026-12-05', '2026-12-06']) {
     await pg.selectOption('#daySel', d); await pg.waitForTimeout(200);
     mine[d] = await pg.evaluate(() => ({
-      cells: [...document.querySelectorAll('#dayTables table tbody tr')].map(tr => [...tr.querySelectorAll('td')].slice(0, 6).map(td => (td.childNodes[0] && td.childNodes[0].nodeType === 3 ? td.childNodes[0].textContent : (td.querySelector('b') || {}).textContent || '').trim()).join('|')),
+      cells: [...document.querySelectorAll('#dayTables table tbody tr:not(.why)')].map(tr => [...tr.querySelectorAll('td')].slice(0, 6).map(td => (td.childNodes[0] && td.childNodes[0].nodeType === 3 ? td.childNodes[0].textContent : (td.querySelector('b') || {}).textContent || '').trim()).join('|')),
       grid: [...document.querySelectorAll('#dayGrid > div')].map(d => (d.querySelector('b') || {}).textContent)
     }));
   }
@@ -285,7 +285,7 @@ function makeBook(day) {
   const st3 = await p5.textContent('#steps');
   await p5.selectOption('#daySel', d1); await p5.waitForTimeout(200);
   const st1 = await p5.textContent('#steps');
-  rec('다음 할 일 줄: ① 날짜 → ② 확인 필요(그날 건수 · 기록 없는 날 안내) → ③ 날짜별 복사', /① 날짜 고르기/.test(st1) && /확인 필요 5건 보기/.test(st1) && /③ 「날짜별 복사」/.test(st1) && /기록 없는 날 — 청소표로 확인/.test(st3), st1.replace(/\s+/g, ' ').slice(0, 90));
+  rec('다음 할 일 줄: ① 날짜 → ② 확인 필요(그날 건수 · 기록 없는 날 안내) → ③ 복사', /① 날짜 고르기/.test(st1) && /확인 필요 5건 보기/.test(st1) && /③ 「그날 상세」에서 복사/.test(st1) && /기록 없는 날 — 청소표로 확인/.test(st3), st1.replace(/\s+/g, ' ').slice(0, 90));
   // 새 단가 저장 = 새 판 덧붙임(지난 판 유지)
   await p5.selectOption('#daySel', d2); await p5.waitForTimeout(200);
   await p5.click('#priceWrap > summary'); await p5.waitForTimeout(200);   // 결정 436: 단가 · 관리비 · 업체는 접혀 있음 — 직원처럼 한 번 눌러 펼친 뒤 고친다

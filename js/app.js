@@ -1360,6 +1360,7 @@
       <section class="card gbook"><h2>손님 장부</h2>
         <p class="sub hint">지난 투숙 · 투숙 중 · 앞으로 올 예약을 1년까지 찾습니다. 줄을 누르면 손님 창이 열립니다(예약번호 전체 · 연락처 · 특이사항 · 인보이스). 이 화면을 연 기록이 남고, 내려받기는 없습니다.</p>
         ${heavyLine}
+        ${gFillOk() ? gFillCard() : ""}
         <div class="abar">${chipRow(G_PERIODS, per, "data-agp")}</div>
         <form class="abar gdates" id="gDates"><label>시작 <input id="gf" type="date" value="${esc(from)}"></label><label>끝 <input id="gt" type="date" value="${esc(to)}"></label><button type="submit">이 기간</button><span class="sub">${esc(mdTxt(from))} ~ ${esc(mdTxt(to))} · ${days + 1}일</span></form>
         <form class="abar" id="gFind"><input id="gq" type="search" placeholder="이름 · 예약번호 · 전화 · 호수" value="${esc(st.gq)}" aria-label="이름 · 예약번호 · 전화 · 호수 찾기" autocomplete="off"><button type="submit">찾기</button>${q ? `<button type="button" class="lnk" data-gq="">찾기 풀기</button>` : ""}</form>
@@ -1367,6 +1368,63 @@
         <div id="gMsg" class="msg" role="status">${esc(st.gMsg || "")}</div>
         ${body}
       </section>`;
+  }
+  // [web] 2026-12-27 「지난 손님 채우기」(대표 결정 129 = 가, 대표 지적 "11월 한달동안 손님 투숙기록이 몇개없는걸로 나와서"): 예약표 연동은 12/10에 시작해 그 전에 퇴실한 손님이 장부에 없다.
+  //   예약표 파일 1개 → 미리보기(달마다) → [새로 n건 넣기] → 장부를 다시 읽어 달마다 몇 건인지. 계산 · 보내기는 js/guest.js(fillPlan · fillSend).
+  //   파일 내용 · 손님 값은 이 화면 메모리에만(st.gfl), 넣거나 닫으면 비운다. OWNER · 프론트 부서장 개인 계정에만 보인다(서버는 지금처럼 프론트 · 관리 개인 계정)
+  const gFillOk = () => { const A = OPS.Auth; return !!(A && A.kind === "personal" && (A.owner || (A.head && A.dept === "FO")) && OPS.Guest && OPS.Guest.can()); };
+  const gMon = m => (m.slice(0, 4) !== OPS.ymd(Date.now()).slice(0, 4) ? m.slice(0, 4) + "년 " : "") + +m.slice(5) + "월";
+  const GF_WHY = { over: "같은 방에 날짜가 겹치는 손님이 이미 있음", gone: "같은 예약번호의 취소 줄이 있음" };
+  function gFillCard() {
+    const F = st.gfl;
+    if (!F) return `<div class="gflo"><button type="button" class="btn sm" data-gfl="open">지난 손님 채우기</button></div>`;
+    const P = F.plan, n = P ? P.rows.length : 0;
+    const file = t => `<label class="btn${P ? "" : " main"} gflf">${t}<input type="file" id="gflFile" accept=".xlsx,.xlsm" hidden></label>`;
+    let b = "";
+    if (F.busy) b = `<p class="gflst" role="status">${esc(F.busy)}</p>${F.prog ? `<progress max="${F.prog[1]}" value="${F.prog[0]}" aria-label="넣는 중"></progress>` : ""}`;
+    else if (P) {
+      const tot = {}; ["all", "have", "add", "phone", "noName", "noInfo", "over", "gone"].forEach(k => { tot[k] = P.months.reduce((a, x) => a + x[k], 0); });
+      const why = x => [["noInfo", "예약표에 성함 · 예약번호가 없음"], ["over", "같은 방에 날짜가 겹치는 손님이 있음"], ["gone", "취소된 예약과 번호가 같음"]].filter(w => x[w[0]]).map(w => `${w[1]} ${x[w[0]]}`).join(" · ");
+      const row = (t, x, w) => { const no = x.noInfo + x.over + x.gone; return `<tr><th scope="row">${t}</th><td>${x.all}</td><td>${x.have}</td>${F.done ? "" : `<td class="add${x.add ? "" : " z"}">${x.add}</td>`}<td class="${no ? "" : "z"}">${no}</td></tr>${w && no ? `<tr class="gflwhy"><td colspan="${F.done ? 4 : 5}">못 넣는 까닭: ${why(x)}</td></tr>` : ""}`; };
+      const part = [tot.phone ? `연락처 ${tot.phone}건` : "", tot.noName ? `성함 없이 예약번호만 있는 손님 ${tot.noName}건` : ""].filter(Boolean).join(" · ");
+      const hold = P.hold.length ? `<details class="gflh"><summary>직접 확인할 손님 ${P.hold.length}건 보기</summary><ul>${P.hold.slice(0, 100).map(h => `<li>${esc(gRoomTxt(h.room))} · ${esc(mdTxt(h.ci))}~${esc(mdTxt(h.out))} · ${GF_WHY[h.why]}</li>`).join("")}${P.hold.length > 100 ? `<li>그 밖에 ${P.hold.length - 100}건</li>` : ""}</ul></details>` : "";
+      b = `${F.done ? `<p class="gflok" role="status">${esc(F.done)} 예약표 ${tot.all}건 중 ${tot.have}건이 장부에 있습니다.</p>` : ""}
+        <p class="sub"><b data-noi18n>${esc(F.name)}</b> · ${esc(mdTxt(P.from))} 뒤에 입실한 손님</p>
+        ${P.months.length ? `<div class="gflw"><table class="gflt"><thead><tr><th scope="col">입실한 달</th><th scope="col">예약표</th><th scope="col">장부에 있음</th>${F.done ? "" : `<th scope="col">새로 넣을 것</th>`}<th scope="col">못 넣음</th></tr></thead><tbody>${P.months.map(x => row(gMon(x.m), x, 1)).join("")}</tbody><tfoot>${row("합계", tot)}</tfoot></table></div>` : `<p class="sub">이 파일에는 이 기간에 묵고 퇴실한 손님이 없습니다.</p>`}
+        ${n && part ? `<p class="sub">새로 넣을 것 중 ${part}</p>` : ""}${hold}
+        ${n ? `<button type="button" class="btn main" data-gfl="put">새로 ${n}건 넣기</button>` : P.months.length && !F.done ? `<p class="sub">새로 넣을 손님이 없습니다.</p>` : ""} ${file("다른 파일 고르기")}`;
+    } else b = file("예약표 파일 고르기");
+    return `<section class="gfl" aria-label="지난 손님 채우기"><div class="gflhd"><h3>지난 손님 채우기</h3>${F.busy ? "" : `<button type="button" class="btn sm" data-gfl="close">닫기</button>`}</div>
+      <p class="sub">예약표에서 이미 퇴실한 손님의 성함 · 예약번호를 장부에 넣습니다. 객실 상태와 오늘 판, 이미 있는 손님은 바뀌지 않습니다. 연락처는 퇴실 3개월 안인 손님만 넣습니다.</p>
+      ${F.err ? `<p class="rhwarn" role="alert">${esc(F.err)}</p>` : ""}${b}</section>`;
+  }
+  // 파일을 읽어(resv) 지금 장부와 맞춘다. 넣은 뒤에도 같은 길로 다시 읽어 결과를 보인다
+  async function gFillPlan(F) {
+    const G = OPS.Guest, T = OPS.ymd(Date.now()); F.busy = "장부에 있는 손님과 맞춰 보는 중…"; F.prog = null; render();
+    const from = await G.fillFrom(T); F.plan = G.fillPlan(F.stays, OPS.Rooms.bmapOf(st.master), T, await G.fillHave(from, T), from);
+  }
+  async function gFillRead(file) {
+    if (st.gfl && st.gfl.busy) return;
+    const F = st.gfl = { name: file.name, busy: file.name + " 읽는 중… 큰 예약표는 수십 초 걸릴 수 있습니다." }; render();
+    await new Promise(r => setTimeout(r, 30));
+    try {
+      const r = await OPS.Rooms.readFile(file, askPassword, {});
+      if (r.kind !== "reservation") throw new Error("청소표로 보입니다. 예약표 파일을 골라 주십시오.");
+      F.stays = r.stays; await gFillPlan(F);
+    } catch (e) { F.err = e.message || "파일을 읽지 못했습니다."; F.plan = null; F.stays = null; }
+    F.busy = ""; F.prog = null; render();
+  }
+  async function gFillPut() {
+    const F = st.gfl; if (!F || F.busy || !F.plan || !F.plan.rows.length || !gFillOk()) return;
+    const rows = F.plan.rows, N = rows.length, show = k => { F.busy = `넣는 중 ${k} / ${N} — 이 화면을 닫지 마십시오.`; F.prog = [k, N]; render(); };
+    F.err = ""; F.done = ""; show(0);
+    let s = null, bad = "";
+    try { s = await OPS.Guest.fillSend(rows, x => show(x.sent)); } catch (e) { s = e.sum || null; bad = e.message || "서버에 저장하지 못했습니다."; }
+    try { await gFillPlan(F); } catch (e) { bad = bad || "넣은 뒤 장부를 다시 읽지 못했습니다. 파일을 다시 골라 확인해 주십시오."; F.plan = null; }
+    F.busy = ""; F.prog = null;
+    if (bad) F.err = `${bad}${s ? ` ${s.ok}건까지 넣었습니다.` : ""}${F.plan && F.plan.rows.length ? " 다시 누르면 남은 손님만 넣습니다." : ""}`;
+    else F.done = `✓ ${s.ok}건 넣었습니다.${s.skipped ? ` 서버가 받지 않은 것 ${s.skipped}건.` : ""}`;
+    st.gpg = 0; render();
   }
   // [web] 2026-12-21 대표 결정 419 = 가(Ops 11기 전달, 대표 원문 "419 가"): 손님 장부 줄을 펼치면 「이 투숙 기간 기록」 — 손님 한 명 기준으로 모아 본다.
   //   새 저장 · 새 서버 함수 · 새 CSV 없음: 지금 있는 객실 이력(rhItems · rhLoad)을 객실 + [입실, 퇴실] 시각으로 거른다(docs/손님장부-0050-설계.md 2-5).
@@ -11580,6 +11638,7 @@
     const apb = e.target.closest("[data-ap]"); if (apb) { st.ap = apb.dataset.ap; st.ad = ""; st.aMore = false; render(); return; }   // 기간을 고르면 하루만 보기(검색이 넣은 날짜)는 푼다
     const apdb = e.target.closest("[data-apd]"); if (apdb) { st.apd = apdb.dataset.apd; st.aMore = false; render(); return; }
     const agpb = e.target.closest("[data-agp]"); if (agpb) { st.agp = agpb.dataset.agp; st.gpg = 0; st.gMsg = ""; render(); return; }   // 손님 장부 기간
+    const gfb = e.target.closest("[data-gfl]"); if (gfb) { const k = gfb.dataset.gfl; if (k === "put") gFillPut(); else if (!(st.gfl && st.gfl.busy)) { st.gfl = k === "open" ? {} : null; render(); } return; }
     const gpgb = e.target.closest("[data-gpg]"); if (gpgb) { st.gpg = Math.max(0, +gpgb.dataset.gpg || 0); render(); const t = document.querySelector("#view .gbook h2"); if (t && t.scrollIntoView) t.scrollIntoView({ block: "start" }); return; }   // 손님 장부 쪽 넘기기(100줄씩)
     const gqb = e.target.closest("[data-gq]"); if (gqb) { st.gq = ""; st.gpg = 0; render(); return; }
     const gxb = e.target.closest("[data-gx]"); if (gxb) { openGw(gxb.dataset.gx, st.gList); return; }   // 손님 창 = 그때 guest_get(조회 기록)
@@ -11617,6 +11676,7 @@
     if (e.target.id === "bNeed") { st.bNeed = e.target.checked; render(); }
     if (e.target.matches && e.target.matches("input[data-svc]")) svcAct(e.target.dataset.svc, e.target.dataset.id, e.target);
     if (e.target.id === "fBld" && $("roomList")) $("roomList").innerHTML = roomOptions();
+    if (e.target.id === "gflFile" && e.target.files.length) { const f = e.target.files[0]; e.target.value = ""; gFillRead(f); return; }
     if (e.target.id === "rFile" && e.target.files.length) { const fs = Array.from(e.target.files); e.target.value = ""; importFiles(fs, !cleanOk()); }
   });
   $("myName").addEventListener("input", e => mem.set("name", e.target.value));

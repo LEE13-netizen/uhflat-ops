@@ -79,13 +79,16 @@ begin
   perform t.who((select id from t.u where k = 'FO2')); perform t.ck(t.x(format('select public.papa_act(%s, ''other'')', i)) like '40001%', '다른 직원이 먼저 누른 것은 덮지 않음');
   j := public.papa_act(i, 'undo'); perform t.ck(j ->> 'st' = 'check' and j ->> 'markBy' is null, '되돌리기');
   j := public.papa_act(t.id('가짜안맞음'), 'other'); perform t.ck(j ->> 'st' = 'other' and j ->> 'why' = 'hand', '우리 객실 아님');
-  perform public.papa_act(i, 'pick', 'main-9702'); perform public.papa_act(t.id('가짜신관'), 'done');
-  perform t.who(null); perform t.ck((select count(*) from private.biz_audit where tbl = 'public.papa_rides' and actor_uid is not null) = 5, '누른 것 · 되돌린 것 모두 감사 기록', (select count(*)::text from private.biz_audit where tbl = 'public.papa_rides' and actor_uid is not null));
+  perform public.papa_act(i, 'pick', 'main-9702');
+  perform t.who(null); perform t.ck((select count(*) from private.biz_audit where tbl = 'public.papa_rides' and actor_uid is not null) = 4, '누른 것 · 되돌린 것 모두 감사 기록', (select count(*)::text from private.biz_audit where tbl = 'public.papa_rides' and actor_uid is not null));
   -- 시트가 바뀜
   perform t.row(3, '{"rooms":["main-9702"]}'); perform t.put(); perform t.ck(t.st('Ann Sample') ->> 'st' = 'our', '고른 방과 같은 호수가 시트에 적히면 그대로');
   perform t.row(3, '{"rooms":["main-9701"]}'); perform t.put(); perform t.ck(t.st('Ann Sample') ->> 'why' = 'changed', '다른 호수가 적히면 다시 「호수 확인」', t.st('Ann Sample')::text);
   perform t.row(9, '{"rooms":["main-9702"]}'); perform t.put(); perform t.ck(t.st('가짜안맞음') ->> 'st' = 'check', '「우리 객실 아님」 뒤 우리 방이 적히면 다시 열림');
-  perform t.row(12, '{"car":"fail"}'); perform t.put(); perform t.ck(t.st('가짜신관') ->> 'st' = 'check', '「처리함」 뒤 배차가 바뀌면 다시 열림');
+  perform t.row(12, '{"car":"fail"}'); perform t.put(); perform t.who(fo); j := public.papa_list(); select x into j from jsonb_array_elements(j -> 'rows') x where x ->> 'n' = '12';
+  perform t.ck(j ->> 'st' = 'fail' and j -> 'rooms' = '["annex-9701"]' and j -> 'gci' ->> 'annex-9701' is not null, '배차 실패 = 이용 불가(방 · 어느 손님인지는 그대로)', j::text);
+  perform t.ck(t.x(format('select public.papa_act(%s, ''done'')', t.id('가짜신관'))) like '22023%', '[처리함]은 없음'); perform t.who(null);
+  perform t.row(12, '{"car":"papa"}'); perform t.put(); perform t.ck(t.st('가짜신관') ->> 'st' = 'our', 'X → PAPA로 바뀌면 저절로 되살아남');
   perform t.who(fo); perform public.papa_act(t.id('가짜안맞음'), 'other'); perform t.who(null); i := t.id('가짜안맞음');
   -- 시트 위쪽 줄이 지워져 번호가 하나씩 밀림(모두 같은 예약일)
   delete from t.sheet s where s.n in (1, 15); update t.sheet s set n = -s.n; update t.sheet s set n = -s.n - 1, e = s.e || jsonb_build_object('n', -s.n - 1);
@@ -102,13 +105,25 @@ declare l timestamp := date_trunc('minute', now() at time zone 'Asia/Seoul') + i
 begin
   perform t.who(null); delete from private.chat_out;
   insert into public.guest_info (branch_id, room_id, ci_date, plan_out, name, src) values ('SEOCHO', 'main-9712', l::date - 1, l::date, '가짜알림둘', 'sheet');
-  perform t.row(60, w || '{"rooms":["main-9712"],"name":"가짜알림둘","car":"fail"}'), t.row(61, w || '{"name":"가짜호수없음","car":null}'), t.row(62, w || '{"rooms":["main-9799"],"name":"가짜남"}'), t.row(63, jsonb_build_object('date', (l + interval '2 hours')::date, 'time', to_char(l + interval '2 hours', 'HH24:MI'), 'name', '가짜아직')); perform t.put();
+  perform t.row(60, w || '{"rooms":["main-9712"],"name":"가짜알림둘"}'), t.row(61, w || '{"name":"가짜호수없음","car":null}'), t.row(62, w || '{"rooms":["main-9799"],"name":"가짜남"}'), t.row(63, jsonb_build_object('date', (l + interval '2 hours')::date, 'time', to_char(l + interval '2 hours', 'HH24:MI'), 'name', '가짜아직')); perform t.put();
   n := private.papa_tick(); select count(*) into n from t.out(); select x.b into b from t.out() x limit 1;
-  perform t.ck(n = 2 and b ->> 'title' like '배차 실패 · 다른 차 필요 · PAPA 샌딩 % · 본 9712' and b -> 'uids' = jsonb_build_array((select id from t.u where k = 'FO')), '1시간 전: 배차 실패가 제목 맨 앞, 근무 중 프론트에게만(키핑 아님)', b::text);
+  perform t.ck(n = 2 and b ->> 'title' like 'PAPA 샌딩 % · 본 9712' and b -> 'uids' = jsonb_build_array((select id from t.u where k = 'FO')), '1시간 전: 근무 중 프론트에게만(키핑 아님)', b::text);
   perform t.ck((select x.b ->> 'title' like '%본관 호수 확인' and x.b ->> 'body' like '배차 확인 안 됨%' from t.out() x offset 1), '호수 확인 · 배차 빈칸도 알림');
   perform t.ck(not exists (select 1 from t.out() x where x.b::text ~ '가짜|010-|90,000'), '알림 글에 성함 · 연락처 · 금액 없음');
   perform t.ck(private.papa_tick() = 0, '알림은 한 번만');
   perform t.row(61, jsonb_build_object('time', to_char(l + interval '5 minutes', 'HH24:MI'), 'date', (l + interval '5 minutes')::date)); perform t.put(); perform t.ck(private.papa_tick() = 1, '시각이 바뀌면 다시 한 번');
+  -- 배차 실패: 낮(오늘 12:00) · 밤(23:00 · 07:00)을 정해 놓고 봄
+  delete from private.chat_out;
+  perform t.row(70, jsonb_build_object('date', t.d(3), 'time', '09:00', 'rooms', '["main-9712"]'::jsonb, 'name', '가짜실패A', 'car', 'wait')), t.row(71, jsonb_build_object('date', t.d(3), 'name', '가짜처음부터X', 'car', 'fail')),
+    t.row(72, jsonb_build_object('date', t.d(1), 'time', '05:00', 'name', '가짜새벽', 'car', 'papa')), t.row(73, jsonb_build_object('date', t.d(3), 'rooms', '["main-9799"]'::jsonb, 'name', '가짜남실패', 'car', 'wait')); perform t.put();
+  perform t.ck(private.papa_tick((t.d(0) + time '12:00') at time zone 'Asia/Seoul') = 0, '처음 넣을 때 이미 X인 줄은 알리지 않음');
+  perform t.row(70, '{"car":"fail"}'), t.row(72, '{"car":"fail"}'), t.row(73, '{"car":"fail"}'); perform t.put();
+  update public.papa_rides set alerted_at = now() where ride_date = t.d(1);   -- 내일 09:00 예약의 1시간 전 알림이 08:00과 겹치지 않게
+  n := private.papa_tick((t.d(0) + time '23:00') at time zone 'Asia/Seoul'); perform t.ck(n = 1 and (select x.b ->> 'title' like 'PAPA 이용 불가(배차 실패) · 샌딩 % 05:00 · 본관%' from t.out() x), '밤에 읽은 배차 실패: 08시 전에 타는 것만 바로', (select string_agg(x.b ->> 'title', ' / ') from t.out() x));
+  perform t.ck(private.papa_tick((t.d(1) + time '07:30') at time zone 'Asia/Seoul') = 0 and private.papa_tick((t.d(1) + time '08:00') at time zone 'Asia/Seoul') = 1 and private.papa_tick((t.d(1) + time '08:05') at time zone 'Asia/Seoul') = 0
+    and (select x.b ->> 'title' = 'PAPA 이용 불가(배차 실패) · 샌딩 ' || to_char(t.d(3), 'FMMM/FMDD') || ' 09:00 · 본 9712' and x.b ->> 'body' not like '%배차%' from t.out() x offset 1), '나머지는 08:00에 한 번만, 우리 객실 아닌 것은 안 알림', (select string_agg(x.b::text, ' / ') from t.out() x));
+  perform t.put(); perform t.ck(private.papa_tick((t.d(1) + time '12:00') at time zone 'Asia/Seoul') = 0 and private.papa_tick((t.d(3) + time '08:30') at time zone 'Asia/Seoul') = 0, '배차 실패는 1시간 전 알림 없음 · 다시 읽어도 안 울림');
+  perform t.row(70, '{"car":"papa"}'); perform t.put(); perform t.ck(private.papa_tick((t.d(3) + time '08:30') at time zone 'Asia/Seoul') = 1, 'X가 PAPA로 바뀌면 1시간 전 알림도 되살아남');
   -- 기한
   update public.papa_rides set ride_date = t.d(-95) where id = t.id('가짜아직'); update public.papa_rides set ride_date = t.d(-370) where id = t.id('가짜남'); perform private.papa_purge();
   perform t.ck((select phone is null and amount is not null from public.papa_pax where name = '가짜아직') and t.id('가짜남') is null, '연락처 3개월 · 줄 1년 자동 삭제');

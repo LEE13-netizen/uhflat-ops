@@ -7,7 +7,7 @@
 const fs = require('fs'), path = require('path'), { chromium } = require('playwright');
 const DIR = path.join(__dirname, '../../docs/사용가이드/책자');
 // 책 이름 → 전체 표지에 적는 누구 것(순서 = 전체 순서)
-const BOOKS = { '프론트': '프론트 직원', '룸메이드': '룸메이드', 'Room-attendant': 'Room attendants (English)', '하우스맨': '하우스맨', '시설': '시설 직원', '키핑부서장': '키핑 부서장', '부서장': '모든 부서장이 함께 보는 것', '관리': '관리 부서 · SYSTEM OWNER' };
+const BOOKS = { '프론트': '프론트 직원', '프론트야간': '프론트 야간', '룸메이드': '룸메이드', 'Room-attendant': 'Room attendants (English)', '하우스맨': '하우스맨', '시설': '시설 직원', '키핑부서장': '키핑 부서장', '부서장': '모든 부서장이 함께 보는 것', '관리': '관리 부서 · SYSTEM OWNER' };
 // 직함별 묶음(2026-12-25 대표 원문 "각 부서 직함별 가이드 북 전체 다시 정리해서 보내줘", Ops 11기 전달) = 직함 → 들어가는 책. 파일 이름 = 순서 번호 + 직함
 const SETS = { '프론트 직원': ['프론트'], '프론트 부서장 · 책임 매니저': ['프론트', '부서장'], '룸메이드': ['룸메이드'], 'Room attendant (English)': ['Room-attendant'], '하우스맨': ['하우스맨'], '키핑 부서장': ['키핑부서장', '부서장'], '시설 직원': ['시설'], '시설 부서장': ['시설', '부서장'], '관리 · OWNER': ['관리', '부서장'] };
 const file = (n, t) => 'OPS 사용가이드 - ' + String(n).padStart(2, '0') + ' ' + t.replace(/ · /g, ' ') + '.pdf';

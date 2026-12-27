@@ -7,13 +7,13 @@
   const dAdd = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
   const roomTxt = r => { const n = Number(r); return n >= 3000 ? "신관 " + (n - 3000) : String(r); };
   // 그날 예약(체크인 먼저, 그다음 그날 묵는 예약). parts = 예약표 장부. 방마다 한 줄
-  function bookings(parts, d, bld, chKey) {
+  function bookings(parts, d, bld) {
     const m = new Map();
     (parts || []).forEach(p => { if (bld && bld !== "all" && p.bld !== bld) return;
       (p.payload.nights || []).forEach(n => {
         const nd = String(n[0]).slice(0, 10), ad = String(n[6] || n[0]).slice(0, 10); if (ad !== d && !(ad < d)) return;
         const k = [n[1], ad, n[8] || ""].join("|"), e = m.get(k) || m.set(k, { no: n[1], ad, s: 0, n: 0, all: Number(n[7]) || 1, ch: "", l4: "", on: false }).get(k);
-        e.s += Number(n[3]) || 0; e.n++; if (nd === d) e.on = true; const c = String(n[4] || "").trim(); if (c) e.ch = chKey ? chKey(c) : c;
+        e.s += Number(n[3]) || 0; e.n++; if (nd === d) e.on = true; const c = String(n[4] || "").trim(); if (c) e.ch = c;
         const t = n[8] && p.payload.r4 && p.payload.r4[n[8]]; if (t) e.l4 = I.last4(t);
       }); });
     return [...m.values()].filter(e => e.ad === d || e.on).map(e => ({ room: roomTxt(e.no), no: Number(e.no), ch: e.ch, l4: e.l4, ci: e.ad, co: dAdd(e.ad, e.all), nights: e.all, amt: Math.round(e.n < e.all ? e.s / e.n * e.all : e.s), stay: e.ad !== d }))

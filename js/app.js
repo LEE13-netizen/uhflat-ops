@@ -1309,7 +1309,8 @@
   const ARCH_PH_DEPTS = [["all", "모든 부서"], ["FO", "프론트"], ["HK", "키핑"], ["FM", "시설"]];   // 「📷 사진」 종류에서만: 그 업무를 맡은 부서 · 분실물은 사진을 올린 사람의 부서
   const ARCH_PERIODS = [["7", "7일"], ["30", "30일"], ["90", "90일"], ["all", "전체"]];
   // [web] 2026-12-09 손님 장부(DB 규칙 0050, 대표 결정 127 = 가: 보관함 안 "손님", 새 메뉴 없음). 프론트 · 관리 · OWNER 개인 계정에만 종류 단추가 보인다(서버도 막음)
-  const archKinds = () => (chatOn() ? [["chat", "💬 업무 대화"]] : []).concat(OPS.RoomStay ? [["log", "객실 기록"]] : [], ARCH_KINDS, OPS.Guest && OPS.Guest.can() ? [["guest", "👤 손님"]] : []);   // 업무 대화 = 업무 채팅(0074)이 붙었을 때만, 맨 앞(2026-12-19 Ops: 보관함 「업무 대화」 날짜별 + CSV)
+  const pcOn = () => !!(OPS.Parcel && OPS.Parcel.on() && boardM() !== DEMO);   // 2026-12-27 「택배」(DB 규칙 0106, web/parcel.js): 프론트 · 관리 · OWNER 개인 계정, 서버에 있을 때만. 「분실물」 바로 옆
+  const archKinds = () => (chatOn() ? [["chat", "💬 업무 대화"]] : []).concat(OPS.RoomStay ? [["log", "객실 기록"]] : [], ARCH_KINDS.flatMap(x => x[0] === "lost" && pcOn() ? [x, ["parcel", "택배"]] : [x]), OPS.Guest && OPS.Guest.can() ? [["guest", "👤 손님"]] : []);   // 업무 대화 = 업무 채팅(0074)이 붙었을 때만, 맨 앞(2026-12-19 Ops: 보관함 「업무 대화」 날짜별 + CSV)
   // 2026-12-12 DB 규칙 0058(대표 결정 183 = 가): 기간 최대 1년 · 100줄씩 쪽 넘기기. 대표 지시(12/11 09:14 UTC) "윙스 전체 고객목록 참고해서 … 우리형식에 맞게" → 표 모양
   const G_PERIODS = [["now", "오늘"], ["future", "앞으로 31일"], ["past", "지난 31일"], ["fyear", "앞으로 1년"], ["year", "지난 1년"]];
   const G_STATE = { future: ["예정", ""], stay: ["투숙 중", "ok"], out: ["퇴실", ""], noshow: ["노쇼", "off"], gone: ["취소 — 확인 필요", "off"] };
@@ -1677,6 +1678,7 @@
     const q = String(st.aq || "").replace(/호$/, "").trim();
     const chipRow = (arr, cur, attr) => `<div class="chips">${arr.map(([v, n]) => `<button type="button" ${attr}="${v}" aria-pressed="${cur === v}">${esc(n)}</button>`).join("")}</div>`;
     if (k === "log") return logArch(chipRow);
+    if (k === "parcel") { if (pcOn()) return `<div class="abar">${chipRow(archKinds(), "parcel", "data-ak")}</div>${OPS.Parcel.view()}`; st.ak = "issue"; return archView(); }
     if (k === "guest") { if (OPS.Guest && OPS.Guest.can()) return guestArch(chipRow); st.ak = "issue"; return archView(); }
     if (k === "chat") { if (chatOn() && OPS.ChatData) return chatArch(chipRow); st.ak = "issue"; return archView(); }   // 손님 장부(볼 수 없는 계정이면 이슈로)
     const has = (...xs) => !q || xs.some(x => String(x || "").includes(q));
@@ -5871,7 +5873,7 @@
       else if (ph === "arrive") W("guestin", `${no}호에 오늘 들어올 손님이 있습니다.`, `Room ${no} has a guest arriving today.`);
       else if (ph === "due") W("guestin", `${no}호는 아직 퇴실 전입니다(손님 있음).`, `Room ${no}: guest has not checked out yet.`); };
     if (act === "ci" || act === "rcto") { stage(); ooo(); fm(false); if (act === "rcto") guest(); }
-    else if (act === "co") { if (s.ext) W("ext", `${no}호는 오늘 연장으로 표시돼 있습니다.`, `Room ${no} is marked as extended today.`); }
+    else if (act === "co") { if (s.ext) W("ext", `${no}호는 오늘 연장으로 표시돼 있습니다.`, `Room ${no} is marked as extended today.`); const pw = OPS.Parcel && OPS.Parcel.warn(id, no); if (pw) W(pw.k, pw.ko, pw.en); }
     else if (act === "unco" || act === "ext") { if (s.cleaned) W("inspwait", `${no}호는 이미 청소가 끝났습니다(인스펙 대기).`, `Room ${no} is already cleaned.`); else if (s.start) W("cleaning", `${no}호는 이미 청소가 시작됐습니다.`, `Room ${no}: cleaning has already started.`); }
     else if (act === "start") { if (x && x.type === "out" && !s.co && !s.ext) W("noco", `${no}호는 프론트 퇴실 처리 전입니다${s.stillIn ? "(키핑이 '손님 아직 있음'을 알림)" : ""}. 손님이 나간 것을 확인했나요?`, `Room ${no}: Front has not checked the guest out yet. Did you confirm the guest left?`); }
     else if (act === "oooset" || act === "excl") guest();
@@ -7703,7 +7705,7 @@
       if (doc) M[id] = doc;
       const cb = on && T === st.rdate ? boardSt(id, roomState(id, T), svcRows().find(y => y.id === id)) : null;
       flash(on ? `✓ ${no}입실 — 판에 "${cb && cb.p === "in" ? cb.w : "입실 완료"}"로 바뀌었습니다. 내일부터 "투숙 중"입니다.` : `${no}입실을 취소했습니다 — 판에 다시 "공실 · 입실 대기"로 보입니다.`);
-      if (OPS.Guest && OPS.Guest.clear) OPS.Guest.clear();
+      if (OPS.Guest && OPS.Guest.clear) OPS.Guest.clear(); if (OPS.Parcel) OPS.Parcel.clear();
       if ($("dlg").open && st.openRoomId === id) openRoom(id, true);
       render();
     } catch (e) { flash("입실을 저장하지 못했습니다: " + ((e && e.message) || e)); }
@@ -7721,7 +7723,7 @@
       if (doc) M[id] = doc;
       flash(on ? `${no}노쇼 처리 — 판에 "공실 · 노쇼". 예약표에서도 정리해 주세요(다시 팔지도 예약표에서 정합니다).` : old && T !== st.rdate ? `${no}노쇼를 취소했습니다 — 판에 다시 "투숙 중"으로 보입니다.` : `${no}노쇼를 취소했습니다 — 다시 입실 대기입니다.`);
       nsCarryLoad(true);
-      if (OPS.Guest && OPS.Guest.clear) OPS.Guest.clear();
+      if (OPS.Guest && OPS.Guest.clear) OPS.Guest.clear(); if (OPS.Parcel) OPS.Parcel.clear();
       if ($("dlg").open && st.openRoomId === id) openRoom(id, true);
       render();
     } catch (e) { flash("노쇼를 저장하지 못했습니다: " + ((e && e.message) || e)); }
@@ -8101,6 +8103,7 @@
       ${pl ? pastNote() : demo ? "" : stayFixBox(id, s)}
       ${pl || demo ? "" : ciBox(id, s)}
       ${demo ? "" : guestBox(id)}
+      ${demo || !OPS.Parcel ? "" : OPS.Parcel.roomHtml(id)}
       ${demo ? "" : doorBox(id)}
       <div class="acts">
         ${!demo ? `<button type="button" class="btn" id="roomNew">이 객실로 보내기</button>` : ""}
@@ -9499,6 +9502,10 @@
   function soon() { if (soonId) return; const f = () => { soonId = 0; render(); }; soonId = (window.requestAnimationFrame || (fn => setTimeout(fn, 16)))(f); }
   // [web] 2026-12-08 0028 예약자 정보가 서버에서 오면: 열린 객실 창(고치는 중이 아니면)과 재실 안내 카드를 다시 그린다
   if (OPS.DoorPw) OPS.DoorPw.onChange = () => { const d = $("dlg"), rh = d && d.open && !st.openRoomId && $("rhBox"); if (d && d.open && st.openRoomId && !st.dpEdit) openRoom(st.openRoomId, true); else if (rh && !st.dpEdit) dpShow(rh.dataset.id); if (!(document.activeElement && document.activeElement.id === "dpTxt")) soon(); };   // 0095 비번(고치는 중 · 붙여 넣는 중이면 그 칸을 다시 그리지 않음)
+  // 2026-12-27 택배(web/parcel.js): 객실 창이 열려 있으면 그 칸만, 아니면 화면을 다시 그린다. 켜졌는지(서버에 있는지)는 처음 그릴 때 한 번 물어본다
+  if (OPS.Parcel) { OPS.Parcel.init({ room: id => gRoomTxt(id).replace(/호$/, ""), no: id => ((boardM() || {}).rooms || {})[id] ? boardM().rooms[id].no : String(id).split("-").pop(), roomsNo: no => Object.values((boardM() || {}).rooms || {}).filter(r => String(r.no) === String(+no)).map(r => r.id || OPS.Rooms.roomId(r.b, r.no)),
+      shrink: f => phShrink(f), goParcel: () => { const d = $("dlg"); if (d && d.open) d.close(); st.tab = "rooms"; st.ak = "parcel"; st.as = "all"; st.ac = ""; render(); const f = $("pcForm"); if (f) f.scrollIntoView({ block: "center" }); } });
+    OPS.Parcel.onChange = () => { const d = $("dlg"), b = $("pcRoom"); if (d && d.open && st.openRoomId) { const h = OPS.Parcel.roomHtml(st.openRoomId); if (b) b.outerHTML = h; else if (h && $("roomNew")) $("roomNew").closest(".acts").insertAdjacentHTML("beforebegin", h); } soon(); }; }
   if (OPS.Guest) OPS.Guest.onChange = () => { const d = $("dlg"); if (d && d.open && st.openRoomId && !st.gEdit && ($("gBox") || $("gStay"))) openRoom(st.openRoomId, true); gwPaint(); soon(); };
   function switchRole(r) { if (!canRole(r)) { flash(OPS.deptName(OPS.Auth.dept) + " 로그인은 다른 부서로 바꿀 수 없습니다. 잠금 후 해당 부서 계정으로 들어오십시오."); return; } st.role = r;   /* [web] */ fitTab(); mem.set("role", st.role); history.replaceState(history.state, "", "#" + st.role.toLowerCase()); st.formTo = null; render(); toTop(); }
 
@@ -11139,6 +11146,7 @@
     if (fsOn) { st.tab = st.role === "FM" ? "work" : "svc"; const want = st.fsY || st.today; if (want && st.rdate !== want) st.rdate = want; }
     // [web] 2026-12-02 TV 보기(머리·메뉴·알림 숨김)는 운영 상황판에서만. 켠 채로 다른 화면(청소표 등)으로 가면 상단 메뉴가 통째로 사라지던 문제
     if (st.tab !== "ctl" && document.body.classList.contains("ctltv")) document.body.classList.remove("ctltv");
+    if (OPS.Parcel) OPS.Parcel.load();   // 1분에 한 번만 묻는다(권한 없거나 서버에 없으면 부르지 않음)
     renderHead();
     extLinks();
     connBanner();
@@ -11151,7 +11159,7 @@
     try { paintOpenBar(); } catch (e) {}   // [web] 미마감 알림
     try { homePaint(); } catch (e) {}   // 2026-12-19 홈 단추
     const keep = document.activeElement && document.activeElement.closest && document.activeElement.closest("#newForm") || ["fTitle", "fDetail"].some(i => $(i) && $(i).value.trim()) ? captureForm() : null;   // 2026-12-23 A8: 커서가 다른 곳에 있어도 쓰던 글이 있으면 지킨다(보낸 뒤에는 칸을 비우므로 남지 않음)
-    const rqFocus = document.activeElement && (document.activeElement.id === "rq" || document.activeElement.id === "svq" || document.activeElement.id === "lSearch" || document.activeElement.id === "aq" || document.activeElement.id === "rlq" || document.activeElement.id === "tpq") ? document.activeElement.id : null;
+    const rqFocus = document.activeElement && (document.activeElement.id === "rq" || document.activeElement.id === "svq" || document.activeElement.id === "lSearch" || document.activeElement.id === "aq" || document.activeElement.id === "pcFind" || document.activeElement.id === "rlq" || document.activeElement.id === "tpq") ? document.activeElement.id : null;
     svcSubscribe(); try { nsCarryLoad(); } catch (e) {}   // A27
     const keepD = keepInputs();
     // 현황판이 바탕화면. 다른 화면은 위에 "현황판" 돌아가기 줄을 붙인다
@@ -11321,7 +11329,7 @@
   const FS = OPS.Search;
   const findU = () => FS.UI[mem.get("lang", "ko") === "en" ? "en" : "ko"];
   const findExt = id => { const b = $("extLinks"); return b && !b.hidden ? b.querySelector("a#" + id) : null; };
-  const findOk = e => { const to = e.to; if (!tabOk(e)) return false; if (to.ext) return !!findExt(to.ext); if (to.guide) return true; if (to.audit) return !!$("auditBtn"); if (to.dp && !dpOn()) return false; const t = TABS.find(x => x.id === to.tab); return !!t && !t.hidden && !t.later && tabOk(t) && (!to.ctm || ctmOk()); };
+  const findOk = e => { const to = e.to; if (!tabOk(e)) return false; if (e.parcel && !pcOn()) return false; if (to.ext) return !!findExt(to.ext); if (to.guide) return true; if (to.audit) return !!$("auditBtn"); if (to.dp && !dpOn()) return false; const t = TABS.find(x => x.id === to.tab); return !!t && !t.hidden && !t.later && tabOk(t) && (!to.ctm || ctmOk()); };
   const findKey = () => "ops.find:" + (OPS.Auth && OPS.Auth.uid ? OPS.Auth.uid : "local:" + ($("myName").value.trim() || "-")) + ":" + st.role;
   const findIds = () => { try { const a = JSON.parse(sessionStorage.getItem(findKey()) || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string") : []; } catch (e) { return []; } };
   const findRemember = id => { try { sessionStorage.setItem(findKey(), JSON.stringify([id].concat(findIds().filter(x => x !== id)).slice(0, 5))); } catch (e) {} };

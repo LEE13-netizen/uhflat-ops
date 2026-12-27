@@ -6,17 +6,16 @@
    화면: A 글 쓰는 칸 위 한 줄(web/chat.js #chatAv) · 처리 대기 불출 칸 · 채팅 결과 줄 · 키핑 카드. 객실 · 권한 값은 js/app.js가 init으로 넘긴다 */
 (function (G) {
   const OPS = G.OPS = G.OPS || {}, doc = G.document, COL = "stock";
-  const DEF = ["topper", "blanket", "pillow", "mat", "scent"], LONG = { topper: "토퍼 세트" };
-  // 세트 구성(질문 561 답 대기): 토퍼 1세트가 나가면 함께 줄어드는 품목. 비어 있으면 토퍼만 — 답이 오면 여기만 고친다. 예: { topper: { blanket: 1, pillow: 2 } }
-  const SET = {};
+  const DEF = ["topper", "blanket", "pillow", "mat", "scent"];
+  // 토퍼 세트 = 침구 세트 = 토퍼 1 + 이불 1 + 베개 1(대표 결정 561, 2026-12-28): 채팅 해석(js/chatparse.js BSET)이 불출을 올릴 때 세 품목으로 풀어 적는다 → 여기서는 품목마다 적힌 수만 센다
   const BLD = ["main", "annex"];
   const esc = s => OPS.esc ? OPS.esc(s) : String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const nm = id => OPS.Desk ? OPS.Desk.itemName(id) : id, lg = id => LONG[id] || nm(id);
+  const nm = id => OPS.Desk ? OPS.Desk.itemName(id) : id;
   const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
   const int = v => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.max(0, Math.min(999, n)) : null; };
 
   // ---------- 셈(순수 함수 — 시험 tools/qa/avail-test.js) ----------
-  const qOf = (d, item) => { const I = d.items || {}; let q = I[item] || 0; Object.keys(SET).forEach(k => { if (k !== item && I[k] && SET[k][item]) q += I[k] * SET[k][item]; }); return q; };
+  const qOf = (d, item) => (d.items || {})[item] || 0;
   function remain(c, D, R, item) {
     if (!c) return null;                                    // 한 번도 안 적음 → 숫자를 지어내지 않는다
     let n = c.n, wait = 0;
@@ -102,7 +101,7 @@
     const ids = [...new Set(L.flatMap(s => s.on))], c = (s, i) => { const x = s.I[i], n = x ? num(x) : null; return `<td class="${n === 0 && s.today ? "z" : ""}"><b>${n == null ? "–" : n}</b></td><td><i>${x && x.due ? "+" + x.due : ""}</i></td>`; };
     const rows = L.flatMap(s => s.rooms.map(r => `<b>${esc(H.bName(s.b))} ${esc(no(r.rid))}</b> ${esc(sumTxt(r.list, s.on))} · ${r.v.till ? "나감 · 회수 확인 전" : esc(r.v.at) + " 퇴실"}`).concat(s.ext.map(x => `<b>${esc(H.bName(s.b))}${x.no ? " " + esc(x.no) : ""}</b> ${esc(nm(x.item))} ${x.qty} · 키핑이 더함`)));
     const when = L.map(s => `${esc(H.bName(s.b))} ${s.today ? esc(hm(lastAt(s))) + " " + esc(who(s)) : "오늘 확인 전(전에 적은 수로 셈)"}`).join(" · "), w = L.filter(s => H.can(s.b));
-    return `<div class="avp" role="region" aria-label="오늘 가능"><table><tr><th></th>${L.map(s => `<th>${esc(H.bName(s.b))}</th><th>퇴실 뒤</th>`).join("")}</tr>${ids.map(i => `<tr><td>${esc(lg(i))}</td>${L.map(s => c(s, i)).join("")}</tr>`).join("")}</table>
+    return `<div class="avp" role="region" aria-label="오늘 가능"><table><tr><th></th>${L.map(s => `<th>${esc(H.bName(s.b))}</th><th>퇴실 뒤</th>`).join("")}</tr>${ids.map(i => `<tr><td>${esc(nm(i))}</td>${L.map(s => c(s, i)).join("")}</tr>`).join("")}</table>
       <h4>오늘 퇴실 뒤 회수 예정</h4><p>${rows.length ? rows.slice(0, 12).join("<br>") + (rows.length > 12 ? `<br>외 ${rows.length - 12}` : "") : "없음"}</p><p class="sm">${when}</p><p class="sm">불출을 올리면 바로 줄어듭니다. 예약표에만 적힌 요청은 빠져 있습니다.</p>${w.length ? `<div class="go">${w.map(s => `<button type="button" class="btn" data-av="dlg" data-b="${s.b}">${w.length > 1 ? esc(H.bName(s.b)) + " " : ""}${s.today ? "고치기" : "적기"}</button>`).join("")}</div>` : ""}</div>`;
   }
 
@@ -118,8 +117,8 @@
       const h = s.today ? `오늘 <b>${n}</b>${x.due ? ` · 퇴실 뒤 +${x.due}` : ""}` : `확인 전 · 전에 ${n}`;
       if (!e) { e = doc.createElement("em"); e.className = "av"; c.appendChild(e); } if (e.innerHTML !== h) e.innerHTML = h;
       const q = int(inp.value); if (!q || !s.today) return; const left = x.r.n - q;
-      if (left < 0) { warn = true; msg.push(`<b>${esc(lg(it.id))}: ${n ? `지금 ${n}개뿐입니다.` : "지금 남은 수가 없습니다."}</b> ${dueTxt(s, it.id)} 키핑에 확인하세요. 그래도 보낼 수는 있습니다.`); }
-      else msg.push(`${esc(lg(it.id))} ${q}개를 보내면 오늘 <b>${left}개</b> 남습니다.`);
+      if (left < 0) { warn = true; msg.push(`<b>${esc(nm(it.id))}: ${n ? `지금 ${n}개뿐입니다.` : "지금 남은 수가 없습니다."}</b> ${dueTxt(s, it.id)} 키핑에 확인하세요. 그래도 보낼 수는 있습니다.`); }
+      else msg.push(`${esc(nm(it.id))} ${q}개를 보내면 오늘 <b>${left}개</b> 남습니다.`);
     });
     if (ok && !s.today) msg.push("키핑이 아직 오늘 수를 적지 않았습니다.");
     let m = f.querySelector(".avn"); if (!msg.length) { if (m) m.remove(); return; }
@@ -148,15 +147,15 @@
   function rowsHtml(s) {
     return s.on.map(i => { const x = s.I[i], v = dv(s, i), w = x.r ? x.r.wait : 0, rm = s.rooms.filter(r => r.list.some(o => qOf(o.d, i))).map(r => no(r.rid));
       const note = [w && v !== "" ? `접수 ${w} 빼고 <b>${Math.max(0, +v - w)}</b>` : "", x.due ? `퇴실 뒤 +${x.due}${rm.length ? " · " + esc(rm.slice(0, 3).join(" · ")) + (rm.length > 3 ? " …" : "") : ""}` : ""].filter(Boolean).join("<br>");
-      return `<div class="r"><b>${esc(lg(i))}</b><span class="st"><button type="button" data-av="dec" data-b="${s.b}" data-i="${i}" aria-label="${esc(lg(i))} 하나 빼기">−</button><input type="number" inputmode="numeric" min="0" max="999" id="avn-${s.b}-${i}" data-avn="${s.b}|${i}" value="${esc(v)}" placeholder="–" aria-label="${esc(lg(i))} 창고 수"><button type="button" data-av="inc" data-b="${s.b}" data-i="${i}" aria-label="${esc(lg(i))} 하나 더하기">＋</button></span><span>${note}</span></div>`; }).join("");
+      return `<div class="r"><b>${esc(nm(i))}</b><span class="st"><button type="button" data-av="dec" data-b="${s.b}" data-i="${i}" aria-label="${esc(nm(i))} 하나 빼기">−</button><input type="number" inputmode="numeric" min="0" max="999" id="avn-${s.b}-${i}" data-avn="${s.b}|${i}" value="${esc(v)}" placeholder="–" aria-label="${esc(nm(i))} 창고 수"><button type="button" data-av="inc" data-b="${s.b}" data-i="${i}" aria-label="${esc(nm(i))} 하나 더하기">＋</button></span><span>${note}</span></div>`; }).join("");
   }
-  const opts = s => s.on.map(i => `<option value="${i}">${esc(lg(i))}</option>`).join("");
+  const opts = s => s.on.map(i => `<option value="${i}">${esc(nm(i))}</option>`).join("");
   function formHtml(s, dlg) {
     const first = !s.told, warn = s.back.length ? `<p class="sub"><b>회수 확인이 ${s.back.length}방 남았습니다.</b> 창고에 돌아온 것은 먼저 [회수함]을 누른 뒤 수를 고치세요.</p>` : "";
-    return `<p class="sub">지금 창고에 있는 수${s.any ? "입니다. 전에 적은 수에서 이어 셌으니 다를 때만 고치세요." : "를 적으세요. 처음이라 비어 있습니다."}</p>${warn}${rowsHtml(s)}
+    return `<p class="sub">지금 창고에 있는 수${s.any ? "입니다. 전에 적은 수에서 이어 셌으니 다를 때만 고치세요." : "를 적으세요. 처음이라 비어 있습니다."}${s.on.includes("topper") ? " 이불 · 베개는 토퍼 세트에 들어갈 것까지 함께 셉니다." : ""}</p>${warn}${rowsHtml(s)}
       <div class="go"><button type="button" class="btn main" data-av="save" data-b="${s.b}"${F.busy ? " disabled" : ""}>${first ? "오늘 수량 알리기" : "저장"}</button><button type="button" class="lnk" data-av="ext" data-b="${s.b}">퇴실 뒤 돌아올 것 더하기</button>${H.boss() ? `<button type="button" class="lnk" data-av="pick" data-b="${s.b}">품목 고르기</button>` : ""}${s.today && !dlg ? `<button type="button" class="lnk" data-av="fold" data-b="${s.b}">접기</button>` : ""}</div>
       ${F.ext === s.b ? `<div class="sf avsf"><label>품목<select id="avx-i">${opts(s)}</select></label><label>수<input type="number" inputmode="numeric" id="avx-q" min="1" max="99" value="1"></label><label>호수(선택)<input id="avx-r" inputmode="numeric" maxlength="4"></label><button type="button" class="btn" data-av="extok" data-b="${s.b}">더하기</button><p class="sub">불출로 올리지 않고 미리 넣어 둔 것만 더합니다. 불출로 올린 것은 저절로 셉니다.</p></div>` : ""}
-      ${F.pick === s.b ? `<div class="sf avsf pk">${OPS.Desk.ITEMS.map(i => `<label class="tg"><input type="checkbox" data-avon="${i.id}"${s.on.includes(i.id) ? " checked" : ""}> ${esc(lg(i.id))}</label>`).join("")}<button type="button" class="btn" data-av="pickok" data-b="${s.b}">품목 저장</button></div>` : ""}`;
+      ${F.pick === s.b ? `<div class="sf avsf pk">${OPS.Desk.ITEMS.map(i => `<label class="tg"><input type="checkbox" data-avon="${i.id}"${s.on.includes(i.id) ? " checked" : ""}> ${esc(nm(i.id))}</label>`).join("")}<button type="button" class="btn" data-av="pickok" data-b="${s.b}">품목 저장</button></div>` : ""}`;
   }
   function backHtml(s) {
     const did = s.R.filter(r => OPS.ymd(r.at) === ymd()).sort((a, b) => b.at - a.at), ext = s.ext;
@@ -190,7 +189,7 @@
   // ---------- 저장 ----------
   const me = () => { const a = H.actor(); return { at: Date.now(), by: a.name || "", uid: a.uid || "" }; };
   const put = async (id, p) => { const S = OPS.Store; if (S.merge) return S.merge(COL, id, p); const c = await S.get(COL, id); return S.set(COL, id, Object.assign({}, c || {}, p)); };
-  const sayB = s => { const on = s.on.filter(i => s.I[i].r), d = on.filter(i => s.I[i].due); return `프론트에 알립니다 · ${H.bName(s.b)} 오늘 가능(${hm(Date.now())})\n${on.map(i => lg(i) + " " + num(s.I[i])).join(" · ")}${d.length ? `\n퇴실 뒤 회수 예정: ${d.map(i => nm(i) + " +" + s.I[i].due).join(" · ")}` : ""}`; };
+  const sayB = s => { const on = s.on.filter(i => s.I[i].r), d = on.filter(i => s.I[i].due); return `프론트에 알립니다 · ${H.bName(s.b)} 오늘 가능(${hm(Date.now())})\n${on.map(i => nm(i) + " " + num(s.I[i])).join(" · ")}${d.length ? `\n퇴실 뒤 회수 예정: ${d.map(i => nm(i) + " +" + s.I[i].due).join(" · ")}` : ""}`; };
   async function save(b) {
     fresh(); const s = snap()[b], first = !s.told, m = me(), p = {};
     s.on.forEach(i => { const k = b + "|" + i, t = k in F.draft; if (!t && !(first && s.I[i].r)) return; const n = t ? int(F.draft[k]) : Math.max(0, s.I[i].r.shelf); if (n == null) return; if (t || first) p["n_" + i] = Object.assign({ n }, m); });   // 안 고친 품목은 누른 때의 셈으로(창을 연 뒤 나간 불출이 되살아나지 않게)
@@ -261,6 +260,6 @@
   // 퇴실 · 룸체인지로 회수 확인할 방이 바뀌었나(적는 사람 화면만) — 다른 청소 기록 저장마다 화면을 다시 그리지 않게
   let sig = "";
   function moved() { if (!H || !H.hk()) return false; fresh(); const s = Object.values(snap()).filter(s => H.can(s.b)).map(s => s.back.map(r => r.rid).join()).join("|"), c = s !== sig; sig = s; return c; }
-  OPS.Avail = { moved, init: h => { H = h; }, card, bar, nowTxt, refresh, resTxt, backLine, snap: () => (H ? snap() : {}), remain, outs, due, DEF, SET };
+  OPS.Avail = { moved, init: h => { H = h; }, card, bar, nowTxt, refresh, resTxt, backLine, snap: () => (H ? snap() : {}), remain, outs, due, DEF };
   if (typeof module !== "undefined" && module.exports) module.exports = OPS.Avail;
 })(typeof window !== "undefined" ? window : globalThis);

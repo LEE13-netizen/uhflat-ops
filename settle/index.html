@@ -201,6 +201,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   async function take(list) {
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
+    if (st.sel === "all" && st.res && st.res.range) st.sel = st.res.range.from;   // 「파일 기간 전체」를 보던 중 다시 올림 — 새 결과 전까지는 첫 날
     $("errs").innerHTML = ""; SettleDirect.setFiles([]); st.res = null; st.V = null; st.out = null; st.wonly = null; drawWonly(); $("verdict").innerHTML = ""; $("est25").hidden = true; $("notes").innerHTML = ""; $("save").innerHTML = ""; $("csvBtn").hidden = true; F.reset("d"); $("filesSum").innerHTML = ""; drawLedger();
     const was = st.files; st.files = [];
     $("files").innerHTML = '<li><span class="k">파일 읽는 중…</span></li>';
@@ -210,7 +211,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
         st.files.push({ name: f.name, bytes: new Uint8Array(buf), sha256: await SettleStore.sha256(buf), at: f.lastModified || 0 });
       }
     } catch (e) { showErr(["파일을 읽지 못했습니다 — " + (e.message || e)]); steps(0, "파일 다시 올리기(위 빨간 줄 확인)"); return; }
-    { const m = SettleWings.mix(was, st.files, st.me); st.files = m.files; if (m.err.length) showErr(m.err); if (!st.files.length) { $("files").innerHTML = ""; steps(0); return; } SettleWings.askPw($("wPw"), st.files, st.me, async () => { $("errs").innerHTML = ""; await calc(S); }); }   // 결정 519: 윙스와 나머지를 따로 바꿈
+    { const m = SettleWings.mix(was, st.files, st.me); st.files = m.files; if (m.err.length) showErr(m.err); if (!st.files.length) { $("files").innerHTML = ""; steps(0); return; } SettleWings.askPw($("wPw"), st.files, st.me, async () => { $("errs").innerHTML = ""; st.wonly = null; drawWonly(); await calc(S); }); }   // 결정 519: 윙스와 나머지를 따로 바꿈
     // 계산이 화면을 멈추지 않게 한 박자 쉬고
     await new Promise(r => setTimeout(r, 30));
     st.picks = { say: SettleInfile.recall() }; await calc(S);
@@ -303,6 +304,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   function drawLedger() {
     { const D = selDates().map(d => String(d).slice(0, 10)).sort(); if (D.length) SettleStore.ready().then(S => SettleStore.first($("firstLine"), S.api, D[0], D[D.length - 1], true)); }   // 결정 530
     const L = window.SettleLedger, r = st.res;
+    if (st.sel === "all" && !(r && r.range)) st.sel = kd(-1);   // 결과가 없으면 기간 전체도 없다(없는 날짜로 멈추던 것)
     if (!r && !(st.sync && st.sync.ok)) { $("resCard").hidden = true; const d0 = selDates(); drawIss(d0); ensureIss(d0); return; }
     $("resCard").hidden = false; syncLine();
     const all = st.sel === "all", dates = selDates(), one = dates[0];

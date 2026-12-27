@@ -119,7 +119,7 @@
     files.forEach(f => {
       const info = { name: f.name, sha256: f.sha256, kind: null, rows: 0, total: null, channel: null, msg: "" };
       out.files.push(info);
-      if (encrypted(f.bytes)) { info.kind = "locked"; info.msg = "비밀번호가 걸린 파일 — 비밀번호를 푼 파일로 다시 올려 주세요"; return; }
+      if (encrypted(f.bytes)) { info.kind = "locked"; info.msg = "비밀번호가 걸린 파일 — 「비밀번호」 칸에 넣고 [잠금 풀기]를 눌러 주세요"; return; }
       if (isSheet(f.bytes)) { info.kind = "sheet"; sheets.push([f, info]); } else if (G.SettleWings && G.SettleWings.is(f.bytes)) { info.kind = "wings"; wfs.push([f, info]); } else {
       const pr = G.SettleInfile ? G.SettleInfile.pre(f.bytes) : null; if (pr) { Object.assign(info, pr); return; }   // 재검수 ③ C19 · C23
       info.kind = "platform"; plats.push([f, info]); }

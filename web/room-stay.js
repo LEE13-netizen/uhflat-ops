@@ -74,7 +74,7 @@
       D.none = !no && !D.clean && !D.in && !D.out && !D.wait; if (D.none && !D.today) sum.none++;
       D.rows.sort((a, b) => a.at - b.at); days.push(D);
     }
-    return { days, sum, ci, out, many: new Set(segs.map(s => s.rid)).size > 1, more: out > last ? Math.round((new Date(out) - new Date(last)) / DAY) : 0 };
+    return { days, sum, ci, out, many: new Set(segs.map(s => s.rid)).size > 1 };
   }
 
   // ---------- 그리기 ----------
@@ -107,11 +107,11 @@
   // ---------- 하루 · 여러 방(보관함 「객실 기록」) ----------
   /* o = { cells:[{ rid, date, doc, req, sheet(청소표 종류), deliv:[], others:[] }], now, wait } → 칸마다 { rid, date, rows, none } — 셈은 위 build와 같은 규칙 */
   function cells(o) {
-    const sum = { clean: 0, fo: 0, got: 0, gotDone: 0, fm: 0, task: 0, lost: 0, none: [] };
+    const sum = { clean: 0, fo: 0, no: 0, got: 0, gotDone: 0, fm: 0, task: 0, lost: 0, none: [] };
     const L = o.cells.map(c => {
       const t0 = new Date(c.date + "T00:00:00").getTime(), nx = OPS.Rooms.addDays(c.date, 1);
       const V = build({ segs: [{ rid: c.rid, ci: OPS.Rooms.addDays(c.date, -1), out: nx, from: t0, to: new Date(nx + "T00:00:00").getTime() - 1 }], docsOf: () => new Map(c.doc ? [[c.date, c.doc]] : []), reqOf: () => c.req || null, deliv: c.deliv, others: c.others, today: nx, only: c.date });
-      const rows = V.days[0].rows; sum.clean += V.sum.clean; sum.fo += V.sum.fo;
+      const rows = V.days[0].rows; sum.clean += V.sum.clean; sum.fo += V.sum.fo; sum.no += V.sum.no;
       rows.forEach(r => { if (r.k === "got") { sum.got++; if (r.d.done) sum.gotDone++; } else if (sum[r.k] != null && r.x) sum[r.k]++; });
       const none = !!c.sheet && !V.days[0].clean && !V.sum.no; if (none) sum.none.push(c);
       return { rid: c.rid, date: c.date, rows, none, sheet: c.sheet };
@@ -150,7 +150,7 @@
       <p class="sub rsnote">「기록 없음」은 OPS에 적힌 것이 없다는 뜻입니다. 청소를 안 했다는 뜻이 아닙니다.</p>
       ${h.copy ? `<div class="acts rscopy"><button type="button" class="btn sm" data-rscopy="ko">손님에게 보낼 글 복사</button><button type="button" class="btn sm" data-rscopy="en" data-noi18n>Copy in English</button></div>` : ""}
       ${chips ? `<div class="chips rhf" role="group" aria-label="투숙 기록 거르기">${chips}</div>` : ""}
-      <ol class="rsl">${V.days.map(day).join("")}</ol>${V.more ? `<p class="sub">앞으로 ${V.more}일 더 묵습니다.</p>` : ""}`;
+      <ol class="rsl">${V.days.map(day).join("")}</ol>`;
   }
 
   // ---------- 손님에게 보낼 글: 확인된 것만(직원 이름 · 메모 · 기본값 수 · 방법 없음). 넣을 것이 없으면 "" ----------

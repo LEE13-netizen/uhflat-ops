@@ -300,7 +300,6 @@
   ];
   const RULES = [
     [/요청 (?=\d\d:\d\d)/g, "asked "], [/전달 (?=\d\d:\d\d)/g, "delivered "], [/못 드림 (?=\d)/g, "not delivered "], [/(\d\d:\d\d) 적음/g, "$1 noted"],
-    [/앞으로 (\d+)일 더 묵습니다\./g, "$1 more day(s) to stay."],
     [/^되돌렸습니다\((.*)\)\. /, "Undone ($1). "], [/그 뒤에 (.+?)님이 \((.+?)\) 바꿔서 되돌릴 수 없습니다/, "$1 changed it after you ($2), so it cannot be undone"],
     [/같은 때 함께 저장한 기록이 (\d+)개 더 있습니다\. 필요하면 차례로 되돌려 주십시오\./, "$1 more records were saved at the same time. Undo them one by one if needed."],
     [/남은 항목 (\d+)개/g, "$1 left"], [/문제 (\d+)건/g, "$1 problem(s)"],   // 2026-12-09 인스펙

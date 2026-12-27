@@ -71,6 +71,11 @@
         const { data, error } = await T("settle_issues").insert(Object.assign({ branch_id: me.branch }, x)).select("id, version, period").single();
         if (error) throw korErr(error); return data;
       },
+      // 특이사항 고치기(537): 읽은 판(version)이 지금 판일 때만. 0줄 = 그 사이 다른 직원이 고침(또는 권한 없음) → 덮어쓰지 않음
+      async updateIssue(id, version, patch) {
+        const { data, error } = await T("settle_issues").update(patch).eq("id", id).eq("version", version).select("id, version, period, status");
+        if (error) throw korErr(error); if (!data || !data.length) { const e = new Error("먼저 고쳤습니다"); e.code = "40001"; throw korErr(e); } return data[0];
+      },
       async listIssues(period) {
         const { data, error } = await T("settle_issues").select("*").eq("period", period).order("occurred_on");
         if (error) throw korErr(error); return data || [];
@@ -181,7 +186,12 @@
         if (!me.result && !(HK_OPEN && me.hkHead)) deny("권한 없음");
         ["cause", "action", "evidence_note", "room"].forEach(f => { const v = x[f]; if (v && (String(v).replace(/\d{4}-\d{2}-\d{2}/g, " ").match(LONG) || []).some(r => r.replace(/\D/g, "").length >= 9)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); } });
         if (x.res_last4 && !/^[A-Za-z0-9]{1,4}$/.test(x.res_last4)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); }
-        const d = load(); const it = Object.assign({ id: "i" + Date.now().toString(36), version: 1, period: String(x.occurred_on).slice(0, 7), status: "미처리", created_at: new Date().toISOString(), created_by: "local" }, x); d.issues.push(it); save(d); return { id: it.id, version: 1, period: it.period };
+        const d = load(); const it = Object.assign({ id: "i" + Date.now().toString(36) + d.issues.length, version: 1, period: String(x.occurred_on).slice(0, 7), status: "미처리", created_at: new Date().toISOString(), created_by: "local" }, x); d.issues.push(it); save(d); return { id: it.id, version: 1, period: it.period };
+      },
+      async updateIssue(id, version, patch) {
+        const d = load(), x = d.issues.find(i => i.id === id); if (!me.result || (x && x.kind === "month" && !me.detail)) deny("권한 없음");
+        if (!x || x.version !== version) { const e = new Error("먼저 고쳤습니다"); e.code = "40001"; throw korErr(e); }
+        Object.assign(x, patch, { version: version + 1, updated_at: new Date().toISOString(), updated_by: "local" }); save(d); return { id, version: x.version, period: x.period, status: x.status };
       },
       async listIssues(period) { return load().issues.filter(x => x.period === period); },
       async names() { return {}; },

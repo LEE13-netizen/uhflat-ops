@@ -37,7 +37,7 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
   const noLost = S.find('분실물', { ok: e => e.id !== 'lost' }).map(e => e.id);
   const only = S.find('rooms', { ok: e => e.id === 'set-rooms' }).map(e => e.id);
   rec('⑤ 권한 거르기(ok)는 자르기 전에: 막힌 항목은 안 나오고, 그 자리는 다음 항목이 채운다', !noLost.includes('lost') && noLost[0] === 'arch-lost' && only.join() === 'set-rooms', `${noLost.join(',')} · ${only.join(',')}`);
-  rec('⑤ 같은 점수는 사전 순("기록" → 낱말 앞머리가 맞는 보관함 먼저, 그 뒤 제목에 기록이 든 항목이 사전에 적힌 순서로)', tie.length === 6 && tie[0] === 'arch' && tie.slice(1).join() === 'nlog-re,nlog-cp,nlog-close,arch-lost,arch-hand' && tie.slice(1).every((id, i, a) => i === 0 || order.indexOf(a[i - 1]) < order.indexOf(id)), tie.join(','));
+  rec('⑤ 같은 점수는 사전 순("기록" → 낱말 앞머리가 맞는 보관함 먼저, 그 뒤 제목에 기록이 든 항목이 사전에 적힌 순서로)', tie.length === 6 && tie[0] === 'arch' && tie.slice(1).join() === 'nlog-cp,arch-lost,arch-hand,arch-ooo,arch-photo' && tie.slice(1).every((id, i, a) => i === 0 || order.indexOf(a[i - 1]) < order.indexOf(id)), tie.join(','));
 }
 {
   const E = S.ENTRIES, dup = E.map(e => e.id).filter((x, i, a) => a.indexOf(x) !== i);

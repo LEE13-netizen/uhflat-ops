@@ -106,7 +106,7 @@ const LIST = [
     // ⑤ 목록에 없는 손님
     await p.evaluate(() => { const b = document.querySelector('.arrcard [data-arrmiss]'); if (b) b.click(); }); await p.waitForTimeout(500);
     const body = await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ')), n2 = await p.evaluate(() => window.__g.notes.filter(([a]) => a === 'arrival_missing'));
-    rec('⑤ [목록에 없는 손님] → "예약표에 먼저 적으세요 → 10분 안에" · audit_note 건수만', /예약표에 먼저 적으세요/.test(body) && n2.length === 1 && JSON.stringify(n2[0][1]) === '{"kind":"arrivals","n":1}', JSON.stringify(n2));
+    rec('⑤ [목록에 없는 손님] → "예약표에 먼저 적으세요 → 보통 15분 안에" · audit_note 건수만', /예약표에 먼저 적으세요/.test(body) && n2.length === 1 && JSON.stringify(n2[0][1]) === '{"kind":"arrivals","n":1}', JSON.stringify(n2));
     // ⑪ 올린 뒤에는 안내가 사라짐
     rec('⑪ 윙스를 올린 뒤에는 대조 시각 안내 없음', !/윙스 대조 시각입니다/.test(c.text), '');
     // ⑥ [노쇼] 1번 + 확인(창은 시험이 자동 수락) → ns · 판 · 처리함 → [노쇼 취소]

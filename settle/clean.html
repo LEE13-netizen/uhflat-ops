@@ -121,7 +121,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <style>
 /* [web] 2026-12-27 대표 결정 533: 복사는 「그날 상세」 한 곳 */
 #dayCard{margin:var(--sp-3) 0}
-.dnav{display:flex;align-items:center;gap:6px}.dnav .btn{min-width:44px;min-height:44px;padding:0;font-size:20px;line-height:1}.dnav select{min-height:44px;font-weight:600;font-size:var(--fs-input);padding:0 var(--sp-2);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-s)}
+.dnav{display:flex;align-items:center;gap:6px}.dnav .btn{min-width:44px;min-height:44px;padding:0;font-size:20px;line-height:1}.dnav select{min-height:44px;width:140px;font-weight:600;font-size:var(--fs-input);padding:0 var(--sp-2);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-s)}
 #dayCard .hand summary{display:block;padding:10px 0}
 #dayCard summary::before{content:"▸";margin-right:8px;color:var(--muted)}#dayCard details[open]>summary::before{content:"▾"}
 tr.why td{text-align:left;white-space:normal;color:var(--c-danger);font-size:var(--fs-sub);padding-top:0;font-weight:600}
@@ -656,7 +656,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const ds = days(); $("dayCard").hidden = !ds.length; if (!ds.length) return;
     if (!curDay || !ds.includes(curDay)) curDay = ds[ds.length - 1];
     const cp = view === "file" ? {} : dcGet(), mk = d => { const L = BL.map(b => [b, dcPast(cp, d, b).k]); return L.some(x => x[1] === "chg") ? " · 복사한 뒤 바뀜" : L.every(x => x[1] === "same") ? " · 복사함" : L.some(x => x[1] === "same") ? ` · ${NAME[L.find(x => x[1] === "same")[0]]}만 복사함` : ""; };
-    $("daySel").innerHTML = ds.map(d => `<option value="${d}"${d === curDay ? " selected" : ""}>${mdT(d)} (${dowT(d)})${mk(d)}</option>`).join("");
+    $("daySel").innerHTML = ds.map(d => `<option value="${d}" data-mk="${mk(d)}"${d === curDay ? " selected" : ""}>${mdT(d)} (${dowT(d)})${d === curDay ? "" : mk(d)}</option>`).join("");
     { const i = ds.indexOf(curDay), M = [...$("monPick").options].map(o => o.value); $("dayPrev").disabled = !i && (view === "file" || !M.includes(addDay(curDay, -1).slice(0, 7))); $("dayNext").disabled = i === ds.length - 1 && (view === "file" || addDay(curDay, 1) > kst()); }
     const tot = {}, out = [];
     let dfN = 0, ovN = 0;

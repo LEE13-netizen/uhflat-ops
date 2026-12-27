@@ -2574,9 +2574,7 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 /* [web] 2026-12-21 Ops 전달(운영 v6.73 PC 프론트): 화면을 조금 내리면 붙어 있는 「미마감」 띠 밑으로 멈춤 경고가 들어가 글자가 반쯤 가려짐(커맨드 센터 · 처리 대기).
    → PC는 멈춤 경고도 띠 바로 아래에 붙인다(--ctstk = 붙은 머리줄 + 띠 높이, js/app.js fitHead). 겹침 0 · 경고는 늘 다 보임. 휴대폰은 화면이 좁아 그대로(띠 밑으로 겹치지 않음 — 시험 ui-resvtop) */
 @media(min-width:601px){.resvtop{position:sticky;top:var(--ctstk,var(--hh,0px));z-index:14}.resvtop .stale{margin-top:0;box-shadow:0 2px 8px rgba(0,0,0,.08)}}
-.resvage{margin:2px 0 8px;font-size:13px}
 .resvguest{margin:2px 0 8px;font-size:14px}
-.resvage b{font-variant-numeric:tabular-nums}
 .resvonly{margin:6px 0 10px;padding:8px 12px;border-radius:var(--r-ctl);border-left:4px solid var(--accent);background:var(--accent-bg);font-weight:600;font-size:14px}
 
 /* ===== 2026-12-17 결정 261 = 가(대표, Ops 9기 전달 "261 가"): 휴대폰(600px 이하) 전체 화면 — 누르는 칸 44px 이상 =====
@@ -2676,3 +2674,36 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 .gsbox .gnotel .gnote{margin:0 6px 2px 0}
 .gsbox #gNote{width:100%;box-sizing:border-box;font:inherit;min-height:44px}
 .hvnosd{margin:2px 0 0}.hvnosd>summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;color:var(--muted);font-size:13px}   /* 2026-12-23 재검수 A23 */
+
+/* [web] 2026-12-27 대표 지시 543: 머리줄 버전 옆 예약표 칩 "예약표 8분 전" + 올리기. 정상 회색 · 멈춤 빨강 · 확인 필요/확인 중 노랑. 판정은 js/app.js resvNow 한 곳 */
+.top>.rsv{flex:none;align-self:center;display:inline-flex;align-items:center;border-radius:999px;background:var(--fill,var(--soft));color:var(--muted);margin-left:-8px}
+.rsv button{border:0;background:none;color:inherit;cursor:pointer;font:600 13px/1.25 var(--font-ui);height:36px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.rsv .rsvb{gap:5px;padding:0 12px}
+.rsv .rsvb i{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
+.rsv .rst{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.rsv .rsvu{width:36px;margin-left:-6px}
+.rsv button:hover,.rsv button:focus-visible{color:var(--ink);background:var(--soft)}
+.rsv[data-k=hold],.rsv[data-k=chk]{background:var(--warn-bg)}.rsv[data-k=hold] i,.rsv[data-k=chk] i,.rsv[data-k=busy] i{background:var(--warn)}.rsv[data-k=hold] .rst,.rsv[data-k=chk] .rst{color:var(--warn)}
+.rsv[data-k=stop]{background:var(--hot-bg)}.rsv[data-k=stop] i{background:var(--hot)}.rsv[data-k=stop] .rst{color:var(--hot)}
+.rsv[data-k=none] i{background:var(--muted)}
+/* 휴대폰: 시계 자리(시각은 휴대폰 맨 위에 있음)에 두 줄로. 올리기는 칩을 누른 창에서 — 머리줄에 44px 단추 자리가 하나뿐 */
+@media(max-width:600px){
+  .top .clock{display:none}
+  .top>.rsv{margin:0;border-radius:12px}
+  .top>.rsv .rsvu,.rsv .rsvb i{display:none}
+  .rsv .rsvb{flex-direction:column;gap:1px;height:44px;min-width:44px;padding:0 6px;border-radius:12px;font-size:11px}
+  .rsv .rst{font-size:12px}
+  .rsv[data-k=stop] .rsx{display:none}
+}
+/* 자리가 모자란 폭(SYSTEM OWNER는 단추가 하나 더 있음 · 320px · 글자 크게): 부서 그림 단추를 뺀다 — 누르면 메뉴 단추와 같은 서랍이 열려 잃는 기능 없음(부서 이름은 서랍 안) */
+@media(max-width:430px){.top:has(>.adminbtn:not([hidden]))>.whoami,:root[data-size=lg] .top>.whoami{display:none}}
+@media(max-width:350px){.top>.whoami{display:none}header .wrap{padding-inline:10px}body.webhead .top{column-gap:4px}.top>.rsv .rsvb{padding:0 1px}.rsv .rsk{font-size:10.5px}.rsv .rst{font-size:11px;letter-spacing:-.02em}.rsv .rsx{display:none}}
+/* 끌고 오는 동안: 칩 자리가 커짐(어두운 막 위에 그림만) */
+.dropzone .dzchip{position:fixed;margin:0;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:999px;background:var(--card);color:var(--ink);border:3px dashed var(--accent);box-shadow:0 6px 24px rgb(0 0 0/.35)}
+.dropzone .dzchip b{font-size:16px;color:var(--ink);white-space:nowrap}
+/* 칩을 누른 창 */
+.rsvd .rsvt{display:flex;align-items:baseline;gap:10px;margin:4px 0 10px}.rsvd .rsvt b{font-size:24px;font-variant-numeric:tabular-nums}.rsvd .rsvt span{color:var(--muted);font-size:15px}
+.rsvd .rsvt[data-k=stop] b{color:var(--hot)}.rsvd .rsvt[data-k=hold] b,.rsvd .rsvt[data-k=chk] b{color:var(--warn)}
+.rsvd .sub{margin:0 0 6px;font-size:14.5px;line-height:1.5;color:var(--ink)}.rsvd .rsvs{margin:0 0 14px;padding-left:20px;font-size:14.5px;line-height:1.7}
+/* 단순 화면 맨 위 구석: 버전 옆 글자 */
+.fsverl .fsresv{font-size:11px}.fsresv[data-k=stop]{color:var(--hot)}.fsresv[data-k=hold],.fsresv[data-k=chk]{color:var(--warn)}

@@ -380,6 +380,8 @@ const C3 = `
 1203 two topper sets please | topper2 + blanket2 + pillow2
 1203 2 sets of bedding please | topper2 + blanket2 + pillow2
 1203 bedding set please | topper1 + blanket1 + pillow1
+1203 please change the bedding set | 0
+1203 replace bedding sets please | 0
 1203 토퍼 1개 부탁드려요 | topper1
 1203 토퍼 하나 이불 하나 주세요 | topper1 + blanket1
 1203 이불 하나 주세요 | blanket1

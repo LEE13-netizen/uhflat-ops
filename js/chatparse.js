@@ -42,7 +42,7 @@
       pillow: ["베개", "pillows?"],
       blanket: ["이불", "담요", "duvet", "blankets?"],
       topper: ["토퍼", "toppers?"],
-      bset: ["토퍼 ?(?:풀 ?)?(?:세트|셋트|set(?![a-z]))", "침구류? ?(?:풀 ?)?(?:세트|셋트|set(?![a-z]))(?!(?: ?" + BNUM + "(?:개|세트)?)?(?:만|도|를|을|좀)? ?(?:(?:좀|다|모두|전체|전부|새로) ?)*(?:" + SWAPSET + "))", "침구류?(?= ?" + BNUM + "(?:세트|셋트))", "(?:toppers?|bedding|bed) ?sets?(?![a-z])", "(?<=sets? )of (?:toppers?|bedding)(?![a-z])"],
+      bset: ["토퍼 ?(?:풀 ?)?(?:세트|셋트|set(?![a-z]))", "침구류? ?(?:풀 ?)?(?:세트|셋트|set(?![a-z]))(?!(?: ?" + BNUM + "(?:개|세트)?)?(?:만|도|를|을|좀)? ?(?:(?:좀|다|모두|전체|전부|새로) ?)*(?:" + SWAPSET + "))", "침구류?(?= ?" + BNUM + "(?:세트|셋트))", "toppers? ?sets?(?![a-z])", "(?<!(?:change|changing|changed|replace|replacing|replaced|swap) (?:the |my |our |all |all the )?)bedding ?sets?(?![a-z]| (?:is|are|was|has)(?![a-z]))", "(?<=sets? )of (?:toppers?|bedding)(?![a-z])"],
       detergent: ["세제", "detergent"],
       bag: ["쓰레기 ?봉투", "봉투", "trash ?bags?", "garbage ?bags?"],
       hanger: ["옷걸이", "hangers?"],

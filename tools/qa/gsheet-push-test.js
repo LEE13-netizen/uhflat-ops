@@ -316,7 +316,7 @@ ok(w.fetchAll === 1 && spl.length === 2 && /fields=sheets\(v\)/.test(spl[0]) && 
   '예약표: 값 · 메모(vmask)와 월 경계 열(11/1 · 11/30~12/1 · 12/31)의 테두리(bmask)를 같이 받음 · 정상 반영');
 ok(spl.length === 2 && !/fields=sheets\(x\)/.test(spl.join(' ')), '예약표: 새 서버면 테두리 포함 전체 필드(mask)는 쓰지 않음');
 // 지난 24시간 실행 시간: 종류마다 따로 쌓고, 정산 등의 몫을 뗀 나머지로 예약표 간격을 정함(하루 통째 시험은 gsheet-budget-test.js)
-w.status(); ok(w.log.some(l => /지난 24시간 실행 시간: 청소표 [\d.]+분 · 예약표 [\d.]+분 · 정산 [\d.]+분 · 청소 정산 [\d.]+분 · 채우기 [\d.]+분 · 합계 [\d.]+분\(한도 84분/.test(l)) && 'USE24_resv' in w.props, 'status: 지난 24시간 실행 시간(종류마다) · 지금 간격');
+w.status(); ok(w.log.some(l => /지난 24시간 실행 시간: 청소표 [\d.]+분 · 예약표 [\d.]+분 · 정산 [\d.]+분 · 청소 정산 [\d.]+분 · PAPA [\d.]+분 · 채우기 [\d.]+분 · 합계 [\d.]+분\(한도 84분/.test(l)) && 'USE24_resv' in w.props, 'status: 지난 24시간 실행 시간(종류마다) · 지금 간격');
 const gapAt = (o, one) => { const h = Math.floor(w.now / 36e5); w.props.RESV_ONE = String(one * 1000); ['clean', 'resv', 'settle', 'cs', 'fill'].forEach(k => { const b = {}; for (let i = 0; i < 24; i++) b[h - i] = (o[k] || 0) * 6e4 / 24; w.props['USE24_' + k] = JSON.stringify(b); }); w.log.length = 0; w.status(); const m = w.log.join('\n').match(/간격 지금 (\d+)분/); return m && +m[1]; };
 ok(gapAt({ resv: 66 }, 42) === 15 && gapAt({ resv: 66, settle: 16 }, 42) > 15 && gapAt({ resv: 66 }, 60) > 20 && gapAt({ resv: 30 }, 42) === 10 && gapAt({ resv: 66 }, 200) === 25, '예약표 읽기 간격: 보통 15분 · 정산이 더 쓰거나 읽기가 느리면 길게(최대 25분) · 덜 썼으면 짧게');
 w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff: 예약표만 끔');

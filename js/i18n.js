@@ -26,7 +26,7 @@
     ["실시간 반영 중", "Live updates on"], ["마지막 변경", "last change"], ["내 저장", "my last save"], ["숙박 상태는 예약표", "stay status from reservation sheet"],
     ["이 기기에만 저장(다른 기기와 공유 안 됨)", "Saved on this device only (not shared)"],
     ["화면에서 아직 안 본 것", ": not seen yet"], ["미확인", "New"], ["부서별 열린 업무", "open tasks by dept"], ["진행 중 불출", "supply request open"],
-    ["업무 있는 객실만", "Rooms with tasks only"], ["호수 검색", "Room no."], ["보기 방식", "View"], ["블록", "Blocks"], ["배치도", "Floor plan"], ["전체 보기", "Show all"],
+    ["업무 있는 객실만", "Rooms with tasks only"], ["호수 검색", "Room no."], ["보기 방식", "View"], ["블록", "Blocks"], ["배치도", "Floor plan"], ["새 배치", "New layout"], ["기존 배치", "Old layout"], ["전체 보기", "Show all"],
     ["해당하는 객실이 없습니다.", "No matching rooms."], ["상태:", "status:"], ["반영", "loaded"],
     ["숙박 상태가 아직 없습니다. 객실판은 그대로 쓰고, 예약표를 올리면 퇴실·입실·연박이 표시됩니다", "No stay status yet. Front uploads the reservation sheet to show check-out / check-in / stay-over"],
     // 야간 기록(2026-12-02)

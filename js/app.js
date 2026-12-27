@@ -2495,12 +2495,17 @@
   // 2026-12-24 대표 지시("메인에 살리는거 빠르게 진행하자"): 새 배치(정면 도면 + 입체, web/center-hero.js). 켜는 사람은 OPS.Hero.MODE 한 곳 — "off"면 아래 어느 줄도 돌지 않는다
   const heroW = () => innerWidth >= OPS.Hero.MIN_W || fpPhone();   // PC(1100px 이상)와 휴대폰. 그 사이 폭은 지금 화면
   const heroMode = () => OPS.Hero.MODE[fpPhone() ? "phone" : "pc"];
-  const heroMay = () => { const h = OPS.Hero; return !!h && heroW() && heroMode() === "owner" && !!(OPS.Auth && OPS.Auth.owner); };   // [새 배치] 단추를 보는 사람
+  // 2026-12-27 대표 지시 541("새배치를 커맨드센터에 메인으로 … 기존건을 좀 사이드 버전으로"): MODE "all" = 모두 처음부터 새 배치, 단추 [기존 배치] ↔ [새 배치]로 바꿔 봄.
+  //   고른 값은 따로 둔다(mem heroOld "1" = 이 기기는 기존 배치) — "owner" 때 켜고 끈 값(mem hero)은 읽지도 고치지도 않아, MODE를 되돌리면 전처럼 돈다
+  const heroMay = () => { const h = OPS.Hero; return !!h && heroW() && (heroMode() === "all" || (heroMode() === "owner" && !!(OPS.Auth && OPS.Auth.owner))); };   // 바꾸는 단추를 보는 사람
+  const heroWant = () => heroMode() === "all" ? mem.get("heroOld", "") !== "1" : mem.get("hero", "") === "1";   // 이 기기가 고른 배치
+  const heroBtn = m => { if (!heroMay() || (m !== "map" && fpPhone())) return ""; const all = heroMode() === "all", on = heroWant() && !(all && heroBad);
+    return all ? `<button type="button" class="herob" data-herob="1" title="배치도 모양 바꾸기 — 이 기기에만">${on ? "기존 배치" : "새 배치"}</button>` : `<button type="button" class="herob" data-herob="1" aria-pressed="${on}" title="정면 도면 + 입체 배치(OWNER만 보임 · 이 기기에만)">새 배치</button>`; };
   let heroBad = false;   // 그리다 오류가 나면 이 창에서는 다시 켜지 않는다(MODE "all"일 때도 되풀이하지 않게)
-  const heroOn = () => { const h = OPS.Hero; return !!h && !heroBad && heroW() && st.tab === "center" && ccMode() !== "chat" && (heroMode() === "all" || (heroMay() && mem.get("hero", "") === "1")); };
+  const heroOn = () => { const h = OPS.Hero; return !!h && !heroBad && heroW() && st.tab === "center" && ccMode() !== "chat" && heroMay() && heroWant(); };
   function heroTry(V) {   // 못 그리면(오류 · 도면 없음) 새 배치 모양을 걷어 내고 false → 부른 곳이 지금 화면(centerMap)을 그린다. 오류면 이 기기의 켠 값도 끈다
-    let ok = false; try { ok = heroPaint(V); } catch (e) { heroBad = true; try { mem.set("hero", ""); } catch (x) {} console.error("새 배치를 그리지 못해 지금 화면으로 돌아감:", e); }
-    if (!ok) { document.body.classList.remove("heroon"); const b = document.querySelector("[data-herob]"); if (b && heroBad) b.setAttribute("aria-pressed", "false"); }
+    let ok = false; try { ok = heroPaint(V); } catch (e) { heroBad = true; try { if (heroMode() !== "all") mem.set("hero", ""); } catch (x) {} console.error("새 배치를 그리지 못해 지금 화면으로 돌아감:", e); }
+    if (!ok) { document.body.classList.remove("heroon"); const b = document.querySelector("[data-herob]"); if (b && heroMode() === "all") { if (heroBad) b.textContent = "새 배치"; else b.remove(); } else if (b && heroBad) b.setAttribute("aria-pressed", "false"); }   // "all": 오류면 [새 배치] = 다시 해 보기, 자료 · 도면이 없으면 바꿀 것이 없어 단추도 없음
     return ok;
   }
   function heroPaint(V) {   // 그렸으면 true. 자료가 없거나 도면이 없는 동이면 false → 지금 화면
@@ -2510,14 +2515,14 @@
     const all = blds.flatMap(bd => OPS.Layout.floors(M, bd.id).map(f => { const ids = fpRoomsOn(M, bd.id, f).map(r => OPS.Rooms.roomId(bd.id, r.no)); return { b: bd.id, f, n: ids.filter(id => (by.get(id) || []).length).length, hot: ids.filter(id => nh.hotIds.has(id)).length, out: ids.filter(id => C.stOf(id).k === "out").length, all: ids.length }; })); if (!all.length) return false;
     const pick = L => L.slice().sort((x, y) => y.hot - x.hot || y.n - x.n || y.out - x.out || y.all - x.all || +y.f - +x.f)[0]   /* 처음 여는 층 = 가장 급한 층: 긴급 방 수 → 열린 업무 방 수 → 퇴실 · 정비 전 방 수 → 우리 방이 많은 층 */, find = k => k && all.find(x => x.b + "|" + x.f === k);
     const pb = [workB(), mem.get("ccB", "")].find(b => b && all.some(x => x.b === b)) || "";   // 처음 여는 동 = 지금 화면과 같은 규칙(R2)
-    const cur = find(st.ccFloor) || find(st.heroF) || pick(all.filter(x => !pb || x.b === pb)); st.heroF = cur.b + "|" + cur.f;   // 한 번 연 층은 건수가 바뀌어도 그대로(저절로 넘어가지 않음)
+    const cur = find(st.ccFloor) || find(st.heroF) || pick(all.filter(x => !pb || x.b === pb)); if (st.tasksGot && st.daysGot) st.heroF = cur.b + "|" + cur.f;   // 한 번 연 층은 건수가 바뀌어도 그대로(저절로 넘어가지 않음). 업무 · 객실 자료가 다 오기 전에는 정하지 않는다(빈 화면 기준으로 급하지 않은 층에 머물지 않게, 541)
     const bn = (M.buildings.find(x => x.id === cur.b) || {}).name || "", G = OPS.PlanGeo && OPS.PlanGeo[bn], wings = fpWings(M, cur.b, cur.f); if (!G) return false;
     const keys = Object.keys(G.rooms).filter(k => !wings.length || wings.some(w => w.rooms[k] || (+k >= w.from && +k <= w.to)));
     const ph = fpPhone(); if (ph) C.phone = false;   // 휴대폰도 PC와 같은 칸(번호 + 상태 + 건수)에서 시작 — 성함은 칸에서 빼고 누르면 뜨는 카드에(493)
     const num = (n, hot) => n ? `<em class="num${hot ? " hot" : ""}">${n}</em>` : "";
     const chB = blds.length > 1 ? `<div class="chips" role="group" aria-label="동">${blds.map(bd => { const L = all.filter(x => x.b === bd.id); return L.length ? `<button type="button" data-ccfloor="${esc(bd.id + "|" + pick(L).f)}" aria-pressed="${bd.id === cur.b}"${L.some(x => x.hot) ? ` title="긴급 있음"` : ""}>${esc(bd.name)} ${num(L.reduce((a, x) => a + x.n, 0), L.some(x => x.hot))}</button>` : ""; }).join("")}</div>` : "";
     const chF = `<div class="chips hrfl" role="group" aria-label="층 — 숫자는 열린 업무가 있는 방">${all.filter(x => x.b === cur.b).map(x => `<button type="button" data-ccfloor="${esc(x.b + "|" + x.f)}" aria-pressed="${x === cur}" aria-label="${esc(x.f)}층${x.n ? ", 열린 업무 있는 방 " + x.n : ""}${x.hot ? ", 긴급 있음" : ""}"><span class="num">${esc(x.f)}F</span>${num(x.n, x.hot)}</button>`).join("")}</div>`;
-    const cell = k => { const id = OPS.Rooms.roomId(cur.b, cur.f + k), h = fpCell(cur.b, cur.f, k, "", C); if (!M.rooms[id]) return h; const S = C.stOf(id); return h.replace(/<span class="fpw2">[\s\S]*?<\/span>/, `<span class="fpw2">${esc(S.ooo ? "판매 중지" : S.w)}</span>`); };   // 상태는 한 줄로(전체 글은 읽어 주는 글 · 객실 창)
+    const cell = k => { const id = OPS.Rooms.roomId(cur.b, cur.f + k), h = fpCell(cur.b, cur.f, k, "", C); if (!M.rooms[id]) return h; const S = C.stOf(id); return h.replace(/<span class="fpw2">(?:<span class="fpwx"[^>]*>[^<]*<\/span>)?[\s\S]*?<\/span>/, `<span class="fpw2">${esc(S.ooo ? "판매 중지" : S.w)}</span>`).replace(/<span class="fpnm[^>]*>[^<]*<\/span>/, ""); };   // 상태는 한 줄로(전체 글은 읽어 주는 글 · 객실 창). 성함은 칸에 아예 넣지 않는다 — 「투숙 중」 칸은 안쪽 span 때문에 성함이 그림 뒤에 남아 있었다(541)
     const card = k => { const no = cur.f + k, id = OPS.Rooms.roomId(cur.b, no), r = M.rooms[id]; if (!r) return "";   // 성함 = bsName(볼 사람 · 예약표 확인 규칙 그대로)
       const S = C.stOf(id), ts = by.get(id) || [], nm = bsName(id, S.bs), tg = S.bs && S.bs.tag && S.bs.tag !== S.w ? S.bs.tag : "", sg = C.hkStg ? C.hkStg(id) : "";
       return `<b class="num">${esc(no)}</b> ${esc([S.w, tg, sg, S.ooo ? "판매 중지" : ""].filter(Boolean).join(" · "))}${nm ? `<p class="nm" data-noi18n>${esc(nm)}</p>` : ""}${r.type ? `<p class="m">${esc(r.type)}</p>` : ""}${ts.length ? `<p>${nh.hotIds.has(id) ? "긴급 · " : ""}열린 업무 ${ts.length} — ${esc(ts[0].title)}${ts.length > 1 ? " 외" : ""}</p>` : ""}`; };
@@ -2530,7 +2535,7 @@
     }
     return OPS.Hero.paint(V, { bn, f: cur.f, wings: wings.map(w => w.name), keys, ours: keys.filter(k => M.rooms[OPS.Rooms.roomId(cur.b, cur.f + k)]), lang, head: h2 + chB + chF, foot: `${lgH}${fpStray(M, cur.b, cur.f, wings, C)}`, cell, card, line });
   }
-  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-herob]"); if (!b) return; heroBad = false; mem.set("hero", mem.get("hero", "") === "1" ? "" : "1"); render(); });
+  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-herob]"); if (!b) return; if (heroMode() === "all") mem.set("heroOld", heroWant() && !heroBad ? "1" : ""); else mem.set("hero", mem.get("hero", "") === "1" ? "" : "1"); heroBad = false; render(); });
   { let t = 0, w0 = innerWidth; addEventListener("resize", () => { if (!OPS.Hero || (OPS.Hero.MODE.pc === "off" && OPS.Hero.MODE.phone === "off")) return; const w = innerWidth, same = w === w0; w0 = w; if (same && fpPhone()) return; clearTimeout(t); t = setTimeout(() => { if (st.tab === "center" && (heroOn() || document.body.classList.contains("heroon"))) render(); }, 150); }); }
   function ccPaint(on, gate) {
     const w = $("ccWrap"), bar = $("ccBar"), ch = $("ccChat"); if (!w || !bar || !ch) return;
@@ -2539,7 +2544,7 @@
     bar.hidden = !on; ch.hidden = !on || ccMode() === "map";
     if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); bar.innerHTML = ""; if (document.body.classList.contains("cc-full")) ccFullOff(); return; }
     const m = ccMode();
-    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${m === "map" && OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""/* 결정 473: 공지는 채팅 탭 + 띠. 채팅이 없는 「현황판 크게」에서만 단추 */}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${heroMay() && (m === "map" || !fpPhone()) ? `<button type="button" class="herob" data-herob="1" aria-pressed="${mem.get("hero", "") === "1"}" title="정면 도면 + 입체 배치(OWNER만 보임 · 이 기기에만)">새 배치</button>` : ""}${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lgOwnerBar()]));
+    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${m === "map" && OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""/* 결정 473: 공지는 채팅 탭 + 띠. 채팅이 없는 「현황판 크게」에서만 단추 */}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${gate ? "" : heroBtn(m)}${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lgOwnerBar()]));
     if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
     try { document.dispatchEvent(new Event("ops:cctabs")); } catch (e) {}
     requestAnimationFrame(ccFit);   // 결정 367: 채팅 탭(오늘 업무 · 알림) 숫자 · 내용 다시
@@ -11959,6 +11964,6 @@
     Store.watch(COL.roomNotes, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.notes = o; if (st.tab === "board" || st.openRoomId) soon(); }, err);
     Store.watch(COL.staff, list => { st.staff = list; soon(); }, err);
     Store.watch(COL.property, list => { const m = list.find(x => x.id === "main"); st.master = m && m.rooms ? m : null; st.mix = list.find(x => x.id === "mix") || null; st.crules = list.find(x => x.id === "cleanRules") || null; computeNS(); soon(); }, err);   // [web] mix = 룸 믹스(건물 전체 운영 현황)
-    Store.watch(COL.roomDays, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.days = o; st.daysGot = true; bootReady(); if (st.tab === "rooms" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl" || fieldSimple()) soon(); setTimeout(snapTick, 1500); /* [web] 객실 자료가 온 뒤 마감 기록 확인 */ }, err);
+    Store.watch(COL.roomDays, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.days = o; st.daysGot = true; bootReady(); if (st.tab === "rooms" || st.tab === "board" || st.tab === "center" || st.tab === "dash" || st.tab === "ctl" || fieldSimple()) soon(); setTimeout(snapTick, 1500); /* [web] 객실 자료가 온 뒤 마감 기록 확인 */ }, err);
   })();
 }

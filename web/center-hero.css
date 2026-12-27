@@ -93,7 +93,10 @@ body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355
 .hp:focus-visible{outline:3px solid var(--ink);outline-offset:1px}.hp:active{filter:brightness(1.12)}
 .hp.chg{animation:hrchg 1s ease-in-out 3}@media(prefers-reduced-motion:reduce){.hp.chg{animation:none}}
 .ph .hrfoot{justify-content:flex-start;margin-top:22px}
-@media(max-width:600px){.ccseg .herob{min-height:44px}.ccseg:has(.herob):has(.ntcbtn){flex-wrap:wrap}.ccseg:has(.ntcbtn) .herob{order:9}}   /* [공지]가 함께 나오면 [새 배치]는 다음 줄로(「배치도」 글자가 두 줄로 쪼개지지 않게) — OWNER 화면에만 */
+/* 휴대폰: [공지] · [대화 | 배치도] · 바꾸는 단추 · 전체 보기를 한 줄에(541 — 모두에게 보이므로 둘째 줄을 쓰지 않는다). 323px보다 좁을 때만 다음 줄로 */
+@media(max-width:600px){.ccseg .herob{min-height:44px;padding:0 8px}
+  .ccseg:has(.herob):has(.ntcbtn){flex-wrap:wrap;gap:6px}.ccseg:has(.herob):has(.ntcbtn) .cct{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .ccseg:has(.herob) .ntcbtn{position:relative;margin:0;padding:0 10px}.ccseg:has(.herob) .ntcbtn .ntcn{position:absolute;top:-5px;right:-5px}.ccseg:has(.herob):has(.ntcbtn) .viewsw button{padding:0 11px}}
 /* ---------- 채팅 한 줄(②) — 글 · 단추는 web/chat.js line() ---------- */
 .hrline:empty{display:none}.hrline{position:sticky;bottom:0;z-index:5;padding:2px 0 4px;background:var(--bg)}
 .chline{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;align-items:center;gap:10px;padding:2px 6px;border:1px solid var(--line);border-radius:14px;background:var(--card)}

@@ -372,7 +372,7 @@
     setKind: (date, id, cur, actor, kind) => write(date, id, cur, { kindSet: kind ? by(actor, { kind }) : null }, actor, kind ? "청소 종류 → " + (kind === "전체재실" ? "전체재실" : "재실청소") : "청소 종류 자동으로"),
     stillIn: (date, id, cur, actor) => write(date, id, cur, { stillIn: by(actor) }, actor, "손님 아직 있음"),
     noEntry: (date, id, cur, actor, why) => { if (!NOENT[why]) throw new Error("까닭을 골라 주십시오."); return write(date, id, cur, { stillIn: by(actor, { why }) }, actor, "못 들어감 · " + NOENT[why]); },
-    undoNoEntry: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, "못 들어감 취소"),
+    undoNoEntry: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, "못 들어감 되돌림")   /* "…취소"로 끝나면 채팅 자동 글(0075 규칙 22)이 올라간다 — 이 이름을 바꾸지 않는다 */,
     late: (date, id, cur, actor, time) => {
       if (!/^\d{1,2}:\d{2}$/.test(time || "")) throw new Error("레이트 체크아웃 시각을 골라 주십시오.");
       return write(date, id, cur, { late: by(actor, { time }) }, actor, "레이트 " + time);

@@ -68,7 +68,7 @@
     _: { status: "상태", memo: "메모", why: "사유", note: "메모", title: "제목", detail: "내용", name: "이름", dept: "부서", toDept: "받는 부서", items: "품목", photo: "사진", priority: "우선순위",
       category: "분류", kind: "종류", room: "객실", start: "시작", nights: "박수", text: "글", due: "희망 시각", urgent: "급함", method: "전달 방법", type: "구분", ack: "확인", hkAck: "키핑 확인", foAck: "프론트 확인" },
     roomSvc: { insp: "인스펙", done: "청소 완료", start: "청소 시작", cleaned: "청소 끝(인스펙 대기)", co: "퇴실 완료", hkAck: "키핑 확인", foAck: "프론트 확인(입실 가능)", foCoAck: "프론트 확인(키핑 퇴실 확인)", sent: "재실 안내 보냄",
-      reply: "재실 요청 · 회신", memo: "추가 내용", asg: "담당", kindSet: "청소 종류", stillIn: "손님 아직 있음", late: "레이트 체크아웃", ext: "연장(오늘 청소 없음)", prio: "우선 준비", pwGiven: "비번 제공 표시",
+      reply: "재실 요청 · 회신", memo: "추가 내용", asg: "담당", kindSet: "청소 종류", stillIn: "손님 있음 · 못 들어감", late: "레이트 체크아웃", ext: "연장(오늘 청소 없음)", prio: "우선 준비", pwGiven: "비번 제공 표시",
       pwTask: "비번 변경 업무 연결", vip: "VIP 지정", vipOk: "VIP 인스펙", defectOk: "하자 있는 채 입실 가능", reqTime: "청소 요청 시간", ci: "입실", ns: "노쇼" },
     tasks: { title: "제목", detail: "내용", room: "객실", toDept: "담당 부서", priority: "우선순위", category: "분류", dueAt: "기한", status: "상태", kind: "업무 종류", ack: "확인", toRoom: "옮길 객실" },
     taskEvents: { action: "동작", field: "고친 칸", note: "메모" },
@@ -89,7 +89,7 @@
       co_at: "퇴실 처리", noshow_at: "노쇼 처리" }
   };
   // 내부 값 → 한국어
-  const CODE = { stayPolicy: { default: "기본 정비(거절만 입력)", request: "요청한 방만" }, mode: { memo: "메모만", req: "요청 때만", days: "요일마다", daily: "매일", std: "기본값", edit: "고침" }, type: { start: "근무 시작", end: "근무 끝", time: "시간 지정", refuse: "청소 안 함", none: "무응답" }, phone1_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" }, phone2_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" } };
+  const CODE = { why: { dnd: "방해 금지", refuse: "손님이 거절", in: "안에 계심" }, stayPolicy: { default: "기본 정비(거절만 입력)", request: "요청한 방만" }, mode: { memo: "메모만", req: "요청 때만", days: "요일마다", daily: "매일", std: "기본값", edit: "고침" }, type: { start: "근무 시작", end: "근무 끝", time: "시간 지정", refuse: "청소 안 함", none: "무응답" }, phone1_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" }, phone2_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" } };
   // 새 기록(추가)에서 보일 칸 — 나머지는 문장에 이미 들어 있거나 빈 기본값
   const INS = { tasks: ["kind", "toDept", "priority", "category", "dueAt", "detail", "toRoom"], deliveries: ["items", "tasks", "other", "method", "due", "urgent", "guestIn"], lostFound: ["item", "place"], duty: [],
     handovers: ["memo", "why", "leftTotal"], handoffs: ["items"], taskEvents: ["note"], manualStays: ["memo"], ooo: ["why"], stock: ["big", "small", "dry"] };

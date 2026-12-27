@@ -63,7 +63,7 @@
         if (!D.in && !D.out && (x.reply || q)) D.rows.push({ k: "req", at: x.reply ? x.reply.at : t0, rid: s.rid, q: { r: x.reply || null, sheet: x.reply ? null : q } });
         if (x.sent && x.sent.at >= s.from && x.sent.at <= s.to) D.rows.push({ k: "sent", at: x.sent.at, rid: s.rid, by: x.sent });
         // 못 들어감(554): 칸에는 마지막 것만 있으므로 그날 이력(log)에서 간 때마다 모은다(취소한 것은 뺌)
-        const NE = /^못 들어감 · (.+)$/, went = []; (x.log || []).slice().sort((a, b) => a.at - b.at).forEach(l => { const m = l && NE.exec(l.act || ""); if (m) went.push({ l, t: m[1] }); else if (l && l.act === "못 들어감 취소") went.pop(); });
+        const NE = /^못 들어감 · (.+)$/, went = []; (x.log || []).slice().sort((a, b) => a.at - b.at).forEach(l => { const m = l && NE.exec(l.act || ""); if (m) went.push({ l, t: m[1] }); else if (l && l.act === "못 들어감 되돌림") went.pop(); });
         went.filter(w => w.l.at >= s.from && w.l.at <= s.to).forEach(w => D.rows.push({ k: "still", at: w.l.at, rid: s.rid, by: w.l, why: w.t }));
         if (x.stillIn && !went.length && x.stillIn.at >= s.from && x.stillIn.at <= s.to) D.rows.push({ k: "still", at: x.stillIn.at, rid: s.rid, by: x.stillIn, why: (OPS.Svc && OPS.Svc.NOENT || {})[x.stillIn.why] || "" });
         if (!c) { const u = (x.log || []).find(l => l && l.act === "완료 취소" && l.at >= s.from && l.at <= s.to); if (u) D.rows.push({ k: "undo", at: u.at, rid: s.rid, by: u }); }
@@ -159,6 +159,8 @@
 
   // ---------- 손님에게 보낼 글: 확인된 것만(직원 이름 · 메모 · 기본값 수 · 방법 없음). 넣을 것이 없으면 "" ----------
   const KEN = { "재실청소": ["객실 청소", "Room cleaning"], "전체재실": ["객실 전체 청소", "Full room cleaning"], "객실청소": ["객실 청소", "Room cleaning"] };
+  // 손님 글의 못 들어간 날(결정 554, 타워 정리 2026-12-27) — 까닭만, 직원 이름 없음
+  const GO_TXT = { "방해 금지": ["방문했으나 방해 금지 표시가 있어 청소하지 못했습니다", "We visited, but could not clean because of the Do Not Disturb sign"], "손님이 거절": ["방문했으나 손님께서 원하지 않으셔서 청소하지 않았습니다", "We visited, and cleaning was declined"], "안에 계심": ["방문했으나 객실에 손님이 계셔서 청소하지 못했습니다", "We visited, but could not clean because a guest was in the room"] };
   function text(V, lang, room) {
     const en = lang === "en", L = [];
     V.days.forEach(D => D.rows.forEach(r => {
@@ -166,6 +168,7 @@
       const hand = o => Object.keys(o).filter(k => o[k]).map(k => (en ? LEN[k] : HL().IT[k]) + " " + o[k]).join(", ");
       if (r.k === "clean" && r.c.end) { const c = r.c, t = c.fo ? "" : " " + (c.min != null ? hm(c.start) + "~" + hm(c.end) : hm(c.end)), n = c.ln ? hand(c.ln.hand) : "";
         L.push(`- ${md} ${rm}${(KEN[c.kind] || KEN["재실청소"])[en ? 1 : 0]}${t}${n ? ` (${n})` : ""}`); }
+      else if (r.k === "still" && GO_TXT[r.why]) L.push(`- ${md} ${rm}${GO_TXT[r.why][en ? 1 : 0]} ${hm(r.at)}`);
       else if (r.k === "lnadd") L.push(`- ${md} ${rm}${en ? "Extra linen provided" : "린넨 추가"} ${hm(r.at)} (${hand(r.hand)})`);
       else if (r.k === "got" && r.d.done && !r.d.done.partial) { const it = Object.keys(r.d.items || {}).filter(k => r.d.items[k]).map(k => OPS.Desk.itemName(k, en) + " " + r.d.items[k]).join(", ");   // 직접 적은 글(other)은 내부 메모라 넣지 않는다
         if (it) L.push(`- ${md} ${rm}${it} ${en ? "delivered" : "전달"} ${hm(r.d.done.at)}`); }

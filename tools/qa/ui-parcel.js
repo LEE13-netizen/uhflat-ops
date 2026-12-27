@@ -34,6 +34,15 @@ const fake = (page, o) => page.evaluate(o => {
 const FO = { uid: 'u-1', name: '박가짜', dept: 'FO' };
 const close = page => page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close()));
 const arch = async page => { await close(page); await go(page, 'rooms'); await close(page); await page.waitForTimeout(500); };
+// 0106을 넣기 전 하루(화면이 먼저 나감): 객실 창 · 업무 검색 · 퇴실 경고에 택배가 있는지 — 같은 물음을 서버가 있을 때도 해서 시험이 헛돌지 않게 견준다
+const spots = async page => {
+  await close(page); await page.evaluate(() => { const e = document.createElement('button'); e.dataset.room = 'annex-1006'; document.body.appendChild(e); e.click(); e.remove(); }); await page.waitForTimeout(500);
+  const room = await page.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open && /1006/.test(d.innerText), parcel: !!document.getElementById('pcRoom') || /택배/.test(d.innerText) }; });
+  await close(page); await page.click('#findBtn'); await page.waitForTimeout(250); await page.fill('#findQ', '택배'); await page.waitForTimeout(200);
+  const find = await page.locator('#findList [data-find="parcel"]').count(), box = await page.locator('#findList').count(); await close(page);
+  const warn = await page.evaluate(() => window.OPS.Warn.room('annex-1006', 'co').some(x => x.k === 'parcel'));
+  return { open: room.open, box, room: room.parcel, find, warn };
+};
 const calls = (page, fn) => page.evaluate(fn => window.__rpc.filter(c => c.fn === fn).map(c => c.args), fn);
 const text = (page, s) => page.locator(s).innerText().catch(() => '');
 const over = page => page.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -51,6 +60,8 @@ const contrast = page => page.evaluate(() => { const cv = document.createElement
     await ctx.route('https://fake.test/**', r => { log.push('img ' + r.request().url()); return r.fulfill({ status: 200, contentType: 'image/jpeg', body: badImg ? Buffer.from('not an image') : LABEL, headers: { 'access-control-allow-origin': '*' } }); });
     if (theme === 'light' && !mobile) {
       await fake(page, Object.assign({ off: true }, FO)); await arch(page); rec('① 서버에 없으면(0106 전) 「택배」 칸 없음 · 목록을 한 번만 물음', !(await page.locator('[data-ak="parcel"]').count()) && (await calls(page, 'parcel_list')).length === 1, '');
+      const no = await spots(page); rec('① 서버에 없으면(0106 전) 객실 창 · 업무 검색 · 퇴실 경고에도 택배 없음 · 더 묻지 않음', no.open && no.box === 1 && !no.room && !no.find && !no.warn && (await calls(page, 'parcel_list')).length === 1, JSON.stringify(no));
+      await fake(page, FO); await arch(page); const yes = await spots(page); rec('① 견줌: 서버에 있으면 세 곳 모두에 나옴', yes.open && yes.room && yes.find === 1 && yes.warn, JSON.stringify(yes));
       await fake(page, Object.assign({}, FO, { kind: 'legacy' })); await arch(page); rec('① 공용 PIN: 없음 · 부르지 않음', !(await page.locator('[data-ak="parcel"]').count()) && !(await page.evaluate(() => window.__rpc.length)), '');
       await fake(page, Object.assign({}, FO, { dept: 'HK' })); await arch(page); rec('① 키핑 계정: 없음 · 부르지 않음', !(await page.locator('[data-ak="parcel"]').count()) && !(await page.evaluate(() => window.__rpc.length)), '');
     }

@@ -123,7 +123,7 @@
   function cellsHtml(L, h) {
     const one = r => { const a = h.attr ? h.attr(r) : ""; return `<div ${a || `class="rsr"`} data-rsk="${r.k}">${rowHtml(r, h, false)}</div>`; };
     return `<div class="rlt" role="table"><div class="rlh" role="row"><span>${h.head}</span><span>청소 · 재실</span><span>비품</span><span>시설 · 업무 · 분실물</span></div>${L.map(c => { const C = [[], [], []]; c.rows.forEach(r => C[COL(r)].push(one(r)));
-      return `<div class="rlr" role="row"><button type="button" class="rlno" data-rlroom="${esc(c.rid)}" data-noi18n>${h.label(c)}</button>${C.map((x, i) => `<div class="rlc${x.length ? "" : " no"}">${x.join("") || (i === 0 && c.none ? `<p class="rsn">청소 기록 없음</p>` : "")}</div>`).join("")}</div>`; }).join("")}</div>`;
+      return `<div class="rlr" role="row"><button type="button" class="rlno" data-rlroom="${esc(c.rid)}" data-noi18n>${h.label(c)}</button>${C.map((x, i) => `<div class="rlc${x.length || (i === 0 && c.none) ? "" : " no"}">${x.join("") || (i === 0 && c.none ? `<p class="rsn">청소 기록 없음</p>` : "")}</div>`).join("")}</div>`; }).join("")}</div>`;
   }
   const gotTxt = (g, en) => Object.keys(g).filter(k => g[k]).map(k => OPS.Desk.itemName(k, en) + " " + g[k]).join(" · ");
   function sumHtml(V, en) {

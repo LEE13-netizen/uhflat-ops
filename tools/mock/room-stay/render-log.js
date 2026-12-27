@@ -17,7 +17,7 @@ tk('t1', 202, '12:29', '욕실 환풍기 소음'); tk('t2', 206, '11:05', '에�
 lostFound.l1 = { propertyId: P, date: D, roomId: 'main-202', b: 'main', building: '본관', no: '202', item: '검정 충전기', place: '린넨실 분실물 카트', photo: false, status: '보관', at: T('11:32'), by: NM[1], uid: 'h1', role: 'HK', log: [] };
 const DOCS = { roomSvc: svc, deliveries, tasks, lostFound };
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({ args: ['--lang=ko-KR'] });
   const shot = async (tag, w, h) => {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, locale: 'ko-KR', timezoneId: 'Asia/Seoul', isMobile: w < 500, hasTouch: w < 500 });
     const seed = JSON.parse(require('fs').readFileSync(S + '/data/seed.json', 'utf8')); seed.roomDays[D].cleanSheet = { 'main-201': '재실청소', 'main-202': '객실청소', 'main-203': '재실청소', 'main-204': '재실청소', 'main-205': '재실청소', 'main-206': '재실청소', 'main-207': '전체재실', 'main-208': '재실청소', 'main-301': '객실청소', 'main-302': '재실청소' };
@@ -28,7 +28,7 @@ const DOCS = { roomSvc: svc, deliveries, tasks, lostFound };
     await page.waitForTimeout(200); await page.screenshot({ path: `${OUT}/log-${tag}.png` });
     const info = () => page.evaluate(() => ({ n: document.querySelectorAll('.rlr').length, sum: (document.querySelector('.rlsum') || {}).innerText, over: document.documentElement.scrollWidth - innerWidth, low: [...document.querySelectorAll('#logCard button')].filter(x => x.getBoundingClientRect().height && x.getBoundingClientRect().height < 44).length }));
     const o = [JSON.stringify(await info())];
-    await page.locator('[data-rlk="got"]').click(); await page.waitForTimeout(200); o.push('비품 ' + (await info()).n); await page.locator('[data-rlk="all"]').click(); await page.locator('#rlq').fill('201'); await page.waitForTimeout(200); o.push('201 ' + (await info()).n + ' 커서 ' + await page.evaluate(() => document.activeElement.id));
+    const fb = page.locator('.rlfb'); if (await fb.isVisible()) { await fb.click(); await page.waitForTimeout(150); o.push('거르기 펼침 ' + await page.locator('[data-rlk="got"]').isVisible()); } await page.locator('[data-rlk="got"]').click(); await page.waitForTimeout(200); o.push('비품 ' + (await info()).n + (await fb.isVisible() ? ' ' + await fb.innerText() : '')); await page.locator('[data-rlk="all"]').click(); await page.locator('#rlq').fill('201'); await page.waitForTimeout(200); o.push('201 ' + (await info()).n + ' 커서 ' + await page.evaluate(() => document.activeElement.id));
     await page.locator('[data-rlp="7"]').click(); await page.waitForTimeout(600); o.push('7일 ' + (await info()).n); await page.locator('#rlq').fill('2'); await page.waitForTimeout(200); o.push(await page.evaluate(() => (document.querySelector('#logCard .empty') || {}).innerText)); await page.locator('#rlq').fill('201'); await page.locator('.rlr [data-rlroom]').first().click(); await page.waitForTimeout(500); o.push('창 ' + await page.evaluate(() => !!document.querySelector('#dlg[open] #rhBox .rsl')));
     console.log(tag, o.join(' | '), log.join(' / ') || '오류 없음'); await ctx.close(); };
   await Promise.all([shot('pc', 1440, 1250), shot('phone', 390, 2100)]); await b.close();

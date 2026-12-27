@@ -32,4 +32,7 @@ rec('손님 글: 직원 이름 · 메모 · 방법 · 기본값 수 · 일부 �
 rec('손님 글: 프론트가 대신 누른 청소는 시각 없음', /12\/7 b호 객실 청소$/m.test(k));
 rec('영어 글에 한글 없음', !/[가-힣]/.test(e.replace(/Room [ab]/g, '')), e.split('\n')[1]);
 rec('확인된 기록이 없으면 빈 글', RS.text(RS.build({ segs, docsOf: () => new Map(), deliv: [], others: [], today: '2026-12-20' }), 'ko', r => r) === '');
+const DAY = '2026-12-03', cl = (rid, sheet, doc) => ({ rid, date: DAY, doc, req: null, sheet, deliv: [dv(rid, DAY + 'T14:00', { water: 1 }, {})], others: [] });
+const C = RS.cells({ cells: [cl('a', '재실청소'), cl('b', ''), cl('c', '재실청소', { reply: fo(DAY + 'T09:00', { type: 'refuse', window: '', items: '' }) })] }), H = c => RS.cellsHtml([c], { head: '호수', label: x => x.rid, name: z => z.by, room: r => r, kind: k => k });
+rec('하루 모아 보기: 청소표에 있는 방만 "청소 기록 없음", 청소표에 없는 방은 빈칸, 거절한 방은 따로', C.L.map(x => x.none).join() === 'true,false,false' && C.sum.none.length === 1 && C.sum.no === 1 && /청소 기록 없음/.test(H(C.L[0])) && !/청소 기록 없음/.test(H(C.L[1])) && /청소 안 함 요청/.test(H(C.L[2])) && !/청소 기록 없음/.test(H(C.L[2])));
 console.log(bad ? `실패 ${bad}` : '모두 통과'); process.exit(bad ? 1 : 0);

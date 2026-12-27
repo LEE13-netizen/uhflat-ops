@@ -1654,9 +1654,10 @@
     return `<div class="abar">${chipRow(archKinds(), "log", "data-ak")}</div>
       <section class="card rlog" id="logCard"><h2>객실 기록</h2>
         <div class="abar rlbar"><span class="rldate"><button type="button" class="btn sm" data-rld="${esc(step(-1))}" aria-label="하루 앞으로">‹</button><input type="date" id="rlDate" value="${esc(d)}" max="${esc(today)}" aria-label="날짜 고르기"><button type="button" class="btn sm" data-rld="${esc(step(1))}" aria-label="하루 뒤로"${d >= today ? " disabled" : ""}>›</button>${d !== today ? `<button type="button" class="btn sm" data-rld="${esc(today)}">오늘</button>` : ""}</span>
-          <input id="rlq" type="search" inputmode="numeric" placeholder="호수" value="${esc(L.q)}" aria-label="호수로 찾기">${chipRow([["1", "하루"], ["7", "7일"], ["30", "30일"]], L.p, "data-rlp")}
-          ${multiB() ? fx ? `<span class="bfix">${esc(bName(fx))}</span>` : chipRow([["", "두 동"]].concat(M.buildings.map(x => [x.id, x.name])), L.b, "data-rlb") : ""}</div>
-        <div class="abar">${chipRow(LOG_K, f, "data-rlk")}</div>
+          <input id="rlq" type="search" inputmode="numeric" placeholder="호수" value="${esc(L.q)}" aria-label="호수로 찾기"><button type="button" class="btn rlfb" data-rlf="1" aria-expanded="${!!L.f}">거르기${[many ? L.p + "일" : "", !fx && b ? bName(b) : "", f !== "all" ? LOG_K.find(x => x[0] === f)[1] : ""].filter(Boolean).map(x => " · " + esc(x)).join("")} ${L.f ? "▴" : "▾"}</button>
+          <span class="rlf rlf1${L.f ? " on" : ""}">${chipRow([["1", "하루"], ["7", "7일"], ["30", "30일"]], L.p, "data-rlp")}
+          ${multiB() ? fx ? `<span class="bfix">${esc(bName(fx))}</span>` : chipRow([["", "두 동"]].concat(M.buildings.map(x => [x.id, x.name])), L.b, "data-rlb") : ""}</span></div>
+        <div class="abar rlf${L.f ? " on" : ""}">${chipRow(LOG_K, f, "data-rlk")}</div>
         ${needNo ? `<p class="empty">7일 · 30일은 호수를 끝까지 적으면 나옵니다.</p>` : `
         ${busy ? `<p class="sub" role="status">청소 기록 불러오는 중…</p>` : err ? `<p class="rhwarn" role="alert">청소 기록을 읽지 못했습니다 <button type="button" class="lnk" data-rlretry="1">다시 읽기</button></p>` : `<p class="rlsum"><span>청소 <b data-noi18n>${S.clean}</b></span>${S.no ? `<span>손님이 청소 안 함 요청 <b data-noi18n>${S.no}</b></span>` : ""}<span>비품 전달 <b data-noi18n>${S.gotDone}/${S.got}</b></span><span>시설 <b data-noi18n>${S.fm}</b></span><span>업무 <b data-noi18n>${S.task}</b></span><span>분실물 <b data-noi18n>${S.lost}</b></span></p>`}
         ${noneBox}
@@ -1666,8 +1667,9 @@
       </section>`;
   }
   document.addEventListener("click", e => {
-    const t = e.target.closest && e.target.closest("[data-rld], [data-rlp], [data-rlb], [data-rlk], [data-rlmore], [data-rlretry], [data-rlroom]"); if (!t || !st.lg0) return; const L = st.lg0, D = t.dataset;
+    const t = e.target.closest && e.target.closest("[data-rld], [data-rlp], [data-rlb], [data-rlk], [data-rlmore], [data-rlretry], [data-rlroom], [data-rlf]"); if (!t || !st.lg0) return; const L = st.lg0, D = t.dataset;
     if (D.rlroom) { st.rfold = Object.assign({}, st.rfold, { hist: true }); const sg = rsSegs(D.rlroom), z = L.d || OPS.ymd(Date.now()); if (!(sg || []).some(s => s.rid === D.rlroom && z >= OPS.ymd(s.from) && z <= OPS.ymd(Math.min(s.to, Date.now())))) rhAll(D.rlroom); else st.rhRoom = null; if (fieldSimple()) rhDlg(D.rlroom); else openRoom(D.rlroom); return; }
+    if (D.rlf) { L.f = !L.f; render(); return; }
     if (D.rld) L.d = D.rld; else if (D.rlp) L.p = D.rlp; else if (D.rlb != null) L.b = D.rlb; else if (D.rlk) L.k = D.rlk; else if (D.rlmore) L.more = true; else logC.delete(L.d || OPS.ymd(Date.now()));
     if (!D.rlmore) L.more = false; render();
   });

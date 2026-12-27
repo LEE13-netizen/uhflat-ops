@@ -7728,7 +7728,7 @@
       Object.assign(W, { w, out: w.out, name: w.name, res: w.res, plat: w.plat, night: false });
       if (w.room && boardM().rooms[w.room]) { W.b = boardM().rooms[w.room].b; const x = wkRooms(T, w.out, "").find(y => y.id === w.room); if (x && !x.no) W.room = w.room; else W.wno = w.room; }
     }
-    let d = wkDlg(); if (!d) { d = document.createElement("dialog"); d.id = "wkDlg"; document.body.appendChild(d); d.addEventListener("close", () => { st.wk = null; }); d.addEventListener("cancel", e => { if (st.wk && st.wk.busy) e.preventDefault(); }); }
+    let d = wkDlg(); if (!d) { d = document.createElement("dialog"); d.id = "wkDlg"; document.body.appendChild(d); d.addEventListener("close", () => { if (!d.open) st.wk = null; }); d.addEventListener("cancel", e => { if (st.wk && st.wk.busy) e.preventDefault(); }); }
     const big = mode === "new";
     d.innerHTML = `<h3>${big ? "당일 손님 입실" : `방 바꾸기 · <span data-noi18n>${esc(wkRl(id))}</span>호`}</h3>
       <p class="sub">${big ? "예약표에 아직 없는 손님을 지금 바로 들입니다." + (w ? " 윙스에서 채웠습니다 — 맞는지 보고 방을 고르세요." : "") : `${W.name ? `<span data-noi18n>${esc(W.name)}</span> · ` : ""}${OPS.Stays.dayN(W.out) - OPS.Stays.dayN(T)}박 · ${esc(dLabel(W.out))} 퇴실`}</p>
@@ -7786,7 +7786,7 @@
     const to = W.room, no = wkRl(to), T = W.T;
     if (enter && T === st.rdate && !(await warnGate(to, "ci"))) return;   // 결정 420: 정비 전 · 판매 중지 · 긴급 하자는 저장 전에 묻는다
     if (st.wk !== W || W.busy) return;
-    W.busy = true; W.err = ""; wkGo();
+    W.busy = true; W.err = ""; const oe = wkDlg().querySelector(".wke"); if (oe) oe.remove(); wkGo();
     try {
       if (W.mode === "new") {
         await OPS.Guest.first("put", { p: { room: to, ci: T, out: W.out, name: W.name.trim(), resNo: W.res.trim(), platform: W.plat.trim(), key: W.key } });
@@ -12086,7 +12086,11 @@
     setTimeout(() => { phPurge(); }, 4000);   // [web] 2026-12-07 고장 신고 사진: 1년 지난 파일 지우기(기기마다 하루 1번, 화면을 막지 않음)
     Store.watch(COL.events, list => { st.events = OPS.liveDocs(list); st.eventsErr = false; if (st.tab === "log" || st.openId || st.tasks.some(t => t.status === "보류" || (t.toDept === "FM" && Core.isOpen(t)))) soon(); }, e => { st.eventsErr = true; err(e); });   // [web] 2026-12-07 보류 예정일은 이력에서 읽는다
     Store.watch(COL.settings, list => { applySettings(list.find(x => x.id === "main")); soon(); }, err);
-    Store.watch(COL.manualStays, list => { st.manual = list; wkSync(); soon(); }, err);
+    Store.watch(COL.manualStays, list => {
+      // 결정 530: 먼저 입실 · 방 바꾸기가 바뀌면 성함 묶음도 바로 다시 읽는다(1분 기억 때문에 다른 직원 화면에 성함이 "—"로 남던 것)
+      const k = list.filter(m => m.pre).map(m => m.id).sort().join(); if (k !== st.wkPreK) { if (st.wkPreK != null && OPS.Guest && OPS.Guest.refresh) OPS.Guest.refresh(); st.wkPreK = k; }
+      st.manual = list; wkSync(); soon();
+    }, err);
     Store.watch(COL.stayIndex, list => { st.stayIdx = list.find(x => x.id === "main") || null; if (st.openRoomId && $("dlg").open) openRoom(st.openRoomId, true); }, err);
     // [web] 불출 = 오늘 것 + 날짜가 지나도 안 끝난 것(어젯밤 요청이 자정에 사라지지 않게). 재고 = 오늘 문서. 분실물은 전체(건수가 적다)
     // "오늘"은 앱을 켠 시각에 고정하지 않는다: 1분마다 날짜를 보고 바뀌면 다시 거른다

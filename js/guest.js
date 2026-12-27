@@ -127,7 +127,7 @@
     async first(fn, args) {
       const c = sb(); if (!c) throw new Error("서버에 연결되지 않았습니다.");
       const { data, error } = await c.rpc("guest_first_" + fn, args);
-      if (error) { const w = why(error); if (w.off && S.first) S.first.v = "none"; throw Object.assign(new Error(w.off ? "이 서버에는 아직 바로 입실 기능이 없습니다." : w.net ? "저장하지 못했습니다. 인터넷을 확인하고 다시 눌러 주십시오." : w.t), w); }
+      if (error) { const w = why(error); if (w.off && S.first) S.first.v = "none"; throw Object.assign(new Error(w.off ? "이 서버에는 아직 바로 입실 기능이 없습니다." : /^(57014|55P03)$/.test(error.code || "") ? "예약표를 반영하는 중이라 저장하지 못했습니다. 잠시 뒤 다시 눌러 주십시오." : w.net ? "저장하지 못했습니다. 인터넷을 확인하고 다시 눌러 주십시오." : w.t), w); }
       Guest.clear(); changed();
       return data;
     },
@@ -169,6 +169,13 @@
         }, () => { M.set(k, { at: Date.now(), err: "net" }); changed(); });
       }
       return x && x.at ? x : null;
+    },
+    // 먼저 입실 · 방 바꾸기 뒤(결정 530): 성함 묶음을 지우지 않고 "오래됨"으로만 — 새 값이 올 때까지 지금 성함을 그대로 보인다. 읽는 중이던 것은 옛 값일 수 있어 끝난 뒤 한 번 더
+    refresh(again) {
+      let busy = false;
+      [S.recon, S.board].forEach(M => M && M.forEach(x => { if (x.busy) busy = true; else if (x.at) x.at = 1; }));
+      if (busy && !again) setTimeout(() => Guest.refresh(true), 2500);
+      changed();
     },
     async reconNow(from, to) {
       const c = sb(); if (!c) throw new Error("서버에 연결되지 않았습니다.");

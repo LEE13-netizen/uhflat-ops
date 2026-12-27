@@ -23,7 +23,7 @@ const FAKE = ([mode, L]) => {   // mode: true(개인 계정) · false(공용 PIN
     G.calls.push([fn, a]);
     if (/^guest_first_/.test(fn) && mode === 'none') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
     if (fn === 'guest_first_can') return ok(mode === true);
-    if (/^guest_first_(put|move)$/.test(fn) && G.fail) { const m = G.fail; G.fail = ''; return { data: null, error: { code: '23P01', message: m } }; }
+    if (/^guest_first_(put|move)$/.test(fn) && G.fail) { const m = G.fail; G.fail = ''; return { data: null, error: typeof m === 'string' ? { code: '23P01', message: m } : m }; }
     if (fn === 'guest_first_put') { const p = a.p; await doc(p.room, p.ci, p.out, { k: 'new', at: Date.now(), key: p.key }); L.push({ room: p.room, ci: p.ci, out: p.out, nights: days(p.ci, p.out), state: 'future', name: p.name, platform: p.platform }); return ok({ doc: p.room + '__' + p.ci }); }
     if (fn === 'guest_first_move') { const g = L.find(x => x.room === a.p_room && x.ci === a.p_ci), m = all().find(d => d.roomId === a.p_room && d.start === a.p_ci), from = m ? m.pre.from : a.p_room; if (m) await as(() => S.remove('manualStays', m.id)); g.room = a.p_new; if (from === a.p_new) return ok({ doc: null }); await doc(a.p_new, a.p_ci, g.out, Object.assign({ k: from ? 'move' : 'new', at: Date.now() }, from ? { from } : {})); return ok({ doc: a.p_new + '__' + a.p_ci }); }
     if (fn === 'guest_first_cancel') { await as(() => S.remove('manualStays', a.p_doc)); return ok({ ok: true }); }
@@ -69,6 +69,9 @@ const calls = (p, fn) => p.evaluate(fn => window.__g.calls.filter(c => c[0] === 
     rec('③ 고른 방을 다른 직원이 주면: 선택 풀림 · 목록에서 빠짐 · 까닭 한 줄 · 단추 잠김 · 성함 그대로', d && !d.on && !d.rooms.includes(FREE) && /방금 다른 손님이 배정된 방/.test(d.err) && d.off && d.name === NM, JSON.stringify(Object.assign({}, d, { rooms: 0 })));
     await click(p, `#wkDlg [data-id="${FREE2}"]`); await p.evaluate(m => { window.__g.fail = m; }, no(FREE2) + '호: 방금 다른 손님이 배정된 방입니다 — 다른 방을 골라 주십시오'); await click(p, '#wkDlg [data-wk="go"]'); await p.waitForTimeout(500); d = await dlg(p);
     rec('③ 서버가 거절해도(두 명이 동시에) 같은 안내 · 창 그대로 · 입실 기록 없음', d && /다른 방을 골라/.test(d.err) && !d.on && d.name === NM && !((await svcDoc(p, FREE2)) || {}).ci, JSON.stringify(d && d.err));
+    // ③-2 예약표 연동이 잠금을 오래 쥐어 서버가 8초에 끊음(57014) → 까닭 한 줄 · 적은 것 그대로
+    { const Z = d.rooms.slice().reverse().find(x => x !== FREE && x !== FREE2 && /^main-/.test(x)); await click(p, `#wkDlg [data-id="${Z}"]`); await p.evaluate(() => { window.__g.fail = { code: '57014', message: 'canceling statement due to statement timeout' }; }); await click(p, '#wkDlg [data-wk="go"]'); await p.waitForTimeout(500); d = await dlg(p);
+      rec('③ 연동 중이라 늦으면 "예약표를 반영하는 중" 안내 · 방과 성함 그대로 · 다시 누를 수 있음', d && /예약표를 반영하는 중/.test(d.err) && d.on === Z && d.name === NM && !d.off, JSON.stringify(d && d.err)); }
     // ④ 넣고 입실
     const X = d.rooms.find(x => x !== FREE && x !== FREE2 && /^main-/.test(x)); await click(p, `#wkDlg [data-id="${X}"]`); await click(p, '#wkDlg [data-wk="n"][data-v="2"]'); await p.evaluate(() => { const g = document.querySelector('#wkDlg [data-wk="go"]'); g.click(); g.click(); }); await p.waitForTimeout(1000); await kick(p);
     const puts = (await calls(p, 'guest_first_put')).filter(c => c.p.room === X), s1 = await svcDoc(p, X), t1 = await tile(p, X), r1 = await rowTxt(p, X);
@@ -84,6 +87,9 @@ const calls = (p, fn) => p.evaluate(fn => window.__g.calls.filter(c => c[0] === 
     const mv = await calls(p, 'guest_first_move'), tO = await tile(p, IN2), tN = await tile(p, Y), rN = await rowTxt(p, Y), rO = await rowTxt(p, IN2), sN = await svcDoc(p, Y), sO = await svcDoc(p, IN2);
     rec('⑤ 바꾸고 입실 → 새 방 입실 기록 · 옛 방은 바로 공실(입실 줄 없음) · "예약표도 고쳐 주세요 · 옛 → 새"', mv.length === 1 && mv[0].p_new === Y && sN && sN.ci && !(sO && sO.ci) && tN.w === '입실 완료' && (!tO || !tO.tag) && !rO && rN && /예약표도 고쳐 주세요/.test(rN.t) && rN.t.includes(no(IN2) + '호 → ' + no(Y) + '호'), JSON.stringify({ tO, tN, rO, rN }));
     await click(p, '[data-wk="new"]'); await p.waitForTimeout(300); d = await dlg(p); rec('⑤ 비운 옛 방은 다른 당일 손님에게 줄 수 있음', d.rooms.includes(IN2) && !d.rooms.includes(Y), ''); await click(p, '#wkDlg [data-wk="close"]');
+    // 창을 닫자마자 다시 열어도(늦게 오는 close 신호) 고른 방이 남음 — 한 번에 이어 누름
+    await p.evaluate(r => { const c = s => document.querySelector(s).click(); c('[data-wk="new"]'); c('#wkDlg [data-wk="close"]'); c('[data-wk="new"]'); }, 0); await p.waitForTimeout(400); d = await dlg(p); const Q = d.rooms[0]; await click(p, `#wkDlg [data-id="${Q}"]`); d = await dlg(p);
+    rec('⑤ 닫자마자 다시 연 창도 방이 골라짐', d && d.on === Q, JSON.stringify(d && d.on)); await click(p, '#wkDlg [data-wk="close"]'); await p.waitForTimeout(200);
     // ⑥ 방만 바꾸기 → 되돌리기
     await click(p, `[data-wk="move"][data-id="${IN}"]`); await p.waitForTimeout(300); await click(p, `#wkDlg [data-id="${IN2}"]`); await click(p, '#wkDlg [data-wk="only"]'); await p.waitForTimeout(900); await kick(p);
     let r6 = await rowTxt(p, IN2); const s6 = await svcDoc(p, IN2);

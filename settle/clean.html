@@ -728,7 +728,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     // 결정 525: 완료 칸이 빈칸이라 뺀 방은 동마다 한 줄로 묶고, 방마다 [인정] 1번
     const blk = BL.map(b => need.filter(x => x.b === b && x.code === C.BLANK.code)).filter(L => L.length).map(L => `<li><div class="t">${NAME[L[0].b]} 완료 칸 빈칸 ${L.length}실 <span class="sub">청구에서 뺌</span></div><div class="r">청소했으면 청소표 완료 칸에 「완료」를 적으세요 — 다음에 읽을 때 저절로 셉니다. [인정]은 이 기기에서만 셉니다.</div><div class="act">${L.map(x => `<button type="button" class="btn sm" data-ovr="${esc(C.rkey(curDay, x.b, x.room))}|count">${esc(x.room)}호 ${esc(ABBR[x.type] || x.type)} ${esc(x.kind)} 인정</button>`).join("")}</div></li>`).join("");
     $("needs").innerHTML = need.length ? `<ul class="probs">${blk}${need.filter(x => x.code !== C.BLANK.code).map(x => x.rooms ? `<li><div class="t">${NAME[x.b]} ${x.code === "nodone" ? "청소표에 있는데 완료 없음" : "청소표와 종류 다름"} ${x.n}실</div><div class="r">${esc(x.text)}</div><details class="ndr"><summary>호수 보기</summary><div class="r">${esc(x.rooms.map(r => r.no + "호 " + r.t).join(" · "))}</div></details></li>`
-      : `<li><div class="t">${NAME[x.b]} ${x.room ? esc(x.room) + "호" : ""} <span class="sub">${x.row ? `청소표 ${x.row}행 · ` : ""}${esc(lab[x.code] || x.code)}</span></div><div class="r">${esc(x.text)}</div></li>`).join("")}</ul>` : '<p class="okline">✓ 확인 필요 항목 없음</p>';
+      : `<li><div class="t">${NAME[x.b]} ${x.room ? esc(x.room) + "호" : ""} <span class="sub">${x.row ? `청소표 ${x.row}행 · ` : ""}${esc(lab[x.code] || x.code)}</span></div><div class="r">${esc(String(x.text || "").replace("「실제」", "「배달」"))}</div></li>`).join("")}</ul>` : '<p class="okline">✓ 확인 필요 항목 없음</p>';
     renderReview();
   }
   // 그날 판정 한 줄: 맞음 / 정산 탭과 n칸 다름 / 아직 확인할 방 n실. 맞추려고 숫자를 바꾸지 않는다 — 다른 칸은 까닭을 그 칸 아래에 보인다

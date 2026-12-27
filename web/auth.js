@@ -168,14 +168,15 @@
   function startApp() {
     if (started) return; started = true;
     try { TAB.setItem(LAST_KEY, String(Date.now())); } catch (e) {}   // 들어온 시각 = 마지막 사용(화면 파일을 불러오는 중 새로고침해도 로그인 유지)
+    if (window.OPS_PRELOAD) window.OPS_PRELOAD();   // 2026-12-27 화면 파일을 한꺼번에 받아 둠(index.html, 이미 했으면 아무것도 안 함) — 실행은 아래에서 하나씩 순서대로
     bootCover();
     document.body.classList.remove("gated");   // 업무 화면은 로딩 판 밑에서 제 크기로 그린다(숨긴 채 그리면 판 · 표 치수가 0이 됨)
-    (function next(i) {
+    (function next(i, again) {
       if (i >= APP_SCRIPTS.length) { afterApp(); return; }
       const s = document.createElement("script");
-      s.src = APP_SCRIPTS[i] + (window.OPS_V ? "?v=" + window.OPS_V : "");   // [web] 배포 버전마다 새 파일
+      s.src = APP_SCRIPTS[i] + (window.OPS_V ? "?v=" + window.OPS_V + (again ? "&r=1" : "") : "");   // [web] 배포 버전마다 새 파일
       s.onload = () => next(i + 1);
-      s.onerror = () => { bootFail(); };
+      s.onerror = () => { if (again) bootFail(); else { s.remove(); next(i, true); } };   // 2026-12-27 잠깐 끊긴 것이면 그 파일만 한 번 더(미리 받기가 실패한 것도 여기로 온다). 또 못 받으면 멈추고 [다시 불러오기] — 빠진 채 다음으로 가지 않음
       document.body.appendChild(s);
     })(0);
   }
@@ -789,6 +790,9 @@
       }
     } catch (e) {}
     renderGate();
+    // 2026-12-27 로그인 화면이 다 뜬 뒤, 이름 · PIN을 누르는 동안 업무 화면 파일을 받아 둔다
+    const pre = () => setTimeout(() => { if (window.OPS_PRELOAD) window.OPS_PRELOAD(); }, 300);
+    if (document.readyState === "complete") pre(); else addEventListener("load", pre, { once: true });
   })();
   sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT" && started) { outMark(); window.OPS_LEAVING = true; location.replace(location.pathname + location.search); } });
 })();

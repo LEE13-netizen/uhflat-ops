@@ -22,4 +22,4 @@
 .pca,.pcmore{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pcmore{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}.pca .btn,.pcmore .btn,.pcd .btn,.pcroom>.btn{min-height:44px;margin:0;display:inline-flex;align-items:center}.pclk{flex-basis:100%;display:grid;gap:8px}
 .pcph{display:block;max-width:100%;max-height:70vh;border-radius:10px;margin:0 0 8px}
 .pcd{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.pcd p{margin:2px 0 0;color:var(--muted);font-size:14.5px}
-.pcroom{margin:12px 0}.pcroom h4{border-top:0;padding-top:0;margin-top:0}
+.pclist>.f{margin:0 0 16px}.pcroom{margin:12px 0}.pcroom h4{border-top:0;padding-top:0;margin-top:0}

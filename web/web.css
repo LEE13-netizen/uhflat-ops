@@ -2411,6 +2411,7 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .gbook table.gt td.gnm{font-weight:600;max-width:14em;overflow:hidden;text-overflow:ellipsis}
 .gbook table.gt td.gty{max-width:9em;white-space:normal;line-height:1.3;padding-top:4px;padding-bottom:4px}   /* 2026-12-19 대표 "룸타입 글씨 짤린다": 말줄임 대신 줄바꿈(칸 너비 그대로, 최대 3줄) — 전체 이름은 펼친 상세에 */
 .gbook table.gt td.gty>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.gbook table.gt td.grs{max-width:12em;white-space:normal;overflow-wrap:anywhere;line-height:1.3;padding-top:4px;padding-bottom:4px}   /* 2026-12-27 결정 534: 예약번호 전체(최대 40자) — 말줄임 없이 칸 안에서 줄바꿈 */
 .gbook .gpager{display:flex;gap:8px;justify-content:center;margin:10px 0 2px}
 .gbook .gpager .btn{min-height:44px;min-width:8em}
 /* [web] 2026-12-21 결정 419: 손님 장부 창 「이 투숙 기간 기록」 — 줄 전체가 누르는 칸(44px), 긴 글은 칸 안에서 줄바꿈 */
@@ -2428,7 +2429,7 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .gstay .gsro{cursor:default}.gstay .gsro:hover{background:none}
 .gsbox .gwacts{margin-top:8px}
 #gwForm textarea{width:100%;box-sizing:border-box;font:inherit;min-height:44px}
-/* 휴대폰: 표 머리를 숨기고 줄마다 3줄 카드 — ① 이름 · 상태 ② 객실 · 타입 · 입실~퇴실 · 박 ③ 예약번호 뒤 4자리 · 플랫폼 (옆으로 밀지 않아도 다 보임) */
+/* 휴대폰: 표 머리를 숨기고 줄마다 3줄 카드 — ① 이름 · 상태 ② 객실 · 타입 · 입실~퇴실 · 박 ③ 예약번호 · 플랫폼 (옆으로 밀지 않아도 다 보임) */
 @media(max-width:600px){
   .gbook .gtw{overflow-x:visible;margin:0}
   .gbook table.gt,.gbook table.gt tbody{display:block}
@@ -2443,6 +2444,7 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
   .gbook table.gt td.gnil{display:none}
   .gbook table.gt tr.grow::before{content:"";order:4;flex-basis:100%;height:0}
   .gbook table.gt td.grs,.gbook table.gt td.gpf{order:5;color:var(--muted)}
+  .gbook table.gt td.grs{max-width:100%}
   .gbook table.gt tr.grow:hover,.gbook table.gt tr.grow[aria-expanded="true"]{background:var(--bg)}
 }
 /* [web] 2026-12-12 대표 지시(12/12 01:2x UTC "카드사이즈 조금 줄여서 카드내용 이탈하는거 잡아줘 1702호 처럼"): 객실 판 칸

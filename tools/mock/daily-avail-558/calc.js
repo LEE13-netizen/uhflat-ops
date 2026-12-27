@@ -15,5 +15,12 @@
     (R || []).forEach(r => { if (r.item === item && r.at > c.at) n += r.qty; });
     return { n, wait, shelf: n + wait };                   // shelf = 지금 창고에 있어야 할 수 → 다음 날 아침 처음 값
   }
-  G.Avail558 = { remain }; if (typeof module !== "undefined") module.exports = G.Avail558;
+  // 오늘 퇴실 뒤 회수 예정: 나간 불출 중 아직 회수 안 했고, 그 방 손님이 오늘 나가는 것 + 키핑이 직접 더한 것(OPS로 안 나간 물건)
+  //   outs = { 객실 id: 퇴실 예정 시각 글 } · R의 dlv = 회수한 불출 번호 · extra = [{ item, qty, back(회수함) }]
+  function due(D, R, outs, extra, item) {
+    const got = new Set((R || []).map(r => r.dlv)), rooms = (D || []).filter(d => d.done && !d.cancel && !d.fail && (d.items || {})[item] && !got.has(d.id) && outs[d.roomId]).map(d => ({ room: d.roomId, qty: d.items[item], at: outs[d.roomId] }));
+    const add = (extra || []).filter(x => x.item === item && !x.back).reduce((n, x) => n + x.qty, 0);
+    return { n: rooms.reduce((n, r) => n + r.qty, 0) + add, rooms, add };
+  }
+  G.Avail558 = { remain, due }; if (typeof module !== "undefined") module.exports = G.Avail558;
 })(typeof window !== "undefined" ? window : globalThis);

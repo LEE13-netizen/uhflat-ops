@@ -112,6 +112,16 @@ ok(!leaks.length, '비번 · 연락처 · 메신저 · 발송확인 · 11행 이
 // ---- 메모 칸(대표 결정 Q1 = 가): 판정만 · 원문 저장 0 · 전화번호 꼴 가림 ----
 ok(aC.requests['main-216'] && aC.requests['main-216'].from === '15:00', '메모 속 전화번호를 가려도 시간(15시)은 그대로 판정');
 ok(!JSON.stringify([wbM, adL]).includes(P.memoPhone) && JSON.stringify(wbM).includes('(연락처)'), '메모 속 전화번호는 판정 전에 "(연락처)"로 가려짐(해석 코드에도 안 들어감)');
+// 시트가 날짜 · 시각 값으로 바꿔 둔 메모("11-13" · "9-17" · "14:00")도 시간으로(2026-12-27 본1316 · 신1317: 끝낸 전체재실이 다음 날 또 전체재실)
+{ const ser = (m, d) => Math.round((Date.UTC(2026, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5);
+  const vals = [['11-13', ser(11, 13), '11:00~13:00'], ['9-17', ser(9, 17), '09:00~17:00'], ['14:00', 14 / 24, '14:00~16:00'], ['진짜 날짜 12-28', ser(12, 28), ''], ['진짜 날짜 1-3', ser(1, 3), ''], ['수 4', 4, '']];
+  const row = v => ['', '', 1, 1, 'A', 0, '1B', '전체재실', v, '완료', '', '', '', '', '', '', '', ''];
+  const mk = (tab, rows, at) => ({ range: "'" + tab + "'!" + at, values: rows }), rows = vals.map((x, i) => { const r = row(x[1]); r[5] = 301 + i; return r; });
+  const L = CT.learnFromCleanSheet(AD.toWorkbook({ valueRanges: [mk('청소표(본관)', [head['청소표(본관)']], 'A12:R12'), mk('청소표(본관)', rows, 'A13:R18')] }, XLSX));
+  vals.forEach((x, i) => { const q = L.requests.main[String(301 + i)], got = q ? q.from + '~' + q.to : ''; ok(got === x[2], '메모 "' + x[0] + '"를 시트가 숫자로 바꿔도 요청 시간 = ' + (x[2] || '없음') + (got === x[2] ? '' : ' (지금 ' + got + ')')); });
+  const src = (f, re) => { const m = re.exec(require('fs').readFileSync(ROOT + '/' + f, 'utf8')); return m ? new Function('v', m[1]) : null; };
+  const A = src('settle/clean-calc.js', /const memoMd = v => \{(.*)\};\n/), B = src('tools/gsheet-push/Settle.gs', /function csMd_\(v\) \{(.*)\}\n/); let bad = 0; for (let v = 45990; v < 46800; v++) if (A(v) !== AD.memoMd(v) || B(v) !== AD.memoMd(v)) bad++;
+  ok(bad === 0 && AD.memoMd(ser(11, 15)) === '11-15', '날짜 → 시간 되돌리기: 정산 두 곳(파일 · 구글)과 같은 답'); }
 const patch = AD.patchOf(aC), pj = JSON.stringify(patch);
 const memoBits = ['정비 부탁', '수건 4장', '고정', '퇴실 완료', '※확인', '문자 주세요', '(연락처)', '손님폰', '전체 12/1'];
 ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,cleanType,date,memoFlag,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests · cleanType · memoFlag)에 메모 글이 없음 — 시간대 · 1만');

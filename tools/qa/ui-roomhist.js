@@ -49,7 +49,7 @@ const hist = page => page.evaluate(() => { const b = document.getElementById('rh
   return { ro: b.dataset.ro, rows, chips: [...b.querySelectorAll('.rhf button')].map(x => x.textContent.replace(/\s+/g, ' ').trim() + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')), more: (b.querySelector('[data-rhmore]') || {}).textContent || '', load: (b.querySelector('.rhload') || {}).textContent || '', warn: (b.querySelector('.rhwarn') || {}).textContent || '', text: b.innerText, html: b.innerHTML }; });
 const openRoom = async page => { await page.evaluate(id => { const c = document.querySelector('[data-room="' + id + '"]'); if (c) c.click(); }, RM); await page.waitForTimeout(700);
   // 2026-12-20 대표 결정 379 = 가: 객실 창의 객실 이력은 접혀 있다 → 「객실 이력」을 눌러 펼친다(직원이 하는 그대로)
-  await page.evaluate(() => { const d = document.querySelector('#dlgBody details[data-rfold="hist"]'); if (d && !d.open) d.querySelector('summary').click(); }); await page.waitForTimeout(700); };
+  await page.evaluate(() => { const d = document.querySelector('#dlgBody details[data-rfold="hist"]'); if (d && !d.open) d.querySelector('summary').click(); }); await page.waitForTimeout(700); await page.evaluate(() => { const v = document.querySelector('#rhBox [data-rhv="all"]'); if (v) v.click(); }); await page.waitForTimeout(300);   /* 2026-12-27: 처음 보기 = 이번 투숙 → 예전 목록으로 */ };
 
 (async () => {
   const b = await chromium.launch(); const errs = [];
@@ -100,7 +100,7 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     const pick = page.locator('#fsView [data-dutyb="annex"], #fsView [data-fsb="annex"]').first(); if (await pick.count()) { await pick.click(); await page.waitForTimeout(600); await closeDlg(page); }
     const nb = await page.evaluate(RM => { const e = document.querySelector('#fsView .fsnb[data-rh="' + RM + '"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), t: e.innerText.replace(/\s+/g, ' ').trim(), over: document.documentElement.scrollWidth - innerWidth, fs: document.body.classList.contains('fsimple') }; }, RM);
     rec('③ 키핑 일반 직원 단순 화면: 방 번호가 누르는 단추(44px 이상) · "기록 ›" 표시 · 옆으로 넘치지 않음', !!nb && nb.fs && nb.w >= 44 && nb.h >= 44 && /^1001 기록 ›$/.test(nb.t) && nb.over <= 0, JSON.stringify(nb) + (nb ? '' : ' · ' + await page.evaluate(() => (document.getElementById('fsView') || document.body).innerText.replace(/\s+/g, ' ').slice(0, 160))));
-    if (nb) { await page.locator('#fsView .fsnb[data-rh="' + RM + '"]').click(); await page.waitForTimeout(700); }
+    if (nb) { await page.locator('#fsView .fsnb[data-rh="' + RM + '"]').click(); await page.waitForTimeout(700); await page.evaluate(() => { const v = document.querySelector('#rhBox [data-rhv="all"]'); if (v) v.click(); }); await page.waitForTimeout(300); }
     const h = await hist(page), d = await page.evaluate(() => { const B = document.getElementById('dlgBody'); return { open: document.getElementById('dlg').open, h3: (B.querySelector('h3') || {}).innerText || '', guest: !!B.querySelector('#gBox'), foBtn: !!B.querySelector('#roomNew, #roomAdd, #roomTpl'), notes: !!B.querySelector('.notes'), small: [...B.querySelectorAll('button')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && e.id !== 'dlgX' && r.height < 44; }).map(e => e.textContent.trim().slice(0, 10)), over: document.documentElement.scrollWidth - innerWidth }; });
     rec('③ 누르면 이력만 있는 창: 객실 이름 · 보기 전용(손님 칸 · 보내기 단추 · 비고 없음)', d.open && /1001/.test(d.h3) && !!h && h.ro === '1' && !d.guest && !d.foBtn && !d.notes, JSON.stringify({ h3: d.h3, ro: h && h.ro, guest: d.guest, foBtn: d.foBtn, notes: d.notes }));
     rec('③ 같은 기록(청소 · 시설 · 불출 · 분실물) + 아직 안 끝난 업무도 한 줄기에("열림" · 조치 불가는 사유 · 예정일까지) · 줄을 눌러 업무 창을 열지 않음', !!h && ['시설 4', '불출 2', '분실물 1'].every(c => h.chips.includes(c)) && h.chips.some(c => /^청소 3[89]$/.test(c)) && h.rows.some(r => /전등 깜빡임/.test(r.t) && /열림/.test(r.t)) && h.rows.some(r => /샤워기 수압 약함/.test(r.t) && /열림 · 조치 불가 · 부품 대기 · 예정 12\/05/.test(r.t)) && !h.rows.some(r => r.open), h ? h.chips.join(' | ') : '없음');
@@ -109,7 +109,10 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     rec('④ 사진을 올린 본인(키핑 직원)에게는 [사진 보기]가 보임', !!fixK && fixK.ph === 'BUTTON', fixK ? fixK.ph + ' · ' + fixK.t : '줄 없음');
     // ⑥ 영어
     await closeDlg(page); await page.locator('[data-fslang]').click(); await page.waitForTimeout(700); await closeDlg(page);
-    await page.locator('#fsView .fsnb[data-rh="' + RM + '"]').click(); await page.waitForTimeout(700);
+    await page.locator('#fsView .fsnb[data-rh="' + RM + '"]').click(); await page.waitForTimeout(700); 
+    const en0 = await page.evaluate(() => { const c = document.getElementById('dlgBody').cloneNode(true); c.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); const t = c.textContent.replace(/\s+/g, ' '); return { ko: [...new Set(t.match(/[가-힣][가-힣 ·:]*/g) || [])].slice(0, 40), t: t.slice(0, 200), nb: (document.querySelector('#fsView .fsnb i') || {}).textContent || '' }; });
+    rec('⑥ 영어 화면 「이번 투숙」(2026-12-27)도 한글이 남지 않음', en0.ko.length === 0, en0.ko.length ? '남은 한글: ' + en0.ko.join(' | ') : en0.t.slice(0, 160));
+    await page.evaluate(() => { const v = document.querySelector('#rhBox [data-rhv="all"]'); if (v) v.click(); }); await page.waitForTimeout(300);
     const en = await page.evaluate(() => { const c = document.getElementById('dlgBody').cloneNode(true); c.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); const t = c.textContent.replace(/\s+/g, ' '); return { ko: [...new Set(t.match(/[가-힣][가-힣 ·:]*/g) || [])].slice(0, 40), t: t.slice(0, 200), nb: (document.querySelector('#fsView .fsnb i') || {}).textContent || '' }; });
     rec('⑥ 영어 화면: 이력 창에 한글이 남지 않음(사람이 쓴 글 · 이름 제외) · 방 번호 옆 표시도 영어', en.ko.length === 0 && !/[가-힣]/.test(en.nb), en.ko.length ? '남은 한글: ' + en.ko.join(' | ') : en.t.slice(0, 140) + ' · ' + en.nb);
     errs.push(...log.filter(x => /pageerror/.test(x))); await ctx.close(); }
@@ -119,7 +122,7 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     const pick = page.locator('#fsView [data-dutyb="annex"], #fsView [data-fsb="annex"]').first(); if (await pick.count()) { await pick.click(); await page.waitForTimeout(600); await closeDlg(page); }
     const nb = await page.evaluate(RM => { const e = document.querySelector('#fsView .fsnb[data-rh="' + RM + '"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), t: e.innerText.replace(/\s+/g, ' ').trim(), n: document.querySelectorAll('#fsView .fsnb').length, over: document.documentElement.scrollWidth - innerWidth }; }, RM);
     rec('③ 시설 일반 직원 단순 화면: 업무 줄의 방 번호가 누르는 단추(44px 이상) · 글 칸이 좁아 "기록" 글자 없이 "›"만 · 넘치지 않음', !!nb && nb.w >= 44 && nb.h >= 44 && /^1001 ›$/.test(nb.t || '') && nb.over <= 0, JSON.stringify(nb) + (nb ? '' : ' · ' + await page.evaluate(() => (document.getElementById('fsView') || document.body).innerText.replace(/\s+/g, ' ').slice(0, 160))));
-    if (nb) { await page.locator('#fsView .fsnb[data-rh="' + RM + '"]').first().click(); await page.waitForTimeout(700); }
+    if (nb) { await page.locator('#fsView .fsnb[data-rh="' + RM + '"]').first().click(); await page.waitForTimeout(700); await page.evaluate(() => { const v = document.querySelector('#rhBox [data-rhv="all"]'); if (v) v.click(); }); await page.waitForTimeout(300); }
     let h = await hist(page);
     rec('③ 누르면 그 방 이력: 지난 시설 조치(조치함 · 조치: 고침) · 청소 · 분실물까지', !!h && h.ro === '1' && h.chips.includes('시설 4') && h.chips.includes('분실물 1') && h.chips.some(c => /^청소 3[89]$/.test(c)), h ? h.chips.join(' | ') : '이력 칸 없음');
     if (h) { await page.locator('#rhBox [data-rhf="fm"]').click(); await page.waitForTimeout(200); h = await hist(page); }
@@ -129,7 +132,7 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     await closeDlg(page);
     await page.evaluate(() => { const B = window.OPS.Store.backend; window.__lw = B.listWhere; B.listWhere = () => Promise.reject(new Error('연결 끊김')); });
     await page.clock.runFor(11 * 60e3);   // 10분 기억이 지난 뒤
-    await page.locator('#fsView .fsnb[data-rh="' + RM + '"]').first().click(); await page.waitForTimeout(700); h = await hist(page);
+    await page.locator('#fsView .fsnb[data-rh="' + RM + '"]').first().click(); await page.waitForTimeout(700); await page.evaluate(() => { const v = document.querySelector('#rhBox [data-rhv="all"]'); if (v) v.click(); }); await page.waitForTimeout(300); h = await hist(page);
     rec('⑤ 지난 청소 기록을 못 읽으면: 안내 + [다시 읽기] · 시설 · 불출 · 분실물은 그대로 보임', !!h && /지난 청소 기록을 읽지 못했습니다/.test(h.load) && h.chips.includes('전체 46*') && h.chips.includes('시설 4') && h.chips.includes('불출 2'), h ? h.load + ' · ' + h.chips.join(' | ') : '없음');
     await page.evaluate(() => { window.OPS.Store.backend.listWhere = window.__lw; });
     await page.locator('#rhBox [data-rhretry]').click(); await page.waitForTimeout(500); h = await hist(page);

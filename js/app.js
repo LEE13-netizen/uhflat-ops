@@ -195,6 +195,7 @@
     //   PC = 머리줄 로고 옆 단추(#verBtn). 휴대폰 = 머리줄 오른쪽 위 구석에 글자만(#verLbl — 머리줄이 꽉 차 44px 단추 자리가 없다), 누르는 곳은 메뉴 맨 아래(#sideVer, 44px).
     const vb = $("verBtn"); if (vb) { vb.textContent = OPS.VERSION; vb.setAttribute("aria-label", "버전 " + OPS.VERSION); vb.hidden = false; }
     const vl = $("verLbl"); if (vl) { vl.textContent = OPS.VERSION; vl.hidden = false; }
+    paintResv();
     const sv = $("sideVer"); if (sv) { sv.textContent = (mem.get("lang", "ko") === "en" ? "Version " : "버전 ") + OPS.VERSION; sv.hidden = false; }
     $("roles").innerHTML = STAFF_DEPTS().filter(d => canRole(d.id)).map(d => {
       // [web] 2026-12-19 대표 지적(메뉴 서랍 「처리 대기 없음」인데 부서 카드 10): 카드 숫자도 메뉴 숫자와 같은 계산 — 처리 대기(hubCount, 화면 줄 수) + 청소 · 재실 확인.
@@ -220,14 +221,8 @@
     $("tabs").innerHTML = shown.filter(t => !t.later).map(t => { const h = t.grp && t.grp !== g0 ? `<p class="tgrp">${esc(t.grp)}</p>` : ""; g0 = t.grp || g0; return h + tabBtn(t).replace(`aria-selected="${t.id === st.tab}"`, `aria-selected="${t.id === curTab}"`); }).join("");
     { const sg = document.querySelector(".wgo[data-tab=\"settings\"]"), n = badge("settings"); if (sg) { let e = sg.querySelector(".tbadge"); if (n && !e) { e = document.createElement("span"); e.className = "tbadge"; sg.appendChild(e); } if (e) { e.textContent = n || ""; e.hidden = !n; } } }   // 설정이 메뉴에서 빠져도(311) 가입 승인 대기 숫자는 내 계정 → 설정 단추에
     if ($("laterTabs")) $("laterTabs").innerHTML = shown.filter(t => t.later).map(tabBtn).join("");
-    // [web] 2026-12-21 시험 운영 리허설 R1: PC(1100px 이상) 왼쪽 메뉴 줄에도 [근무 끝](paintRail) — 전에는 [전체 메뉴] 서랍 안에만 있어 누름 2번 · 못 찾음
-    let dutyOn = null; try { dutyOn = !st.locked && st.store && !OPS.isMgr(st.role) && !fieldSimple() ? myDuty() : null; } catch (e) {}
-    paintRail(shown, curTab, badge, myN, dutyOn);
-    // [web] 2026-12-07 인수인계 정리: 근무 중이면 메뉴 맨 위에 [근무 끝] — 어느 화면에서든 메뉴 → 근무 끝 → 인수인계 창(화면 이동 없음). 단순 화면 · 관리는 제외
-    let sd = $("sideDuty");
-    if (!sd && $("sideMe")) { sd = document.createElement("div"); sd.id = "sideDuty"; sd.className = "sideduty"; $("sideMe").parentNode.insertBefore(sd, $("sideMe").nextSibling); }
-    if (sd) { const on = dutyOn;
-      sd.innerHTML = on ? `<button type="button" class="btn" data-duty="end">⏻ 근무 끝 <small>${esc(on.name)} · ${esc(hm(on.start).split(" ")[1])}부터</small></button>` : ""; sd.hidden = !on; }
+    paintRail(shown, curTab, badge, myN);   // 근무 시작 · 근무 끝은 dutyPaint 한 곳(대표 결정 542 — 전에는 시작 = 위 띠, 끝 = 메뉴 줄 · 서랍)
+    dutyPaint();
   }
 
   // 2026-12-19 결정 367 = 가(시안 v7 남색 판) ②-c: PC 왼쪽 메뉴 줄 — 메인 3개(커맨드 센터 · 운영판 · 보관함)는 늘 보이고, 지금 묶음의 다른 메뉴만 그 아래 작게.
@@ -238,7 +233,7 @@
     "보관함": '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg>',
     "설정": '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>'
   };
-  function paintRail(shown, curTab, badge, myN, duty) {
+  function paintRail(shown, curTab, badge, myN) {
     let rl = $("rail");
     const on = !!(shown && shown.length) && !st.locked && !fieldSimple() && !document.body.classList.contains("gated");
     if (!rl) { if (!on) return; rl = document.createElement("nav"); rl.id = "rail"; rl.className = "rail"; rl.setAttribute("aria-label", "메인 메뉴"); document.body.insertBefore(rl, document.body.firstChild); }
@@ -264,8 +259,8 @@
     rl.innerHTML = `<button type="button" class="rlg" data-home="1" aria-label="홈(커맨드 센터)으로"><b>UHC</b><small>OPERATION</small></button>
       ${items}
       <button type="button" class="rit rmenu" aria-label="전체 메뉴(부서 · 정산 · 준비 중)" aria-controls="side">${'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'}<span>전체 메뉴</span></button>
-      ${duty ? `<button type="button" class="rit rduty" data-duty="end" title="누르면 인수인계 창이 열립니다">${'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8M6.5 6.5a7.5 7.5 0 1 0 11 0"/></svg>'}<span>근무 끝<small>${esc(duty.name)} · ${esc(hm(duty.start).split(" ")[1])}부터</small></span></button>` : ""}
       <span class="rsp"></span>
+      <div class="dutycell" id="dutyRail" role="group" aria-label="내 근무"></div>
       <div class="rst" id="railSt" role="status"><i></i><span></span></div>
       <div class="rck"><b id="railT">--:--</b><small id="railD"></small></div>
       <div class="rme"><span class="av" aria-hidden="true">${esc(String(who).slice(0, 1))}</span><span>${esc(who)}${sub2 ? `<small>${esc(sub2)}</small>` : ""}</span></div>`;
@@ -275,12 +270,12 @@
   // [web] 2026-12-21 대표 결정 421 = 가: 「의견 보내기」 = 메뉴 줄이 보이는 PC는 줄 맨 아래(연결 점 위), 그 밖은 「내 계정 ▾」 안(web/feedback.js place). 단추는 하나
   function fbPlace() {
     const F = window.OPS_FEEDBACK; if (!F || typeof F.place !== "function") return;
-    const rl = $("rail"), b = document.body;
-    const on = !!rl && !rl.hidden && b.classList.contains("hasrail") && innerWidth >= 1100 && !(b.classList.contains("railwide") && innerWidth < 1440) && !b.classList.contains("cc-full") && !b.classList.contains("ctltv");
-    F.place(on ? rl : null);
+    const rl = $("rail");
+    F.place(railSeen() ? rl : null);
   }
+  const railSeen = () => { const rl = $("rail"), b = document.body; return !!rl && !rl.hidden && b.classList.contains("hasrail") && innerWidth >= 1100 && !(b.classList.contains("railwide") && innerWidth < 1440) && !b.classList.contains("cc-full") && !b.classList.contains("ctltv"); };
   OPS.fbPlace = fbPlace;
-  addEventListener("resize", () => fbPlace());
+  addEventListener("resize", () => { fbPlace(); dutyPaint(); });
   function railTick() {
     const rl = $("rail"); if (!rl || rl.hidden) return;
     const d = new Date(), t = $("railT"), dd = $("railD"), cd = $("clockD");
@@ -2116,6 +2111,7 @@
     return doc;
   }
   async function importFiles(files, onlyResv) {
+    st.resvBusy = 1; paintResv();   // 머리줄 칩 "읽는 중"(지시 543)
     const say = t => { st.rMsg = t; const m = $("rMsg"); if (m) m.textContent = t; };
     const msgs = [];
     let resv = null; const cleans = [];
@@ -2124,7 +2120,7 @@
       await new Promise(r => setTimeout(r, 30));
       try {
         const r = await OPS.Rooms.readFile(f, askPassword, { styles: salesOk() });
-        if (r.kind === "reservation") resv = r;
+        if (r.kind === "reservation") resv = Object.assign(r, { gotAt: f.lastModified || 0 });
         else if (onlyResv) msgs.push(`${f.name}: 청소표로 보입니다. 여기에는 예약표를 올려 주십시오.`);
         else cleans.push(r);
       } catch (e) { msgs.push(e.message || String(e)); }
@@ -2138,6 +2134,9 @@
       cl.forEach(c => ["main", "annex"].forEach(b => Object.assign(lm[b], (c.master || {})[b] || {})));
       let M = st.master ? JSON.parse(JSON.stringify(st.master)) : null;
       const M0 = M ? JSON.parse(JSON.stringify(M)) : null;   // H3: 저장 때 이것과 다른 칸만 보낸다
+      // 지시 543: 이 파일을 받은 뒤에 자동 읽기가 더 새 예약표를 이미 반영했으면 한 번 묻는다 — 예약표가 그대로면 자동 읽기는 다시 쓰지 않아, 옛 내용이 예약표를 또 고칠 때까지 남는다(서버 gsheet-resv fileStep "nochange")
+      if (resv) { const a = resvSrc(), at = resvAuto(a) ? a.at : 0;
+        if (at && resv.gotAt && resv.gotAt + 60000 < at && !(await warnAsk({ ws: [{ k: "resv_old", ko: `이 파일(${hm(resv.gotAt)})보다 나중에 자동으로 읽은 예약표(${hm(at)})가 있습니다 — 새로 받은 파일이 맞나요? 옛 파일이면 구글 예약표를 다시 고칠 때까지 옛 내용이 보입니다.`, en: `This file was saved at ${hm(resv.gotAt)}. A newer reservation sheet was applied automatically at ${hm(at)}. Uploading brings back the older data until the sheet is edited again.` }], act: "resv_file", go: "올리기", goEn: "upload" }))) { msgs.push(`예약표 ${resv.fileName}: 올리기를 취소했습니다. 바뀐 것은 없습니다.`); resv = null; } }
       if (resv) {   // [web] 2026-12-07 ERR-029 저장하기 전에 오늘 상태가 얼마나 바뀌는지 본다
         const T0 = OPS.ymd(now), cur0 = (st.days[T0] || {}).rooms;
         if (cur0) {
@@ -2220,6 +2219,7 @@
         if (exIn.length) msgs.push(`! 운영 제외로 등록한 ${exIn.map(id => (multiB() ? (M.rooms[id].building || "") + " " : "") + M.rooms[id].no + "호").join(" · ")}에 오늘 투숙이 적혀 있습니다. 화면에는 나오지 않습니다. 다시 운영하는 객실이면 SYSTEM OWNER가 설정의 "운영 제외 객실"에서 해제해 주십시오.`);
       }
     } catch (e) { msgs.push("저장 실패: " + eWhy(e)); }
+    st.resvBusy = 0;
     say(msgs.join(" / ") || "읽은 파일이 없습니다.");
     if (!$("rMsg")) st.dropMsg = { text: st.rMsg, at: Date.now() };
     render();
@@ -2240,9 +2240,15 @@
     const ok = canDrop();
     d.className = "dropzone " + (ok ? "ok" : "no");
     d.innerHTML = ok
-      ? `<div><b>여기에 놓으면 예약표·청소표가 반영됩니다</b><span>.xlsx · 여러 개 가능 · 오늘 기준(내일은 예정)으로 계산 · ${st.store === "db" ? "모든 기기에 바로 공유됩니다" : "지금은 서버에 연결되지 않아 이 기기에만 저장됩니다"}</span></div>`
+      ? dropChip() + `<div><b>화면 어디에 놓아도 예약표·청소표가 반영됩니다</b><span>.xlsx · 여러 개 가능 · 오늘 기준(내일은 예정)으로 계산 · ${st.store === "db" ? "모든 기기에 바로 공유됩니다" : "지금은 서버에 연결되지 않아 이 기기에만 저장됩니다"}</span></div>`
       : `<div><b>예약표는 프론트·관리자만 올릴 수 있습니다</b><span>지금 부서: ${esc(OPS.deptName(st.role))}. 놓아도 반영되지 않습니다.</span></div>`;
     d.hidden = false;
+  }
+  // 지시 543: 끌고 오는 동안 머리줄 예약표 칩 자리가 커진다. 실제 칩을 키우지 않고 그 위에 그림(머리줄이 밀리지 않게) — 놓는 처리는 화면 전체 하나 그대로
+  function dropChip() {
+    const c = $("resvChip"), r = c && !c.hidden ? c.getBoundingClientRect() : null; if (!r || !r.width || r.bottom < 0) return "";
+    const w = Math.min(innerWidth - 16, 252), x = Math.max(8, Math.min(r.left - 6, innerWidth - 8 - w));
+    return `<p class="dzchip" data-noi18n style="left:${Math.round(x)}px;top:${Math.round(Math.max(4, r.top - 6))}px;width:${Math.round(w)}px;min-height:${Math.round(r.height + 12)}px">${RESV_UP_SVG}<b>${rsvEn() ? "Drop here to update now" : "여기에 놓으면 바로 반영"}</b></p>`;
   }
   window.addEventListener("dragenter", e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; dropShow(true); });
   window.addEventListener("dragover", e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = canDrop() ? "copy" : "none"; });
@@ -2252,7 +2258,11 @@
     e.preventDefault(); dragDepth = 0; dropShow(false);   // 브라우저가 파일을 새 창으로 여는 것을 막는다
     if (st.locked) return;
     if (!canDrop()) { st.dropMsg = { text: "예약표는 프론트·관리자 부서에서만 올릴 수 있습니다. 메뉴에서 부서를 바꾼 뒤 다시 놓아 주십시오.", at: Date.now(), err: true }; render(); return; }
-    const files = Array.from(e.dataTransfer.files || []);
+    takeFiles(e.dataTransfer.files);
+  });
+  // 끌어다 놓기 · 머리줄 올리기 단추(지시 543)가 같이 쓰는 한 길
+  function takeFiles(list) {
+    const files = Array.from(list || []);
     const xl = files.filter(f => XL.test(f.name)), other = files.filter(f => !XL.test(f.name));
     if (!xl.length) { st.dropMsg = { text: `엑셀 파일(.xlsx)이 아닙니다: ${other.map(f => f.name).join(", ")}`, at: Date.now(), err: true }; render(); return; }
     if (other.length) st.dropSkip = other.map(f => f.name).join(", ");
@@ -2260,7 +2270,7 @@
     importFiles(xl, !cleanOk()).then(() => {
       if (st.dropSkip) { const t = ` / 엑셀이 아니라 건너뜀: ${st.dropSkip}`; st.dropSkip = ""; if (st.dropMsg) st.dropMsg.text += t; else { st.rMsg += t; const m = $("rMsg"); if (m) m.textContent = st.rMsg; } render(); }
     });
-  });
+  }
   function dropMsgHtml() {
     const m = st.dropMsg; if (!m) return "";
     return `<div class="dropmsg ${m.err ? "err" : ""}" role="status"><span>${m.err ? "" : "파일 반영 결과 · " + esc(hm(m.at).split(" ")[1]) + " · "}${esc(m.text)}</span><button type="button" class="x" id="dropMsgX" aria-label="닫기">×</button></div>`;
@@ -2620,7 +2630,7 @@
     bar.hidden = !on; ch.hidden = !on || ccMode() === "map";
     if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); bar.innerHTML = ""; if (document.body.classList.contains("cc-full")) ccFullOff(); return; }
     const m = ccMode();
-    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${m === "map" && OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""/* 결정 473: 공지는 채팅 탭 + 띠. 채팅이 없는 「현황판 크게」에서만 단추 */}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${heroMay() && (m === "map" || !fpPhone()) ? `<button type="button" class="herob" data-herob="1" aria-pressed="${mem.get("hero", "") === "1"}" title="정면 도면 + 입체 배치(OWNER만 보임 · 이 기기에만)">새 배치</button>` : ""}${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lgOwnerBar()]));
+    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${m === "map" && OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""/* 결정 473: 공지는 채팅 탭 + 띠. 채팅이 없는 「현황판 크게」에서만 단추 */}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${heroMay() && (m === "map" || !fpPhone()) ? `<button type="button" class="herob" data-herob="1" aria-pressed="${mem.get("hero", "") === "1"}" title="정면 도면 + 입체 배치(OWNER만 보임 · 이 기기에만)">새 배치</button>` : ""}${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : hvBar(), noteBar(), lgOwnerBar()]));
     if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
     try { document.dispatchEvent(new Event("ops:cctabs")); } catch (e) {}
     requestAnimationFrame(ccFit);   // 결정 367: 채팅 탭(오늘 업무 · 알림) 숫자 · 내용 다시
@@ -3398,24 +3408,89 @@
   const resvGuestMiss = () => !!(st.resvSync && st.resvSync.last_code === "guest");
   // 멈춘 채로 오늘 · 어제 객실 상태가 모두 없음 = 서버가 견줄 것이 없어 예약표를 고쳐도 저절로 풀리지 않음(gsheet-resv compute held와 같은 조건)
   const resvNoBase = () => { const has = d => Object.keys(((st.days || {})[d] || {}).rooms || {}).length > 0; return !!st.daysGot && !has(OPS.ymd(Date.now())) && !has(OPS.ymd(Date.now() - 864e5)); };
+  // 예약표 상태 판정 한 곳(원칙 4) — 아래 경고 줄(resvLine) · 머리줄 칩(paintResv)이 같이 쓴다
+  //   none 연동 전 · chk 이 기기가 새로 읽지 못해 알 수 없음(2026-12-27: 방금 읽은 값이 아니면 "멈춤"이라고 하지 않는다) · hold 큰 변화 대기 · ok · stop 정말 멈춤
+  function resvNow() {
+    const r = st.resvSync, at = r && r.last_ok_at ? Date.parse(r.last_ok_at) : 0;
+    if (!r && OPS.SB && st.syncBad) return { k: "chk", at: 0 };
+    if (!r || (!at && !r.hold_at && !r.fail_streak)) return { k: "none", at: 0 };
+    if (r.hold_at) return { k: "hold", at };
+    if (at && Date.now() - at <= RESV_STALE && (r.fail_streak || 0) < 3) return { k: "ok", at };
+    return { k: syncFresh() ? "stop" : "chk", at };
+  }
+  // 지금 객실 상태를 만든 예약표(자동 = 서버가 적는 "구글 연동", 아니면 올린 파일 이름)
+  const resvSrc = () => { const d = (st.days || {})[OPS.ymd(Date.now())]; return (d && d.src && d.src.reservation) || (st.master && st.master.src && st.master.src.reservation) || null; };
+  const resvAuto = s => !!s && s.file === "구글 연동";
+  // ---------- 머리줄 예약표 칩(2026-12-27 대표 지시 543: 최근 연동 시간을 버전 옆에 · 우측에 올리기 모양 · 끌어다 놓기) ----------
+  const RESV_UP_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19h14"/></svg>`;
+  const rsvEn = () => mem.get("lang", "ko") === "en";
+  const rsvAgo = (at, en) => { const m = Math.max(0, Math.floor((Date.now() - at) / 60000)), h = Math.floor(m / 60), d = Math.floor(h / 24);
+    return m < 1 ? (en ? "just now" : "방금") : m < 60 ? (en ? m + "m ago" : m + "분 전") : h < 48 ? (en ? h + "h ago" : h + "시간 전") : en ? d + "d ago" : d + "일 전"; };
+  // 칩에 보일 값: 올린 파일이 자동 읽기보다 나중이면 파일 시각. 정상 줄이라도 이 기기가 두 번 이어 못 읽었으면 분 숫자를 믿을 수 없어 "확인 중"
+  function resvView() {
+    const n = resvNow(), s = resvSrc(), f = s && !resvAuto(s) && s.at ? s.at : 0;
+    if (st.resvBusy) return { k: "busy", at: n.at };
+    if (f && f > n.at && (n.k === "none" || Date.now() - f <= RESV_STALE)) return { k: "file", at: f };
+    if (n.k === "none") return s && s.at ? { k: "ok", at: s.at } : { k: "none", at: 0 };
+    return n.k === "ok" && (st.syncBad || 0) >= 2 && !syncFresh() ? { k: "chk", at: n.at } : n;
+  }
+  function resvWord(v, en) {   // [글자, 좁은 휴대폰에서 빼도 되는 뒷글자]
+    const ago = v.at ? rsvAgo(v.at, en) : "";
+    return v.k === "busy" ? [en ? "reading…" : "읽는 중…", ""] : v.k === "file" ? [ago, en ? " (file)" : "(파일)"] : v.k === "hold" ? [en ? "check" : "확인 필요", ""] : v.k === "chk" ? [en ? "checking" : "확인 중", ""]
+      : v.k === "stop" ? [en ? "stopped" : "멈춤", ago ? " · " + ago : ""] : v.k === "ok" ? (/ ago$/.test(ago) ? [ago.slice(0, -4), " ago"] : [ago, ""]) : [en ? "none" : "기록 없음", ""];
+  }
+  const resvTip = (v, en) => (v.at ? (en ? `Last update ${hm(v.at)}` : `마지막 반영 ${hm(v.at)}`) + " · " : "") + (en ? "Read automatically 24 hours a day · edits usually show in 15 min, up to about 25" : `24시간 자동으로 읽음 · 예약표를 고치면 ${RESV_WAIT}`);
+  function paintResv() {
+    if (OPS.SB && !st.locked && (!st.sync || Date.now() - st.sync.at > 60000)) loadSync();
+    const c = $("resvChip"), en = rsvEn(), v = resvView(), w = resvWord(v, en);
+    const fs = document.querySelector(".fsresv"); if (fs) { fs.textContent = resvFsText(); fs.dataset.k = v.k; }
+    if (!c) return;
+    const b = $("resvBtn"), u = $("resvUp"), html = `<i aria-hidden="true"></i><span class="rsk">${en ? `<span class="rsl">Bookings</span><span class="rss">Sheet</span>` : "예약표"}</span> <b class="rst">${esc(w[0])}${w[1] ? `<span class="rsx">${esc(w[1])}</span>` : ""}</b>`, tip = resvTip(v, en);
+    c.hidden = false; if (c.dataset.k !== v.k) c.dataset.k = v.k;
+    if (c.dataset.h !== html) { c.dataset.h = html; b.innerHTML = html; }
+    if (b.title !== tip) { b.title = tip; b.setAttribute("aria-label", `${en ? "Bookings" : "예약표"} ${w.join("")} · ${tip}`); }
+    u.hidden = !canDrop(); if (!u.firstChild) u.innerHTML = RESV_UP_SVG; u.title = en ? "Upload the reservation sheet (.xlsx)" : "예약표 올리기(.xlsx)"; u.setAttribute("aria-label", u.title);
+  }
+  const resvFsText = () => { const en = rsvEn(); return `${en ? "Bookings" : "예약표"} ${resvWord(resvView(), en).join("")}`; };   // 단순 화면(룸메이드 · 시설) 맨 위 구석 글자
+  // 칩을 누르면: 정확한 시각 · 언제 반영되나 · 더 빨리 넣는 법
+  function resvDlg() {
+    const en = rsvEn(), v = resvView(), w = resvWord(v, en), s = resvSrc(), up = canDrop(), ys = +resvYear().src || 0, L = [];
+    L.push(en ? "Read automatically 24 hours a day. Edits usually show in OPS in 15 minutes, up to about 25." : `24시간 자동으로 읽습니다. 예약표를 고치면 ${RESV_WAIT} 뒤 OPS에 나옵니다.`);
+    if (s && s.at && !resvAuto(s) && OPS.SB) L.push(en ? `Rooms now follow the uploaded file: ${s.file} (${hm(s.at)}). They switch back when the Google sheet is edited again.` : `지금 객실 상태는 올린 파일 기준입니다: ${s.file} (${hm(s.at)}). 구글 예약표를 다시 고치면 자동 값으로 바뀝니다.`);
+    if (ys && ys < +OPS.ymd(Date.now()).slice(0, 4)) L.push(en ? `Based on the ${ys} sheet.` : `${ys}년 예약표 기준입니다(${ys + 1}년 예약표가 채워지면 자동으로 바뀜).`);
+    if (v.k === "chk") L.push(en ? "This device could not read the latest time. It keeps trying." : "이 기기가 최근 시각을 읽지 못해 다시 확인하는 중입니다. 연동이 멈춘 것은 아닐 수 있습니다.");
+    st.openId = null;
+    $("dlgBody").innerHTML = `<div class="rsvd" data-noi18n><h3>${en ? "Reservation sheet" : "예약표 마지막 반영"}</h3>
+      <p class="rsvt" data-k="${v.k}"><b>${esc(w.join(""))}</b>${v.at ? `<span>${esc(hm(v.at))}</span>` : ""}</p>${L.map(t => `<p class="sub">${esc(t)}</p>`).join("")}
+      ${up ? `<h4>${en ? "Need it sooner?" : "바로 넣으려면"}</h4><ol class="rsvs"><li>${en ? "Google sheet: File → Download → Microsoft Excel (.xlsx)" : "구글 예약표에서 파일 → 다운로드 → Microsoft Excel(.xlsx)"}</li><li>${en ? "Drop the file on this page, or choose it here" : "받은 파일을 화면에 끌어다 놓거나 여기서 고르기"}</li></ol>` : ""}
+      <div class="rva"><button type="button" class="btn" data-resvx>${en ? "Close" : "닫기"}</button>${up ? `<button type="button" class="btn main" data-resvpick>${en ? "Upload the sheet" : "예약표 올리기"}</button>` : ""}</div></div>`;
+    if (!$("dlg").open) $("dlg").showModal();
+  }
+  document.addEventListener("click", e => { const t = e.target.closest ? e.target : null; if (!t) return;
+    if (t.closest("#resvUp, [data-resvpick]")) { if (canDrop() && !st.locked) $("resvFile").click(); }
+    else if (t.closest("#resvBtn")) resvDlg();
+    else if (t.closest("[data-resvx]")) $("dlg").close(); });
+  document.addEventListener("change", e => { if (e.target.id !== "resvFile" || !e.target.files.length) return; const fs = Array.from(e.target.files); e.target.value = ""; if ($("dlg").open) $("dlg").close(); takeFiles(fs); });
+  setInterval(() => { if (!document.hidden) paintResv(); }, 15000);   // 분 숫자
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) paintResv(); });   // 숨었다 돌아온 순간 옛 분 숫자가 남지 않게
   function resvLine() {
     if (OPS.SB && (!st.sync || Date.now() - st.sync.at > 60000)) loadSync();
-    const r = st.resvSync;
-    if (!r && OPS.SB && st.syncBad) return st.syncBad < 2 ? "" : `<p class="stale resvchk" role="status">${syncCheck("예약표")}</p>`;   // 처음부터 못 읽음 — "n시간 전 예약표" 예전 경고로 넘어가지 않게
-    if (!r || (!r.last_ok_at && !r.hold_at && !r.fail_streak)) return null;   // 연동 전 — 예전 경고
-    if (r.hold_at) {
+    const r = st.resvSync, now = resvNow();
+    if (!r && now.k === "chk") return st.syncBad < 2 ? "" : `<p class="stale resvchk" role="status">${syncCheck("예약표")}</p>`;   // 처음부터 못 읽음 — "n시간 전 예약표" 예전 경고로 넘어가지 않게
+    if (now.k === "none") return null;   // 연동 전 — 예전 경고
+    if (now.k === "hold") {
       const d = r.hold_diff || {}, b = d.before || {}, a = d.after || {}, ar = (k, t) => b[k] !== a[k] ? `${t} ${+b[k] || 0}→${+a[k] || 0}` : "";
       const nums = [ar("stay", "재실"), ar("out", "퇴실"), ar("inn", "입실"), d.lost ? `진행 중인 방 ${+d.lost}실이 빠짐` : ""].filter(Boolean).join(" · ");
       return canDrop()
         ? `<div class="stale resvhold" role="alert">⚠️ <b>예약표가 크게 바뀌어 자동 반영을 멈췄습니다</b>${nums ? ` · ${resvNoBase() ? "멈춘 때 숫자: " : ""}${esc(nums)}` : ""}<br>예약표가 맞으면 → <button type="button" class="btn sm" data-resvok>확인하고 반영</button> · ${resvNoBase() ? `틀렸으면 예약표를 고치고 ${RESV_LATE} 뒤에 누르세요(저절로 풀리지 않습니다 · 바로 누르면 고치기 전 내용이 들어갑니다)` : `틀렸으면 예약표를 고치면 ${RESV_IN} 다시 읽습니다`}</div>`
         : `<p class="stale" role="status">예약표가 크게 바뀌어 프론트가 확인하는 중입니다 — 확인 전까지는 지금 객실 상태 그대로</p>`;
     }
-    const ok = r.last_ok_at ? Date.parse(r.last_ok_at) : 0;
-    if (ok && Date.now() - ok <= RESV_STALE && (r.fail_streak || 0) < 3) {
+    const ok = now.at;
+    if (now.k === "ok") {
       const yw = resvYear().warn;   // 해 넘김(2026-12-23): 반영은 되고 있지만 확인할 것(새해 예약표를 못 읽음 · 덜 채워짐 · 두 예약표가 다름)
       return canDrop() && Array.isArray(yw) && yw.length ? `<p class="stale resvyr" role="alert">⚠️ <b>예약표 확인</b> · ${yw.map(x => esc(String(x).slice(0, 160))).join("<br>")} — 예약표를 고치면 ${RESV_IN} 다시 읽습니다</p>` : "";
     }
-    if (!syncFresh()) return `<p class="stale resvchk" role="status">${syncCheck("예약표")}</p>`;   // 2026-12-27: 방금 읽은 값이 아니면 "멈춤"이라고 하지 않는다
+    if (now.k === "chk") return `<p class="stale resvchk" role="status">${syncCheck("예약표")}</p>`;
     const why = r.fail_streak && r.last_msg ? esc(String(r.last_msg).slice(0, 140)) : "자동 반영 소식이 없습니다(예약표 스크립트 확인)";
     return `<p class="stale" role="alert">⚠️ <b>예약표 자동 반영 멈춤</b> · 마지막 성공 ${ok ? esc(hm(ok)) : "없음"} · ${why} — 예약표를 직접 보고 계속 쓰셔도 됩니다. 오래 걸리면 예약표를 올려서 이어 가세요${canDrop() ? ` <button type="button" class="btn sm" data-resvgo="1">예약표 올리기 ▶</button>` : ""}</p>`;
   }
@@ -3437,14 +3512,7 @@
     const miss = resvGuestMiss() && (!rl || st.resvSync.hold_at || rl.includes("resvyr")) ? `<p class="sub resvguest" role="status">손님 이름 · 연락처를 넣지 못함 — 다음 자동 읽기에서 다시 넣습니다</p>` : "";   // "자동 반영 멈춤" 줄이 이미 까닭을 말할 때만 숨김(큰 변화 대기 · 해 넘김 알림과는 함께)
     return (rl ? `<div class="resvtop">${rl}</div>` : "") + miss;
   }
-  // [web] 2026-12-14 대표 결정 239(조건 2): 판 위에 "예약표 마지막 반영 n분 전" 늘 표시(정상일 때). 멈춤 · 대기는 위 경고가 대신.
-  //   [지금 반영]은 두지 않음 — 예약표 연동은 회사 계정 스크립트가 보내는 방식(push)이라 OPS 서버가 지금 읽게 할 길이 없다(Ops에 제안만).
-  function resvAgeLine() {
-    const r = st.resvSync, ys = +resvYear().src || 0, yn = ys && ys < +OPS.ymd(Date.now()).slice(0, 4) ? ` · ${ys}년 예약표 기준(${ys + 1}년 예약표가 채워지면 자동으로 바뀜)` : "";
-    if (!r || !r.last_ok_at || r.hold_at || resvLine() !== "") return "";
-    const ok = Date.parse(r.last_ok_at), m = Math.max(0, Math.floor((Date.now() - ok) / 60000));
-    return `<p class="sub resvage" role="status">예약표는 24시간 자동으로 읽습니다 · 마지막 반영 <b>${m < 1 ? "방금" : m + "분 전"}</b>(${esc(hm(ok))})${yn} · 예약표를 고치면 ${RESV_WAIT}</p>`;
-  }
+  // 2026-12-14 결정 239(조건 2)의 판 위 "예약표 마지막 반영 n분 전" 줄은 머리줄 칩으로 옮김(2026-12-27 지시 543 — 한 화면에 같은 것 하나, 결정 520)
   function staleLine() {
     const rl = resvLine(); if (rl !== null) return rl && canDrop() && OPS.SB ? "" : rl;
     const M = st.master, at = M && M.src && M.src.reservation && M.src.reservation.at;
@@ -3454,12 +3522,12 @@
   }
   // 객실 목록은 그대로 두고, 그날 상태(퇴실·입실·연박)만 예약표·청소표로 덧입힌다
   // [web] 현황판: 경고(어제 예약표·저장 실패·보기 전용·이 기기 전용·상태 없음)만 밖에 두고, 평상시 상태 줄은 "상태·표시 설명" 안으로
-  // 배치도 보기: 경고(어제 예약표 · 예약표 멈춤 · 상태 없음)만 밖에, 평상시 반영 시각 · 연결은 배치도 상태등 줄(fpLamp) 하나로
+  // 배치도 보기: 경고(어제 예약표 · 예약표 멈춤 · 상태 없음)만 밖에, 평상시 연결은 배치도 상태등 줄(fpLamp), 반영 시각은 머리줄 칩 하나로
   function fpWarn() { const d = dayDoc(st.rdate); return staleLine() + (!(d && (d.rooms || d.cleanSheet)) ? dayNote(true) : ""); }
   function boardStatus() {
     const d = dayDoc(st.rdate), db = Store.backend && st.store === "db";
     const warn = st.saveErr || st.readOnly || !db;
-    return staleLine() + resvAgeLine() + (!(d && (d.rooms || d.cleanSheet)) ? dayNote(true) : "") + (warn ? liveLine() : "");
+    return staleLine() + (!(d && (d.rooms || d.cleanSheet)) ? dayNote(true) : "") + (warn ? liveLine() : "");
   }
   function dayNote(noStale) {
     const d = dayDoc(st.rdate);
@@ -3694,7 +3762,7 @@
     finally { st.syncBusy = false; }
     // 바뀐 것이 없으면 다시 그리지 않음(0041 전 · 서버 없음). 「청소 · 재실」은 분 숫자 때문에 그리고, 그 밖에는 경고 줄이 달라질 때만 — 분 숫자는 그 줄만 바꿈
     if (JSON.stringify([st.sync.row || null, st.resvSync || null]) !== before || (st.sync.row && st.tab === "svc") || (st.syncShown !== undefined && (resvLine() || "") !== st.syncShown)) syncPaint();
-    else { const v = $("view"), el = v && v.querySelector(".resvage"), a = el && resvAgeLine(); if (a) el.outerHTML = a; const lp = v && v.querySelector(".fplamp"); if (lp) lp.outerHTML = fpLamp(); }
+    paintResv();
   }
   // 화면이 보이는 동안 1분마다(못 읽었으면 15초마다) — 잠들었다 깨어나도 이어진다. 한 번이라도 읽기 시작한 뒤에만(로그인 전 · 서버 없는 판은 부르지 않음)
   function syncTick(now) { if (!st.syncOn || !OPS.SB || document.hidden || st.locked) return; const age = Date.now() - ((st.sync && st.sync.at) || 0); if (now ? st.syncBad || age > 3000 : age >= (st.syncBad ? 14000 : 59000)) loadSync(); }
@@ -5554,9 +5622,8 @@
     const pf = st.addPrefill || {};
     const blds = M.buildings || [];
     const active = st.manual.filter(m => OPS.Stays.dayN(m.start) + (m.nights | 0) >= OPS.Stays.dayN(today)).sort((a, b) => a.start.localeCompare(b.start) || String(a.no).localeCompare(String(b.no)));
-    const lastSrc = (() => { const k = Object.keys(st.days).filter(x => st.days[x] && st.days[x].src && st.days[x].src.reservation).sort().pop(); return k ? st.days[k].src.reservation : null; })();
     return `<div class="cols"><section class="card" id="resvUpCard"><h2>예약표 반영</h2>
-        <p class="sub hint">예약표(.xlsx)를 올리면 오늘 기준으로 투숙 중인 객실이 입실일과 관계없이 전부 반영됩니다(장기 투숙 포함). 내일은 예정 상태로 함께 계산됩니다. 이름·연락처·예약번호는 저장하지 않습니다.${lastSrc ? ` 마지막 반영: ${esc(hm(lastSrc.at))} ${esc(lastSrc.file)}` : ""}</p>
+        <p class="sub hint">예약표(.xlsx)를 올리면 오늘 기준으로 투숙 중인 객실이 입실일과 관계없이 전부 반영됩니다(장기 투숙 포함). 내일은 예정 상태로 함께 계산됩니다. 이름·연락처·예약번호는 저장하지 않습니다.</p>
         <label class="btn main" style="display:inline-flex;align-items:center;cursor:pointer">예약표 · 청소표 올리기<input type="file" id="rFile" accept=".xlsx,.xlsm" multiple hidden></label> <span class="sub" style="margin:0 0 0 6px">또는 화면 아무 곳에 파일을 끌어다 놓기</span>
         <div class="msg" id="rMsg" aria-live="polite">${esc(st.rMsg)}</div></section>
       <section class="card"><h2>예약 추가</h2>
@@ -6334,7 +6401,7 @@
     const off = st.locked || fieldSimple() || fmBandOn(); let P = off ? [] : openProg(); const inProg = new Set(P.map(x => x.k));
     const noP = ccHome() && st.tab !== "center";   // 2026-12-23 결정 473 = 가: 진행 막대(퇴실 · 입실 · 재실)는 커맨드 센터 한 곳. 다른 화면에는 기한 지난 것만 칩으로(아래 — 숨지 않게). 채팅 서버 전(커맨드 센터 없음)은 예전 그대로
     // [web] 2026-12-19 결정 366 = 가: 커맨드 센터에서는 미마감 · 진행 막대 · 근무 시작/인수인계 받기를 한 줄(ccline)로 — 같은 단추 · 숫자 · 누르면 가는 곳 그대로, 자리만
-    const ccL = !st.locked && ccLineOn(), ex = ccL ? [dutyBar(), hvBar()].filter(Boolean).join("") : "";
+    const ccL = !st.locked && ccLineOn(), ex = ccL ? hvBar() : "";   // 근무 시작은 근무 칸(dutyPaint) 한 곳 — 띠에는 인수인계 받기만(542)
     // 진행 막대로 옮긴 것: 퇴실 처리(pre)는 띠에서 뺀다. 입실 준비(o-arrnot)는 긴급(빨강)일 때만 띠에 남긴다
     const L = off ? [] : chatPins().concat(openItems().filter(x => !(inProg.has(x.k) && (noP ? !x.urg : x.k === "pre" || !x.urg))));
     const NP = P.find(x => x.note); if (NP && NP.late) L.push(noteLate(NP));
@@ -7293,15 +7360,13 @@
     const n = {}; fpRoomsOn(M, b, f).forEach(r => { const k = C.stOf(OPS.Rooms.roomId(b, r.no)).k; n[k] = (n[k] || 0) + 1; });
     return FP_KEYS.concat("ooo").filter(k => n[k]).map(k => `<span class="s-${k}" style="flex:${n[k]}"></span>`).join("");
   }
-  // 살아 있는 상태등 줄(시안 v3.1): "● 예약표 반영 n분 전 · 연동 정상" — 값은 기존 반영 시각(예약표 연동 last_ok_at → 없으면 올린 예약표 시각) · 연결 상태 그대로
+  // 살아 있는 상태등 줄(시안 v3.1): "● 연동 정상" — 연결 상태만. 예약표 반영 시각은 머리줄 칩(지시 543)
   const fpSeen = new Map(); let fpSeenDate = "";   // 방금 상태가 바뀐 방 = 테두리가 3번 은은히 깜빡(같은 날짜를 보는 동안만)
   function fpLamp() {
-    const r = st.resvSync, d = dayDoc(st.rdate), at = r && r.last_ok_at ? Date.parse(r.last_ok_at) : d && d.src && d.src.reservation && d.src.reservation.at;
-    const m = at ? Math.max(0, Math.floor((Date.now() - at) / 60000)) : null;
+    const r = st.resvSync;
     const db = Store.backend && st.store === "db", hold = !!(r && r.hold_at);
     const [k, link] = hold ? ["bad", "예약표 반영 멈춤 — 확인 필요"] : st.saveErr ? ["bad", "저장 실패 — 다시 연결"] : !db ? ["warn", "이 기기에만 저장"] : st.readOnly ? ["warn", "보기 전용"] : ["ok", "연동 정상"];
-    const age = m == null ? "예약표 반영 기록 없음" : "예약표 반영 " + (m < 1 ? "방금" : m < 120 ? m + "분 전" : Math.floor(m / 60) + "시간 전");
-    return `<p class="fplamp ${k}" role="status"><i aria-hidden="true"></i>${esc(age)} · ${esc(link)}</p>`;
+    return `<p class="fplamp ${k}" role="status"><i aria-hidden="true"></i>${esc(link)}</p>`;
   }
   // 휴대폰: 방을 누르면 아래에서 올라오는 카드(시안 v3.1 아이폰 쪽) — 호수 · 상태 · 성함(판 성함 규칙 그대로) · 타입 · 꼬리표 + [객실 창 열기]
   let fpBack = null;
@@ -8799,6 +8864,10 @@
     if ((+mem.get(k, "") || 0) >= S0 || dutyHidden(S0) || dutyDoneThisShift()) return;
     mem.set(k, String(Date.now()));
     // 2026-11-29 사용자 요청: 이름을 고르지 않고 로그인한 이름 그대로 "근무 시작합니다" 한 화면. 이름을 모를 때(시험 모드 등)만 고르기
+    dutyAskOpen();
+  }
+  function dutyAskOpen() {   // 근무 시작 창(로그인 직후 저절로 · 근무 칸에서 이름이나 동을 골라야 할 때)
+    if ($("dlg").open) return;
     const me = dutyMe();
     $("dlgBody").innerHTML = me && me.name ? `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>근무 시작</h3>
       <div class="dstart"><span class="dc dc-${esc(st.role)}">${icon(st.role, 18)}${esc(OPS.deptName(st.role))}</span><p><b data-noi18n>${esc(me.name)}</b>님,<br>근무를 시작합니다.</p><span class="dtime">${esc(hm(Date.now()).split(" ")[1])}</span></div>
@@ -8823,23 +8892,36 @@
   document.addEventListener("toggle", e => { if (e.target && e.target.classList && e.target.classList.contains("hubmore")) st.hubMore = e.target.open; }, true);   // [더 거르기]를 연 채로 두면 다시 그려도 열려 있다(이 화면을 쓰는 동안)
   function barSum(L) { const a = L.filter(Boolean); return st.tab === "work" && a.length > 1 ? `<div class="barsum">${a.join("")}</div>` : a.join(""); }
   function dutyHidden(S0) { return (+mem.get("dutyHide", "") || 0) >= S0; }   // 근무 시작 알림을 이 근무에서 닫았는가(닫은 시각 ≥ 이번 근무 시작 · 예전 값 = 근무 시작 시각도 맞음)
-  function dutyBar() {
-    if (st.locked || OPS.isMgr(st.role) || st.tab === "shift" || !st.store) return "";
-    if (myDuty()) return "";
-    const must = bScoped() && !workB();   // 근무 건물이 있는 직원은 건물을 고를 때까지 닫지 못한다
-    if (!must && dutyHidden(shiftStart())) return "";
-    if (!dutyReady()) return "";   // B3: 근무 기록을 받기 전에는 "근무 시작 전입니다 [근무 시작]"을 그리지 않는다
-    const me = dutyMe();
-    return `<div class="dutybar"><span>근무 시작 전입니다${me ? ` (${esc(me.name)})` : ""}.${must ? " 근무 건물을 고르면 그 건물 화면만 보입니다." : ""}</span>${me ? dutyStartBtns("sm") : `<button type="button" class="btn sm main" data-tab="shift">근무 시작(이름 고르기)</button>`}${must ? "" : `<button type="button" class="lnk" data-duty="hide">닫기</button>`}</div>`;
+  // [web] 2026-12-27 대표 결정 542(원문 "542 가 의견 위 한 곳"): 근무 시작 · 근무 끝 = 근무 칸 한 곳. 늘 보임.
+  //   왼쪽 메뉴 줄이 보이는 PC = 「의견」 바로 위(#dutyRail) · 그 밖(휴대폰 · 접힌 폭 · F1 전체 화면) = 화면 위 한 줄(#dutyRow). 둘 가운데 하나만 그린다.
+  //   근무 전 = [근무 시작] / 근무 중 = 초록 점 · 시작 시각 · [근무 끝] / 시작 10시간 뒤 = 노랑 "근무 끝을 눌렀나요?"(14시간 자동 끝은 그대로 · 표시만, 기록은 고치지 않음)
+  //   관리 부서 화면은 예전처럼 없음(근무 인원에 세지 않음) · 단순 화면(룸메이드 · 시설)은 그 화면 자기 단추 그대로
+  const DUTY_LATE = 10 * 3600000;
+  function dutyCell() {
+    if (st.locked || OPS.isMgr(st.role) || !st.store || fieldSimple() || document.body.classList.contains("gated")) return null;
+    const at = t => esc(hm(t).split(" ")[1]), box = (ds, txt, sub, btn) => ({ ds, h: `<span class="dcst"><i aria-hidden="true"></i><span><b>${txt}</b>${sub ? `<small>${sub}</small>` : ""}</span></span>${btn || ""}` });
+    const on = myDuty(); if (on) { const late = Date.now() - on.start >= DUTY_LATE;
+      return box(late ? "late" : "on", late ? "근무 끝을 눌렀나요?" : "근무 중", `<span data-noi18n>${at(on.start)}</span>부터${OPS.Auth && OPS.Auth.kind === "personal" ? "" : ` <span data-noi18n>· ${esc(on.name)}</span>`}`, `<button type="button" class="btn${late ? " main" : ""}" data-duty="end" title="누르면 인수인계 창이 열립니다">근무 끝</button>`); }
+    if (!dutyReady()) return box("wait", "근무 기록 확인 중", "");   // B3: 근무 중인지 모를 때는 [근무 시작]을 그리지 않는다
+    if (bNeedPick() && st.tab !== "settings" && st.tab !== "shift") return box("off", "근무 전", "동을 골라 주세요");   // 화면 가운데 동 고르기(bGateView)가 근무 시작이라 단추를 두 번 두지 않는다
+    const me = dutyMe(), ab = hkAutoB(), pick = !me || (!ab && multiB() && !allB() && !homeB());   // 이름 · 동을 골라야 하면 근무 시작 창으로
+    return box("off", "근무 전", "", `<button type="button" class="btn main" ${pick ? `data-duty="ask"` : `data-duty="start"${ab || homeB() ? ` data-dutyb="${esc(ab || homeB())}"` : ""}`}>근무 시작</button>`);
   }
+  function dutyPaint() {
+    let row = $("dutyRow"); const m = $("ccWrap") && $("ccWrap").parentNode;
+    if (!row && m) { row = document.createElement("div"); row.id = "dutyRow"; row.className = "dutycell"; row.setAttribute("role", "group"); row.setAttribute("aria-label", "내 근무"); m.insertBefore(row, m.firstChild); }
+    const c = dutyCell(), inRail = railSeen();
+    [[$("dutyRail"), inRail], [row, !inRail]].forEach(([e, use]) => { if (!e) return; const x = use && c; e.hidden = !x; const h = x ? c.h : "", k = x ? c.ds + h : ""; if (e._k !== k) { e._k = k; e.dataset.ds = x ? c.ds : ""; e.innerHTML = h; } });
+  }
+  setInterval(() => { if (!document.hidden) dutyPaint(); }, 60000);   // 10시간 · 14시간이 지나는 때(다른 그리기가 없어도)
   document.addEventListener("click", async e => {
     const b = e.target.closest("[data-duty]"); const be = e.target.closest("[data-dutyend]");
     if (be) { const sp = onDuty().find(x => x.key === be.dataset.dutyend); if (sp && confirm(`${sp.name} 근무를 끝낼까요?`)) await dutyMark("end", { personal: sp.key.startsWith("u:"), uid: sp.uid, name: sp.name, dept: sp.dept }); render(); return; }
     if (!b) return;
     const a = b.dataset.duty;
-    if (a === "hide") { mem.set("dutyHide", String(Date.now())); render(); return; }   // B2와 같이 닫은 시각으로(설정을 받아 근무 시작 시각이 바뀌어도 이 근무 안이면 닫힌 그대로)
+    if (a === "ask") { dutyAskOpen(); return; }
     if (a === "start") {
-      const sel = $("dutyName");
+      const sel = (b.closest("#dlg, #view") || document).querySelector("#dutyName");   // 근무 시작 창과 인수인계 기록 화면에 이름 칸이 함께 있을 때 누른 쪽 것을 읽음
       if (sel) { let v = sel.value; if (v === "__new") v = (prompt("이름") || "").trim().slice(0, 20); if (!v) { flash("이름을 골라 주십시오."); return; } mem.set("dutyMe:" + st.role, v); }
       const bb = b.dataset.dutyb || "";
       const started = await dutyMark("start", null, bb); if (started && bb) setWorkB(bb);
@@ -11079,7 +11161,7 @@
     const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
     const cc = !fsOn && st.tab === "center" && chatOn();
     ccPaint(cc, bGate);
-    if (!(cc && !bGate && heroOn() && heroTry($("view")))) $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + (st.tab === "svc" && !bGate ? asgEntry() : "") + back + (bGate ? bGateView() : (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([dutyBar(), hvBar(), noteBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    if (!(cc && !bGate && heroOn() && heroTry($("view")))) $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + (st.tab === "svc" && !bGate ? asgEntry() : "") + back + (bGate ? bGateView() : (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([hvBar(), noteBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     try { st.syncShown = resvLine() || ""; } catch (e) {}   // 지금 보이는 예약표 경고 줄 — 1분마다 읽은 뒤 달라졌을 때만 다시 그린다(loadSync)
     fitBar(fsOn ? $("view").querySelector(".fsbar") : null);
     ctFit();
@@ -11546,7 +11628,7 @@
     relGet().then(j => { const add = relLines(j, mem.get("lang", "ko") === "en"); if (!add) return; toast(verLine() + add, "ok"); const t = $("opsToast"); if (t) t.classList.add("verlog"); });
   } });
   // 단순 화면(머리줄 없음): 맨 위 오른쪽 구석에 글자로만 보이고(누르는 것이 아님 — 360px 영어 화면 머리줄에는 44px 단추 자리가 없다), 누르는 곳은 맨 아래 "버전 v2.07"(44px)
-  function fsVer() { return `<span class="fsverl" data-noi18n>${esc(OPS.VERSION)}</span>`; }
+  function fsVer() { return `<span class="fsverl" data-noi18n><span class="fsresv" data-k="${resvView().k}">${esc(resvFsText())}</span> · ${esc(OPS.VERSION)}</span>`; }
   function fsVerBtn(en) { return `<p class="fsout fsvp"><button type="button" class="lnk fsver" data-ver="1" data-noi18n>${en ? "Version " : "버전 "}${esc(OPS.VERSION)}</button></p>`; }
   const fitMark = () => { const mk = document.querySelector(".top>.mark"), wm = mk && mk.querySelector(".wm"); if (wm) mk.classList.toggle("nofit", wm.scrollWidth > mk.clientWidth + 1); };
   try { new ResizeObserver(fitMark).observe(document.querySelector(".top>.mark")); } catch (e) {}

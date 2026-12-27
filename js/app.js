@@ -7371,7 +7371,7 @@
     const nm = fpName(bsName(id, S.bs)), flag = hot ? "긴급" : need ? "미확인" : S.ooo ? "판매 중지" : nsOf(id) ? "비판매" : "", oooT = S.k === "ooo" || S.ooo ? `<span class="fpstg">${S.ooo && C.hkStg && C.hkStg(id) ? esc(C.hkStg(id)) + " · " : ""}판매 중지</span>` : "";
     const prevK = fpSeen.get(id); fpSeen.set(id, S.k);
     const cls = ["fpc", "s-" + S.k, prevK && prevK !== S.k && fpSeenDate === st.rdate ? "chg" : "", st.fpK && st.fpK !== S.k ? "dim" : "", S.ooo ? "ooot" : "", hot ? "hot" : "", need ? "need" : "", C.meHK && isMine(id, C.meHK) ? "mine" : "", C.q && no.startsWith(C.q) ? "hit" : ""].filter(Boolean).join(" ");
-    const stg = C.hkStg ? C.hkStg(id) : "";
+    let stg = C.hkStg ? C.hkStg(id) : ""; if (C.quiet && ({ out: "퇴실 완료", ing: "청소 중", rdy: "입실 가능" })[S.k] === stg) stg = "";   // 「현황판 크게」: 상태와 같은 뜻인 청소 단계는 겹쳐 적지 않음(한 칸 한 이름 — 「정비 전」만). 인스펙 대기 · VIP 인스펙 · 손님 아직 있음처럼 더 알려 주는 단계는 그대로(341)
     const say = [no + "호", S.w, S.arr ? "오늘 입실 예약 있음" : "", S.ooo && flag !== "판매 중지" ? "판매 중지" : "", stg, r.type, flag, ts.length ? "열린 업무 " + ts.length + "건" : ""].filter(Boolean).join(", ");
     if (C.alive && C.phone) return `<button type="button" class="fpc ops s-${S.k}${ts.length ? " job" : ""}${hot ? " hot" : ""}${need ? " need" : ""}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${oooT}${ts.length ? `<b class="ccbdg num" aria-hidden="true">${ts.length}</b>` : ""}</button>`;   // 커맨드 센터: 할 일 있는 방만 살아 있음(테두리 + 숫자), 누르면 객실 창(휴대폰도 바로)
     if (C.ops && !C.phone) {   // 2026-12-18 대표 결정 328 = 가: PC 운영판 칸 = 블록처럼 — 바탕 상태 색 + 호수 + 상태 글자(투숙 중 · 퇴실 · 퇴실 완료 · 공실) + 성함(성함 규칙 0028 · 0050 · 229 · 263 그대로), 누르면 객실 창. 업무 · 긴급은 테두리 색(315)

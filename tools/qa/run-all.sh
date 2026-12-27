@@ -97,6 +97,7 @@ node "$QA/chat-reads-test.js" "$ROOT" || FAIL=1   # 2026-12-20 채팅 청소 상
 node "$QA/chat-aimake-test.js" "$ROOT" || FAIL=1   # 2026-12-20 AI 결과 → 보낸 사람 화면이 기록 만들기(단톡 재생 F3)
 say "3-3. 업무 검색 1차: 낱말 사전 · 찾기 계산(AI 없음)"
 node "$QA/search-test.js" "$ROOT" > "$W/search-test.log" 2>&1 || FAIL=1
+node "$QA/room-stay-test.js" || FAIL=1   # 2026-12-27 투숙 기간 기록 계산(web/room-stay.js)
 node "$QA/insp-test.js" "$ROOT" > "$W/insp-test.log" 2>&1 || FAIL=1   # 2026-12-09 인스펙 계산(web/hk-insp.js — 가짜 항목)
 grep -E "FAIL|결과|Error" "$W/search-test.log"
 grep -E "FAIL|결과|Error" "$W/insp-test.log"
@@ -145,7 +146,7 @@ if node -e "require('playwright')" 2>/dev/null; then
   python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys
 src=open(sys.argv[1],encoding='utf-8').read(); i=src.index('<script>window.OPS_APP_SCRIPTS'); j=src.index('</body>')
-files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","settle/bld.js","settle/sheet-mode.js","js/sales.js","web/roommix.js","web/plan-seocho.js","web/center-hero.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/linen-ledger.js","web/laundry.js","web/stock.js","web/hk-insp.js","js/search.js","js/guest.js","js/clean-make-core.js","web/ct-make.js","js/app.js","web/presence.js","web/icons.js"]
+files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","settle/bld.js","settle/sheet-mode.js","js/sales.js","web/roommix.js","web/plan-seocho.js","web/center-hero.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/room-stay.js","web/linen-ledger.js","web/laundry.js","web/stock.js","web/hk-insp.js","js/search.js","js/guest.js","js/clean-make-core.js","web/ct-make.js","js/app.js","web/presence.js","web/icons.js"]
 out=src[:i]+'<style>#gate{display:none!important}</style>\n'+"\n".join(f'<script src="{f}"></script>' for f in files)+"\n"+src[j:]
 open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">','<body>'))
 PY

@@ -1375,7 +1375,7 @@
   //     OPS 룸체인지 등록(그날 객실 기록 rmChg — 그 시각에 옛 방 구간을 끊고 새 방 구간을 잇는다)
   //   · 채팅은 글 안 호수(객실 id)로만 찾는다(손님 이름으로 찾지 않음). 목록 줄에는 손님 정보를 새로 넣지 않는다(0028 조건 3)
   //   · 한계: 1년이 지나 지워진 기록 · 이 화면이 받아 두지 않은 기록은 빠진다
-  const GS_PAGE = 20, GS_CHAT_TTL = 60e3, gsChatC = new Map();
+  const GS_CHAT_TTL = 60e3, gsChatC = new Map();
   const gsT = (d, hm) => new Date(d + "T" + hm + ":00+09:00").getTime();
   const gsCiT = () => (OPS.CTX && /^\d{2}:\d{2}$/.test(OPS.CTX.ciTime || "") ? OPS.CTX.ciTime : "15:00");
   const gsCoT = () => (OPS.CTX && /^\d{2}:\d{2}$/.test(OPS.CTX.coTime || "") ? OPS.CTX.coTime : "11:00");
@@ -1411,7 +1411,7 @@
     const e = { at: Date.now(), busy: true, rows: c ? c.rows : null, err: false }; gsChatC.set(k, e);
     let p; try { p = CD.room(rid, from, to); } catch (x) { p = Promise.reject(x); }
     Promise.resolve(p).then(r => { e.rows = Array.isArray(r) ? r : []; e.err = false; }, () => { e.err = true; })
-      .then(() => { e.busy = false; e.at = Date.now(); gwPaint(); });
+      .then(() => { e.busy = false; e.at = Date.now(); gwPaint(); rhPaint(rid); });
     return e;
   }
   const gsHvTxt = h => typeof h.memo === "string" ? h.memo : h.memo && typeof h.memo === "object" ? Object.values(h.memo).join(" ") : "";
@@ -1424,7 +1424,7 @@
         const at = it.c || it.at;   // 업무는 생긴 시각 기준(투숙 중 접수 · 퇴실 뒤 완료도 이 손님 것)
         if (!inW(at)) return; const key = s.rid + "|" + it.k + "|" + at + "|" + it.h; if (seen.has(key)) return; seen.add(key);
         const a = it.open ? { open: it.open } : it.lost ? { lost: (r.no || it.lost.no) + "|" + it.lost.date } : { room: s.rid };
-        out.push({ k: it.k, at, rid: s.rid, h: it.h, a });
+        out.push({ k: it.k, only: it.only, tail: it.tail || "", at, rid: s.rid, h: it.h, a });
       });
       // 인수인계(보낸 기록): 남긴 일 호수 · 메모에 이 방 번호가 있을 때(다른 동 인수인계는 뺌)
       if (r.no) {
@@ -1438,7 +1438,7 @@
       ((C && C.rows) || []).filter(m => m && m.kind === "user" && !m.deleted_at).forEach(m => {
         const key = "ch|" + m.id; if (seen.has(key)) return; seen.add(key);
         const body = String(m.body || ""), t = body.length > 60 ? body.slice(0, 60) + "…" : body;
-        out.push({ k: "chat", at: new Date(m.at).getTime(), rid: s.rid, h: `<b>채팅</b> <span data-noi18n>${esc(t)}</span> <span class="w" style="display:inline"><span data-noi18n>${esc(m.name || "")}</span>${m.ref_id ? ` · ${esc(CHA_COL[m.ref_col] || "기록")} 연결` : ""}</span>`, a: { chago: m.id } });
+        out.push({ k: "chat", at: new Date(m.at).getTime(), rid: s.rid, h: `<b>채팅</b> <span data-noi18n>${esc(t)}</span> <span class="w" style="display:inline"><span data-noi18n>${esc(m.name || "")}</span>${m.ref_id ? ` · ${esc(CHA_COL[m.ref_col] || "기록")} 연결` : ""}${Array.isArray(m.photos) && m.photos.length ? ` · 📷 사진 ${m.photos.length}장` : ""}</span>`, a: { chago: m.id } });
       });
     });
     out.sort((a, b) => a.at - b.at);
@@ -1447,18 +1447,38 @@
   const gsAttr = a => a.open ? `class="gsl rhl" data-open="${esc(a.open)}"` : a.lost ? `class="gsl" data-gslost="${esc(a.lost)}"` : a.chago ? `class="gsl" data-chago="${esc(String(a.chago))}"` : a.tab ? `class="gsl" data-tab="${esc(a.tab)}"` : `class="gsl" data-room="${esc(a.room)}"`;
   function gsStay(x, g, list) {
     const live = x.state === "stay";   // 지난 손님 창에서는 청소 · 불출 줄이 지금 객실 창을 열지 않는다(다른 손님의 지금 상태가 섞이지 않게) — 보기만
-    const key = x.room + "|" + x.ci, same = { rows: gsSame(x, list) }, segs = gsSegs(x, g, same.rows), many = new Set(segs.map(s => s.rid)).size > 1;
-    const { L, chatBusy, chatErr } = gsItems(segs), n = Math.max(GS_PAGE, (st.gsN && st.gsN[key]) || GS_PAGE);
+    const same = { rows: gsSame(x, list) }, segs = gsSegs(x, g, same.rows), many = new Set(segs.map(s => s.rid)).size > 1;
+    const { L, chatBusy, chatErr } = gsItems(segs);
     const busy = chatBusy || segs.some(s => { const c = rhC.get(s.rid); return c && c.busy && !c.list; });
     const md = ms => { const d = new Date(ms); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
     const roomsLine = many ? `<p class="sub gsrooms">룸체인지 포함: ${segs.slice().sort((a, b) => a.from - b.from).map(s => `<span data-noi18n>${esc(gRoomTxt(s.rid))} ${esc(md(s.from))}~${esc(md(s.to))}</span>`).join(" → ")}</p>` : "";
-    const li = it => `<li><div ${it.a.room && !live ? `class="gsl gsro"` : gsAttr(it.a) + ` tabindex="0" role="button"`}><span class="gsat" data-noi18n>${esc(md(it.at))}${many ? " · " + esc(gRoomTxt(it.rid)) : ""}</span> ${it.h}</div></li>`;
-    return `<section class="gstay" aria-label="이 투숙 기간 기록"><h4>이 투숙 기간 기록 <b data-noi18n>${L.length}</b>건</h4>
-      <p class="sub">업무 · 불출 · 시설 · 분실물 · 청소 · 인수인계 · 채팅을 시간순으로. 같은 날 퇴실 · 입실이 겹친 방은 시각으로 나눕니다(입실 처리 시각 또는 ${esc(gsCiT())} 뒤 · 퇴실 처리 시각 또는 ${esc(gsCoT())} 전). 1년이 지나 지워진 기록은 빠집니다.</p>
-      ${roomsLine}
-      ${L.length ? `<ol class="tl gstl">${L.slice(0, n).map(li).join("")}</ol>` : busy ? `<p class="sub" role="status">기록 불러오는 중…</p>` : `<p class="w gsnone">이 기간 기록 없음</p>`}
-      ${L.length > n ? `<button type="button" class="btn sm" data-gsmore="${esc(key)}">더 보기 <span data-noi18n>${L.length - n}</span></button>` : ""}
-      ${L.length && busy ? `<p class="sub" role="status">나머지 기록 불러오는 중…</p>` : ""}${chatErr ? `<p class="sub">채팅 글은 불러오지 못했습니다(나머지 기록은 그대로).</p>` : ""}</section>`;
+    const V = rsView(segs, L); st.rsV = V;
+    return `<section class="gstay" id="rsBox" aria-label="이 투숙 기간 기록"><h4>이 투숙 기간 기록</h4>${roomsLine}${rsHtml(V, { live })}
+      ${busy ? `<p class="sub" role="status">나머지 기록 불러오는 중…</p>` : ""}${chatErr ? `<p class="sub">채팅 글은 불러오지 못했습니다(나머지 기록은 그대로).</p>` : ""}</section>`;
+  }
+  // [web] 2026-12-27 투숙 기간 기록 — 날짜순(web/room-stay.js). 객실 창 「객실 이력」과 손님 장부 창이 같은 것을 쓴다. 새 저장 · 새 서버 함수 없음
+  const rsView = (segs, L) => OPS.RoomStay.build({ segs, docsOf: gsDocs, today: OPS.ymd(Date.now()), deliv: st.delivAll || [], others: L.filter(z => z.k !== "deliv" && (z.k !== "clean" || z.only)),
+    reqOf: (d, rid) => ((st.days[d] || {}).requests || {})[rid] || null, wait: rid => { const c = rhC.get(rid); return c && c.busy && !c.list ? "busy" : c && c.err && !c.list ? "err" : ""; } });
+  const rsHtml = (V, o) => OPS.RoomStay.html(V, { f: st.rsF, en: rhEn(), copy: o.copy !== false && showVac(), name: z => nameOf(z.uid, z.by) || z.by || "", room: gRoomTxt, kind: kindChip,
+    attr: r => r.x && !o.ro && !r.a.room ? gsAttr(r.a).replace(/^class="/, 'class="rsr ') + ' tabindex="0" role="button"' : "" });
+  // 지금 손님의 구간: 이 방 + (룸체인지로 옮겨 온 손님이면) 옛 방. 옛 방은 옮긴 날 기록(rmChg)에서 찾는다 — 그날 것 1번만 읽음. 손님 정보를 안 쓰므로 키핑 · 시설도 같다
+  const rsInC = new Map();
+  function rsCame(id, date) {
+    const pick = L => (L || []).filter(x => x && x.roomId !== id && x.rmChg && x.rmChg.live && x.rmChg.to === id).sort((a, b) => b.rmChg.at - a.rmChg.at)[0] || null;
+    if (!Store.listWhere) return pick(Store.backend ? [] : []);
+    const c = rsInC.get(date); if (c && (c.busy || Date.now() - c.at < RH_TTL)) return pick(c.list);
+    const e = { at: Date.now(), busy: true, list: c ? c.list : null }; rsInC.set(date, e);
+    Promise.resolve(Store.listWhere(COL.roomSvc, "date", date)).then(L => { e.list = L || []; }, () => {}).then(() => { e.busy = false; e.at = Date.now(); rhPaint(id); });
+    return pick(e.list);
+  }
+  function rsSegs(id) {
+    const sp = guestSide(id).sp; if (!sp || !sp.start || !sp.co) return null;
+    const segs = gsSegs({ room: id, ci: sp.start, out: sp.co }, {}, []), mv = rsCame(id, sp.start);
+    if (mv && !segs.some(s => s.rid === mv.roomId)) {
+      const ps = roomSpans(mv.roomId).find(x => x.start <= sp.start && x.co >= sp.start && x.start < sp.start) || { start: sp.start }, at = mv.rmChg.at;
+      rhLoad(mv.roomId); segs[0].from = Math.min(segs[0].from, at); segs.unshift({ rid: mv.roomId, ci: ps.start, out: sp.start, from: gsWin(mv.roomId, ps.start, sp.start).from, to: at });
+    }
+    return segs;
   }
   // [web] 2026-12-27 대표 지시(타워 전달 "과거 고객 장부 … 누르면 현재 투숙고객들처럼 데이터랑 폼이 동일하게 뜨지만, 정비나 퇴실완료 이런건 빼고 … 과거 손님도 인보이스"):
   //   손님 장부 줄 → 객실 창과 같은 모양의 손님 창. 손님 줄은 객실 창과 같은 부품(guestLines · stayRows · invBtn)으로 그린다. 오늘 업무 단추 · 방의 지금 상태는 없음
@@ -1514,8 +1534,6 @@
     catch (err) { btn.disabled = false; flash(err.message || "저장하지 못했습니다. 다시 눌러 주십시오."); }
   });
   document.addEventListener("click", e => {
-    const m = e.target.closest && e.target.closest("[data-gsmore]");
-    if (m) { st.gsN = st.gsN || {}; st.gsN[m.dataset.gsmore] = (st.gsN[m.dataset.gsmore] || GS_PAGE) + GS_PAGE; gwPaint(); return; }
     const l = e.target.closest && e.target.closest("[data-gslost]");
     if (l) { const [no, d] = l.dataset.gslost.split("|"); st.tab = "rooms"; st.ak = "lost"; st.lq = no || ""; st.ld = d || ""; if ($("dlg").open) $("dlg").close(); render(); toTop(); }
   });
@@ -7985,7 +8003,7 @@
     Promise.resolve(p).then(L => fin(Array.isArray(L) ? L : []), () => fin(null, true));
   }
   // 받아 온 것이 오면 이력 칸만 다시 그린다(객실 창 전체를 다시 그리면 적던 글 · 열어 본 사진이 사라진다)
-  function rhPaint(id) { const el = $("rhBox"); if (el && el.dataset.id === id && $("dlg").open) el.outerHTML = roomHistory(id, { ro: el.dataset.ro === "1", op: el.dataset.op === "1", noHead: el.dataset.nh === "1" }); }
+  function rhPaint(rid) { const el = $("rhBox"), id = el && (el.dataset.id === rid || (el.dataset.rids || "").split(" ").includes(rid)) ? el.dataset.id : ""; if (id && $("dlg").open) el.outerHTML = roomHistory(id, { ro: el.dataset.ro === "1", op: el.dataset.op === "1", noHead: el.dataset.nh === "1" }); }
   function rhItems(id, withOpen) {
     const M = boardM(), items = [], ph = phMap(), dm = phDoneMap(), c = rhC.get(id);
     // [web] 2026-12-09 사진 보관함(대표 결정 107): 완료 사진 · 분실물 사진(0049)도 그 줄에서 바로 본다. ph = 지금 볼 수 있는 사진이 붙은 줄(「📷 사진만」 칩)
@@ -8003,7 +8021,7 @@
     const days = new Map(); ((c && c.list) || []).forEach(x => { if (x && x.date) days.set(x.date, x); });
     [st.svcPrev && st.svcPrev[id], st.svc && st.svc[id]].forEach(x => { if (x && x.date) days.set(x.date, x); });
     days.forEach(x => { const sp = x.done || x.cleaned || x.start;
-      if (!sp || !sp.at) { const io = OPS.HkInsp && OPS.HkInsp.ofStamp(x); if (io && io.kind === "only") items.push({ k: "clean", at: io.at, h: `<b>인스펙</b> <span class="w" style="display:inline">청소 없이 인스펙만${io.by ? ` · <span data-noi18n>${esc(nameOf(io.uid, io.by) || io.by)}</span>` : ""}</span>${inspHist(id, x, true)}` }); return; }   // [web] 2026-12-09 PR ③
+      if (!sp || !sp.at) { const io = OPS.HkInsp && OPS.HkInsp.ofStamp(x); if (io && io.kind === "only") items.push({ k: "clean", only: true, at: io.at, h: `<b>인스펙</b> <span class="w" style="display:inline">청소 없이 인스펙만${io.by ? ` · <span data-noi18n>${esc(nameOf(io.uid, io.by) || io.by)}</span>` : ""}</span>${inspHist(id, x, true)}` }); return; }   // [web] 2026-12-09 PR ③
       const kind = (x.done && x.done.kind) || (x.cleaned && x.cleaned.kind) || "", who = nameOf(sp.uid, sp.by) || sp.by || "";
       items.push({ k: "clean", at: sp.at, h: `<b>청소</b> ${kind ? kindChip(kind) : ""} <span class="w" style="display:inline">${x.done ? "완료" : x.cleaned ? "청소 끝 · 인스펙 대기" : "청소 중"}${who ? ` · <span data-noi18n>${esc(who)}</span>` : ""}${x.done && x.done.dirty ? " · 더티룸" : ""}</span>${inspHist(id, x)}` }); });
     (st.delivAll || []).filter(d => d.roomId === id).forEach(d => items.push({ k: "deliv", at: d.at, h: `<b>불출</b> <span data-noi18n>${esc(OPS.Desk.line(d, rhEn()))}</span> <span class="w" style="display:inline">${esc(OPS.Desk.status(d))}</span>` }));
@@ -8016,7 +8034,7 @@
   // [web] 2026-12-20 대표 결정 379 = 가(Ops 11기 전달): 객실 창의 객실 이력은 접어 둔다(누르면 펼침). 접혀 있는 동안은 지난 청소 기록을 읽지 않는다
   function rhFold(id) {
     const on = !!(st.rfold || {}).hist;
-    return `<details class="rfold" data-rfold="hist"${on ? " open" : ""}><summary>객실 이력 <span class="sub" style="font-weight:400">업무 · 시설 · 청소 · 불출 · 분실물</span></summary>${on ? roomHistory(id, { noHead: true }) : ""}</details>`;
+    return `<details class="rfold" data-rfold="hist"${on ? " open" : ""}><summary>객실 이력 <span class="sub" style="font-weight:400">청소 · 수건 · 비품 · 시설 · 업무 · 분실물</span></summary>${on ? roomHistory(id, { noHead: true }) : ""}</details>`;
   }
   document.addEventListener("toggle", e => {
     const d = e.target; if (!d || !d.matches || !d.matches("details[data-rfold]")) return;
@@ -8026,8 +8044,16 @@
   }, true);
   function roomHistory(id, opt) {
     const ro = !!(opt && opt.ro), op = ro || !!(opt && opt.op), d30 = Date.now() - 30 * 864e5;   // op = 아직 안 끝난 업무도 한 줄기에(이력만 있는 창 — 객실 창에는 "열린 업무" 칸이 따로 있다)
-    if (st.rhRoom !== id) { st.rhRoom = id; st.rhF = "all"; st.rhN = RH_PAGE; }
+    if (st.rhRoom !== id) { st.rhRoom = id; st.rhF = "all"; st.rhN = RH_PAGE; st.rhV = "stay"; st.rsF = "all"; }
     rhLoad(id);
+    // [web] 2026-12-27 기본 보기 = 이번 투숙(입실~퇴실 날짜순). [지난 기록 전부] = 예전 시간순 목록 그대로. 투숙이 없는 방은 예전 목록만
+    const sg = OPS.RoomStay && boardM() !== DEMO ? rsSegs(id) : null, stayV = !!sg && st.rhV !== "all";
+    const vw = sg ? `<div class="seg2 rhv" role="group" aria-label="객실 이력 보기"><button type="button" data-rhv="stay" aria-pressed="${stayV}">이번 투숙</button><button type="button" data-rhv="all" aria-pressed="${!stayV}">지난 기록 전부</button></div>` : "";
+    if (stayV) {
+      const G = gsItems(sg), V = rsView(sg, G.L); st.rsV = V;
+      return `<div id="rhBox" data-id="${esc(id)}" data-rids="${esc(sg.map(s => s.rid).join(" "))}" data-ro="${ro ? 1 : 0}" data-op="${op ? 1 : 0}" data-nh="${opt && opt.noHead ? 1 : 0}">${opt && opt.noHead ? "" : `<h4>객실 이력</h4>`}${vw}
+        ${V.many ? `<p class="sub">룸체인지한 손님 — ${sg.slice().sort((a, b) => a.from - b.from).map(s => `<span data-noi18n>${esc(gRoomTxt(s.rid))}</span>`).join(" → ")} 기록을 이어서 봅니다.</p>` : ""}${rsHtml(V, { ro, live: true })}</div>`;
+    }
     const { items, all } = rhItems(id, op), c = rhC.get(id);
     const cnt = {}; items.forEach(x => { cnt[x.k] = (cnt[x.k] || 0) + 1; });
     const phN = items.filter(x => x.ph).length;
@@ -8037,12 +8063,22 @@
     const chips = RH_F.filter(([k]) => k === "all" || cnt[k]).map(([k, name]) => `<button type="button" data-rhf="${k}" aria-pressed="${f === k}">${name} <b data-noi18n>${k === "all" ? items.length : cnt[k]}</b></button>`).join("")
       + (phN ? `<button type="button" data-rhf="ph" aria-pressed="${f === "ph"}">📷 사진만 <b data-noi18n>${phN}</b></button>` : "");
     const load = c && c.busy && !c.list ? `<p class="w rhload">지난 청소 기록 읽는 중…</p>` : c && c.err ? `<p class="w rhload">지난 청소 기록을 읽지 못했습니다 <button type="button" class="lnk" data-rhretry="1">다시 읽기</button></p>` : "";
-    return `<div id="rhBox" data-id="${esc(id)}" data-ro="${ro ? 1 : 0}" data-op="${op ? 1 : 0}" data-nh="${opt && opt.noHead ? 1 : 0}">${opt && opt.noHead ? "" : `<h4>객실 이력 <span class="sub" style="font-weight:400">업무 · 시설 · 청소 · 불출 · 분실물</span></h4>`}
+    return `<div id="rhBox" data-id="${esc(id)}" data-ro="${ro ? 1 : 0}" data-op="${op ? 1 : 0}" data-nh="${opt && opt.noHead ? 1 : 0}">${opt && opt.noHead ? "" : `<h4>객실 이력 <span class="sub" style="font-weight:400">업무 · 시설 · 청소 · 불출 · 분실물</span></h4>`}${vw}
       ${rep.length ? `<p class="rhwarn">반복: 최근 30일 <span data-noi18n>${rep.map(([k, m]) => esc(k) + (rhEn() ? " ×" + m : " " + m + "회")).join(", ")}</span>. 근본 원인 점검이 필요할 수 있습니다.</p>` : ""}
       ${items.length > 1 ? `<div class="chips rhf" role="group" aria-label="객실 이력 거르기">${chips}</div>` : ""}
       ${L.length ? `<ol class="tl rhist">${L.slice(0, n).map(x => `<li data-rhk="${x.k}">${x.open && !ro ? `<span class="rhl" data-open="${esc(x.open)}" tabindex="0" role="button">${x.h}</span>` : x.h}${x.tail || ""}<br><span class="w" data-noi18n>${esc(rhAt(x.at))}</span></li>`).join("")}</ol>` : `<div class="w">기록이 없습니다.</div>`}
       ${L.length > n ? `<button type="button" class="btn sm rhmore" data-rhmore="1">더 보기 <span data-noi18n>${L.length - n}</span></button>` : ""}${load}</div>`;
   }
+  document.addEventListener("click", async e => {
+    const t = e.target.closest && e.target.closest("[data-rsf], [data-rhv], [data-rscopy]"); if (!t) return;
+    if (t.dataset.rscopy) {
+      const x = st.rsV ? OPS.RoomStay.text(st.rsV, t.dataset.rscopy, (rid, no) => no ? (gRoom(rid) || {}).no || "" : gRoomTxt(rid)) : "";
+      if (!x) { toast("손님에게 보낼 확인된 기록이 없습니다", "hot"); return; }
+      const ok = await copyText(x); toast(ok ? "✓ 복사함 — 문자 · 메신저에 붙여 넣으세요" : "복사하지 못했습니다", ok ? "ok" : "hot"); return;
+    }
+    if (t.dataset.rsf) st.rsF = t.dataset.rsf; else st.rhV = t.dataset.rhv;
+    const b = $("rhBox"); if (b) rhPaint(b.dataset.id); else gwPaint();
+  });
   // 단순 화면의 방 번호 = 그 방 객실 이력 열기(줄마다 단추를 새로 늘리지 않는다). 객실을 모르는 줄(위치 없음)은 글자 그대로
   const rhBtn = (rid, numHtml) => rid && boardM() && boardM().rooms[rid] ? `<button type="button" class="fsnb" data-rh="${esc(rid)}" aria-label="객실 이력">${numHtml}<i><span class="rhw">기록</span> ›</i></button>` : numHtml;   // 시설 줄은 글 칸이 좁아(390px에서 150px) "기록" 글자를 빼고 ›만 보인다(web.css) — 글자가 있으면 네 자리 호수에서 줄이 하나 더 꺾인다
   // 이력만 보는 창 — 키핑 · 시설 일반 직원 단순 화면에서 방 번호를 누르면 열린다. 보기 전용(손님 칸 · 프론트 단추 없음)

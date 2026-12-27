@@ -2676,3 +2676,20 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 .gsbox .gnotel .gnote{margin:0 6px 2px 0}
 .gsbox #gNote{width:100%;box-sizing:border-box;font:inherit;min-height:44px}
 .hvnosd{margin:2px 0 0}.hvnosd>summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;color:var(--muted);font-size:13px}   /* 2026-12-23 재검수 A23 */
+/* [web] 2026-12-27 투숙 기간 기록(web/room-stay.js): 날짜 칸 + 그날 줄. 기록 없는 날도 한 줄 */
+.rssum{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;display:grid;gap:6px;font-size:15px}
+.rssum>div{display:grid;grid-template-columns:7.2em 1fr;gap:8px}.rssum .rsk{color:var(--muted);font-size:13.5px;padding-top:1px}
+.rsnote{margin:4px 0 8px}
+.rsl{list-style:none;margin:6px 0;padding:0}
+.rsday{display:grid;grid-template-columns:5.4em 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.rsd{font-size:14px;color:var(--muted);line-height:1.5}.rsd b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}.rsd .rst{display:block;font-size:12.5px}
+.rsb{min-width:0;display:grid;gap:8px}.rsr{font-size:15px;line-height:1.5;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.rsr .w,.rssum .w{display:inline;font-size:13.5px;color:var(--muted)}
+.rsr.gsl{cursor:pointer;min-height:0;padding:0}.rsr.gsl:hover{text-decoration:underline}
+.rsn{margin:0;color:var(--muted);font-size:15px}
+.rslnw,.rsr .rslnw.w{display:block;font-size:14px}.rsln{display:inline-block;margin-right:8px}
+.rstag{display:inline-block;font-size:12.5px;line-height:1.35;padding:1px 7px;border-radius:7px;border:1px solid var(--line);color:var(--muted)}
+.rstag.hand{border-color:var(--ok);color:var(--ok)}.rstag.auto{border-style:dashed}
+.rsrm{font-size:13px;color:var(--muted)}
+.rscopy{margin:0 0 8px}
+@media(max-width:600px){.rsday{grid-template-columns:3.9em 1fr;gap:8px}.rssum>div{grid-template-columns:1fr;gap:0}.rscopy .btn,.rhv button{min-height:44px}.rsr.gsl{min-height:44px}}

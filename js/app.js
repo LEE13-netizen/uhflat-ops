@@ -9116,7 +9116,7 @@
   // [web] 2026-11-29 로그인하면 바로 "근무 시작" 창(근무마다 한 번). 관리자·잠금·교대 화면·다른 창이 열려 있으면 안 띄움.
   //   오늘 근무 기록을 받은 뒤에만 판단한다(받기 전에 물으면 이미 시작한 사람에게도 뜸)
   function dutyPrompt() {
-    if (!st.store || st.locked || OPS.isMgr(st.role) || st.tab === "shift" || $("dlg").open) return;
+    if (!st.store || st.locked || OPS.isMgr(st.role) || st.tab === "shift" || $("dlg").open || (st.wk && wkDlg() && wkDlg().open)) return;   // 결정 530: 「당일 손님 입실」을 적는 동안에는 덮지 않음(닫으면 다음 확인 때 뜸)
     if (!(OPS.Auth || mem.get("dutyAskTest", "") === "1")) return;   // 실제 로그인(시험은 dutyAskTest)
     if (!dutyReady()) return;   // B3: 어제 기록(밤샘 근무)까지 받은 뒤에 판단
     if (!st.master || !(st.master.buildings || []).length) return;   // R3: 건물 목록을 받기 전에 물으면 동 없는 [근무 시작]이 나와 근무 동이 빠진 기록이 생겼다

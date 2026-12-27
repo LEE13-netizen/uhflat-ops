@@ -11093,7 +11093,7 @@
   const FS = OPS.Search;
   const findU = () => FS.UI[mem.get("lang", "ko") === "en" ? "en" : "ko"];
   const findExt = id => { const b = $("extLinks"); return b && !b.hidden ? b.querySelector("a#" + id) : null; };
-  const findOk = e => { const to = e.to; if (!tabOk(e)) return false; if (to.ext) return !!findExt(to.ext); if (to.guide) return true; if (to.audit) return !!$("auditBtn"); if (to.dp && !dpOn()) return false; const t = TABS.find(x => x.id === to.tab); return !!t && !t.hidden && !t.later && tabOk(t) && (!to.ctm || ctmOk()); };
+  const findOk = e => { const to = e.to; if (!tabOk(e)) return false; if (to.ext) return !!findExt(to.ext); if (to.guide) return true; if (to.audit) return !!$("auditBtn"); if (to.dp && !dpOn()) return false; if (to.ak === "papa" && !(OPS.Papa && OPS.Papa.state().on)) return false; const t = TABS.find(x => x.id === to.tab); return !!t && !t.hidden && !t.later && tabOk(t) && (!to.ctm || ctmOk()); };
   const findKey = () => "ops.find:" + (OPS.Auth && OPS.Auth.uid ? OPS.Auth.uid : "local:" + ($("myName").value.trim() || "-")) + ":" + st.role;
   const findIds = () => { try { const a = JSON.parse(sessionStorage.getItem(findKey()) || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string") : []; } catch (e) { return []; } };
   const findRemember = id => { try { sessionStorage.setItem(findKey(), JSON.stringify([id].concat(findIds().filter(x => x !== id)).slice(0, 5))); } catch (e) {} };

@@ -137,6 +137,6 @@
     D.addEventListener("visibilitychange", () => { if (!D.hidden && Date.now() - S.at > 6e4) load(); });
     if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.opsPush && /papa=/.test(e.data.u || "")) load().then(() => param(e.data.u)); });
   }
-  OPS.Papa = { tab, mark, say, legend, room, band, arch, open: openRide, load, state: () => ({ on: S.on, n: S.rows.length }) };
+  OPS.Papa = { tab, mark, say, legend, room, band, arch, open: openRide, load, state: () => ({ on: S.on && can(), n: S.rows.length }) };
   G.OPS_PAPA = { mount };
 })(typeof window !== "undefined" ? window : globalThis);

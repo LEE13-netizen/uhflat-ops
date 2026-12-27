@@ -26,12 +26,12 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
 (async () => {
   const b = await chromium.launch();
   { // 키핑·시설에는 메뉴가 없다
-    const { ctx, page } = await open(b, { role: 'hk', time: '2026-12-03T01:20:00+09:00' });
+    const { ctx, page } = await open(b, { naOld: true, role: 'hk', time: '2026-12-03T01:20:00+09:00' });
     rec('키핑: 야간 기록 메뉴 없음', !(await page.evaluate(() => !!document.querySelector('[data-tab="nlog"]'))), '');
     await ctx.close();
   }
   // 프론트 야간 근무: 12/3 01:20 = 12/2 밤 근무
-  const { ctx, page, log } = await open(b, { role: 'fo', time: '2026-12-03T01:20:00+09:00' });
+  const { ctx, page, log } = await open(b, { naOld: true, role: 'fo', time: '2026-12-03T01:20:00+09:00' });
   rec('프론트: 야간 기록 메뉴', await go(page, 'nlog'), '');
   const head = await page.evaluate(() => (document.querySelector('.nl-head') || {}).innerText || '');
   rec('근무일: 12/3 01:20 → 12/2 밤 · 아직 마감 안 함', /12\/2\(수\) 밤/.test(head) && /아직 마감 안 함/.test(head), head.replace(/\s+/g, ' ').slice(0, 80));
@@ -93,7 +93,7 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
   rec('오류 없음(프론트)', !log.filter(l => !/favicon|net::ERR/.test(l)).length, log.slice(0, 3).join(' | '));
   await page.close();
   // 7) 관리자: 바로 보인다(같은 브라우저 저장소)
-  const A = await open(b, { role: 'mg', time: '2026-12-03T09:00:00+09:00', keep: ctx });
+  const A = await open(b, { naOld: true, role: 'mg', time: '2026-12-03T09:00:00+09:00', keep: ctx });
   await go(A.page, 'naudit'); await A.page.waitForTimeout(600);
   await A.page.evaluate(() => { const n = document.querySelector('[data-na="nextm"]'); const cur = (document.querySelector('.na-seg b') || {}).innerText || ''; if (!/12월/.test(cur) && n) n.click(); }); await A.page.waitForTimeout(400);
   const verdict = await A.page.evaluate(() => (document.querySelector('.na-verdict') || {}).innerText || '');
@@ -109,7 +109,7 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
   rec('오류 없음(관리자)', !A.log.filter(l => !/favicon|net::ERR/.test(l)).length, A.log.slice(0, 3).join(' | '));
   await ctx.close();
   // 8) 기록 없는 밤 → 이상 없음으로 마감 · 휴대폰
-  const P = await open(b, { role: 'fo', mobile: true, time: '2026-12-04T05:30:00+09:00' });
+  const P = await open(b, { naOld: true, role: 'fo', mobile: true, time: '2026-12-04T05:30:00+09:00' });
   await go(P.page, 'nlog');
   const btn = await P.page.evaluate(() => (document.querySelector('[data-nl="close"]') || {}).innerText || '');
   await P.page.click('[data-nl="close"]'); await P.page.waitForTimeout(400);
@@ -124,7 +124,7 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
     const fs = require('fs');
     const F = n => ({ name: n, mimeType: 'application/json', buffer: fs.readFileSync(process.env.S + '/na/' + n) });
     const F2 = 'UHC_직원기록_야간A_20261201-0612.json';
-    const U = await open(b, { role: 'fo', time: '2026-12-01T06:20:00+09:00' });
+    const U = await open(b, { naOld: true, role: 'fo', time: '2026-12-01T06:20:00+09:00' });
     const pg = U.page; await go(pg, 'nlog'); await pg.waitForTimeout(400);
     const upTxt = await pg.evaluate(() => (document.querySelector('.nl-up') || {}).innerText || '');
     rec('야간 기록 화면: 나이트 오딧 파일 올리기 · "OPS로 자료 전달" 안내', /나이트 오딧 파일 올리기/.test(upTxt) && /OPS로 자료 전달/.test(upTxt) && /관리자에게 따로 보내지 않아도/.test(upTxt), upTxt.replace(/\s+/g, ' ').slice(0, 90));
@@ -162,7 +162,7 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
     rec('오류 없음(직원 올리기)', !U.log.filter(l => !/favicon|net::ERR/.test(l)).length, U.log.slice(0, 3).join(' | '));
     await pg.close();
     // 관리자: 12/20 — 예정일(12/18)이 지남 · 11월에 생긴 건도 12월 화면 맨 위에 그대로
-    const A2 = await open(b, { role: 'mg', time: '2026-12-20T10:00:00+09:00', keep: U.ctx });
+    const A2 = await open(b, { naOld: true, role: 'mg', time: '2026-12-20T10:00:00+09:00', keep: U.ctx });
     await U.ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
     await go(A2.page, 'naudit');
     const ac = await until(A2.page, pg2 => pg2.evaluate(() => ({ ym: (document.querySelector('.na-seg b') || {}).innerText, h: (document.querySelector('.na-allv') || {}).innerText || '', rows: [...document.querySelectorAll('.na-all .na-arow')].map(r => r.innerText.replace(/\s+/g, ' ')), chips: (document.querySelector('.na-chips') || {}).innerText || '',
@@ -186,7 +186,7 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
     rec('오류 없음(관리자 모아보기)', !A2.log.filter(l => !/favicon|net::ERR/.test(l)).length, A2.log.slice(0, 3).join(' | '));
     await A2.page.close();
     // 휴대폰 너비
-    const A3 = await open(b, { role: 'mg', time: '2026-12-20T10:00:00+09:00', keep: U.ctx });
+    const A3 = await open(b, { naOld: true, role: 'mg', time: '2026-12-20T10:00:00+09:00', keep: U.ctx });
     await A3.page.setViewportSize({ width: 390, height: 800 }); await go(A3.page, 'naudit'); await A3.page.waitForTimeout(600);
     const mo = await A3.page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, clip: (c => c ? c.scrollWidth - c.clientWidth : -1)(document.querySelector('.na-all')) }));
     await go(A3.page, 'nlog'); await A3.page.waitForTimeout(400);
@@ -206,11 +206,11 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
       await go(page, 'nlog'); await nlReady(page); await page.waitForTimeout(500);
     };
     const view = page => page.evaluate(() => ({ h: ((document.querySelector('.nl-row') || document.querySelector('.empty') || document.body).closest('section').querySelector('h2') || {}).innerText || '', rows: document.querySelectorAll('.nl-row').length, by: document.querySelectorAll('.nl-row .nl-by').length, foot: ([...((document.querySelector('.nl-row') || document.querySelector('.empty') || document.body).closest('section') || document).querySelectorAll(':scope > p.sub')].pop() || {}).innerText || '', head: (document.querySelector('.nl-head') || {}).innerText || '' }));
-    const U = await open(b, { role: 'fo', time: '2026-12-04T23:30:00+09:00' });
+    const U = await open(b, { naOld: true, role: 'fo', time: '2026-12-04T23:30:00+09:00' });
     const pg = U.page;
     await pg.evaluate(async () => { window.__guardRole = 'MG'; try { for (const [name, dept] of [['김야간', 'FO'], ['박야간', 'FO'], ['최주간', 'FO'], ['이키핑', 'HK']]) await OPS.Store.add(OPS.COL.staff, { name, dept, active: true, propertyId: 'p1', createdAt: Date.now() }); } finally { window.__guardRole = ''; } });
     // 관리자: 설정 카드에서 김야간 · 박야간을 켠다(안내 문구 확인)
-    const mg = await open(b, { role: 'mg', time: '2026-12-04T23:30:00+09:00', keep: U.ctx });
+    const mg = await open(b, { naOld: true, role: 'mg', time: '2026-12-04T23:30:00+09:00', keep: U.ctx });
     await go(mg.page, 'settings'); await mg.page.waitForTimeout(400);
     const note = await mg.page.evaluate(() => (document.querySelector('.bothc .bothn') || {}).innerText || '');
     await mg.page.locator('[data-bothb="test:김야간"]').check(); await mg.page.waitForTimeout(600);
@@ -307,7 +307,7 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
   //     야간 기록 · 월정산 탭은 첫 그리기에서 저장소를 부르는데 그때는 저장소 연결 전이라, 시작이 통째로 멈췄다("연결하는 중…"에서 멈춤 · 저장 안 됨).
   //     연결된 뒤에 받도록 고침(app.js nlSub · naSub). 전체 시험에서 가끔 나던 "Store.addOnce is not a function" 6건 실패의 원인이기도 하다
   for (const [role, tab, sel, name] of [['fo', 'nlog', '.nl-head', '야간 기록'], ['mg', 'naudit', '.na-seg', '특이사항']]) {
-    const U = await open(b, { role, time: '2026-12-04T23:58:00+09:00' }); const pg = U.page;
+    const U = await open(b, { naOld: true, role, time: '2026-12-04T23:58:00+09:00' }); const pg = U.page;
     const shown = p => p.evaluate(q => !!document.querySelector(q), sel);
     await go(pg, tab); await until(pg, shown, Boolean);
     await pg.evaluate(() => document.activeElement && document.activeElement.blur());

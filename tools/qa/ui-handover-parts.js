@@ -29,8 +29,8 @@ async function tab(ctx, time, me) {
   const p = await tab(ctx, '17:50', '박주간');
   { const x = p.locator('#dlg [data-duty="start"]').first(); if (await x.count()) { await x.click(); await p.waitForTimeout(800); } }
   await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
-  if (!(await p.evaluate(() => !!document.querySelector('#rail [data-duty="end"], #sideDuty [data-duty="end"]')))) { await p.evaluate(() => { const e = [...document.querySelectorAll('[data-duty="start"]')].find(x => x.getBoundingClientRect().width > 0); if (e) e.click(); }); await p.waitForTimeout(900); await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); }
-  await p.evaluate(() => { const e = document.querySelector('#rail [data-duty="end"], #sideDuty [data-duty="end"]'); e.click(); }); await p.waitForTimeout(600);
+  if (!(await p.evaluate(() => !!document.querySelector('.dutycell [data-duty="end"]')))) { await p.evaluate(() => { const e = [...document.querySelectorAll('[data-duty="start"]')].find(x => x.getBoundingClientRect().width > 0); if (e) e.click(); }); await p.waitForTimeout(900); await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); }
+  await p.evaluate(() => { const e = document.querySelector('.dutycell [data-duty="end"]'); e.click(); }); await p.waitForTimeout(600);
   const f = await p.evaluate(() => { const d = document.getElementById('dlg'); return { labs: [...d.querySelectorAll('.hvmf')].map(l => l.childNodes[0].textContent.trim()), ids: [...d.querySelectorAll('.hvmf textarea')].map(t => t.id), left: (d.querySelector('#hvLeft') || {}).textContent || '' }; });
   rec('① [근무 끝] 창: 네 칸(인수인계 · 청소 · 시설 · 이슈) · 「인수인계」 칸 id는 예전 그대로(#hvMemo) · 남은 글자 1000자', f.labs.join(',') === '인수인계,청소,시설,이슈' && f.ids[0] === 'hvMemo' && /남은 글자 1000자/.test(f.left), JSON.stringify(f));
   await p.fill('#hvMemo-fm', 'x'.repeat(1001)); await p.waitForTimeout(150);

@@ -34,9 +34,10 @@ const WK = (process.env.QA_BROWSER || '').toLowerCase() === 'webkit';
   const pv = await page.evaluate(() => { const d = document.createElement('div'); d.className = 'pv'; document.body.appendChild(d); const t = getComputedStyle(d).touchAction; d.remove(); return t; });
   rec('③ 사진 크게 보기(.pv)는 touch-action: none 그대로', pv === 'none', pv);
   // ⑤ [근무 시작] 두 번 빠르게 눌러도 근무 시작 기록 1개
-  await page.locator('button[data-tab="shift"]:visible').first().click(); await page.waitForTimeout(700);
-  if (await page.locator('#dutyName').count()) await page.selectOption('#dutyName', '__new').catch(() => {});   // 이름 = 직접 입력(창에 '시험메이드')
-  const btn = page.locator('[data-duty="start"]:visible').first();
+  await page.locator('.dutycell [data-duty="ask"]:visible').first().click();   // 근무 칸(결정 542) → 이름 고르는 근무 시작 창
+  await page.waitForTimeout(700);
+  if (await page.locator('#dlg #dutyName').count()) await page.selectOption('#dlg #dutyName', '__new').catch(() => {});   // 이름 = 직접 입력(창에 '시험메이드')
+  const btn = page.locator('#dlg [data-duty="start"]:visible').first();
   let n = -1, who = '';
   if (await btn.count()) {
     const bb = await btn.boundingBox();

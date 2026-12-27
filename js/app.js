@@ -2063,7 +2063,7 @@
       const M0 = M ? JSON.parse(JSON.stringify(M)) : null;   // H3: 저장 때 이것과 다른 칸만 보낸다
       // 지시 543: 이 파일을 받은 뒤에 자동 읽기가 더 새 예약표를 이미 반영했으면 한 번 묻는다 — 예약표가 그대로면 자동 읽기는 다시 쓰지 않아, 옛 내용이 예약표를 또 고칠 때까지 남는다(서버 gsheet-resv fileStep "nochange")
       if (resv) { const a = resvSrc(), at = resvAuto(a) ? a.at : 0;
-        if (at && resv.gotAt && resv.gotAt + 60000 < at && !(await warnAsk({ ws: [{ k: "resv_old", ko: `이 파일은 ${hm(resv.gotAt)}에 받은 것입니다. 그 뒤 ${hm(at)}에 자동 읽기가 더 새 예약표를 이미 반영했습니다. 올리면 예약표를 다시 고칠 때까지 옛 내용이 보입니다.`, en: `This file was saved at ${hm(resv.gotAt)}. A newer reservation sheet was applied automatically at ${hm(at)}. Uploading brings back the older data until the sheet is edited again.` }], act: "resv_file", go: "올리기", goEn: "upload" }))) { msgs.push(`예약표 ${resv.fileName}: 올리기를 취소했습니다. 바뀐 것은 없습니다.`); resv = null; } }
+        if (at && resv.gotAt && resv.gotAt + 60000 < at && !(await warnAsk({ ws: [{ k: "resv_old", ko: `이 파일(${hm(resv.gotAt)})보다 나중에 자동으로 읽은 예약표(${hm(at)})가 있습니다 — 새로 받은 파일이 맞나요? 옛 파일이면 구글 예약표를 다시 고칠 때까지 옛 내용이 보입니다.`, en: `This file was saved at ${hm(resv.gotAt)}. A newer reservation sheet was applied automatically at ${hm(at)}. Uploading brings back the older data until the sheet is edited again.` }], act: "resv_file", go: "올리기", goEn: "upload" }))) { msgs.push(`예약표 ${resv.fileName}: 올리기를 취소했습니다. 바뀐 것은 없습니다.`); resv = null; } }
       if (resv) {   // [web] 2026-12-07 ERR-029 저장하기 전에 오늘 상태가 얼마나 바뀌는지 본다
         const T0 = OPS.ymd(now), cur0 = (st.days[T0] || {}).rooms;
         if (cur0) {

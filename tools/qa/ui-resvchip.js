@@ -115,7 +115,7 @@ const chip = p => p.evaluate(() => { const c = document.getElementById('resvChip
       const T = await now(); await p.evaluate(async ([d, at]) => { const S = window.OPS.Store, v = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[d]; window.__guardRole = 'FO'; await S.set('roomDays', d, Object.assign({}, v, { src: Object.assign({}, v.src, { reservation: { file: '구글 연동', at } }) })); window.__guardRole = ''; }, [D, T]); await p.waitForTimeout(400);
       const raw = JSON.stringify(await roomsOf(p));
       await drag(p, 'drop', { name: '예약표_옛것_시험.xlsx', b64, at: T - 20 * MIN }); const o = await ans('예약표_옛것_시험.xlsx'); const wt = await p.evaluate(() => (document.getElementById('warnDlg') || {}).textContent || '');
-      rec('⑦ 자동 읽기보다 먼저 받은 파일이면 한 번 묻는다(받은 시각 · 자동 반영 시각)', !!o.old && /13:\d\d|14:\d\d/.test(wt) && /더 새/.test(wt), wt);
+      rec('⑦ 자동 읽기보다 먼저 받은 파일이면 한 번 묻는다(받은 시각 · 자동 반영 시각)', !!o.old && /13:\d\d|14:\d\d/.test(wt) && /나중에 자동으로 읽은 예약표/.test(wt) && /새로 받은 파일이 맞나요/.test(wt), wt);
       if (o.old) { await p.click('#warnDlg [data-warn="0"]'); await p.waitForTimeout(500); }
       rec('⑦ [취소]면 아무것도 바뀌지 않음', JSON.stringify(await roomsOf(p)) === raw && (await srcAt()).file === '구글 연동', JSON.stringify(await srcAt()));
       // 올리기 단추 = 같은 올리기

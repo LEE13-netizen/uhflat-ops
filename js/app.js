@@ -4951,7 +4951,7 @@
     const iw = D && (!out || W.phase === "insp") ? H.blockWhy(c, H.itemsFor(c, D.kind), D.ans) : "";
     if (iw) {
       const P = H.progress(c, H.itemsFor(c, D.kind), D.ans);
-      if (!P.done) { workFlash([...document.querySelectorAll("#dlgBody .ipr")].find(r => !r.classList.contains("ok") && !r.classList.contains("bad"))); return; }
+      if (!P.done && !H.mustLeft(H.itemsFor(c, D.kind), D.ans).length) { workFlash([...document.querySelectorAll("#dlgBody .ipr")].find(r => !r.classList.contains("ok") && !r.classList.contains("bad"))); return; }
       const bad = H.needRow(H.itemsFor(c, D.kind), D.ans);
       if (bad) workFlash(document.querySelector(`#dlgBody [data-iprow="${CSS.escape(bad.id)}"]`));
       return;
@@ -4964,14 +4964,15 @@
     const D = st.insp, c = OPS.HkInsp ? inspCfg() : null, out = W.type === "out", ip = out && W.phase === "insp";
     if (D) { D.fmOpen = inspFmOpen(D); const lp = inspLostPick(D); D.lostUi = { id: lp, places: OPS.Desk.PLACES, def: FS_LOST_PLACE, photo: lp ? phPickHtml("ip", "↓ [등록]을 누르면 사진과 함께 기록합니다", "form") : "" }; }
     const P = D ? OPS.HkInsp.progress(c, OPS.HkInsp.itemsFor(c, D.kind), D.ans) : null;
-    const why = workWhy(), whyZ = D && why && P && !P.done && (!out || ip) ? P.zones.find(v => v.n < v.total) : null;   // 인스펙이 남았으면 그 구역 이름도(인스펙 창과 같게)
+    const why = workWhy(), mn = D ? OPS.HkInsp.itemsFor(c, D.kind).filter(v => v.must).length : 0, whyZ = D && why && P && !P.done && (!out || ip) && !OPS.HkInsp.mustLeft(OPS.HkInsp.itemsFor(c, D.kind), D.ans).length ? P.zones.find(v => v.n < v.total) : null;   // 인스펙이 남았으면 그 구역 이름도(인스펙 창과 같게)
     const fin = inspFinal(), end = W.busy ? "저장 중…" : W.fail ? "저장 안 됨 · 다시 보내기" : ip ? (fin ? inspReadyLbl(W.id) : "✔ 체크 끝 · 인스펙 대기") : "✔ 청소 완료";
     const none = t => `<p class="lnwarn" role="status">${t}</p>`;
     // 결정 577: 인스펙 단계에서 안 누른 항목이 있으면 끝 단추는 목록 맨 아래 [전체 · 나머지 이상 없음] 하나(여기 받침은 남은 수만). 청소 끝 전에는 저장할 수 없어(인스펙 대기 = 청소 끝 뒤의 체크) 안내 한 줄만
     const allOn = !!(ip && D && P && P.left);
     if (D) { D.busy = !!W.busy; D.allTo = allOn ? (fin ? inspReadyLbl(W.id).replace("✔ ", "") : "인스펙 대기") : ""; }
     // [web] 2026-12-19 대표 결정 360 = 가(P4): 단계 번호를 실제 순서대로 — ① 수건 · 린넨 → ② 인스펙(예전엔 ② 린넨이 먼저인데 ① 인스펙 묶음이 위였다). 재실도 같은 순서 · 같은 이름
-    const lead = ip ? (fin ? `청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 보며 문제만 X를 누르고, 목록 맨 아래 단추를 누르세요.${openFm(W.id).length ? " 시설 업무가 끝나면 부서장이 입실 가능" : ""}` : "청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 보며 문제만 X를 누르고, 목록 맨 아래 단추를 누르세요. 부서장 · 하우스맨이 확인합니다.")
+    const done1 = mn ? `청소 끝을 저장했습니다. 이제 ② 인스펙에서 「필수」 ${mn}개를 직접 고르고, 나머지는 문제만 X를 누른 뒤, 목록 맨 아래 단추를 누르세요.` : "청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 보며 문제만 X를 누르고, 목록 맨 아래 단추를 누르세요.";
+    const lead = ip ? (fin ? `${done1}${openFm(W.id).length ? " 시설 업무가 끝나면 부서장이 입실 가능" : ""}` : `${done1} 부서장 · 하우스맨이 확인합니다.`)
       : out ? (fin ? `① 수건 · 린넨을 고르고 [✔ 청소 완료] → ② 인스펙을 마치고 [${inspReadyLbl(W.id)}]. 창을 닫아도 누른 것은 남습니다.` : "① 수건 · 린넨을 고르고 [✔ 청소 완료] → ② 인스펙 체크 → [✔ 체크 끝 · 인스펙 대기]. 창을 닫아도 누른 것은 남습니다.")
       : "수건 · 린넨을 고르고 [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.";
     const lead2 = out && !ip && !D && !fin ? "수건 · 린넨을 고르고 [✔ 청소 완료] → 부서장 · 하우스맨이 확인합니다. 창을 닫아도 누른 것은 남습니다." : lead;   // B8   // 2026-12-19 재실 · 전체재실 = 인스펙 없음
@@ -4985,7 +4986,7 @@
       <p class="sub">${lead2}</p>
       <section class="wksec wkln${lnFin ? " fin" : ""}"><h4>${out ? "① " : ""}수건 · 린넨${!ip && st.lnCnt ? ` <span class="ipc">${lw0 ? "고르기 전" : "✔ 기록할 준비 됨"}</span>` : ""}</h4>${lnSec}</section>
       ${out && !ip && OPS.HkLinen ? `<p class="sub wkdirty">${OPS.HkLinen.dirtyBtn(W.id, !!(st.dirtyPick || {})[W.id])} <span>아주 더러운 방(더티룸)일 때만 · 청소 정산에 배달 1이 더해집니다</span></p>` : ""}
-      ${out ? `<section class="wksec wkin${inFin ? " fin" : ""}"><h4>② 인스펙${P ? ` <span class="ipc" data-noi18n>${P.n} / ${P.total}</span>` : ""}</h4>${D ? `${!ip && P && P.left ? `<p class="sub hint ipalls">문제만 X를 누르세요. [✔ 청소 완료]를 누르면 이 목록 맨 아래에 [전체 이상 없음] 단추가 나옵니다.</p>` : ""}${OPS.HkInsp.dlg(c, D, rhEn(), true)}` : none("인스펙 항목이 아직 없습니다. [✔ 청소 완료]까지만 누르면 부서장 · 하우스맨이 방을 확인합니다.")}</section>` : ""}
+      ${out ? `<section class="wksec wkin${inFin ? " fin" : ""}"><h4>② 인스펙${P ? ` <span class="ipc" data-noi18n>${P.n} / ${P.total}</span>` : ""}</h4>${D ? `${!ip && P && P.left ? `<p class="sub hint ipalls">${mn ? `<span>${OPS.HkInsp.mustHint(OPS.HkInsp.itemsFor(c, D.kind))}</span> <span>[✔ 청소 완료]를 누르면 이 목록 맨 아래에 [나머지 이상 없음] 단추가 나옵니다.</span>` : "문제만 X를 누르세요. [✔ 청소 완료]를 누르면 이 목록 맨 아래에 [전체 이상 없음] 단추가 나옵니다."}</p>` : ""}${OPS.HkInsp.dlg(c, D, rhEn(), true)}` : none("인스펙 항목이 아직 없습니다. [✔ 청소 완료]까지만 누르면 부서장 · 하우스맨이 방을 확인합니다.")}</section>` : ""}
       ${D && D.fmOpen && out ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 입실 가능은 부서장이 확인합니다.</p>` : ""}
       <div class="wkdock">${W.fail ? `<p class="lnwarn wkfail" role="alert"><b>저장 안 됨</b> · <span>고른 것은 그대로 있습니다.</span> <span>${esc(W.fail)}</span></p>` : ""}<p class="sub hint wkwhy" role="status">${why ? esc(why) + (whyZ ? ` — <span data-noi18n>${esc(whyZ.name)}</span>` : "") : W.fail ? "" : "모두 기록했습니다."}</p>
       ${allOn ? "" : `<div class="acts dacts wkacts"><button type="button" class="btn main wkend" data-workend="1"${why || W.busy ? " disabled" : ""}>${end}</button></div>`}</div>`;   // 2026-12-19 v3: 끝 단추를 창 아래에 붙여 둔다(끝까지 밀지 않아도 보임) — 이름 · 꺼짐 조건 그대로

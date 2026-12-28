@@ -2183,6 +2183,8 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .lostbar .lbr>span{flex:1;min-width:180px;overflow-wrap:anywhere}
 .srow .lpl{margin-top:6px}
 .srow .lpl select{min-height:40px;max-width:100%}
+.ipmust{display:inline-block;margin:0 6px 2px 0;padding:1px 7px;border:1.5px solid var(--ink);border-radius:6px;font-size:13px;font-weight:700;line-height:1.4;vertical-align:1px}
+#dlg .ipall .btn.main.ipallb[aria-disabled=true],#dlg .ipall .btn.main.ipallb[aria-disabled=true]:hover{background:var(--soft);color:var(--muted);border:1px dashed var(--muted);box-shadow:none;filter:none}
 .ipall{margin:14px 0 4px}.ipall .ipallb{width:100%;min-height:56px;font-size:18px}.ipall .sub{margin:6px 0 0;text-align:center}   /* 2026-12-28 결정 577: 목록 맨 아래 [전체 · 나머지 이상 없음] */
 .ipwhy{min-height:1.4em}
 .fsip .lnl{font-weight:700}

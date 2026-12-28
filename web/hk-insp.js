@@ -35,6 +35,7 @@
       const to = TO.includes(x.to) ? x.to : "";
       items.push({ id: x.id, z: zid.has(x.z) ? x.z : "", t: str(x.t, T_MAX), sub: str(x.sub, SUB_MAX), en: str(x.en, T_MAX), to, cat: to === "fm" && CATS.includes(x.cat) ? x.cat : to === "fm" ? "기타" : "",
         when: WHEN.includes(x.when) ? x.when : "all", off: !!x.off });
+      if (x.must === true) items[items.length - 1].must = true;   // 결정 580 · 581: 필수 항목(직접 O · X). 칸이 없으면 일반 — 일반 항목에는 칸을 만들지 않는다
     });
     const days = Math.max(1, Math.min(60, parseInt(d.days, 10) || DAYS));
     return { on: !!d.on, since: isYmd(d.since) ? d.since : "", days, v: Math.max(0, parseInt(d.v, 10) || 0), seq: Math.max(0, parseInt(d.seq, 10) || 0), guide: str(d.guide, 120), zones: zs, items };
@@ -137,18 +138,21 @@
     return phase === "pre" ? L.filter(x => x.when === "pre") : phase === "main" ? L.filter(x => x.when !== "pre") : L;
   }
   // ans = { 항목 id: { a: "ok" | "bad", ref, note, x } }  (x = 취소한 문제 { at, uid, by })
+  // 골랐는가: 필수 항목은 사람이 직접 누른 것만(한 번에 채운 q는 안 누른 것으로 본다 — 일반이던 항목이 나중에 필수가 돼도 저절로 O가 되는 길이 없다)
+  const got = (x, a) => !!(a && a.a && !(x.must && a.q));
+  const mustLeft = (items, ans) => items.filter(x => x.must && !got(x, (ans || {})[x.id]));
   function progress(cfg, items, ans) {
     const A = ans || {}, zs = [];
-    cfg.zones.forEach(z => { const L = items.filter(x => x.z === z.id); if (L.length) zs.push({ id: z.id, name: z.name, total: L.length, n: L.filter(x => A[x.id] && A[x.id].a).length }); });
-    const n = items.filter(x => A[x.id] && A[x.id].a).length, next = zs.find(z => z.n < z.total);
+    cfg.zones.forEach(z => { const L = items.filter(x => x.z === z.id); if (L.length) zs.push({ id: z.id, name: z.name, total: L.length, n: L.filter(x => got(x, A[x.id])).length }); });
+    const n = items.filter(x => got(x, A[x.id])).length, next = zs.find(z => z.n < z.total);
     return { n, total: items.length, left: items.length - n, done: items.length > 0 && n === items.length, zones: zs, next: next ? next.id : "" };
   }
-  // 결정 577: 안 누른 항목만 O로 채운 사본. X · 사람이 누른 O는 그대로. 받은 답(ans)은 건드리지 않는다 — 저장이 안 되면 안 누른 항목은 빈칸으로 남아야 한다. q = 한 번에 채운 표시
-  function fill(items, ans) { const A = Object.assign({}, ans || {}); items.forEach(x => { if (!A[x.id] || !A[x.id].a) A[x.id] = { a: "ok", q: 1 }; }); return A; }
+  // 결정 577: 안 누른 일반 항목만 O로 채운 사본(필수는 채우지 않는다). X · 사람이 누른 O는 그대로. 받은 답(ans)은 건드리지 않는다 — 저장이 안 되면 안 누른 항목은 빈칸으로 남아야 한다. q = 한 번에 채운 표시
+  function fill(items, ans) { const A = Object.assign({}, ans || {}); items.forEach(x => { if (!x.must && !got(x, A[x.id])) A[x.id] = { a: "ok", q: 1 }; }); return A; }
   // 도장에 남길 값. 다 누르지 않았으면 null. 항목은 id로만(글은 기준표에)
   function build(cfg, kind, items, ans, t0) {
     const A = ans || {};
-    if (!KINDS.includes(kind) || !items.length || !items.every(x => A[x.id] && (A[x.id].a === "ok" || A[x.id].a === "bad"))) return null;
+    if (!KINDS.includes(kind) || !items.length || !items.every(x => got(x, A[x.id]) && (A[x.id].a === "ok" || A[x.id].a === "bad"))) return null;
     const ok = [], bad = [];
     items.forEach(x => {
       const a = A[x.id];
@@ -218,6 +222,7 @@
   // 아직 끝낼 수 없는 이유(없으면 ""): 안 누른 항목 → 시설에 못 알린 문제 → 등록 안 한 분실물 → 비어 있는 글
   function blockWhy(cfg, items, ans) {
     const A = ans || {}, P = progress(cfg, items, A);
+    const m = mustLeft(items, A).length; if (m) return `필수 ${m}개를 먼저 골라 주세요`;
     if (!P.done) return `남은 항목 ${P.left}개`;
     const bad = items.filter(x => A[x.id].a === "bad");
     if (bad.some(x => x.to === "fm" && !A[x.id].ref)) return "시설에 알리지 못한 문제가 있습니다 — [다시 알리기]를 눌러 주세요";
@@ -225,13 +230,14 @@
     const note = bad.filter(x => x.to === "note" && !str(A[x.id].note, NOTE_MAX)).length; if (note) return "특이 사항 글을 적어 주세요";
     return "";
   }
-  // 저장을 막는 문제 항목(시설에 못 알림 · 분실물 등록 전 · 글 없음) 가운데 첫 번째 — 그 줄로 데려갈 때 쓴다
-  const needRow = (items, ans) => items.find(x => { const a = (ans || {})[x.id]; return a && a.a === "bad" && !a.ref && x.to !== "hk" && !(x.to === "note" && str(a.note, NOTE_MAX)); }) || null;
+  // 저장을 막는 첫 줄: 안 고른 필수 → 문제 항목(시설에 못 알림 · 분실물 등록 전 · 글 없음) 가운데 첫 번째 — 그 줄로 데려갈 때 쓴다
+  const needRow = (items, ans) => mustLeft(items, ans)[0] || items.find(x => { const a = (ans || {})[x.id]; return a && a.a === "bad" && !a.ref && x.to !== "hk" && !(x.to === "note" && str(a.note, NOTE_MAX)); }) || null;
   // 결정 577: 목록 맨 아래 단추. 안 누른 항목이 있을 때만(다 눌렀으면 예전 끝 단추). to = 누르면 어디까지 되는지
   function allBtn(items, P, A, to, busy) {
     if (!P.left) return "";
-    const some = items.some(x => A[x.id] && A[x.id].a === "bad");
-    return `<div class="ipall"><button type="button" class="btn main ipallb" data-inspall="1"${busy ? " disabled" : ""}>${busy ? "저장 중…" : some ? "나머지 이상 없음" : "전체 이상 없음"}</button><p class="sub hint"><span>안 누른 항목 ${P.left}개를 O로 저장합니다</span> → <span>${esc(to)}</span></p></div>`;
+    const must = items.some(x => x.must), ml = mustLeft(items, A).length, some = must || items.some(x => A[x.id] && A[x.id].a === "bad");   // 필수가 있으면 늘 [나머지 이상 없음]
+    // 필수가 남으면 꺼진 모양(aria-disabled) — 누르면 저장하지 않고 첫 필수 줄로 데려간다(js/app.js inspStop)
+    return `<div class="ipall"><button type="button" class="btn main ipallb" data-inspall="1"${busy ? " disabled" : ml ? ` aria-disabled="true"` : ""}>${busy ? "저장 중…" : some ? "나머지 이상 없음" : "전체 이상 없음"}</button><p class="sub hint">${ml ? `<b>필수 ${ml}개를 먼저 골라 주세요</b>` : `<span>안 누른 항목 ${P.left}개를 O로 저장합니다</span> → <span>${esc(to)}</span>`}</p></div>`;
   }
   // 인스펙 창. D = { title(방 이름), kind, phase("pre" = 청소 시작 때 묻는 것만), ans, allTo(목록 아래 단추를 누르면 되는 곳 — 작업 화면에서만, ""이면 단추 없음), fmOpen(끝나지 않은 시설 업무 수), busy }
   //   결정 577: 구역은 접지 않고 모두 펼친다(이름은 머리글) — 항목을 지나야 맨 아래 단추가 나온다
@@ -240,7 +246,7 @@
   function dlg(cfg, D, en, embed) {
     const pre = D.phase === "pre", items = itemsFor(cfg, D.kind, pre ? "pre" : undefined), A = D.ans || {}, P = progress(cfg, items, A);
     const row = x => {
-      const a = A[x.id] || {}, L = btnTxt(x), t = en && x.en ? x.en : x.t;
+      const a = got(x, A[x.id]) ? A[x.id] : {}, L = btnTxt(x), t = en && x.en ? x.en : x.t;
       let tail = "";
       if (a.a === "bad") {
         if (x.to === "fm") tail = a.busy ? `<span class="ipt">시설에 알리는 중…</span>`
@@ -253,22 +259,23 @@
         else tail = `<input class="ipn" data-inspnote="${esc(x.id)}" maxlength="${NOTE_MAX}" autocomplete="off" value="${esc(a.note || "")}" placeholder="특이 사항" aria-label="특이 사항">`;
       }
       const lock = a.a === "bad" && (a.busy || (a.ref && (x.to === "lost" || a.dup)));   // 이미 등록한 분실물 · 다른 사람이 알린 업무에 묶인 문제는 여기서 O로 바꾸지 않는다
-      return `<div class="ipr${a.a ? " " + a.a : ""}" data-iprow="${esc(x.id)}"><div class="ipx"><span class="ipq" data-noi18n>${esc(t)}</span>${x.sub ? `<small data-noi18n>${esc(x.sub)}</small>` : ""}</div>
+      return `<div class="ipr${a.a ? " " + a.a : ""}" data-iprow="${esc(x.id)}"><div class="ipx">${x.must ? `<span class="ipmust">필수</span>` : ""}<span class="ipq" data-noi18n>${esc(t)}</span>${x.sub ? `<small data-noi18n>${esc(x.sub)}</small>` : ""}</div>
         <div class="ipb"><button type="button" class="ipo" data-inspa="ok.${esc(x.id)}" aria-pressed="${a.a === "ok"}"${lock ? " disabled" : ""}>${L[0]}</button><button type="button" class="ipxb" data-inspa="bad.${esc(x.id)}" aria-pressed="${a.a === "bad"}"${a.busy ? " disabled" : ""}>${L[1]}</button></div>${tail ? `<div class="ipl">${tail}</div>` : ""}</div>`;
     };
     const zones = P.zones.map(z => { const L = items.filter(x => x.z === z.id), fin = z.n === z.total;
       return `<section class="ipz${fin ? " fin" : ""}"><h5 class="ipzh"><b data-noi18n>${esc(z.name)}</b><span data-noi18n>${fin ? "✔ " : ""}${z.n}/${z.total}</span></h5><div class="ipzb">${L.map(row).join("")}</div></section>`; }).join("");
-    const why = blockWhy(cfg, items, A), whyZ = !P.done && P.zones.find(v => v.n < v.total);
+    const why = blockWhy(cfg, items, A), whyZ = !P.done && !mustLeft(items, A).length && P.zones.find(v => v.n < v.total);
     const end = pre ? "확인 · 청소 계속" : D.kind === "only" ? "✔ 인스펙 끝" : D.kind === "stay" ? "✔ 청소 완료" : D.fmOpen ? "✔ 인스펙 끝" : "✔ 입실 가능";
     const note = pre ? "" : D.kind === "out" && D.fmOpen ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 인스펙만 저장됩니다. 입실 가능은 부서장이 확인합니다.</p>` : "";
     if (embed) return `${cfg.guide ? `<p class="sub" data-noi18n>${esc(cfg.guide)}</p>` : ""}<div class="ipzs">${zones}</div>${D.allTo ? allBtn(items, P, A, D.allTo, D.busy) : ""}`;
     const allB = allBtn(items, P, A, pre ? "청소 계속" : end.replace("✔ ", ""), D.busy);
     return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>${pre ? "청소 시작 전 확인" : "인스펙"} <span class="ipc" data-noi18n>${P.n} / ${P.total}</span></h3>
       <p class="fsttl"><b data-noi18n>${esc(D.title)}</b></p>${cfg.guide && !pre ? `<p class="sub" data-noi18n>${esc(cfg.guide)}</p>` : ""}
-      <div class="ipzs">${zones}</div>${note}
+      ${items.some(x => x.must) ? `<p class="sub">${mustHint(items)}</p>` : ""}<div class="ipzs">${zones}</div>${note}
       ${allB || `<div class="acts dacts"><button type="button" class="btn main ipend" data-inspend="1"${why || D.busy ? " disabled" : ""}>${D.busy ? "저장 중…" : end}</button></div>`}
       <p class="sub hint ipwhy" role="status">${why ? esc(why) + (whyZ ? ` — <span data-noi18n>${esc(whyZ.name)}</span>` : "") : pre ? "나머지 항목은 청소를 마친 뒤 [인스펙 ▶]에서 확인합니다." : "모두 확인했습니다."}</p>`;
   }
+  const mustHint = items => `「필수」 ${items.filter(x => x.must).length}개는 직접 고르고, 나머지는 문제만 X를 누르세요.`;
   const allTxt = i => (allN(i) ? `한 번에 확인 ${allN(i)}개` : "");   // 부서장에게 보이는 표시(결정 577)
   // 줄에 붙이는 진행 글("인스펙 12/33 · 이어 하기") — 누른 답이 있을 때만
   function rowTxt(cfg, kind, ans) { const items = itemsFor(cfg, kind), P = progress(cfg, items, ans); return P.n ? `인스펙 ${P.n}/${P.total} · 이어 하기` : ""; }
@@ -293,7 +300,7 @@
     // 2026-12-12 결정 216 = 가: 고치는 사람이 아니면(키핑 부서장 등) 항목 목록을 보기만 — 구역 · 항목 · 문제일 때 가는 곳 · 언제
     if (!can) { let lz = null;
       const ro = c.items.filter(x => !x.off).map(x => { const z = c.zones.find(v => v.id === x.z), hd = x.z !== lz; lz = x.z;
-        return `${hd ? `<tr class="ipzr"><th colspan="3" data-noi18n>${z ? esc(z.name) : "구역 없음"}</th></tr>` : ""}<tr><td><span data-noi18n>${esc(x.t)}</span>${x.sub ? `<small data-noi18n>${esc(x.sub)}</small>` : ""}</td><td>${esc(TO_NAME[x.to] || "")}</td><td>${esc(WHEN_NAME[x.when] || "")}</td></tr>`; }).join("");
+        return `${hd ? `<tr class="ipzr"><th colspan="3" data-noi18n>${z ? esc(z.name) : "구역 없음"}</th></tr>` : ""}<tr><td><span data-noi18n>${esc(x.t)}</span>${x.sub ? `<small data-noi18n>${esc(x.sub)}</small>` : ""}</td><td>${esc(TO_NAME[x.to] || "")}</td><td>${esc(WHEN_NAME[x.when] || "")}${x.must ? ` · <b>필수</b>` : ""}</td></tr>`; }).join("");
       return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>${state}
         <p class="sub hint">항목은 고정입니다. 바꿀 것이 있으면 SYSTEM OWNER에게 요청해 주세요.</p>
         ${ro ? `<div class="lntw"><table class="lnt ipt"><thead><tr><th scope="col">항목</th><th scope="col">문제일 때 가는 곳</th><th scope="col">언제</th></tr></thead><tbody>${ro}</tbody></table></div>` : ""}</section>`; }
@@ -304,12 +311,12 @@
         <td><span data-noi18n>${esc(x.t)}</span>${x.sub ? `<small data-noi18n>${esc(x.sub)}</small>` : ""}<select data-inspzf="${esc(x.id)}" aria-label="여기부터 구역">${zOpt(x.z)}</select></td>
         <td><select data-inspf="to.${esc(x.id)}" aria-label="문제일 때 가는 곳"><option value="">정하지 않음</option>${TO.map(k => `<option value="${k}"${x.to === k ? " selected" : ""}>${TO_NAME[k]}</option>`).join("")}</select>${x.to === "fm" ? `<select data-inspf="cat.${esc(x.id)}" aria-label="시설 분류">${CATS.map(k => `<option value="${esc(k)}"${x.cat === k ? " selected" : ""}>${esc(k)}</option>`).join("")}</select>` : ""}</td>
         <td><select data-inspf="when.${esc(x.id)}" aria-label="언제">${WHEN.map(k => `<option value="${k}"${x.when === k ? " selected" : ""}>${WHEN_NAME[k]}</option>`).join("")}</select></td>
-        <td><label class="ipck"><input type="checkbox" data-inspf="off.${esc(x.id)}"${x.off ? " checked" : ""}> 안 씀</label></td></tr>`; }).join("");
+        <td><label class="ipck"><input type="checkbox" data-inspf="must.${esc(x.id)}"${x.must ? " checked" : ""}> 필수</label> <label class="ipck"><input type="checkbox" data-inspf="off.${esc(x.id)}"${x.off ? " checked" : ""}> 안 씀</label></td></tr>`; }).join("");
     const table = c.items.length ? `<div class="lntw"><table class="lnt ipt"><thead><tr><th scope="col">항목 · 여기부터 구역</th><th scope="col">문제일 때 가는 곳</th><th scope="col">언제</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
     return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>
       <p class="sub hint">룸메이드가 청소를 마칠 때 이 항목을 보고 문제만 X로 고릅니다. X를 누른 시설 항목은 바로 시설 업무가 됩니다. 고치는 사람: SYSTEM OWNER</p>
       ${state}${dirty ? `<p class="lnwarn" role="status">검토 전 — [항목 저장]을 눌러야 적용됩니다.${ck.ok ? "" : " " + esc(ck.why) + "."}</p>` : ""}
-      ${table}
+      ${c.items.length ? `<p class="sub hint">「필수」를 켠 항목은 룸메이드가 O · X를 직접 골라야 끝낼 수 있습니다(3~5개 권장). 지금 필수 <b data-noi18n>${live(c).filter(x => x.must).length}</b>개</p>` : ""}${table}
       <label class="f"><span>체크리스트 붙여 넣기(한 줄 = 한 항목)</span><textarea id="inspPaste" rows="3" autocomplete="off" placeholder="엑셀의 점검 내역 칸을 복사해 붙여 넣습니다"></textarea></label>
       <div class="acts"><button type="button" class="btn" data-inspadd="1">붙여 넣은 항목 추가</button></div>
       <label class="f"><span>인스펙 창 맨 위 안내 한 줄(선택)</span><input id="inspGuide" maxlength="120" autocomplete="off" value="${esc(c.guide)}"></label>
@@ -318,13 +325,14 @@
         ${S0.on ? `<button type="button" class="btn" data-inspon="0">인스펙 끄기</button>` : `<button type="button" class="btn" data-inspon="1"${!dirty && check(S0).ok ? "" : " disabled"}>인스펙 켜기</button>`}</div>
       <p class="sub hint">구역은 그 구역의 첫 항목에서 "여기부터"를 고릅니다. 지금 퇴실 청소 <span data-noi18n>${nOut}</span>항목 · 재실 청소 <span data-noi18n>${nStay}</span>항목. 손님 이름 · 연락처 · 비번은 항목에 적지 마세요.</p></section>`;
   }
-  // 카드에서 고른 값 하나를 사본에 반영(f = to · cat · when · off)
+  // 카드에서 고른 값 하나를 사본에 반영(f = to · cat · when · off · must)
   function setField(E, f, itemId, v) {
     const c = norm(E), x = c.items.find(y => y.id === itemId); if (!x) return c;
     if (f === "to") { x.to = TO.includes(v) ? v : ""; x.cat = x.to === "fm" ? (CATS.includes(x.cat) ? x.cat : (guess(x.t).cat || "기타")) : ""; }
     else if (f === "cat") { if (x.to === "fm" && CATS.includes(v)) x.cat = v; }
     else if (f === "when") { if (WHEN.includes(v)) x.when = v; }
     else if (f === "off") x.off = !!v;
+    else if (f === "must") { if (v) x.must = true; else delete x.must; }
     return c;
   }
   // 저장할 문서: 판 번호 +1. 켜는 순간의 날짜를 since로(이미 켜져 있으면 그대로)
@@ -339,5 +347,5 @@
 
   OPS.HkInsp = { DOC, DAYS, TO, TO_NAME, WHEN, WHEN_NAME, CATS, ZONES, KINDS, MAX_ITEMS, NOTE_MAX,
     norm, check, ready, guess, parsePaste, addItems, zoneFrom, itemsFor, progress, build, ofStamp, count, sumTxt, took, fast, cancelBad, overdue, daysBack, esc,
-    fill, needRow, allN, allTxt, doneFor, ofMaid, waitFor, btnTxt, blockWhy, dlg, rowTxt, resultHtml, cfgCard, setField, forSave };
+    fill, needRow, mustLeft, mustHint, allN, allTxt, doneFor, ofMaid, waitFor, btnTxt, blockWhy, dlg, rowTxt, resultHtml, cfgCard, setField, forSave };
 })(typeof window !== "undefined" ? window : globalThis);

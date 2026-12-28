@@ -10,6 +10,7 @@ out: OPS 사용가이드 - 04 Room attendant (English)
 @ end | Go home | "Left" shows 0? Tap [End shift].
 !! Danger? | Call 119 first. Then tap [Emergency] in Command center.
 --- Home-screen-en
+--- Help-en
 ---
 ## Your first day
 + push 86

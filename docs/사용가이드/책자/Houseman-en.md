@@ -9,6 +9,7 @@ out: OPS 사용가이드 - 05-E Houseman (English)
 @ end | Go home | Tap [End shift].
 !! Danger? | Call 119 first. Then tap [Emergency] in Command center.
 --- Home-screen-en
+--- Help-en
 ---
 ## Your first day
 + push 86

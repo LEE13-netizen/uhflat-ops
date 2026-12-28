@@ -1,4 +1,5 @@
 out: OPS 사용가이드 - 11-E Put OPS on your phone (English)
+join: Help-en
 foot: Put OPS on your phone
 ## Put OPS on your phone or computer | big
 + qr 26

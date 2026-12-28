@@ -9,6 +9,7 @@
 //   ## 제목 [| big]                한 가지 일(big = 큰 제목) · + 그림 폭mm(그 아래 글이 그림 옆에) · 줄 = 동작 하나 · . 작은 글
 //   ### 제목 | 그림                작은 일(두 줄로 나란히) — 그 아래 글
 //   == 제목 / 이름 | 어디          뒤쪽 표
+//   = 묶음 이름                   큰 표(왼쪽 = 보이는 것, 오른쪽 = 할 일) 안의 작은 제목 — 「안 될 때」 쪽
 const fs = require('fs'), path = require('path'), { chromium } = require('playwright');
 const DIR = path.join(__dirname, '../../docs/사용가이드/책자');
 const ADDR = 'https://lee13-netizen.github.io/uhflat-ops/';   // OPS 주소는 여기 한 곳(글의 {주소}). QR 그림은 tools/guide/shots/qr.py가 이 줄을 읽어 만든다 — 바꾸면 qr.py를 다시 돌리고 모든 책을 다시 만든다
@@ -26,10 +27,11 @@ h3{font-size:19pt;letter-spacing:-.02em;margin:0 0 4mm;line-height:1.15}h3.big{f
 .g .nt{font-size:11pt!important}*+.g{margin-top:9mm}
 .ld{font-size:13.5pt;line-height:1.4;margin:0 0 4mm}
 table{border-collapse:collapse;width:100%;font-size:12pt}td{padding:2.1mm 0;border-top:.4pt solid #CFCFCC;vertical-align:top}td:first-child{width:72mm;font-weight:700;padding-right:6mm}
+.w td:first-child{width:62mm}.w td.sh{width:auto;border-top:0;border-bottom:1.2pt solid #161616;font-size:15pt;padding:5mm 0 1.6mm}.w tr:first-child td.sh{padding-top:0}.w .sh+td,.w tr:has(.sh)+tr td{border-top:0}
 .ft{position:absolute;left:16mm;right:16mm;bottom:7mm;display:flex;justify-content:space-between;color:#777;font-size:9pt}`;
 function build(name, at = 0, only) {
   const read = n => fs.readFileSync(path.join(DIR, n + '.md'), 'utf8').split('\n').map(x => x.trim()).filter(Boolean);
-  const L = read(name).flatMap(l => { const m = l.match(/^--- (.+)$/); return !m ? [l] : only ? [] : ['---', ...read(m[1]).filter(x => !/^(out|foot):/.test(x)).map(x => (x.startsWith('+ ') ? '+ ' + m[1] + '/' + x.slice(2) : x))]; });
+  const L = read(name).flatMap(l => { const m = l.match(/^--- (.+)$/); return !m ? [l] : only ? [] : ['---', ...read(m[1]).filter(x => !/^(out|foot|join):/.test(x)).map(x => (x.startsWith('+ ') ? '+ ' + m[1] + '/' + x.slice(2) : x))]; });
   const img = (n, w) => { const b = fs.readFileSync(path.join(DIR, (n.includes('/') ? n.split('/')[0] : name) + '-그림', n.split('/').pop() + '.png')); const px = b.readUInt32BE(16) / 2; return `<img alt="" src="data:image/png;base64,${b.toString('base64')}" style="width:${w || Math.min(83, px * .235).toFixed(1)}mm">`; };
   let join = '', out = name, title = '', P = [''], open = '', close = () => { P[P.length - 1] += { r: '</div></div>', c: '</div></div>', t: '</table>' }[open] || ''; open = ''; };
   const add = h => { P[P.length - 1] += h; };
@@ -47,6 +49,7 @@ function build(name, at = 0, only) {
     else if (l.startsWith('## ')) { close(); const [h, k] = l.slice(3).split('|').map(s => s.trim()); add(`<h3${k ? ' class="big"' : ''}>${esc(h)}</h3>`); }
     else if (l.startsWith('+ ')) { close(); const [p, w] = l.slice(2).split(/\s+/); add(`<div class="r" style="grid-template-columns:${w}mm 1fr">${img(p, w)}<div>`); open = 'r'; }
     else if (l.startsWith('== ')) { close(); add(`<h3>${esc(l.slice(3))}</h3><table>`); open = 't'; }
+    else if (l.startsWith('= ')) { if (open !== 't') { close(); add('<table class="w">'); open = 't'; } add(`<tr><td colspan="2" class="sh">${esc(l.slice(2))}</td></tr>`); }
     else if (open === 't') { const [a, x] = l.split('|').map(s => s.trim()); add(`<tr><td>${esc(a)}</td><td>${t(x)}</td></tr>`); }
     else if (open) add(l.startsWith('. ') ? `<p class="nt">${t(l.slice(2))}</p>` : `<p>${t(l)}</p>`);
     else if (/<\/h3>$|class="ld">[^<]*(<b>[^<]*<\/b>[^<]*)*<\/p>$/.test(P[P.length - 1])) add(`<p class="ld">${t(l)}</p>`);   // 제목 바로 아래, 그림 없는 글

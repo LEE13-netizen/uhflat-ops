@@ -2721,8 +2721,9 @@
     let h;
     if (ph) { const ob = $("openbar"), hd = document.querySelector("body>header"), st0 = x => x && !x.hidden && /sticky|fixed/.test(getComputedStyle(x).position) ? x.getBoundingClientRect().height : 0; h = innerHeight - st0(hd) - st0(ob) - 16; }
     else h = innerHeight - (ch.getBoundingClientRect().top + scrollY) - 12;
-    w.style.setProperty("--ccavail", Math.max(ph ? 360 : 420, Math.round(h)) + "px");
-    const v = w.querySelector(":scope>#view"); if (v && !ph) w.style.setProperty("--ccmap", Math.max(320, Math.round(innerHeight - (v.getBoundingClientRect().top + scrollY) - 12)) + "px");   // PC: 배치도 칸은 보기 단추 · KPI 줄 아래부터 남은 높이
+    const z = +getComputedStyle(document.body).zoom || 1;   // 2026-12-28 질문 570: [글자 크게](1.15배)면 화면에서 잰 높이를 배율로 나눠야 칸이 화면 안에 듦
+    w.style.setProperty("--ccavail", Math.max(ph ? 360 : 420, Math.round(h / z)) + "px");
+    const v = w.querySelector(":scope>#view"); if (v && !ph) w.style.setProperty("--ccmap", Math.max(320, Math.round((innerHeight - (v.getBoundingClientRect().top + scrollY) - 12) / z)) + "px");   // PC: 배치도 칸은 보기 단추 · KPI 줄 아래부터 남은 높이
   }
   addEventListener("resize", () => requestAnimationFrame(ccFit));
 
@@ -12018,7 +12019,7 @@
     }
     if (e.target.closest("[data-pgreload]")) { mem.set("tab", st.tab); location.reload(); return; }   // 2026-12-27 화면이 새로 바뀌지 않을 때
     if (e.target.id === "connRetry") { mem.set("tab", st.tab); location.reload(); return; }
-    if (e.target.closest("#sizeBtn")) { mem.set("size", mem.get("size", "") === "lg" ? "" : "lg"); applyTheme(); fitHead(); return; }
+    if (e.target.closest("#sizeBtn")) { mem.set("size", mem.get("size", "") === "lg" ? "" : "lg"); applyTheme(); fitHead(); requestAnimationFrame(ccFit); return; }
     const ds = e.target.closest("[data-delstay]");
     if (ds) { Store.remove(COL.manualStays, ds.dataset.delstay).catch(err => flash(err.message)); st.addMsg = "삭제했습니다."; return; }
     const ge = e.target.closest("[data-gedit]");

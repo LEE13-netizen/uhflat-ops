@@ -2786,3 +2786,9 @@ dialog#wkDlg::backdrop{background:var(--scrim,rgb(0 0 0/.5))}
 /* 로그인 없는 시험 페이지(이름 칸 · 저장 표시가 머리줄에 있음)에서도 칩 때문에 두 줄이 되지 않게 — 실제 로그인 화면(webhead)은 이 칸들이 없다 */
 @media(min-width:1100px){body:not(.webhead) .top .me{gap:4px}body:not(.webhead) .top .me input{width:4.5em}body:not(.webhead) .top #where{font-size:0}}
 @media(min-width:601px) and (max-width:1279px){.rsv[data-k=stop] .rsx{display:none}}
+
+/* [web] 2026-12-28 질문 570(칸 출력 점검): [글자 크게]는 body를 1.15배로 키우는데 100vw · dvh는 그 배율을 모른다 → 휴대폰에서 모든 창이 화면보다 넓고 높아 닫기 ×가 화면 밖으로 나갔다.
+   창 · 알림 풍선의 최대 크기를 1.15로 나눈다. 넓은 화면(PC)의 창은 자기 폭이 더 작아 그대로 */
+:root[data-size=lg] dialog{max-width:calc(100vw / 1.15)!important;max-height:calc(92dvh / 1.15)!important}
+:root[data-size=lg] :is(.opstoast,.undobar,.cmenu){max-width:calc((100vw - 24px) / 1.15)!important}
+@media(max-width:600px){:root[data-size=lg] .openbar{top:0}}   /* 휴대폰은 머리줄이 붙지 않으므로 미마감 띠는 맨 위(보통 크기와 같게) — 84px 아래에 떠서 뒤 글이 비쳤다 */

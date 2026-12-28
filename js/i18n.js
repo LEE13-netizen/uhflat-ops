@@ -97,7 +97,7 @@
     ["실은 아직 목록에 없습니다.", " rooms not listed yet."], ["키핑 확인", "HK OK"], ["키핑 미확인", "HK not seen"], ["요청:", "Request:"], ["추가:", "Note:"],
     // 불출·분실물
     ["불출 요청", "Supply request"], ["진행 중인 요청이 없습니다.", "No open requests."], ["끝난 요청 숨기기", "Hide finished"], ["끝난 요청 보기", "Show finished"],
-    ["진행 중", "Open"], ["가는 중", "On my way"], ["일부만", "Partly"], ["못 함", "Can't do"], ["일부 완료", "Partly done"], ["다시 요청", "Request again"],
+    ["진행 중", "Open"], ["가는 중", "On my way"], ["일부만", "Partly"], ["못 함", "Can't do"], ["일부 완료", "Partly done"], ["완료 보고 — ", "Reported done — "], [" 확인 남음", " to confirm"], [" 완료 보고: ", " reported done: "], [" → [완료 확인]을 눌러 주세요", " → tap [Confirm done]"], ["다시 요청", "Request again"],
     ["손님 객실 안", "guest in room"], ["수건 재고 (오늘)", "Towel stock (today)"], ["오늘 기록 없음", "No count today"], ["세탁·건조 중 (예: 203호 큰 10)", "Washing/drying (e.g. rm 203 large 10)"],
     ["키핑이 린넨실 수량을 적으면 모두에게 보입니다. 3시간 넘게 갱신이 없으면 시간이 붉게 보입니다.", "Housekeeping enters linen-room counts; everyone sees them. Time turns red after 3 hours without update."],
     ["긴급 → 기한 → 들어온 순. 30분이 넘은 요청은 시간이 붉게 보입니다. 오늘 요청 합계:", "Urgent → deadline → oldest. Requests over 30 min turn red. Today's total:"],

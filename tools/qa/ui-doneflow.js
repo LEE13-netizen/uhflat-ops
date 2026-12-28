@@ -139,8 +139,10 @@ async function main() {
     rec('⑤-2 [취소] = 그대로 · [확인] = 완료', s1 === '접수' && doc('tasks', x.id).status === '완료' && /시설 대신 직접 해결했습니까/.test(fo.dlg[0]), [s1, doc('tasks', x.id).status]); await shut(fo); await tab(fo, 'center'); }
   // ⑥ 채팅으로 올린 시설 업무 · 분실물 결과 줄도 바로
   { const x = nx(); await fo.fill('#chatIn', '본관 ' + x.no + ' 에어컨 고장'); await fo.click('#chatSend'); for (let n = 0; n < 40 && !chat[chat.length - 1].ref_id; n++) await wait(100); await wait(1700); x.id = chat[chat.length - 1].ref_id;
-    const mv = to => fm.evaluate(async ([id, to, w]) => OPS.Core.move(Object.assign({ id }, await OPS.Store.get('tasks', id)), to, w), [x.id, to, FM]); await mv('진행 중'); await wait(SEC); const a = await look(fo, x); await mv('완료 대기'); await wait(SEC); const c = await look(fo, x);
-    rec('⑥ 채팅 시설 업무: 시작 · 완료 보고가 프론트 결과 줄에 바로', /진행 중/.test(a.chat) && /✓ 완료/.test(c.chat), [a.chat, c.chat]); }
+    const mv = to => fm.evaluate(async ([id, to, w]) => OPS.Core.move(Object.assign({ id }, await OPS.Store.get('tasks', id)), to, w), [x.id, to, FM]); await mv('진행 중'); await wait(SEC); const a = await look(fo, x); const s0 = a.snd, m0 = (await look(fm, x)).snd; await mv('완료 대기'); await wait(SEC); const c = await look(fo, x), k = await look(hk, x), m = await look(fm, x);
+    rec('⑥ 채팅 시설 업무: 시작 · 완료 보고가 프론트 결과 줄에 바로', /진행 중/.test(a.chat) && /완료 보고 — 프론트 확인 남음/.test(c.chat) && !/✓ 완료/.test(c.chat), [a.chat, c.chat]);
+    rec('⑥-2 완료 보고: 요청한 프론트에만 풍선 · 소리', /시설 완료 보고: .*\[완료 확인\]을 눌러 주세요/.test(c.toast) && c.snd !== s0 && !/완료 보고:/.test(k.toast + m.toast) && m.snd === m0, [c.toast, s0, c.snd, k.toast, m.toast]);
+    await fo.evaluate(async ([id, w]) => OPS.Core.move(Object.assign({ id }, await OPS.Store.get('tasks', id)), '완료', w), [x.id, FO]); await wait(SEC); const z = await look(fo, x); rec('⑥-3 [완료 확인] → 「✓ 완료」, 소리 더 없음', /✓ 완료/.test(z.chat) && z.snd === c.snd, [z.chat, z.snd]); }
   // ⑦ 영어
   { const x = nx(); x.id = await deliv(fo, x.r, { water: 2 }); await tab(fo, 'work'); await fo.evaluate(() => OPS.I18n.set('en')); await wait(300); const v = await fo.locator(`.srow:has([data-id="${x.id}"])`).first().textContent(); rec('⑦ 영어: 상태 줄 · 단추', /Turns to Done when Housekeeping delivers/.test(v) && /I delivered it for Housekeeping/.test(v), v); }
   rec('⑧ 화면 오류 없음', ![fo, hk, fm].some(p => p.log.length), [fo.log, hk.log, fm.log]);

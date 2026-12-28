@@ -489,6 +489,7 @@
   // 24시간 운영이라 시계로 선을 긋지 않는다. 근무를 넘겨받는 순간("인수 확인")이 경계다.
   // 누르기 전까지는 앞 근무의 일. 아무도 안 눌렀을 때만 근무 시작 시각(주간·야간 시작)을 기준으로 "넘어온 것"을 보여 준다.
   const COL_HO = "handoffs";
+  OPS.taskDoc = id => (st.tasks || []).find(t => t.id === id) || null;   // 채팅 결과 줄이 시설 업무의 완료 보고(확인 전)를 읽음(web/chat.js)
   OPS.dlvDoc = id => (st.delivAll || []).find(d => d.id === id) || null;   // 채팅 결과 줄이 불출의 끝난 까닭(일부만 · 못 함)을 읽음(web/chat.js)
   function dayFilter() {
     const t = st.today = OPS.ymd(Date.now());
@@ -9147,6 +9148,15 @@
     const d = fresh[0], z = d.fail || d.done;
     toast(`${multiB() ? (d.building || "") + " " : ""}${d.no || ""}호 ${d.fail ? "못 함" : "일부만"} · ${OPS.Desk.line(d)} — ${(d.fail ? z.why : z.note) || ""} → 손님께 다시 안내${fresh.length > 1 ? ` (외 ${fresh.length - 1}건)` : ""}`.replace(/\s+/g, " "), "hot"); buzz();
   }
+  // [web] 2026-12-28 맡긴 업무가 [완료 보고]로 돌아오면 요청 부서에 풍선 + 소리: [완료 확인]을 눌러야 끝나는데 띠 · 메뉴 숫자로만 보였다. 처음 불러온 것은 알리지 않는다
+  function incomingReport(list) {
+    const now = list.filter(t => t.status === "완료 대기"), was = inSeen.rep; inSeen.rep = new Set(now.map(t => t.id));
+    if (!was || st.locked) return;
+    const fresh = now.filter(t => !was.has(t.id) && t.fromDept === st.role && t.toDept !== st.role && !bNeedPick() && (!bScoped() || inBT(t, scopeB())));
+    if (!fresh.length) return;
+    const t = fresh[0];
+    toast(`${OPS.deptName(t.toDept)} 완료 보고: ${t.room ? t.room + " " : ""}${t.title} → [완료 확인]을 눌러 주세요${fresh.length > 1 ? ` (외 ${fresh.length - 1}건)` : ""}`, "hot"); buzz();
+  }
   // [web] 2026-12-09 새 분실물(대표 지시 "분실물 등록도 룸메이드가 바로바로 넘길 수 있게"): 다른 부서가 등록한 분실물이 오면 프론트에 알림 · 소리 · 진동.
   //   맨 위 「새 분실물」 줄은 프론트가 [받았음]을 누를 때까지 남는다(처음 불러온 것은 소리 없이 줄만)
   const lostNewList = () => (st.lost || []).filter(x => OPS.Desk.lostNew(x) && (!bScoped() || inBD(x, scopeB()))).sort((a, b) => b.at - a.at);
@@ -12560,7 +12570,7 @@
     const chatDocs = (col, list) => { try { if (OPS.Chat && OPS.Chat.docs) OPS.Chat.docs(col, list); } catch (e) {} };   // 채팅 결과 줄도 같은 기록으로 바로(서버에 다시 묻지 않음)
     Store.watch(COL_SNAP, list => { st.snaps = OPS.liveDocs(list); st.snapReady = true; snapTick(); if (st.tab === "ctl" || st.tab === "dash") soon(); }, err);   // [web] 3단계-1 하루 마감 스냅샷
     Store.watch(COL_OOO, list => { const o = {}; list.forEach(x => { if (x.roomId || x.id) o[x.roomId || x.id] = x; }); st.ooo = o; soon(); }, err);   // [web] 3단계-4 판매 중지
-    Store.watch(COL.tasks, list => { st.tasks = list; st.tasksGot = true; try { incomingCheck(list); } catch (e) {} chatDocs(COL.tasks, list); soon(); bootReady(); }, err);
+    Store.watch(COL.tasks, list => { st.tasks = list; st.tasksGot = true; try { incomingCheck(list); incomingReport(list); } catch (e) {} chatDocs(COL.tasks, list); soon(); bootReady(); }, err);
     setTimeout(() => { phPurge(); }, 4000);   // [web] 2026-12-07 고장 신고 사진: 1년 지난 파일 지우기(기기마다 하루 1번, 화면을 막지 않음)
     Store.watch(COL.events, list => { st.events = OPS.liveDocs(list); st.eventsErr = false; if (st.tab === "log" || st.openId || st.tasks.some(t => t.status === "보류" || (t.toDept === "FM" && Core.isOpen(t)))) soon(); }, e => { st.eventsErr = true; err(e); });   // [web] 2026-12-07 보류 예정일은 이력에서 읽는다
     Store.watch(COL.settings, list => { applySettings(list.find(x => x.id === "main")); soon(); }, err);

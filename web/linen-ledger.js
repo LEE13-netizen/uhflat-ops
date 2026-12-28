@@ -157,7 +157,7 @@
       ${c.msg ? `<p class="msg" role="status">${esc(c.msg)}</p>` : ""}
       ${c.can.write || (fl && c.can.out) ? `<div class="acts">${c.can.write ? `<button type="button" class="btn main" data-lgnew="1">${fl ? "폐기 · 오염 · 분실 적기" : "폐기 적기"}</button>` : ""}${fl && c.can.out ? `<button type="button" class="btn" data-lgnew="out">타지점 불출 적기</button>` : ""}</div>` : ""}
       ${reviewBox}
-      <p class="lgmon">이번 달 확인된 폐기: <b data-noi18n>${esc(monthTxt)}</b>${mfTxt ? ` / <b data-noi18n>${esc(mfTxt)}</b>` : ""}</p>
+      <p class="lgmon">이번 달 확인된 폐기: <b>${esc(monthTxt)}</b>${mfTxt ? ` / <b>${esc(mfTxt)}</b>` : ""}</p>
       ${recent.length ? `<details class="hfold"><summary>${c.can.review ? "최근 처리" : mineName()} ${recent.length}건</summary><ul class="lglist">${recent.map(s => row(s, canVoid(s) ? `<button type="button" class="btn sm" data-lgvoid="${esc(s.row.id)}">취소</button>` : "")).join("")}</ul></details>` : ""}
     </section>`;
   }

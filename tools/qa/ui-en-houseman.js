@@ -3,11 +3,12 @@
 //   ② 사전: 두 글자 낱말은 긴 말 · 이름 속을 바꾸지 않음(끝난 → To난, 정재실 → 정In-house 막기) · 숫자가 낀 말은 통째로
 //   ③ 사람이 쓴 글(data-noi18n: 채팅 본문 · 이름)은 그대로, 그 안의 결과 줄(.chres)만 영어
 //   ④ 같은 한국어 「오늘 가능」: 빌려주는 물건 = Available today, 시설 = Can fix today
+//   ⑥ 그때만 나오는 글(인수인계 받음 · 린넨 적기 창 · 걸린 시간) 한글 0
 //   ⑤ 한국어 화면에서는 사전이 아무것도 바꾸지 않음
 // 이름 · 업무는 모두 지어낸 시험 값이다
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
-const NAMES = ['박하우스', '정재실', '한국어', '이프론'];
+const NAMES = ['박하우스', '정재실', '한국어', '이프론', '장기형 숙소(판매불가)', '창고'];   // 사람 이름 · 객실 타입 이름(시험 자료)은 옮기지 않는다
 const left = p => p.evaluate(N => { document.querySelectorAll('div, section').forEach(e => { if (/^서버에 연결|^Not connected/.test(e.textContent.trim())) e.remove(); });   // 시험판(서버 없음)에만 나오는 안내
   const out = [], K = /[가-힣]/, d = document.querySelector('dialog[open]'), w = document.createTreeWalker(d || document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) { const e = n.parentElement; if (!e || /^(SCRIPT|STYLE)$/.test(e.nodeName) || !e.getClientRects().length || e.closest('details:not([open]) > :not(summary)') || e.closest('.svhelp, .offbox, #offBox, .off')) continue; let t = n.nodeValue; N.forEach(x => { t = t.split(x).join(''); }); if (K.test(t)) out.push(t.trim().slice(0, 50)); }
@@ -37,10 +38,14 @@ const left = p => p.evaluate(N => { document.querySelectorAll('div, section').fo
   await p.evaluate(() => { const s = document.querySelector('[data-duty="start"]'); s && s.click(); }); await p.waitForTimeout(500); await shut();
   const tab = async k => { await p.evaluate(k => { const e = [...document.querySelectorAll(`button[data-tab="${k}"]`)][0]; e && e.click(); }, k); await p.waitForTimeout(600); await shut(); };
   await tab('svc'); await p.evaluate(() => { const e = [...document.querySelectorAll('#view button')].find(x => /^All\b/.test(x.textContent.trim())); e && e.click(); });
-  await p.waitForTimeout(500); await p.evaluate(() => { for (const e of document.querySelectorAll('#view details')) e.open = false; });
-  { const L = (await left(p)).filter(t => !/PMS|투숙|밤\)|기록$/.test(t)); rec('① 청소표', !L.length, L.length ? '남은 한글: ' + L.slice(0, 20).join(' | ') : '한글 0(접힌 설명 · 투숙 셈 줄은 다음 판)'); }
+  await p.waitForTimeout(500); await p.evaluate(() => { for (const e of document.querySelectorAll('#view details')) e.open = true; });
+await look('청소표');
   await p.evaluate(() => { const e = [...document.querySelectorAll('#view button')].find(x => /^\d{3,4}\b/.test(x.textContent.trim())); e && e.click(); }); await look('객실 창');
   await p.evaluate(() => { const e = document.querySelector('#roomNew'); e && e.click(); }); await look('보내기');
+  await shut();
+  // 2026-12-28 다음 판: 처리 대기 · 운영판 · 재고 · 인수인계 기록 — 접힌 설명까지 펴서 본다
+  for (const [k, n] of [['work', '처리 대기'], ['board', '운영판'], ['desk', '재고'], ['shift', '인수인계 기록']]) { await tab(k); await p.evaluate(() => { for (const e of document.querySelectorAll('#view details')) e.open = true; }); await look(n); }
+  { const V = await p.evaluate(() => ['받는 사람: 키핑 · 본관 · 다음 근무(07:00부터)', '아직 아무도 받지 않음', '사유를 고르세요', '오염 3장 · 분실 1장', '분', '지금 2개뿐입니다.'].map(OPS.I18n.tr)); rec('⑥ 상황에 따라 나오는 글', !V.some(t => /[가-힣]/.test(t)), V.join(' | ')); }
   await b.close();
   const f = R.filter(x => !x).length; console.log(f ? `ui-en-houseman: ${f}개 실패` : `ui-en-houseman: ALL PASS (${R.length})`); process.exit(f ? 1 : 0);
 })();

@@ -48,9 +48,12 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     const B = await mk('index.html', '?grade=detail', true);
     const t1 = await B.pg.evaluate(() => ({ line: document.getElementById('syncLine').textContent, steps: document.getElementById('steps').textContent.replace(/\s+/g, ' ') }));
     rec('일일(연동 자료 있음): 반영 시각 줄 · 다음 할 일 = 플랫폼 정산 파일만', /✓ 예약표 반영 \d\d:\d\d \(12분 전\)/.test(t1.line) && /플랫폼 정산 파일 올리기/.test(t1.steps) && !/예약표 \+ 플랫폼/.test(t1.steps), t1.line.slice(0, 60) + ' | ' + t1.steps.slice(0, 60));
+    const r0 = await B.pg.evaluate(() => (window.__sheetReads || []).splice(0));
     await B.pg.evaluate(async fs2 => { await window.__settleTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files(D.plats));
     await B.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
     const got = await big(B.pg);
+    const r1 = await B.pg.evaluate(() => window.__sheetReads || []);
+    rec('일일(592): 열 때는 금액 쪽만, 메모는 플랫폼 파일을 올린 뒤에 한 번만 받음', r0.length > 0 && r0.every(x => /:base$/.test(x)) && r1.some(x => /memo$/.test(x)) && new Set(r1).size === r1.length, r0.join(' ') + ' → ' + r1.join(' '));
     rec('일일: 플랫폼 파일만 올려도 결과 — 예약표 + 플랫폼 파일 방식과 큰 숫자 · 판정 · 불일치 수가 같음', want.n > 0 && got.s === want.s && got.p === want.p && got.d === want.d && got.v === want.v && got.n === want.n && /^예약표 .*기준/.test(got.per) && /올린 예약표 파일 기준/.test(want.per),
       `${got.s} / ${got.p} / ${got.d} · ${got.n}건 (파일 방식 ${want.s} / ${want.p} / ${want.d} · ${want.n}건)`);
     // 2026-12-22 독립 검수 ①(2차): 연동 자료에 마지막 달이 없으면 그 달 체크인 줄만 「범위 밖 n건」 — 판정 줄 · 알림에 한 줄, 나머지는 대조(모두 밖인 경우는 settle-sync-test)

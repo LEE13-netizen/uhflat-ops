@@ -10416,15 +10416,24 @@
     const s = st.na.sync[ym] || (st.na.sync[ym] = { at: 0, busy: false, doc: null, err: "" });
     if (!s.busy && Date.now() - s.at > SL_KEEP && slCan() && Store.backend) {
       s.busy = true;
-      slSyncRead(ym).then(rows => { s.doc = OPS.Sales.fromSync(rows, ym); s.err = ""; }, e => { s.err = (e && e.code) === "42501" ? "deny" : "fail"; if (s.err === "deny") s.doc = null; })
+      slSyncRead(ym, s).then(rows => { s.doc = OPS.Sales.fromSync(rows, ym); s.err = ""; }, e => { s.err = (e && e.code) === "42501" ? "deny" : "fail"; if (s.err === "deny") s.doc = null; })
         .then(() => { s.busy = false; s.at = Date.now(); if (st.tab === "naudit" || st.tab === "center") soon(); });
     }
     return s;
   }
   // 묶음에서 금액에 쓰는 칸만 받는다(메모 낱말 묶음 · 대조 열쇠는 받지 않음)
-  async function slSyncRead(ym) {
+  //   0114(결정 592): 금액 조각만 · 이미 가진 것과 지문이 같으면 다시 받지 않고 반영 시각만 새로 씀. 함수가 없는 서버면 예전 읽기
+  async function slSyncRead(ym, s) {
     let rows = [];
     if (OPS.SB) {
+      const have = {}; ((s && s.raw) || []).forEach(r => { have[r.bld] = r.base_fp; });
+      const N = await OPS.SB.rpc("settle_sheet_parts", { p_ym: ym, p_want: ["base"], p_have: have });
+      if (!N.error) {
+        const raw = (N.data || []).map(r => ({ bld: r.bld, base_fp: r.base_fp, synced_at: r.synced_at, payload: r.base || ((s.raw.find(x => x.bld === r.bld && x.base_fp === r.base_fp) || {}).payload) }));
+        if (s) s.raw = raw;
+        return raw.map(r => ({ ym, bld: r.bld, payload: r.payload || {}, synced: Date.parse(r.synced_at || "") || 0 }));
+      }
+      if (N.error.code !== "PGRST202" && N.error.code !== "42883") throw N.error;
       const { data, error } = await OPS.SB.rpc("settle_sheet_read", { p_ym: ym }).select("bld,synced_at,cells:payload->cells,nights:payload->nights,hid:payload->hid,spans:payload->spans,misc:payload->misc,book:payload->book");
       if (error) throw error;
       rows = (data || []).map(r => ({ bld: r.bld, synced_at: r.synced_at, payload: { cells: r.cells, nights: r.nights, hid: r.hid, spans: r.spans, misc: r.misc, book: r.book } }));

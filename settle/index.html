@@ -219,7 +219,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   // 계산 — 파일마다 다른 예약이 있으면 먼저 어느 파일이 최신인지 고르게 하고(재검수 ③ C3) 고른 뒤 다시
   async function calc(S) {
     let res; const run = () => SettleDaily.run(st.files, st.tol, st.sync && st.sync.ok ? st.sync : null, st.picks);
-    try { res = run(); if (await SettleSheet.widen(S, st.sync, res.wonlyM || SettleDaily.fileMonths())) { res = run(); syncLine(); } } catch (e) { console.error(e); showErr(["대조 중 오류가 났습니다 — " + SettleDaily.maskLong(e.message || e) + ". 같은 파일을 na/ 야간 검수의 정산 대조로 확인해 주세요."]); return; }
+    try { if (await SettleSheet.memo(S, st.sync)) syncLine(); res = run(); if (await SettleSheet.widen(S, st.sync, res.wonlyM || SettleDaily.fileMonths())) { res = run(); syncLine(); } } catch (e) { console.error(e); showErr(["대조 중 오류가 났습니다 — " + SettleDaily.maskLong(e.message || e) + ". 같은 파일을 na/ 야간 검수의 정산 대조로 확인해 주세요."]); return; }
     await drawFiles(res, S);
     if (res.ask) { $("errs").innerHTML = SettleFilePick.html(res.ask); steps(0, "어느 파일이 최신인지 고르기", "결과 확인"); $("errs").onclick = e => { const b = e.target.closest("button[data-pick]"); if (!b) return; $("errs").onclick = null; $("errs").innerHTML = ""; st.picks[res.ask.set] = b.dataset.pick; calc(S); }; return; }
     if (!res.errors.length && SettleInfile.badOf(res.files).length) showErr(SettleInfile.badLines(res.files));

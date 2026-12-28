@@ -8,20 +8,23 @@
   const ymAdd = (ym, n) => { const [y, m] = ym.split("-").map(Number), d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
   const kstYm = ms => new Date((ms || Date.now()) + 9 * 3600e3).toISOString().slice(0, 7);
 
+  const part = (ym, r) => ({ ym, bld: r.bld, payload: r.payload, synced: Date.parse(r.synced_at || "") || 0, fp: r.fp || "", bfp: r.base_fp || "" });
+  const fpsOf = parts => parts.filter(p => p.fp).map(p => p.ym + ":" + p.bld + ":" + p.fp), noMemo = p => !("memo" in p.payload);
   // yms: 읽을 달 목록 → { ok, parts:[{ym, bld, payload}], salt, synced(가장 늦은 반영 시각 ms), fps, err }
-  async function fetch(S, yms) {
+  //   처음에는 금액 쪽만 받는다(결정 592). 플랫폼 · 윙스 파일과 맞춰 볼 때 쓰는 메모 낱말 묶음은 memo()가 그때 받는다
+  async function fetch(S, yms, want) {
     const out = { ok: false, parts: [], salt: "", synced: 0, fps: [], err: "" };
     if (!S || !S.api || !S.api.sheetRead) { out.err = "연동 자료를 읽을 수 없는 판입니다"; return out; }
     try {
       for (const ym of yms) {
-        const rows = await S.api.sheetRead(ym);
+        const rows = await S.api.sheetRead(ym, want || ["base"]);
         (rows || []).forEach(r => {
           if (!r || !r.payload || !Array.isArray(r.payload.cells)) return;
-          const t = Date.parse(r.synced_at || "") || 0; out.parts.push({ ym, bld: r.bld, payload: r.payload, synced: t });
+          const t = Date.parse(r.synced_at || "") || 0; out.parts.push(part(ym, r));
           if (t > out.synced) out.synced = t;
-          if (r.fp) out.fps.push(ym + ":" + r.bld + ":" + r.fp);
         });
       }
+      out.fps = fpsOf(out.parts);
       if (!out.parts.length) { out.err = "예약표 연동 자료가 아직 없습니다"; return out; }
       out.salt = await S.api.sheetSalt();
       if (!out.salt) { out.err = "대조 열쇠를 읽지 못했습니다"; out.parts = []; return out; }
@@ -29,6 +32,20 @@
       try { out.state = S.api.sheetState ? await S.api.sheetState() : null; } catch (e) { out.state = null; }
     } catch (e) { out.err = (e && e.message) || "연동 자료를 읽지 못했습니다"; out.parts = []; }
     return out;
+  }
+
+  // 메모 낱말 묶음을 아직 안 받은 달을 채운다(파일을 대조하기 바로 전). → 그 사이 금액 쪽이 새로 바뀌어 다시 받았으면 true(화면의 금액도 다시 그려야 함).
+  //   금액과 메모는 같은 때의 것끼리만 섞는다: 메모와 함께 온 금액 지문(base_fp)이 이 화면 것과 다르면 그 달을 둘 다 다시 받는다. 받지 못하면 던진다(메모 없이 대조하면 거짓 불일치가 나온다)
+  async function memo(S, sync) {
+    if (!sync || !sync.ok) return false; let changed = false;
+    for (const ym of [...new Set(sync.parts.filter(noMemo).map(p => p.ym))]) {
+      const rows = await S.api.sheetRead(ym, ["memo"]) || [], mine = sync.parts.filter(p => p.ym === ym), of = p => rows.find(r => r && r.bld === p.bld && r.payload && r.payload.memo && r.base_fp && r.base_fp === p.bfp);
+      if (rows.length === mine.length && mine.every(of)) { mine.forEach(p => { const r = of(p); p.payload = Object.assign({}, p.payload, r.payload); p.fp = r.fp || p.fp; }); continue; }
+      const all = (await S.api.sheetRead(ym, ["base", "memo"]) || []).filter(r => r && r.payload && Array.isArray(r.payload.cells)).map(r => part(ym, r));
+      if (!all.length || all.some(noMemo)) throw new Error("예약표 메모 자료를 받지 못했습니다 — 잠시 뒤 파일을 다시 올려 주세요");
+      sync.parts = sync.parts.filter(p => p.ym !== ym).concat(all).sort((a, b) => (a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : 0)); changed = true;
+    }
+    sync.synced = Math.max(sync.synced || 0, ...sync.parts.map(p => p.synced || 0)); sync.fps = fpsOf(sync.parts); return changed;
   }
 
   // 올린 플랫폼 파일의 달에 맞춰 예약표 자료를 더 받는다(2026-12-24): 11월 파일을 12월 말에 올리면 처음 받은 달(지난달 ~ 다음 달)에 10월이 없어
@@ -44,9 +61,9 @@
   async function widen(S, sync, counts) {
     if (!sync || !sync.ok || !sync.salt) return false; sync.asked = sync.asked || [];
     const ms = need(counts, sync.parts.map(p => p.ym).concat(sync.asked)); if (!ms.length) return false;
-    const r = await fetch(S, ms); if (!r.ok && !/아직 없습니다/.test(r.err)) return false;
+    const r = await fetch(S, ms, ["base", "memo"]); if (!r.ok && !/아직 없습니다/.test(r.err)) return false;
     sync.asked.push(...ms); if (!r.ok) return false;
-    sync.parts = sync.parts.concat(r.parts).sort((a, b) => (a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : 0)); sync.fps = sync.fps.concat(r.fps); return true;
+    sync.parts = sync.parts.concat(r.parts).sort((a, b) => (a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : 0)); sync.fps = fpsOf(sync.parts); return true;
   }
 
   // 반영 시각 글: "예약표 반영 14:02 (12분 전)"
@@ -139,5 +156,5 @@
     return { ym, bld, days, rows: list, misc, dayTotal, total, nights, hid };
   }
 
-  G.SettleSheet = { fetch, mainMonths, need, widen, ago, stamp, missed, stampHtml, HOURS, visible, fresh, amounts, hidOf, ymAdd, kstYm, trim };
+  G.SettleSheet = { fetch, memo, mainMonths, need, widen, ago, stamp, missed, stampHtml, HOURS, visible, fresh, amounts, hidOf, ymAdd, kstYm, trim };
 })(typeof window !== "undefined" ? window : globalThis);

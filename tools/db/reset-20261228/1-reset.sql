@@ -6,14 +6,8 @@ set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 lock table public.ops_docs, public.chat_msgs, public.chat_links, public.chat_day, public.chat_reads in share row exclusive mode;
 select set_config('reset.expect', '{"roomSvc":114,"tasks":13,"taskEvents":69,"deliveries":7,"duty":110,"chat_msgs":74,"chat_links":1,"chat_day":2,"chat_reads":11}', true);
-do $reset$
-declare
-  want jsonb := current_setting('reset.expect')::jsonb; got jsonb; b0 jsonb := '{}'; b1 jsonb := '{}'; t record; n bigint; m bigint; h0 text; h1 text; keepn bigint; cutoff constant timestamptz := '2026-12-28 00:00+09';
-  cols constant text[] := array['roomSvc', 'tasks', 'taskEvents', 'deliveries', 'duty'];
-  wiped constant text[] := array['public.chat_msgs', 'public.chat_links', 'public.chat_day', 'public.chat_reads', 'public.ops_docs', 'private.biz_audit', 'private.doc_versions'];
-begin
-  if (select count(distinct branch_id) from public.ops_docs) <> 1 then raise exception '비우기 멈춤: 지점이 하나가 아님'; end if;
-  create temp table reset_del on commit drop as
+-- 비울 목록(0-preflight.sql과 같은 식). 함수 안의 이름과 섞이지 않게 밖에서 만든다
+create temp table reset_del on commit drop as
 with recursive cut as (select timestamptz '2026-12-28 00:00+09' c, extract(epoch from timestamptz '2026-12-28 00:00+09') * 1000 ms),
 doc as (select o.col, o.id, o.data, o.updated_at,
                case o.col when 'tasks' then (o.data ->> 'createdAt')::numeric when 'roomSvc' then null else (o.data ->> 'at')::numeric end at
@@ -48,7 +42,14 @@ del as (
   union all select 'chat_links', l.msg_id || '/' || l.idx from public.chat_links l where not exists (select 1 from keep where n = 'm:' || l.msg_id)
   union all select 'chat_day', y.ctid::text from public.chat_day y, cut where y.at < c
   union all select 'chat_reads', r.ctid::text from public.chat_reads r, cut where r.at < c)
-  select col, id from del;
+select col, id from del;
+do $reset$
+declare
+  want jsonb := current_setting('reset.expect')::jsonb; got jsonb; b0 jsonb := '{}'; b1 jsonb := '{}'; t record; n bigint; m bigint; h0 text; h1 text; keepn bigint; cutoff constant timestamptz := '2026-12-28 00:00+09';
+  cols constant text[] := array['roomSvc', 'tasks', 'taskEvents', 'deliveries', 'duty'];
+  wiped constant text[] := array['public.chat_msgs', 'public.chat_links', 'public.chat_day', 'public.chat_reads', 'public.ops_docs', 'private.biz_audit', 'private.doc_versions'];
+begin
+  if (select count(distinct branch_id) from public.ops_docs) <> 1 then raise exception '비우기 멈춤: 지점이 하나가 아님'; end if;
   -- 비울 글에 연결된 고정 · 재고 확정 · 긴급 · 공지 · 재고 사건이 한 줄이라도 있으면 멈춤
   if exists (select 1 from reset_del where col = 'chat_msgs' and id::bigint in (select msg_id from public.chat_pins union select msg_id from public.stock_chat_ok union select msg_id from public.chat_sos
        union select msg_id from public.notices where msg_id is not null union select msg_id from public.stock_moves where msg_id is not null)) then
@@ -82,7 +83,7 @@ del as (
             where schemaname in ('public', 'private') and not (schemaname || '.' || tablename = any(wiped)) loop
     execute 'select count(*) from ' || t.q into n; b0 := b0 || jsonb_build_object(t.k, n);
   end loop;
-  select md5(coalesce((select string_agg(o::text, '|' order by o.col, o.id) from public.ops_docs o where not exists (select 1 from reset_del x where x.col = o.col and x.id = o.id)), '') || coalesce((select string_agg(m::text, '|' order by m.id) from public.chat_msgs m where not exists (select 1 from reset_del x where x.col = 'chat_msgs' and x.id = m.id::text)), '')
+  select md5(coalesce((select string_agg(o::text, '|' order by o.col, o.id) from public.ops_docs o where not exists (select 1 from reset_del x where x.col = o.col and x.id = o.id)), '') || coalesce((select string_agg(cm::text, '|' order by cm.id) from public.chat_msgs cm where not exists (select 1 from reset_del x where x.col = 'chat_msgs' and x.id = cm.id::text)), '')
       || coalesce((select string_agg(l::text, '|' order by l.msg_id, l.idx) from public.chat_links l where not exists (select 1 from reset_del x where x.col = 'chat_links' and x.id = l.msg_id || '/' || l.idx)), '') || coalesce((select string_agg(y::text, '|' order by y::text) from public.chat_day y where not exists (select 1 from reset_del x where x.col = 'chat_day' and x.id = y.ctid::text)), '')
       || coalesce((select string_agg(r::text, '|' order by r.uid) from public.chat_reads r where not exists (select 1 from reset_del x where x.col = 'chat_reads' and x.id = r.ctid::text)), '')) into h0;
   select (select count(*) from public.ops_docs) + (select count(*) from public.chat_msgs) - (select count(*) from reset_del where col = any(cols) or col = 'chat_msgs') into keepn;
@@ -100,7 +101,7 @@ del as (
 
   -- 4) 확인
   if (select count(*) from public.ops_docs) + (select count(*) from public.chat_msgs) <> keepn then raise exception '비우기 멈춤: 남은 줄 수가 맞지 않음'; end if;
-  select md5(coalesce((select string_agg(o::text, '|' order by o.col, o.id) from public.ops_docs o), '') || coalesce((select string_agg(m::text, '|' order by m.id) from public.chat_msgs m), '')
+  select md5(coalesce((select string_agg(o::text, '|' order by o.col, o.id) from public.ops_docs o), '') || coalesce((select string_agg(cm::text, '|' order by cm.id) from public.chat_msgs cm), '')
       || coalesce((select string_agg(l::text, '|' order by l.msg_id, l.idx) from public.chat_links l), '') || coalesce((select string_agg(y::text, '|' order by y::text) from public.chat_day y), '')
       || coalesce((select string_agg(r::text, '|' order by r.uid) from public.chat_reads r), '')) into h1;
   if h0 is distinct from h1 then raise exception '비우기 멈춤: 남길 문서나 채팅의 내용이 바뀜'; end if;

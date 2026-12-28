@@ -2491,7 +2491,29 @@
   const ciOf = id => { const d = st.svc[id]; return d && d.ci && (d.date || st.rdate) === st.rdate ? d.ci : null; };   // 그날 [입실] 기록(roomSvc ci)
   // 판 성함(0054 guest_board): 프론트 · 관리 · OWNER 개인 계정만(키핑 · 시설 · 공용 PIN은 부르지도 않음), 투숙 중 = 들어온 손님 · 퇴실 = 나가는 손님. 0054가 없는 서버면 성함 자리만 없음
   //   2026-12-14: 한 방 · 같은 날 서로 다른 손님 줄이 둘 이상이면(예약표에서 바뀐 옛 줄이 남음) 이름 대신 "예약표 확인" — 틀린 이름을 보이지 않는다
-  const bsName = (id, bs) => { if (!bs || bs.k === "free" || !OPS.Guest || !OPS.Guest.can()) return ""; if (bs.nm != null) return bs.nm; const B = OPS.Guest.board(st.rdate), m = B && B.map && B.map[id]; return m && m.dup && m.dup[bs.k] ? GUEST_DUP : (m && m[bs.k]) || ""; };
+  const bsName = (id, bs) => { if (!bs || bs.k === "free" || !OPS.Guest || !OPS.Guest.can()) return ""; if (bs.nm != null) return bs.nm; const B = OPS.Guest.board(st.rdate), m = B && B.map && B.map[id]; if (!m) return "";
+    const k = bs.p === "stay" && m.out != null && /^퇴실/.test((roomState(id, st.rdate) || {}).stay || "") ? "out" : bs.k;   // 591: [연장]한 방 — 예약표는 아직 오늘 퇴실이라 서버는 나가는 손님(out)으로 준다
+    return m.dup && m.dup[k] ? GUEST_DUP : m[k] || ""; };
+  // 2026-12-29 대표 결정 591 = 가: 손님이 있는 방(투숙 중 · 퇴실 처리 전)인데 성함이 없으면 빈칸 대신 이 글. 아직 받는 중 · 못 읽은 것과는 구분한다(없다고 잘못 말하지 않게)
+  //   공실 · 퇴실 처리 뒤 · 확인 필요 · 볼 수 없는 계정 · "예약표 확인" · "성함 반영 대기"는 예전 그대로. 칸 안에는 넣지 않음(493)
+  const NO_NAME = "성함 없음 — 예약표 메모 확인", GN_WAIT = "성함 불러오는 중…";
+  const guestIn = p => p === "due" || p === "in" || p === "stay";
+  let gnT = 0, gSig = { d: "", m: {}, at: {} };
+  // 방마다 손님 상태([입실] · 퇴실 처리 · 연장 · 예약표 숙박)가 언제 바뀌었나 — 그 방만 성함을 다시 읽고 나서 말한다(다른 방 단추에는 반응하지 않음)
+  function gMark() {
+    const d = st.rdate, D = ((st.days || {})[d] || {}).rooms || {}, first = gSig.d !== d, now = Date.now(); if (first) gSig = { d, m: {}, at: {} };
+    new Set(Object.keys(D).concat(Object.keys(st.svc || {}))).forEach(id => { const v = (st.svc || {})[id], s = v && (v.date || d) === d ? v : {}, k = [(D[id] || {}).stay || "", s.ci ? 1 : 0, s.co ? 1 : 0, s.ext ? 1 : 0].join("|"); if (!first && gSig.m[id] !== k) gSig.at[id] = now; gSig.m[id] = k; });
+  }
+  function bsNote(id, bs) {
+    const G = OPS.Guest; if (!bs || bs.nm != null || !guestIn(bs.p) || !G || !G.can() || bsName(id, bs)) return "";
+    const B = G.board(st.rdate); if (G.boardOff()) return "";
+    if (!B) return GN_WAIT;
+    if (B.err) return B.err;
+    if (B.at === 1) return GN_WAIT;
+    const ch = (gSig.d === st.rdate && gSig.at[id]) || 0, late = ch + 1500 - B.from;   // 성함을 읽은 뒤에 이 방이 바뀜 → 다시 읽고 나서 말한다
+    if (late > 0) { if (!gnT) { const d = st.rdate; gnT = setTimeout(() => { gnT = 0; G.boardOld(d); }, Math.max(0, Math.min(1500, ch + 1500 - Date.now()))); } return GN_WAIT; }
+    return NO_NAME;
+  }
   const GUEST_DUP = "예약표 확인";
   const guestDup = (id, k) => { if (!OPS.Guest || !OPS.Guest.can() || !OPS.Guest.board) return false; const B = OPS.Guest.board(st.rdate), m = B && B.map && B.map[id]; return !!(m && m.dup && (!k || m.dup[k])); };
   // 칸에 넣는 이름(6장 ①, 대표 정정 14:34 UTC "한국이름은 다보이게 영문이 길면 뭐 성만따서"): 한국 이름 전부 · 긴 영문은 성(쉼표 앞, 없으면 마지막 낱말) · 그래도 길면 CSS가 … 로 자름
@@ -2705,8 +2727,8 @@
     const chF = `<div class="chips hrfl" role="group" aria-label="층 — 숫자는 열린 업무가 있는 방, 붉은 줄은 정비 전 방이 남은 층">${all.filter(x => x.b === cur.b).map(x => `<button type="button" data-ccfloor="${esc(x.b + "|" + x.f)}"${x.out ? ` title="정비 전 ${x.out}실"${foOn ? ` class="fo"` : ""}` : ""} aria-pressed="${x === cur}" aria-label="${esc(x.f)}층${x.n ? ", 열린 업무 있는 방 " + x.n : ""}${x.hot ? ", 긴급 있음" : ""}${x.out ? ", 정비 전 " + x.out + "실" : ""}"><span class="num">${esc(x.f)}F</span>${num(x.n, x.hot)}</button>`).join("")}</div>`;
     const cell = k => { const id = OPS.Rooms.roomId(cur.b, cur.f + k), h = fpCell(cur.b, cur.f, k, "", C); if (!M.rooms[id]) return h; const S = C.stOf(id); return h.replace(/<span class="fpw2">(?:<span class="fpwx"[^>]*>[^<]*<\/span>)?[\s\S]*?<\/span>/, `<span class="fpw2">${esc(S.ooo ? "판매 중지" : S.bs && S.bs.nsc ? "노쇼 확인" : S.w)}</span>`).replace(/<span class="fpnm[^>]*>[^<]*<\/span>/, ""); };   // 상태는 한 줄로(전체 글은 읽어 주는 글 · 객실 창). 성함은 칸에 아예 넣지 않는다 — 「투숙 중」 칸은 안쪽 span 때문에 성함이 그림 뒤에 남아 있었다(541)
     const card = k => { const no = cur.f + k, id = OPS.Rooms.roomId(cur.b, no), r = M.rooms[id]; if (!r) return "";   // 성함 = bsName(볼 사람 · 예약표 확인 규칙 그대로)
-      const S = C.stOf(id), ts = by.get(id) || [], nm = bsName(id, S.bs), tg = S.bs && S.bs.tag && S.bs.tag !== S.w ? S.bs.tag : "", sg = C.hkStg ? C.hkStg(id) : "";
-      return `<b class="num">${esc(no)}</b> ${esc([S.w, tg, sg, S.ooo ? "판매 중지" : ""].filter(Boolean).join(" · "))}${nm ? `<p class="nm" data-noi18n>${esc(nm)}</p>` : ""}${r.type ? `<p class="m">${esc(r.type)}</p>` : ""}${ts.length ? `<p>${nh.hotIds.has(id) ? "긴급 · " : ""}열린 업무 ${ts.length} — ${esc(ts[0].title)}${ts.length > 1 ? " 외" : ""}</p>` : ""}`; };
+      const S = C.stOf(id), ts = by.get(id) || [], nm = bsName(id, S.bs), nn = nm ? "" : bsNote(id, S.bs), tg = S.bs && S.bs.tag && S.bs.tag !== S.w ? S.bs.tag : "", sg = C.hkStg ? C.hkStg(id) : "";
+      return `<b class="num">${esc(no)}</b> ${esc([S.w, tg, sg, S.ooo ? "판매 중지" : ""].filter(Boolean).join(" · "))}${nm ? `<p class="nm" data-noi18n>${esc(nm)}</p>` : nn ? `<p class="nn">${esc(nn)}</p>` : ""}${r.type ? `<p class="m">${esc(r.type)}</p>` : ""}${ts.length ? `<p>${nh.hotIds.has(id) ? "긴급 · " : ""}열린 업무 ${ts.length} — ${esc(ts[0].title)}${ts.length > 1 ? " 외" : ""}</p>` : ""}`; };
     const lg = CC_LG.map(([k, t]) => `<li><i class="i-${k}"></i>${t}</li>`).join("") + (OPS.Papa ? OPS.Papa.legend() : "");
     const h2 = `<h2><b>${esc(bn)}</b> <span class="num">${esc(cur.f)}</span>층</h2>`, lang = document.documentElement.lang + mem.get("lang", ""), lgH = `<ul class="hrlg" aria-label="색 뜻 — 숫자는 열린 업무 건수, 방을 누르면 ${ph ? "성함 카드" : "객실 창"}">${lg}</ul>`;
     const line = el => { const on = ccMode() === "map"; if (!on) el.innerHTML = ""; if (OPS.Chat && OPS.Chat.line) OPS.Chat.line(on ? el : null, ph ? "chat" : "both"); };   // 채팅이 없는 보기에만 도면 아래 한 줄
@@ -3659,7 +3681,7 @@
     if (st.svcUnsub) { try { st.svcUnsub(); } catch (e) {} }
     st.svcDate = st.rdate; st.svc = {}; st.svcGot = "";
     st.svcUnsub = Store.watchWhere(COL.roomSvc, "date", st.rdate, list => {
-      const o = {}; list.forEach(x => { if (x.roomId) o[x.roomId] = x; }); st.svc = o; st.svcGot = st.svcDate;   // svcGot = 이 날짜 청소 기록을 한 번이라도 받았다(배정 변경 표시의 기준을 그 전에 만들지 않게)
+      const o = {}; list.forEach(x => { if (x.roomId) o[x.roomId] = x; }); st.svc = o; gMark(); st.svcGot = st.svcDate;   // svcGot = 이 날짜 청소 기록을 한 번이라도 받았다(배정 변경 표시의 기준을 그 전에 만들지 않게)
       if (st.tab === "svc" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl" || st.openRoomId || fieldSimple() || (OPS.Avail && OPS.Avail.moved())) soon(); else avRefresh();   // [web] 운영 상황판도 · 2026-12-27 회수 확인할 방이 바뀌면(558) · 2026-12-21 R7 단순 화면(불러오는 중 → 내 방)
     }, e => flash("청소 기록 동기화 오류: " + (e && e.message || e)));
     // [web] 어제 기록도 함께(어제 입실 가능까지 못 간 퇴실 객실을 오늘 화면에 띄우려고). 오늘을 볼 때만
@@ -7520,16 +7542,23 @@
   let fpBack = null;
   function fpSheetClose() { const w = document.getElementById("fpSheet"); if (!w) return; w.remove(); document.removeEventListener("keydown", fpSheetKey, true); if (fpBack && document.contains(fpBack)) fpBack.focus(); fpBack = null; }
   function fpSheetKey(e) { if (e.key === "Escape") { e.preventDefault(); fpSheetClose(); } }
+  function fpSheetRows(id) {
+    const M = boardM(), r = M.rooms[id]; if (!r) return "";
+    const x = svcRows().find(v => v.id === id), S = fpSt(id, x), s = roomState(id, st.rdate);
+    const ts = roomTasks(M).get(id) || [], nm = bsName(id, S.bs), nn = nm ? "" : bsNote(id, S.bs);
+    const rows = [["상태", stayFull(s) || S.w || "—"], nm ? ["성함", nm] : nn ? ["성함", nn, 1] : null, r.type ? ["타입", r.type] : null, ts.length ? ["열린 업무", ts.length + "건"] : null, oooOf(id) ? ["판매 중지", oooOf(id).why || "예"] : null].filter(Boolean);
+    return rows.map(([k, v, note]) => `<div class="fpshr"><span>${esc(k)}</span><b${note ? ` class="nn"` : k === "성함" ? " data-noi18n" : ""}>${esc(v)}</b></div>`).join("");
+  }
+  // 카드를 연 뒤 성함이 도착하면(또는 다른 직원의 일로 다시 그리면) 줄만 새로 — 카드 · 초점은 그대로
+  function fpSheetFresh() { const w = document.getElementById("fpSheet"), b = w && w.querySelector(".fprows"); if (!b) return; const h = fpSheetRows(w._id); if (h && w._h !== h) b.innerHTML = w._h = h; }
   function fpSheetOpen(id, from) {
     fpSheetClose();
     const M = boardM(), r = M.rooms[id]; if (!r) return;
-    const x = svcRows().find(v => v.id === id), S = fpSt(id, x), s = roomState(id, st.rdate);
-    const ts = roomTasks(M).get(id) || [], nm = bsName(id, S.bs);
-    const rows = [["상태", stayFull(s) || S.w || "—"], nm ? ["성함", nm] : null, r.type ? ["타입", r.type] : null, ts.length ? ["열린 업무", ts.length + "건"] : null, oooOf(id) ? ["판매 중지", oooOf(id).why || "예"] : null].filter(Boolean);
-    const w = document.createElement("div"); w.id = "fpSheet"; w.className = "fpshw";
+    const S = fpSt(id, svcRows().find(v => v.id === id)), rows = fpSheetRows(id);
+    const w = document.createElement("div"); w.id = "fpSheet"; w.className = "fpshw"; w._id = id; w._h = rows;
     w.innerHTML = `<div class="fpscrim" data-fpx></div><div class="fpsh s-${S.k}" role="dialog" aria-modal="true" aria-labelledby="fpShT"><div class="fpgrab" aria-hidden="true"></div>
       <div class="fpsht"><b id="fpShT" class="num">${esc(r.no)}</b><span class="fpshs"><i></i>${esc(S.w || "—")}</span></div>
-      ${rows.map(([k, v]) => `<div class="fpshr"><span>${esc(k)}</span><b${k === "성함" ? " data-noi18n" : ""}>${esc(v)}</b></div>`).join("")}
+      <div class="fprows">${rows}</div>
       <div class="fpsha"><button type="button" class="btn" data-fpx>닫기</button><button type="button" class="btn main" data-room="${esc(id)}" data-fpgo>객실 창 열기</button></div></div>`;
     document.body.appendChild(w); fpBack = from || null;
     w.addEventListener("click", e => { if (e.target.closest("[data-fpx]")) fpSheetClose(); else if (e.target.closest("[data-fpgo]")) { fpBack = null; fpSheetClose(); } });   // 닫고 나서 문서의 [data-room] 처리가 객실 창을 연다
@@ -8366,12 +8395,17 @@
   // 손님 줄(예약자 · 특이사항 · 예약번호 · 연락처 · 메신저): 객실 창 · 손님 장부 창이 같이 쓴다. o.sms = [문자] 단추, o.none = 연락처가 없을 때 글
   function guestLines(r, o) {
     const ph = [[r.phone1, r.phone1Src], [r.phone2, r.phone2Src]].filter(z => z[0]);
-    return `<div class="gl"><span class="gk">예약자</span><span class="gv"><b data-noi18n>${esc(r.name || "—")}</b>${noteOk(r) && r.note ? ` <span class="gnote" data-noi18n title="객실 특이사항(키핑 · 시설도 봄)">${esc(r.note)}</span>` : ""}</span></div>
+    return `<div class="gl"><span class="gk">예약자</span><span class="gv">${!r.name && o.noName ? `<b class="nn">${o.noName}</b>` : `<b data-noi18n>${esc(r.name || "—")}</b>`}${noteOk(r) && r.note ? ` <span class="gnote" data-noi18n title="객실 특이사항(키핑 · 시설도 봄)">${esc(r.note)}</span>` : ""}</span></div>
       <div class="gl"><span class="gk">예약번호</span><span data-noi18n>${esc(r.resNo || "—")}</span></div>
       <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1], !o.sms)).join("") : `<span class="w" style="display:inline">${esc(o.none)}</span>`}</span></div>${r.msgId ? `
       <div class="gl gmsgr"><span class="gk">메신저</span><span class="gv" data-noi18n>${esc(r.msgKind || "")} · ${esc(r.msgId)}</span></div>` : ""}`;
   }
   const ppLine = (id, sp) => OPS.Papa && sp && sp.start ? OPS.Papa.room(id, sp.start, sp.co) : "";   // 결정 545: 이 손님(입실일)의 PAPA 예약
+  // 591: 이 창이 보이는 쪽 손님이 지금 방에 있나(투숙 중 · 퇴실 처리 전) — 들어올 손님 · 나간 손님 · 룸체인지 방은 아님
+  function guestHere(id, gs) {
+    const p = roomPhase(id, roomState(id, st.rdate)); if (!guestIn(p) || rcMap().has(id)) return false;
+    return !gs.both || (gs.side === "in") === (p === "in");
+  }
   function guestBox(id) {
     if (!OPS.Guest || !OPS.Guest.can()) return stayOnlyBox(id);
     const gs = guestSide(id), x = OPS.Guest.peek(id, gs.qd);
@@ -8380,7 +8414,7 @@
     if (x.err) return `<div class="gsbox" id="gBox">${head}${guestTag(id, gs, gs.sp)}<p class="w">${esc(x.err)}</p>${stayRows(id, st.rdate, gs.sp)}</div>`;
     const r = guestRowOk(gs, x.row) ? x.row : null, sp0 = gs.sp;
     const sp = r ? Object.assign({}, sp0 && sp0.start === r.ci ? sp0 : {}, { start: r.ci, co: r.out }) : sp0;
-    const sr = stayRows(id, st.rdate, sp), tag = guestTag(id, gs, sp);
+    const sr = stayRows(id, st.rdate, sp), tag = guestTag(id, gs, sp), noName = guestHere(id, gs) ? NO_NAME : "";
     if (st.gEdit === id && sp) {
       const ph = r ? [r.phone1, r.phone2] : [];
       return `<div class="gsbox" id="gBox">${head}${tag}<form id="gForm" data-id="${esc(id)}" data-ci="${esc(sp.start)}" data-out="${esc(sp.co)}" data-ver="${r ? esc(String(r.version)) : ""}">
@@ -8392,12 +8426,12 @@
         <p class="sub">${esc(dLabel(sp.start))} 입실 → ${esc(dLabel(sp.co))} 퇴실 예약에 저장합니다. 업무 · 인수인계 · 비고에는 옮겨 적지 않습니다.</p>
         <div class="acts"><button class="btn main" type="submit">저장</button><button type="button" class="btn" data-gcancel="1">취소</button></div></form></div>`;
     }
-    if (!r) return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${tag}<p class="w">이 날짜 예약자 정보 없음${sp ? "" : " · 투숙 날짜가 없어 적을 수 없습니다"}</p>${sr}${ppLine(id, sp)}${sp ? `<button type="button" class="btn sm" data-gedit="${esc(id)}">적기</button>${invBtn(id, sp, gs.qd)}` : ""}</div>`;
+    if (!r) return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${tag}${noName ? `<div class="gl"><span class="gk">예약자</span><b class="nn">${noName}</b></div>` : ""}<p class="w">이 날짜 예약자 정보 없음${sp ? "" : " · 투숙 날짜가 없어 적을 수 없습니다"}</p>${sr}${ppLine(id, sp)}${sp ? `<button type="button" class="btn sm" data-gedit="${esc(id)}">적기</button>${invBtn(id, sp, gs.qd)}` : ""}</div>`;
     // [web] 2026-12-16 Ops 9기(#404 가드를 객실 창 · 재실 안내에도): 한 방 · 같은 날 손님 줄이 둘 이상이면 이름 · 번호 · 연락처를 보이지 않는다(틀린 손님에게 연락 방지)
     const dupLine = guestDup(id, gs.both ? gs.side : "") ? `<p class="rhwarn" role="alert">이 방에 이 날짜 예약자 줄이 여러 건 있어 어느 손님인지 알 수 없습니다 — 예약표에서 확인해 주세요.</p>` : "";   // [web] 2026-12-14 Ops 6기 대표 지적(예약자 이름이 다른 방)
     const mvLine = r.movedFrom ? `<p class="rhwarn" role="status">예약표와 다름 — OPS에서 ${esc(r.movedFrom.split("-").pop())}호에서 옮긴 손님입니다. 예약표도 이 방으로 고쳐 주세요(고치면 이 줄이 사라집니다).</p>` : "";   // [web] 2026-12-11 결정 158 = 가
     return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${tag}${dupLine}${mvLine}
-      ${dupLine ? `<div class="gl gdup"><span class="gk">예약자</span><b>${GUEST_DUP}</b></div>` : guestLines(r, { sms: true, none: (r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : "") + "없음" })}
+      ${dupLine ? `<div class="gl gdup"><span class="gk">예약자</span><b>${GUEST_DUP}</b></div>` : guestLines(r, { sms: true, noName, none: (r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : "") + "없음" })}
       ${sr}${ppLine(id, dupLine ? sp0 : sp)}
       <button type="button" class="btn sm" data-gedit="${esc(id)}">메모 수정</button>${invBtn(id, dupLine ? sp0 : sp, gs.qd, !!dupLine)}</div>`;   // 손님 줄이 여러 건이면 숙박 날짜도 손님 줄이 아니라 예약표 숙박(sp0)에서
   }
@@ -11654,7 +11688,7 @@
     try { anchorRestore(anc); } catch (e) {}
     if (rqFocus && $(rqFocus)) { const i = $(rqFocus); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     if (st.tab === "board" && st.bMode === "plan" && !st.bf) initPlan();
-    if (st.tab === "board" && st.bMode === "fp") fpTopWatch(); else if (!(cc && document.body.classList.contains("heroon"))) fpSheetClose();   // 새 배치(휴대폰)도 성함 카드를 쓴다 — 다른 직원의 일로 다시 그려도 보던 카드는 그대로
+    if (st.tab === "board" && st.bMode === "fp") fpTopWatch(); else if (!(cc && document.body.classList.contains("heroon"))) fpSheetClose(); fpSheetFresh();   // 새 배치(휴대폰)도 성함 카드를 쓴다 — 다른 직원의 일로 다시 그려도 보던 카드는 그대로
     if (cc && !bGate) { ccLine(); ccSeat(); ccOneFit(); ccNames(); } else st.ccSeatB = "";
     if ($("dlg").open && st.openId) openTask(st.openId, true);
     else if ($("dlg").open && st.openRoomId) openRoom(st.openRoomId, true);
@@ -12681,6 +12715,6 @@
     Store.watch(COL.roomNotes, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.notes = o; if (st.tab === "board" || st.openRoomId) soon(); }, err);
     Store.watch(COL.staff, list => { st.staff = list; soon(); }, err);
     Store.watch(COL.property, list => { const m = list.find(x => x.id === "main"); st.master = m && m.rooms ? m : null; st.mix = list.find(x => x.id === "mix") || null; st.crules = list.find(x => x.id === "cleanRules") || null; computeNS(); soon(); }, err);   // [web] mix = 룸 믹스(건물 전체 운영 현황)
-    Store.watch(COL.roomDays, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.days = o; st.daysGot = true; bootReady(); if (st.tab === "rooms" || st.tab === "board" || st.tab === "center" || st.tab === "dash" || st.tab === "ctl" || fieldSimple()) soon(); setTimeout(snapTick, 1500); /* [web] 객실 자료가 온 뒤 마감 기록 확인 */ }, err);
+    Store.watch(COL.roomDays, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.days = o; st.daysGot = true; gMark(); bootReady(); if (st.tab === "rooms" || st.tab === "board" || st.tab === "center" || st.tab === "dash" || st.tab === "ctl" || fieldSimple()) soon(); setTimeout(snapTick, 1500); /* [web] 객실 자료가 온 뒤 마감 기록 확인 */ }, err);
   })();
 }

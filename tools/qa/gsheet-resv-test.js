@@ -319,6 +319,24 @@ ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\
   const got = cases.map(c => { const g = G(c[0]); return [g.name, g.resNo]; });
   ok(cases.every((c, i) => got[i][0] === c[1] && got[i][1] === c[2]), '손 메모: 「플랫폼 - 직원」 뒤 이름(영문 · 트립 성/이름 · 한글 이름) · 플랫폼 모양 예약번호만, 일반 낱말 · 이름표 줄은 이름 아님: ' + JSON.stringify(got));
   ok(!/4111/.test(JSON.stringify(cases.map(c => G(c[0])))), '손 메모 안 카드번호 꼴은 어디에도 안 나옴'); }
+// 2026-12-29 대표 결정 591 = 가: 이름을 못 읽던 메모 모양 넓힘(이름 · 번호는 모두 지어낸 값, 모양만). 애매하면 잡지 않음
+{ const N = m => CT.guestOf(m).name, run = (T, L) => { const bad = L.map(([m, w]) => [m, w, N(m)]).filter(x => x[1] !== x[2]); ok(!bad.length, T + ' ' + L.length + '가지' + (bad.length ? ': ' + JSON.stringify(bad) : '')); };
+  const B = '부킹 - 직원갑\n', A = '에어비앤비 - 직원갑\n';
+  run('591 머리줄 아래 이름', [
+    [B + '홍 길동\n010-1234-5678', '홍 길동'], [B + '1234567890\n이 가상', '이 가상'], [B + '남궁 가상', '남궁 가상'], [B + '홍길동님', '홍길동'], [B + '홍길동 님', '홍길동'], [B + '남궁가상님', '남궁가상'],
+    [B + 'José García', 'José García'], [B + 'NGUYỄN VĂN GIẢ', 'NGUYỄN VĂN GIẢ'], [B + 'Øystein Đorđe', 'Øystein Đorđe'], [B + 'FAKER, JOHN', 'FAKER, JOHN'], [B + 'Mr. Faker', 'Mr. Faker'], [B + 'Faker John (2 guests)', 'Faker John'], [B + '홍길동 외 1명', '홍길동'], [B + '홍길동 010-1234-5678', '홍길동'], [B + 'FAKER JOHN +44 20 7946 0958', 'FAKER JOHN'],
+    [A + 'HMABCD1234\nMinji', 'Minji'], [A + 'Minji\n010-1234-5678', 'Minji'], [A + '王小假', '王小假'], [A + '山田 花子', ''], [A + '山田花子様', '山田花子'], [A + 'タナカ ハナコ', 'タナカ ハナコ'], [A + 'Иван Фальшов', 'Иван Фальшов'],
+    ['부킹-직원갑\nFAKER JOHN', 'FAKER JOHN'], ['부킹닷컴 - 직원갑\nFAKER JOHN', 'FAKER JOHN'], ['Booking.com - 직원갑\n홍 길동', '홍 길동'], ['airbnb - 직원갑\nMinji', 'Minji'], ['부킹\nFaker John\n010-1234-5678', 'Faker John'], ['부킹 직원갑\nFAKER JOHN', 'FAKER JOHN'], ['부킹\n홍길동님', '홍길동'],
+    [B + '\u202a홍길동\u202c', '홍길동'], [B + '홍길동'.normalize('NFD'), '홍길동'] ]);
+  run('591 이름표', [
+    ['성명 : 홍길동', '홍길동'], ['성명\n홍 길동', '홍 길동'], ['영문이름: FAKER JOHN', 'FAKER JOHN'], ['고객 이름: 홍길동', '홍길동'], ['투숙자 이름: 홍길동님', '홍길동'], ['예약자명 홍길동', '홍길동'], ['예약자명 - 홍길동', '홍길동'], ['Guest: Minji', 'Minji'], ['Booked by\nFaker John', 'Faker John'], ['Booker name: José García', 'José García'], ['Lead guest\tFaker John', 'Faker John'], ['Name: Minji', 'Minji'], ['First name: John\nLast name: Faker', 'John Faker'], ['姓名：王小假', '王小假'], ['お名前: 山田はなこ', '山田はなこ'], ['투숙객\n홍길동', '홍길동'] ]);
+  run('591 이름이 아닌 것은 잡지 않음', [
+    [B + '직원갑\n수건추가', ''], [B + '수건 추가\n조식 포함', ''], [B + '이 고객 늦게', ''], [B + '이 고객', ''], [B + '전 객실', ''], [B + '한 달간', ''], [B + '늦은입실', ''], [B + '고층요청', ''], [B + '고객님', ''], [B + '직원님', ''], [B + '대한민국', ''], [B + '홍콩', ''], [B + '베트남', ''], [B + '스탠다드', ''], [B + '카톡 010-1234-5678', ''], [B + '본인 010-1234-5678', ''], [B + '연락처 010-1234-5678', ''],
+    [B + 'High floor please', ''], [B + 'Late check in', ''], [B + 'Twin beds', ''], [B + 'United States', ''], [B + 'South Korea', ''], [B + 'Hong Kong', ''], [B + 'Deluxe Twin', ''], [B + 'Non smoking', ''], [B + 'Breakfast, Dinner', ''], [B + 'Towel', ''], [B + 'Minji', ''],
+    [A + 'Breakfast', ''], [A + 'Superhost', ''], [A + '需要毛巾', ''], [A + '高楼层', ''], [A + '早餐', ''], [A + '中国', ''], [A + '生日', ''], [A + 'タオル', ''], [A + '早めの到着', ''],
+    ['부킹\n직원갑\n010-1234-5678', ''], ['부킹\n홍길동', ''], ['부킹 직원갑\n직원갑\n수건', ''], ['부킹\nhigh floor', ''], ['Guest: 2 adults', ''], ['투숙객\n성인 2명', ''], ['투숙객\n국적', ''], ['Name: Deluxe Twin', ''], ['게스트: 외국인', ''], ['홍길동\n010-1234-5678', ''], ['Faker John\nno header', ''] ]);
+  // 예전에 찾던 이름은 그대로(「님」만 뗌)
+  run('591 예전 결과 그대로', [['예약자명: 홍 길동', '홍 길동'], ['투숙객 이름\nSMITH JOHN', 'SMITH JOHN'], ['guest name: KIM IN SU', 'KIM IN SU'], ['트립 - 직원갑\nPRICE/JOHN', 'PRICE/JOHN'], [B + 'NO JI HYE', 'NO JI HYE'], [B + '홍길동', '홍길동'], ['예약자명: 홍길동님', '홍길동'], ['성함: 고객님', '고객님']]); }
 // 2026-12-22 대표 결정 432 = 가: 익스피디아 · 부킹닷컴 · 트립닷컴 꼴 — 「플랫폼 - 직원」 줄에 그 플랫폼이 있을 때만(가짜 번호)
 { const G = m => CT.guestOf(m).resNo;
   const cs = [['익스 - 김직원\nJOHN SMITH\n7234567890123', '7234567890123'], ['익스 - 김직원\nJOHN SMITH\n#1234567890', '1234567890'], ['트립 - 김직원\nSMITH/JOHN\n1128123456789012345', '1128123456789012345'],

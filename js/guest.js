@@ -56,18 +56,22 @@
       const k = date, x = S.board.get(k);
       if (!x || (!x.busy && Date.now() - x.at > TTL)) {
         S.board.set(k, Object.assign({ at: 0 }, x || {}, { busy: true }));
-        const c = sb();
+        const c = sb(), t0 = Date.now();
         if (!c || S.off) { S.board.delete(k); return null; }
+        // 591: 잠깐 못 읽었다고 보이던 성함을 모두 지우지 않는다(마지막으로 읽은 지 10분까지). 볼 권한이 없어진 것(42501)은 바로 지움
+        const bad = (t, keep) => Object.assign({ at: Date.now(), err: t || "성함을 불러오지 못했습니다. 잠시 뒤 다시 읽습니다." }, keep && x && x.map && Date.now() - x.okAt < 600e3 ? { map: x.map, from: x.from, okAt: x.okAt } : {});
         c.rpc("guest_board", { p_date: date }).then(({ data, error }) => {
-          if (error) { const w = why(error); if (w.off) { S.boardOff = true; S.board.delete(k); changed(); return; } S.board.set(k, { at: Date.now(), err: w.t }); changed(); return; }
+          if (error) { const w = why(error); if (w.off) { S.boardOff = true; S.board.delete(k); changed(); return; } S.board.set(k, bad(w.t, error.code !== "42501")); changed(); if (error.code !== "22023") setTimeout(changed, TTL + 500); return; }
           // [web] 2026-12-14 Ops 6기(대표 지적 "본관 예약자 이름 호수 위치 가 달라"): 한 방 · 같은 날에 서로 다른 손님 줄이 둘 이상이면
           //   어느 이름이 맞는지 모르므로 이름 대신 dup 표시(화면이 "예약표 확인"). 원인 = 예약표에서 바뀐 옛 줄이 지워지지 않음(서버 고침은 질문 238 뒤)
           const m = {}; ((data && data.rows) || []).forEach(r => { const o = m[r.room] = m[r.room] || {}; if (r.dup || (o[r.k] != null && o[r.k] !== r.name)) (o.dup = o.dup || {})[r.k] = true; o[r.k] = r.name; });   // 0068: 서버가 방마다 한 줄 + dup
-          S.board.set(k, { at: Date.now(), map: m }); changed();
-        }, () => { S.board.set(k, { at: Date.now(), err: "net" }); changed(); });
+          S.board.set(k, { at: Date.now(), from: t0, okAt: Date.now(), map: m }); changed();
+        }, () => { S.board.set(k, bad("", true)); changed(); setTimeout(changed, TTL + 500); });
       }
       return x && x.at ? x : null;
     },
+    // 591: 판 성함 묶음만 다시 읽게(지금 성함은 새 값이 올 때까지 그대로)
+    boardOld(date) { const x = S.board.get(date); if (x && x.at && !x.busy) { x.at = 1; changed(); } },
     boardOff() { return S.boardOff; },
     // [web] 2026-12-20 객실 특이사항(DB 규칙 0091, 대표 결정 380 = 나 · 381 = 가): 손님(예약)에 붙는 짧은 글.
     //   읽기 guest_note_board → { map: { room: { in?: 글, out?: 글 } } } — 프론트 · 키핑 · 시설 · 관리 · OWNER 개인 계정(서버가 한 번 더 막음).

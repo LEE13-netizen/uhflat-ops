@@ -68,7 +68,7 @@ body.heroon,.fpw.ops,.fpshw{
 .ccseg .herob{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-ctl);background:none;color:var(--ink);font-size:13px;cursor:pointer;white-space:nowrap}
 .ccseg .herob[aria-pressed=true]{background:var(--seg-on);font-weight:600}
 .hrtip{position:absolute;z-index:6;min-width:150px;max-width:260px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);box-shadow:0 12px 32px -8px rgb(0 0 0/.55);font-size:13px;line-height:1.45;pointer-events:none}
-.hrtip[hidden]{display:none}.hrtip b{font-size:15px}.hrtip p{margin:2px 0 0}.hrtip .nm{font-size:15px;font-weight:600}.hrtip .m{color:var(--muted)}
+.hrtip[hidden]{display:none}.hrtip b{font-size:15px}.hrtip p{margin:2px 0 0}.hrtip .nm{font-size:15px;font-weight:600}.hrtip .m,.hrtip .nn{color:var(--muted)}.hrtip .nn{word-break:keep-all}
 /* ---------- 휴대폰(③): 복도를 세로로 돌린 두 줄 + 오른쪽 층 단추. 칸은 예전 배치도 규칙(.fpc)을 쓰지 않는 자기 이름(.hp) ---------- */
 .ph .hrhead{flex-wrap:nowrap;justify-content:space-between;margin:0 0 10px}.ph .hrhead h2{font-size:23px}.ph .hrhead .chips{flex-wrap:nowrap}
 .ph .chips button{min-height:44px;min-width:44px}

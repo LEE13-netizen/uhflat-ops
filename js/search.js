@@ -17,7 +17,7 @@
     en: { btn: "Find", title: "What are you looking for?", ph: "e.g. lost item, towels, handover", recent: "Recently opened", common: "Often used", noAudit: "The audit log is only for department heads and the SYSTEM OWNER (personal accounts).", none: "No matching screen. Please look in the menu.", menu: "Menu", close: "Close", note: "Add a room number or date to open a filtered list (e.g. 10/7 518 lost item). Room number + \"history\" opens that room's history. What you type is not saved.", filt: "open filtered", filtOk: "— filtered list opened", noDay: "has no cleaning record in OPS (before the reservation sheet was uploaded).", hist: "Room history", noRoom: "no such room", histSub: "tasks · repairs · cleaning · supplies · lost items · open now" }
   };
   // 메뉴 이름의 영어(한국어 이름은 app.js TABS에서 읽는다 — 한 곳에서만 관리)
-  const TAB_EN = { center: "Command center", board: "Room board", svc: "Cleaning", work: "Pending", tpl: "Templates", desk: "Linen & Laundry", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Issues & month close", settings: "Settings" };
+  const TAB_EN = { center: "Command center", board: "Room board", svc: "Cleaning", rplan: "Room layout", work: "Pending", tpl: "Templates", desk: "Linen & Laundry", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Issues & month close", settings: "Settings" };
   const ENTRIES = [
     // ---- 커맨드 센터(채팅 서버가 있을 때만 메뉴에 있음) ----
     { id: "chat", ko: "업무 대화", en: "Team chat", to: { tab: "center", ctab: "chat" }, sub: ["업무 대화", "Chat"], w: ["커맨드 센터", "채팅", "대화", "단톡", "카톡", "chat", "team chat", "command center"] },
@@ -26,6 +26,7 @@
     { id: "notice", ko: "공지", en: "Notices", to: { tab: "center", ctab: "ntc" }, sub: ["공지", "Notices"], w: ["공지사항", "부서 공지", "전체 공지", "공지 쓰기", "notice", "notices", "announcement"] },
     // ---- 현황판 ----
     { id: "board", ko: "운영판", en: "Operations board", to: { tab: "board" }, w: ["현황판", "객실 현황", "객실 상태", "객실판", "방 상태", "전체 객실", "배치도", "room status", "rooms", "floor plan"] },
+    { id: "rplan", ko: "객실 구조", en: "Room layout", to: { tab: "rplan" }, w: ["객실 배치", "방 구조", "침대 배치", "침대 방향", "침대 위치", "가구 배치", "객실 도면", "도면", "방 모양", "구조 타입", "토퍼 위치", "room layout", "room plan", "bed layout", "bed position", "furniture"] },
     { id: "out", ko: "오늘 퇴실 객실", en: "Today's check-outs", to: { tab: "board", bf: "c-out" }, sub: ["오늘 퇴실", "Check-out"], w: ["퇴실", "체크아웃", "나가는 방", "퇴실 객실", "check-out", "checkout", "check out", "departures"] },
     { id: "in", ko: "입실 예정 객실", en: "Today's check-ins", to: { tab: "board", bf: "c-in" }, sub: ["입실 예정", "Check-in"], w: ["입실", "체크인", "도착", "들어오는 방", "입실 객실", "check-in", "checkin", "check in", "arrivals"] },
     { id: "roomhist", ko: "객실 이력", en: "Room history", to: { tab: "board" }, sub: ["객실 누르기 › 객실 이력", "Tap a room › Room history"], w: ["호수 히스토리", "히스토리", "객실 히스토리", "방 히스토리", "호수 이력", "방 이력", "객실 기록", "방 기록", "호수 기록", "room history", "room log", "room records"] },

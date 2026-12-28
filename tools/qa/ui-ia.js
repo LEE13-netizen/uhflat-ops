@@ -23,7 +23,7 @@ const menu = page => page.evaluate(() => ({ tabs: [...document.querySelectorAll(
     const m = await menu(page);
     rec('메뉴: 이력·운영 상황판 없음 · 묶음 = 커맨드 센터 · 운영판 · 보관함(+ 1인 시험판만 설정 — 웹은 내 계정 → 설정, 311)', !m.tabs.includes('log') && !m.tabs.includes('ctl') && m.grps.join('|') === '커맨드 센터|운영판|보관함|설정', `${m.tabs.join(',')} · ${m.grps.join('|')}`);
     const home = await page.evaluate(() => ({ ctl: !!document.querySelector('.ctl'), sw: [...document.querySelectorAll('.viewsw button')].map(x => x.textContent + ':' + x.getAttribute('aria-pressed')).join(','), sel: (document.querySelector('#tabs [aria-selected="true"]') || {}).dataset?.tab }));
-    rec('관리자 첫 화면 = 운영 요약(320) · 보기 전환 [배치도|청소표|운영 요약](308 · 2026-12-28, 커맨드 센터가 없는 시험판 = 배치도 먼저) · 메뉴는 배치도 선택', home.ctl && home.sw === '배치도:false,청소표:false,운영 요약:true' && home.sel === 'board', JSON.stringify(home));
+    rec('관리자 첫 화면 = 운영 요약(320) · 보기 전환 [배치도|청소표|운영 요약|객실 구조](308 · 2026-12-28, 커맨드 센터가 없는 시험판 = 배치도 먼저) · 메뉴는 배치도 선택', home.ctl && home.sw === '배치도:false,청소표:false,운영 요약:true,객실 구조:false' && home.sel === 'board', JSON.stringify(home));
     await page.click('.viewsw [data-tab="board"]'); await page.waitForTimeout(400);
     const bd = await page.evaluate(() => ({ grid: !document.querySelector('.ctl') && !!document.querySelector('#view .rt[data-room], #view [data-room]'), back: !!document.querySelector('.backbar') }));
     rec('보기 전환 → 객실 판(돌아가기 줄 없음)', bd.grid && !bd.back, JSON.stringify(bd));

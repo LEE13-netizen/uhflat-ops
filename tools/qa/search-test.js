@@ -14,7 +14,7 @@ const ids = q => S.find(q).map(e => e.id);
 
 // 가는 곳 점검에 쓰는 실제 값: js/app.js에서 읽는다(메뉴 id · 보관함 종류 · 보내기 종류) — 사전이 없는 화면을 가리키면 여기서 잡힌다
 const app = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
-const TABS = ['center', 'board', 'svc', 'work', 'tpl', 'desk', 'shift', 'nlog', 'rooms', 'dash', 'naudit', 'settings'];   // 메뉴에 보이는 것(숨김 · 준비 중 제외)
+const TABS = ['center', 'board', 'svc', 'rplan', 'work', 'tpl', 'desk', 'shift', 'nlog', 'rooms', 'dash', 'naudit', 'settings'];   // 메뉴에 보이는 것(숨김 · 준비 중 제외)
 const inApp = TABS.filter(t => new RegExp('\\{ id: "' + t + '", name: "').test(app));
 const block = name => { const m = new RegExp('const ' + name + ' = \\[([\\s\\S]*?)\\];').exec(app); return m ? m[1] : ''; };
 const AK = [...block('ARCH_KINDS').matchAll(/\["([a-z]+)",/g)].map(m => m[1]).concat("parcel");   // 택배(2026-12-27)는 서버에 있을 때만 끼워 넣는 종류

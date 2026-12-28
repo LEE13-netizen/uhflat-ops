@@ -46,6 +46,11 @@ window.__naGuard = function (op, c, id, data, staff) {
       if (!(A ? (A.owner || (A.head && A.dept === "HK" && A.kind === "personal")) : r === "HK")) return "린넨 기준표 저장을 " + r + " 부서(키핑 부서장 아님)가 함";
       return null;
     }
+    if (c === "roomPlan") {   // 0112 객실 구조: 도면 자료(on · main) = SYSTEM OWNER, 호수 배치 = OWNER · 키핑 부서장(개인 계정). 로그인 없는 시험판은 관리자 · 키핑만
+      const A = window.OPS && window.OPS.Auth, owner = A ? !!A.owner : false, room = /^(main|annex)-\d{3,4}$/.test(id);
+      if (!(owner || (room && (A ? A.head && A.dept === "HK" && A.kind === "personal" : r === "HK")))) return "객실 구조 " + id + " 저장을 " + r + " 부서가 함";
+      return null;
+    }
     if (c === "tasks") {
       if (!old) {
         if ((neu.status || "") !== "접수") return "새 업무가 접수 상태가 아님(" + neu.status + ")";

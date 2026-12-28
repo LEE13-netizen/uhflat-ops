@@ -4,7 +4,8 @@
 //   ⑤~⑩ 룸메이드 카드 · 띠 칩 누르는 자리 · 진행 숫자 · 객실 창 단추 줄 · 가로 화면 숫자 · 배정판 긴 이름 · ⑪ 시설 카드 긴 글(아래 줄마다 설명)
 const { chromium } = require('./ui-common.js'), { boot, goTab } = require('./ui-slim.js');
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).slice(0, 300)}`); };
-const dlg = p => p.evaluate(() => { const d = [...document.querySelectorAll('dialog[open]')].pop(); if (!d) return null; const r = d.getBoundingClientRect(), x = d.querySelector('#dlgX,.x'), q = x && x.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), b: Math.round(r.bottom), x: q ? Math.round(q.right) : 0, h: Math.round(r.height), W: innerWidth, H: innerHeight }; });
+const dlg = p => p.evaluate(async () => { const d = [...document.querySelectorAll('dialog[open]')].pop(); if (!d) return null; await Promise.allSettled(d.getAnimations().map(a => a.finished));   // 휴대폰 창은 아래에서 올라옴 — 멈춘 뒤에 잰다
+  const r = d.getBoundingClientRect(), x = d.querySelector('#dlgX,.x'), q = x && x.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), b: Math.round(r.bottom), x: q ? Math.round(q.right) : 0, h: Math.round(r.height), W: innerWidth, H: innerHeight }; });
 const shut = p => p.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close()));
 const fits = m => !!m && m.l >= -1 && m.r <= m.W + 1 && m.x <= m.W + 1 && m.b <= m.H + 1 && m.h <= m.H;
 (async () => {

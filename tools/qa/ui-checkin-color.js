@@ -71,7 +71,7 @@ const V = {}; const out = (k, id, v) => { V[k] = v; console.log(`${k} ${id}: ${v
   out('④A 옛 방', IN, await look(p, IN)); out('④A 새 방', FREE, await look(p, FREE));
   out('④B 옛 방', ST2, await look(p, ST2)); out('④B 새 방', FREE2, await look(p, FREE2));
   const has = (k, ...re) => re.every(r => r.test(V[k] || ''));
-  rec('① [입실] 전 = 입실 대기(배치도 s-rdy)', has('①-a [입실] 전', /배치도: rdy "공실입실 대기"/));
+  rec('① [입실] 전 = 입실 대기(배치도 s-rdy)', has('①-a [입실] 전', /배치도: rdy "입실 대기"/));
   rec('① [입실] 뒤 = 입실 완료(초록 s-cin) + 성함', has('①-b [입실] 후', /블록: 입실 완료 \[가짜오늘\]/, /배치도: cin "입실 완료" \[가짜오늘\]/));
   rec('① 연박 = 투숙 중(청록 s-stay) 그대로', has('②', /블록: 투숙 중 \[가짜연박\]/, /배치도: stay "투숙 중"/));
   rec('① [입실] 취소 → 다시 입실 대기', has('⑤-입실 취소', /배치도: rdy/));

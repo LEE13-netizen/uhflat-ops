@@ -6593,6 +6593,7 @@
   // 결정 545 PAPA(web/papa.js): 자료가 바뀌면 띠 · 배치도 · 객실 창 · 보관함 다시(입력 중이면 건드리지 않음)
   document.addEventListener("ops:papa", () => { paintOpenBar(); const d = $("dlg"); if (d && d.open && st.openRoomId && !st.gEdit && $("gBox")) openRoom(st.openRoomId, true); if (st.tab === "center" || st.tab === "board" || (st.tab === "rooms" && st.ak === "papa")) soon(); });
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-ppper],[data-ppst],[data-pparch]"); if (!b) return; const s = b.dataset; if (s.ppper) st.ppPer = s.ppper; else if (s.ppst != null) st.ppSt = s.ppst; else { st.ak = "papa"; st.ppSt = ""; st.tab = "rooms"; render(); toTop(); return; } render(); });
+  addEventListener("ops:ntcpop", () => { try { dutyPrompt(); } catch (e) {} });   // 결정 580: 공지 팝업을 닫은 뒤 근무 시작 창(보이는 동안에는 겹치지 않게 미룸)
   addEventListener("ops:notices", () => { if (st.tab === "center") render(); });   // 2026-12-19 공지: 커맨드 센터 [공지 n]   // [web] 2026-12-18 결정 298: 고정이 바뀌면(채팅 쪽이 알림) 띠 다시
   setInterval(() => { const o = st.openSummary; if (o && o.hot && !st.locked && !document.hidden) flash(`${OPS.deptName(st.role)} 미마감 ${o.tot}건 — ${o.text}`); }, 30 * 60000);
   // ---------- [web] 담당(룸메이드): 청소표 담당 칸 + 부서장이 바꾼 것(앱이 우선) ----------
@@ -9237,7 +9238,7 @@
   // [web] 2026-11-29 로그인하면 바로 "근무 시작" 창(근무마다 한 번). 관리자·잠금·교대 화면·다른 창이 열려 있으면 안 띄움.
   //   오늘 근무 기록을 받은 뒤에만 판단한다(받기 전에 물으면 이미 시작한 사람에게도 뜸)
   function dutyPrompt() {
-    if (!st.store || st.locked || OPS.isMgr(st.role) || st.tab === "shift" || $("dlg").open || (st.wk && wkDlg() && wkDlg().open)) return;   // 결정 530: 「당일 손님 입실」을 적는 동안에는 덮지 않음(닫으면 다음 확인 때 뜸)
+    if (!st.store || st.locked || OPS.isMgr(st.role) || st.tab === "shift" || $("dlg").open || (st.wk && wkDlg() && wkDlg().open) || ($("ntcPop") && $("ntcPop").open)) return;   // 결정 530: 「당일 손님 입실」을 적는 동안에는 덮지 않음(닫으면 다음 확인 때 뜸)
     if (!(OPS.Auth || mem.get("dutyAskTest", "") === "1")) return;   // 실제 로그인(시험은 dutyAskTest)
     if (!dutyReady()) return;   // B3: 어제 기록(밤샘 근무)까지 받은 뒤에 판단
     if (!st.master || !(st.master.buildings || []).length) return;   // R3: 건물 목록을 받기 전에 물으면 동 없는 [근무 시작]이 나와 근무 동이 빠진 기록이 생겼다

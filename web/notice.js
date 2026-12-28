@@ -144,9 +144,59 @@
       S.msg = `✓ ${id ? "고친 공지를 올렸습니다" : "공지를 올렸습니다"} — 받는 곳: ${SC[sc]}${sc === "ALL" ? "(모든 부서)" : " 부서"}. 받은 사람이 [확인했습니다]를 누르면 읽음 수가 올라갑니다`; }
   });
 
+  // ---- 2026-12-28 결정 580: 로그인 뒤 공지 팝업(동의서와 따로). 아직 확인하지 않은 내 몫 공지를 창 하나로 → [확인했습니다] 1번 = 보인 공지마다 notice_ack(계정 · 시각) → 다른 기기에서도 다시 안 뜸
+  //   처음 불러온 것만(근무 중 새로 온 공지는 지금처럼 띠 · 탭). 내가 쓴 공지는 뺀다. [나중에]로 닫으면 이 로그인에서는 다시 띄우지 않고 다음 로그인 때 다시 뜬다(web/auth.js lock이 ops.ntcPop을 지움).
+  //   고친 공지: 서버가 확인 기록을 그대로 두므로(0087 notice_put) 이미 확인한 사람에게 다시 뜨지 않는다.
+  //   겹치지 않게: 로그인 판(동의서 · PIN 바꾸기 · 잠금 · 로딩) · 다른 창 · 글 쓰는 중 · 열린 긴급이 있으면 기다린다. 보이는 동안 긴급이 오면 닫았다가 끝난 뒤 다시 보인다(긴급 띠를 가리지 않게)
+  const POP = { ids: null, t: 0, busy: false, err: false };
+  const pEn = () => document.documentElement.lang === "en";
+  const popEl = () => document.getElementById("ntcPop");
+  const popL = () => unread().filter(n => POP.ids && POP.ids.has(n.id));
+  const later = v => { try { if (v) sessionStorage.setItem("ops.ntcPop", v); return sessionStorage.getItem("ops.ntcPop") || ""; } catch (e) { return ""; } };
+  const uidMe = () => (OPS.Auth && OPS.Auth.uid) || "";
+  const popSos = () => document.body.classList.contains("sos-on") || !!document.getElementById("sospick");
+  const seen = x => !!(x && x.getClientRects().length);
+  function popFree() {
+    const g = document.getElementById("gate"), k = document.getElementById("lock"), a = document.activeElement;
+    return !document.hidden && !seen(g) && !seen(k) && !popSos() && !document.querySelector("dialog[open]") && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
+  function popDraw() {
+    const d = popEl(), L = popL(); if (!d) return;
+    const e = pEn(), W = (k, x) => e ? x : k, sc = { ALL: "All staff", FO: "Front", HK: "Housekeeping", FM: "Engineering", MG: "Management" };
+    d.innerHTML = `<div class="ntcp0" data-noi18n><h2 id="ntcPopT" tabindex="-1">${W("공지", "Notices")} ${L.length}</h2><div class="ntcpl" tabindex="0" role="group" aria-labelledby="ntcPopT">${L.map(n => `<article class="ntc"><div class="ntch"><span class="chip k">${esc(e ? sc[n.scope] || n.scope : SC[n.scope] || n.scope)}</span>${n.from ? `<span class="chip">${esc(md(n.from))} ~ ${esc(md(n.to))}</span>` : ""}<b>${esc(n.title)}</b></div>${n.body ? `<p class="ntcb">${esc(n.body)}</p>` : ""}<p class="sub">${esc(n.by || "")} · ${esc(hm(n.at))}</p></article>`).join("")}</div>
+      ${POP.err ? `<p class="ntcpe" role="alert">${W("확인을 저장하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.", "Not saved. Check the internet and tap again.")}</p>` : ""}
+      <div class="ntcpa"><button type="button" class="btn main" data-ntcpok="1"${POP.busy ? " disabled" : ""}>${POP.busy ? W("저장 중…", "Saving…") : W("확인했습니다", "I have read this")}</button><button type="button" class="btn" data-ntcplater="1"${POP.busy ? " disabled" : ""}>${W("나중에", "Later")}</button></div></div>`;
+  }
+  function popTick() {
+    clearTimeout(POP.t); if (!POP.ids) return;
+    const d = popEl(), on = !!(d && d.open);
+    if (!POP.busy && !popL().length) { if (on) d.close(); POP.ids = null; return; }   // 모두 확인했거나 그사이 내려감
+    if (on && popSos()) d.close();
+    else if (!on && popFree()) {
+      const x = d || document.body.appendChild(Object.assign(document.createElement("dialog"), { id: "ntcPop", className: "ntcdlg ntcpop" }));
+      if (!d) { x.setAttribute("aria-labelledby", "ntcPopT"); x.addEventListener("close", () => { if (!popSos()) try { G.dispatchEvent(new Event("ops:ntcpop")); } catch (er) {} }); x.addEventListener("cancel", ev => { ev.preventDefault(); if (!POP.busy) popLater(); }); }
+      popDraw(); x.showModal(); const h = document.getElementById("ntcPopT"); if (h) h.focus();
+    }
+    POP.t = setTimeout(popTick, 400);
+  }
+  function popLater() { const d = popEl(); POP.ids = null; clearTimeout(POP.t); later(uidMe()); if (d && d.open) d.close(); }
+  async function popOk() {
+    if (POP.busy) return; POP.busy = true; POP.err = false; const L = popL(); popDraw();
+    const r = await Promise.all(L.map(n => rpc("notice_ack", { p_id: n.id }, "").then(() => { n.mine = true; return true; }, () => false)));
+    POP.busy = false; POP.err = r.includes(false); if (POP.err) popDraw();
+    popTick(); load().catch(() => {});   // 띠 · 탭 숫자
+  }
+  function popStart() {
+    if (POP.ids || later() === uidMe()) return;
+    const ids = unread().filter(n => n.by_uid !== uidMe()).map(n => n.id); if (!ids.length) return;
+    POP.ids = new Set(ids); popTick();
+  }
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-ntcpok],[data-ntcplater]"); if (!t) return; if (t.dataset.ntcpok) popOk(); else popLater(); });
+
   function mount() {
     if (!sb() || !OPS.Auth) return;
     load().then(() => {
+      if (S.on && !S.ch) popStart();
       if (!S.on || S.ch) return;
       try { S.ch = OPS.rtChannel(sb(), "notices", c => c.on("postgres_changes", { event: "*", schema: "public", table: "notices" }, () => load().catch(() => {})), why => why === "sub" ? null : load(), { ok: 300e3 }); } catch (e) {}
     }).catch(() => {});

@@ -100,13 +100,41 @@ async function withNotices(page, opt) {
     };
   }, [opt]);
   if (!(await page.evaluate(() => !!window.OPS_NOTICE))) await page.addScriptTag({ url: 'http://127.0.0.1:8765/web/notice.js' });
+  await page.evaluate(o => { if (o.pop) sessionStorage.removeItem('ops.ntcPop'); else sessionStorage.setItem('ops.ntcPop', OPS.Auth.uid); }, { pop: !!opt.pop });   // 로그인 뒤 팝업(결정 580)은 ⑩에서만
   await page.evaluate(() => window.OPS_NOTICE.mount()); await page.waitForTimeout(400);
 }
+const popSt = page => page.evaluate(() => { const d = document.getElementById('ntcPop'), o = !!(d && d.open), B = o ? [...d.querySelectorAll('button')] : []; return { open: o, titles: o ? [...d.querySelectorAll('.ntc b')].map(x => x.textContent) : [], txt: o ? d.innerText : '', acks: window.__ncalls.filter(c => c[0] === 'notice_ack').map(c => c[1].p_id), small: B.filter(x => x.getBoundingClientRect().height < 44).length, over: o ? d.querySelector('.ntcp0').scrollWidth - d.clientWidth : 0, seen: B.every(x => { const r = x.getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1; }) }; });
 const SEED = () => [{ id: 1, scope: 'ALL', title: '12/20 1층 로비 공사', body: '엘리베이터 한 대만 운행', from: '2026-12-01', to: '2026-12-05', by: '키핑부서장', by_uid: 'u-hkh', lead: true, at: '2026-12-01T23:00:00Z' },
   { id: 2, scope: 'HK', title: '키핑 수건 접는 법', body: '', by: '키핑직원', by_uid: 'u-hk1', lead: false, at: '2026-12-01T22:00:00Z' }];
 (async () => {
   const b = await chromium.launch();
   try {
+    // ⑩ 2026-12-28 결정 580: 로그인 뒤 공지 팝업 — 확인 안 한 내 몫만 창 하나로 → [확인했습니다] → 같은 공지는 다시 안 뜸
+    const POPS = () => [...SEED(), { id: 3, scope: 'FO', title: '프론트 공지', body: '긴 내용\n'.repeat(60), by: '프론트직원', by_uid: 'u-fo2', lead: false, at: '2026-12-01T21:00:00Z' }, { id: 4, scope: 'FO', title: '내가 쓴 공지', body: '', by: '시험프론트', by_uid: 'u-me', lead: false, at: '2026-12-01T20:00:00Z' }];
+    for (const [w, h] of [[1440, 900], [390, 844], [360, 640]]) {
+      const { ctx, page, log } = await boot(b, { dept: 'FO', name: '시험프론트' }); await page.setViewportSize({ width: w, height: h }); await shut(page); const T = `⑩(${w}) `;
+      await page.evaluate(() => { const g = document.getElementById('gate'); g.hidden = false; g.style.setProperty('display', 'grid', 'important'); });
+      await withNotices(page, { seed: POPS(), pop: true }); await page.waitForTimeout(900); const g0 = await popSt(page);
+      await page.evaluate(() => { const g = document.getElementById('gate'); g.hidden = true; g.style.removeProperty('display'); document.getElementById('dlg').showModal(); }); await page.waitForTimeout(900); const g1 = await popSt(page);
+      await shut(page); await page.evaluate(() => document.body.classList.add('sos-on')); await page.waitForTimeout(900); const g2 = await popSt(page);
+      rec(T + '로그인 판(동의서 · PIN) · 다른 창 · 열린 긴급이 있는 동안에는 뜨지 않음', !g0.open && !g1.open && !g2.open, JSON.stringify([g0.open, g1.open, g2.open]));
+      await page.evaluate(() => document.body.classList.remove('sos-on')); await page.waitForTimeout(900); const p = await popSt(page);
+      rec(T + '창 하나에 내 몫(전체 · 우리 부서)만 · 다른 부서 · 내가 쓴 것 없음 · 단추 44px · 넘침 0 · 긴 글에도 단추 보임', p.open && p.titles.join() === '12/20 1층 로비 공사,프론트 공지' && !p.small && p.over <= 0 && p.seen, JSON.stringify({ ...p, txt: '' }));
+      if (process.env.NTC_SHOT) await page.screenshot({ path: process.env.NTC_SHOT + `/pop-${w}.png` });
+      await page.evaluate(() => document.body.classList.add('sos-on')); await page.waitForTimeout(700); const s1 = await popSt(page); await page.evaluate(() => document.body.classList.remove('sos-on')); await page.waitForTimeout(900); const s2 = await popSt(page);
+      rec(T + '보는 중 긴급 → 닫힘(확인한 것 아님) → 끝나면 다시', !s1.open && !s1.acks.length && s2.open, JSON.stringify([s1.open, s2.open]));
+      await page.evaluate(() => { window.__r1 = OPS.SB.rpc; OPS.SB.rpc = async (f, a) => f === 'notice_ack' ? { data: null, error: { message: 'Failed to fetch' } } : window.__r1(f, a); }); await page.click('#ntcPop [data-ntcpok]'); await page.waitForTimeout(400); const f = await popSt(page);
+      await page.evaluate(() => { OPS.SB.rpc = window.__r1; }); await page.click('#ntcPop [data-ntcpok]'); await page.waitForTimeout(900); const k = await popSt(page);
+      rec(T + '저장 실패 = 창 그대로 + 안내 → 다시 누르면 보인 공지마다 확인 1줄 → 닫힘', f.open && /저장하지 못했습니다/.test(f.txt) && !k.open && k.acks.sort().join() === '1,3', JSON.stringify([f.open, k.open, k.acks]));
+      await page.evaluate(() => { window.__ntc.push({ id: 9, scope: 'FO', title: '근무 중 새 공지', body: '', by: 'x', by_uid: 'u-9', lead: true, at: new Date().toISOString(), off: null, edited: null, msg: null, reads: [] }); return OPS.Notices.load(); }); await page.waitForTimeout(900); const n = await popSt(page);
+      rec(T + '근무 중 새로 온 공지는 팝업이 아님(지금처럼 띠 · 탭) · 화면 오류 없음', !n.open && !log.some(x => /pageerror/.test(x)), JSON.stringify([n.open, log.filter(x => /pageerror/.test(x)).slice(0, 2)]));
+      await ctx.close(); }
+    { const { ctx, page } = await boot(b, { dept: 'HK', name: '시험메이드' }, { mobile: true }); await shut(page);
+      const sd = SEED().map(x => ({ ...x, reads: x.id === 1 ? [{ uid: 'u-me' }] : [] })); await page.evaluate(() => { document.documentElement.lang = 'en'; });
+      await withNotices(page, { seed: sd, pop: true }); await page.waitForTimeout(900); const p = await popSt(page), ko = await page.evaluate(() => ['h2', '.chip.k', 'button', '.ntcpa'].map(q => [...document.querySelectorAll('#ntcPop ' + q)].map(x => x.textContent).join('')).join('').match(/[가-힣]+/g));
+      rec('⑩ 이미 확인한 공지(다른 기기에서 확인 = 서버 기록)는 안 뜸 · 영어 화면은 단추 · 제목이 영어', p.open && p.titles.join() === '키핑 수건 접는 법' && /I have read this/.test(p.txt) && !ko, JSON.stringify([p.titles, ko]));
+      await page.click('#ntcPop [data-ntcplater]'); await page.waitForTimeout(700); const l = await popSt(page), key = await page.evaluate(() => sessionStorage.getItem('ops.ntcPop'));
+      rec('⑩ [나중에] = 닫힘 · 확인으로 남기지 않음 · 이 로그인에서는 다시 안 뜸', !l.open && !l.acks.length && key === 'u-me', JSON.stringify([l.open, l.acks, key])); await ctx.close(); }
     { const { ctx, page } = await boot(b, { dept: 'FO' });
       await withNotices(page, { missing: true }); await shut(page);
       const n = await page.evaluate(() => document.querySelectorAll('[data-ntcopen]').length);

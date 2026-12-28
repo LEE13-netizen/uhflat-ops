@@ -29,8 +29,10 @@ async function ctxNew(b) {
     if (/rest\/v1\/staff_pledges/.test(u)) return r.request().method() === 'POST' ? r.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' }, body: '' }) : j([{ version: 999 }]);   // 보호 서약 기록 저장(서약 화면 자체는 ui-pledge가 본다)
     if (/rest\/v1\//.test(u)) return j([]);
     return r.abort(); });
-  return ctx;
+  return guard(ctx);
 }
+// 도구가 답하지 않으면 300초 매달리지 않고 20초에 어느 줄인지 남기고 끝낸다(2026-12-28)
+function guard(ctx) { const mk = ctx.newPage.bind(ctx); ctx.newPage = async () => { const p = await mk(); for (const m of ['evaluate', 'click', 'fill', 'reload', 'goto']) { const f = p[m].bind(p); p[m] = (...a) => { const at = (new Error().stack.match(/ui-auth-tab\.js:(\d+)/g) || []).slice(1).join(' ← '); let t; return Promise.race([f(...a), new Promise((_, no) => { t = setTimeout(() => { console.log(`[FAIL] 시험 도구가 20초 답이 없음 — ${m} ${at}`); process.exit(1); }, 20000); })]).finally(() => clearTimeout(t)); }; } return p; }; return ctx; }
 const state = page => page.evaluate(() => ({ gate: !document.getElementById('gate').hidden, who: (document.getElementById('loginWho') || {}).textContent || '',
   tab: Object.keys(sessionStorage).filter(k => k.startsWith('ops-')), dev: Object.keys(localStorage).filter(k => k.startsWith('ops-auth')) }));
 async function login(page) {

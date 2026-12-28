@@ -59,7 +59,7 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
 
   // ---- 새 화면 ----
   const c2 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', acceptDownloads: true });
-  await libs(c2); await c2.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
+  await libs(c2); await c2.route(/fonts\.(googleapis|gstatic)\.com|web\/vendor\/supabase-js/, r => r.abort());
   await c2.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' });
   const pg = await c2.newPage(); const log = [];
   pg.on('console', m => log.push(m.text())); pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200)));
@@ -123,7 +123,7 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
     await p2.close(); }
   // [2026-12-17 결정 258 · DB 규칙 0071] 윙스만 올려도 연락처 칸 = OPS 손님 목록 연락처(같은 동 · 호수 · 입실일 · 예약번호). 따로 창(c3)에서 — 가짜 연락처를 이 기기 저장에 넣으므로 아래 개인정보 시험과 섞지 않음
   { const c3 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
-    await libs(c3); await c3.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
+    await libs(c3); await c3.route(/fonts\.(googleapis|gstatic)\.com|web\/vendor\/supabase-js/, r => r.abort());
     await c3.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' });
     const p3 = await c3.newPage(); const l3 = []; p3.on('console', m => l3.push(m.text()));
     await p3.goto(BASE + 'settle/db.html?grade=detail'); await p3.waitForTimeout(800);
@@ -146,7 +146,7 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   // [2026-12-22 대표 지시 "17일, 18일 … 딱 정해 가지고 DB 명단 복사"] 6일 · 600줄 넘는 윙스: 맨 위 「날짜별 DB 복사」 — 모든 날짜 단추가 첫 화면~한 번 내린 안 · 날짜 복사 = 그 체크인만 · 여러 날짜 · 연락처 = 호수
   for (const vw of [{ width: 1440, height: 900, nm: 'PC' }, { width: 390, height: 844, nm: '휴대폰' }]) {
     const c4 = await b.newContext({ viewport: { width: vw.width, height: vw.height }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
-    await libs(c4); await c4.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
+    await libs(c4); await c4.route(/fonts\.(googleapis|gstatic)\.com|web\/vendor\/supabase-js/, r => r.abort());
     await c4.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' });
     const p4 = await c4.newPage(); const l4 = []; p4.on('pageerror', e => l4.push(e.message));
     await p4.goto(BASE + 'settle/db.html?grade=detail'); await p4.waitForTimeout(800);

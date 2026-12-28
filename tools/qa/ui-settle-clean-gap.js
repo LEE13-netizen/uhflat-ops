@@ -7,7 +7,7 @@ const BASE = process.env.QA_BASE || 'http://127.0.0.1:8765/', fs = require('fs')
 (async () => {
   const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   await ctx.route(/cdn\.jsdelivr\.net\/npm\/(xlsx|node-forge)@/, r => { const f = W + (/xlsx/.test(r.request().url()) ? '/node_modules/xlsx/dist/xlsx.full.min.js' : '/node_modules/node-forge/dist/forge.min.js'); return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });
-  await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com|web\/vendor\/supabase-js/, r => r.abort());
   const pg = await ctx.newPage(), log = []; pg.on('pageerror', e => log.push(e.message));
   await pg.goto(BASE + 'settle/clean.html?grade=detail'); await pg.waitForFunction(() => window.__settleCleanLoad);
   // 하루 = 본관 퇴실 12 · 요청 있는 재실 1 · 요청 없는 재실 2 · 준비완료 1 / 신관 퇴실 11 · 전체재실(요청) 1

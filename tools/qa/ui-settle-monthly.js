@@ -36,7 +36,7 @@ const SECRET = ['HongSecretGuest', '010-2222-3333', '01022223333', '411111111111
 
   const mk = async (q, vw) => {
     const c = await b.newContext({ viewport: vw || { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
-    await libs(c); await c.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
+    await libs(c); await c.route(/fonts\.(googleapis|gstatic)\.com|web\/vendor\/supabase-js/, r => r.abort());
     const pg = await c.newPage(), log = [];
     pg.on('console', m => log.push(m.text())); pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200)));
     pg.on('dialog', d => { log.push('dialog: ' + d.message()); d.dismiss(); });

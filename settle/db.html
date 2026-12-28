@@ -142,7 +142,6 @@ details.opt{margin-top:var(--sp-3)}
 <script src="theme.js?v=dev"></script><!-- OPS 밝기 단추를 따름 -->
 <script src="../web/config.js?v=dev"></script>
 <script src="../web/vendor/xlsx-0.20.3.full.min.js?v=dev" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/node-forge@1.4.0/dist/forge.min.js" integrity="sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq" crossorigin="anonymous"></script>
 <script src="../js/office-crypto.js?v=dev"></script>
 <script src="../js/settle/sdb.js?v=dev"></script>
 <script>window.SETTLE_MENU = "db";</script><script src="settle-store.js?v=dev"></script>
@@ -339,6 +338,8 @@ details.opt{margin-top:var(--sp-3)}
   }
   $("pick2").addEventListener("change", e => { take(Array.from(e.target.files || []), true); e.target.value = ""; });
   // 비밀번호: 입력 칸에서만 쓰고 저장 · 기록하지 않는다(브라우저가 기억하지 않게 autocomplete off)
+  //   푸는 도구(node-forge)는 [잠금 풀기]를 누를 때 받는다 — 예전에는 화면 앞에서 받아, 답이 없으면 이 화면이 빈 채로 멈췄다(2026-12-28)
+  const FORGE = ["../web/vendor/node-forge-1.4.0.min.js?v=dev", "sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq"];
   function askPw(x, rows) {
     const box = document.createElement("div"); box.className = "pwbox";
     box.innerHTML = `<label>${esc(x.f.name)} 비밀번호 <input type="password" autocomplete="off" data-pw></label><button type="button" class="btn">잠금 풀기</button><span class="failed" data-m></span>`;
@@ -347,6 +348,7 @@ details.opt{margin-top:var(--sp-3)}
       const inp = box.querySelector("[data-pw]"), pw = inp.value; inp.value = "";
       box.querySelector("[data-m]").textContent = "푸는 중…";
       await new Promise(r => setTimeout(r, 20));
+      try { if (!window.forge) await SettleStore.loadJs(...FORGE); } catch (e) { box.querySelector("[data-m]").textContent = "잠금 푸는 도구를 받지 못했습니다 — 인터넷 연결을 확인한 뒤 다시 눌러 주세요."; return; }
       try { const dec = OPS.decryptOfficeFile(x.bytes, pw); x.enc = false; x.bytes = dec; Object.assign(x, SettleDb.kindOf(dec)); box.remove(); await place(rows); }
       catch (e) { box.querySelector("[data-m]").textContent = e && e.message === "WRONG_PASSWORD" ? "비밀번호가 틀렸습니다. 다시 넣어 주세요." : "풀지 못했습니다 — 파일을 확인해 주세요."; }
     };

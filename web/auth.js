@@ -7,6 +7,7 @@
    - 화면 조작이 없으면 설정한 시간 뒤 자동 잠금 */
 (function () {
   const CFG = window.OPS_CONFIG;
+  if (!window.supabase || !CFG) { if (window.OPS_GATEFAIL) window.OPS_GATEFAIL(); return; }   // 2026-12-28 로그인 도구를 못 받음 → 멈춘 "불러오는 중…" 대신 안내 + [다시 불러오기](index.html)
   const OPS = window.OPS = window.OPS || {};
   // [web] 2026-12-03 로그인은 이 창(탭)에만 둔다 — 주소를 다른 기기·새 창·카톡에서 열면 늘 로그인 화면부터.
   //   같은 창 새로고침은 유지. 예전 방식(기기에 영구 저장)으로 남은 로그인은 여기서 지운다

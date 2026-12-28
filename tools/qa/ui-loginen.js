@@ -11,7 +11,7 @@ return{rpc:async function(n){return n==='ops_login_cfg'?{data:{legacy:true,signu
 async function gate(b, { mobile, logins = [] } = {}) {
   const ctx = await b.newContext({ viewport: mobile ? { width: 390, height: 800 } : { width: 1440, height: 900 }, locale: 'ko-KR' });
   const errs = [], sent = []; let n = 0;
-  await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: stub }));
+  await ctx.route('**/web/vendor/supabase-js-*', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: stub }));
   await ctx.route('**/auth/v1/health', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await ctx.route('**/functions/v1/signup', r => { const body = JSON.parse(r.request().postData() || '{}'); sent.push(body); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, login_id: body.name }) }); });

@@ -9,9 +9,9 @@
   //   시험판(로컬 주소)에서만 ?hkopen=1 로 미리 열어 볼 수 있다(화면 시험용 — 운영 주소에서는 무시)
   const HK_OPEN = false || (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && new URLSearchParams(location.search).get("hkopen") === "1");
   "use strict";
-  const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js", LIB_SRI = "sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o";   // OPS index.html과 같은 판 · 무결성 확인(보안 점검 C1)
+  const LIB = "../web/vendor/supabase-js-2.45.4.umd.js?v=dev", LIB_SRI = "sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o";   // OPS index.html과 같은 파일(저장소, 2026-12-28) · 무결성 확인(보안 점검 C1)
   const isLocalHost = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  const loadLib = () => new Promise((ok, no) => { const s = document.createElement("script"); s.integrity = LIB_SRI; s.crossOrigin = "anonymous"; s.src = LIB; s.onload = ok; s.onerror = no; document.head.appendChild(s); setTimeout(no, 15000); });
+  const loadJs = (src, sri) => new Promise((ok, no) => { const s = document.createElement("script"), bad = () => { s.remove(); no(new Error("TOOL")); }; if (sri) { s.integrity = sri; s.crossOrigin = "anonymous"; } s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); setTimeout(bad, 15000); });   // 화면을 막지 않고 도구를 받음. 15초 안에 안 오면 실패
   const hex = buf => Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
   async function sha256(bytes) {
     if (G.crypto && G.crypto.subtle) return hex(await G.crypto.subtle.digest("SHA-256", bytes));
@@ -241,11 +241,12 @@
 
   // ---------- 시작: 누구인가 ----------
   const S = { mode: "pending", me: null, api: null };
-  function block(msg) {
+  function block(msg, retry) {
     const put = () => {
       if (document.getElementById("stBlock")) return;
       const d = document.createElement("div"); d.id = "stBlock"; d.className = "block";
-      d.innerHTML = '<div><b>' + msg + '</b><p>' + (/^권한 없음/.test(msg) ? "볼 수 있는 정산 메뉴는 OPS 메뉴에 보입니다." : "OPS에 로그인한 뒤 메뉴의 정산 화면을 같은 창에서 누르세요.") + '</p><a class="btn main" href="../">OPS로 가기</a></div>';
+      d.innerHTML = '<div><b>' + msg + '</b><p>' + (/^권한 없음/.test(msg) ? "볼 수 있는 정산 메뉴는 OPS 메뉴에 보입니다." : retry ? "인터넷 연결을 확인한 뒤 다시 불러와 주세요." : "OPS에 로그인한 뒤 메뉴의 정산 화면을 같은 창에서 누르세요.") + '</p>' + (retry ? '<button type="button" class="btn main" id="stRetry">다시 불러오기</button>' : '<a class="btn main" href="../">OPS로 가기</a>') + '</div>';
+      if (retry) d.querySelector("#stRetry").onclick = () => location.reload();
       document.body.appendChild(d);
     };
     if (document.body) put(); else document.addEventListener("DOMContentLoaded", put);
@@ -254,8 +255,9 @@
     const CFG = G.OPS_CONFIG;
     let raw = null;
     try { raw = CFG && sessionStorage.getItem("ops-auth-" + CFG.env); } catch (e) { raw = null; }
-    if (raw && CFG && !G.supabase) await loadLib().catch(() => {});
-    if (!raw || !G.supabase || !CFG) {
+    if (raw && CFG && !G.supabase) await loadJs(LIB, LIB_SRI).catch(() => {});
+    if (raw && CFG && !G.supabase) { S.mode = "nologin"; block("화면을 불러오지 못했습니다", true); return S; }   // 2026-12-28 도구를 못 받은 것 — 로그인이 풀린 것으로 말하지 않는다
+    if (!raw || !CFG) {
       if (isLocalHost()) {
         // 시험판: 주소 ?grade=staff|detail|manage|legacy|hkhead|none 로 등급을 흉내(기본 = 프론트 일반, legacy = 프론트 공용 PIN 계정, hkhead = 키핑 부서장)
         const g = new URLSearchParams(location.search).get("grade") || "staff";
@@ -327,6 +329,7 @@
       el.hidden = false;
       el.innerHTML = "다음 할 일: " + list.map((t, i) => `<span class="${i === cur ? "now" : (cur < 0 || i < cur) ? "done" : ""}">${"①②③④"[i]} ${esc(t)}</span>`).join(" → ");
     },
+    loadJs,
     ready() { return initP || (initP = init().then(gate).catch(e => { console.warn("[정산 저장 연결]", e); S.mode = isLocalHost() ? "local" : "nologin"; if (S.mode === "nologin") block("OPS 서버에 연결하지 못했습니다"); return S; })); }
   };
   G.SettleStore.ready();

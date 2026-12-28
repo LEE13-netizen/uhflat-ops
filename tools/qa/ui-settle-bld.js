@@ -28,7 +28,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
   const files = names => names.map(n => [n, Array.from(fs.readFileSync(path.join(DIR, n)))]);
   const b = await chromium.launch();
   const c = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
-  await libs(c); await c.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
+  await libs(c); await c.route(/fonts\.(googleapis|gstatic)\.com|web\/vendor\/supabase-js/, r => r.abort());
   await c.addInitScript(s => { try { localStorage.setItem('opsSettleLocal:sheetSync', s); } catch (e) {} }, SYNC);
   const log = [];
   const go = async (page, q) => { const pg = await c.newPage(); pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200))); pg.on('dialog', d => { log.push('dialog: ' + d.message()); d.dismiss(); }); await pg.goto(BASE + 'settle/' + page + (q || '')); await pg.waitForTimeout(1200); return pg; };

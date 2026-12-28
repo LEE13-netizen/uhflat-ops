@@ -120,7 +120,7 @@
       if (error) throw error;
       S.more = (data || []).length === PAGE; put(data);
     } catch (e) { S.msg = "이전 글을 불러오지 못했습니다."; }
-    S.busyOld = false; paint(true);
+    S.busyOld = false;   // 그리기는 부르는 쪽의 paint("old") — 여기서 paint(true)를 하면 맨 아래로 튀었다(2026-12-28 질문 570)
   }
   // 빠진 글 채우기(설계 10장). [web] 2026-12-24 50명 점검 12장: 실시간으로 받은 가장 큰 번호(maxId)가 아니라 "빠짐없이 읽은 번호"(syncId) 다음부터 읽는다
   //   — 예전에는 빠진 글 뒤에 새 글이 하나라도 오면 maxId가 넘어가 그 글이 새로 열 때까지 안 보였다. 앞 30개를 겹쳐 읽어 늦게 저장된 글 · 그 사이 바뀐 글(지움 · 해석)도 맞춘다
@@ -1095,35 +1095,55 @@
     const phn = p.ph && !(p.att && p.att.length) ? `<span class="wait"> · 사진 ${p.ph}장은 다시 골라야 합니다</span>` : "";
     return `<div class="chmsg me pend${p.err ? " fail" : ""}" data-pk="${esc(p.k)}"><span class="meta">${st}${phn}</span><div class="bub" data-noi18n>${esc(p.body).replace(/\n/g, "<br>")}${p.att && p.att.length ? `<div class="chphs${p.att.length > 1 ? " grid" : ""}">${p.att.slice(0, p.att.length > PH_FOLD ? PH_FOLD - 1 : PH_FOLD).map((a, i) => `<span class="chph"><img src="${esc(a.url)}" alt="보내는 사진 ${i + 1}"></span>`).join("")}${p.att.length > PH_FOLD ? `<span class="chph more">+${p.att.length - PH_FOLD + 1}</span>` : ""}</div>` : ""}</div></div>`;
   }
-  function feedHtml() {
+  // 돌려줌 = 조각 목록(조각 하나 = #chatFeed 바로 아래 칸 하나). patchFeed가 바뀐 칸만 갈아 끼운다
+  function feedParts() {
     if (S.needOnly && !S.need.size) S.needOnly = false;
     // [web] 2026-12-19 결정 363 = 가(대표 원문 "권장안으로"): 커맨드 센터(embed)에서는 업무 흐름 = 사람 글만, 자동 글은 옆 「자동 기록」 칸(autoHtml). 떠 있는 창은 지금처럼 접기
     const c = chipNow(), L = S.order.map(id => S.msgs.get(id)).filter(m => (!S.embed || m.kind !== "auto") && (S.needOnly ? S.need.has(m.id) : pass(m, c) && (!S.embed || stPass(m))));
-    let out = "", lastDay = "", run = null;
+    const out = []; let lastDay = "", run = null, newOn = false;
     // [web] 2026-12-19 대표 지시(원문 "오토 자동저장된건 너무 채팅방을 가려서 차지하니 처리해주고"): 이어진 자동 글 2건 이상 = 한 줄 "자동 기록 n건 ▸"(기본 접힘, 누르면 펼침).
     //       묶음 열쇠 = 묶음 첫 글 번호 → 새 자동 글이 들어와도 같은 묶음 · 접힌 채 숫자만 늘어 화면이 튀지 않음. 글 · 거르기 · 업무 상태는 그대로(화면만)
     const flush = () => {
       if (!run) return;
-      if (run.ids.length === 1) out += run.html;
+      if (run.ids.length === 1) out.push(run.html);
       else {
         const on = S.autoOpen.has(run.key) || (S.focus != null && run.ids.includes(+S.focus));
-        out += `<div class="chsysg" data-chautog="${run.key}"><button type="button" class="chsysb" data-chauto="${run.key}" aria-expanded="${on}"><span class="chlab auto">자동</span><span>자동 기록 ${run.ids.length}건</span><span class="chsysa" aria-hidden="true">${on ? "▾" : "▸"}</span><span class="t">${hm(run.last)}</span></button><div class="chsysl"${on ? "" : " hidden"}>${run.html}</div></div>`;
+        out.push(`<div class="chsysg" data-chautog="${run.key}"><button type="button" class="chsysb" data-chauto="${run.key}" aria-expanded="${on}"><span class="chlab auto">자동</span><span>자동 기록 ${run.ids.length}건</span><span class="chsysa" aria-hidden="true">${on ? "▾" : "▸"}</span><span class="t">${hm(run.last)}</span></button><div class="chsysl"${on ? "" : " hidden"}>${run.html}</div></div>`);
       }
       run = null;
     };
-    if (S.more) out += `<button type="button" class="btn sm chold" data-chold="1">${S.busyOld ? "불러오는 중…" : "이전 글 더 보기"}</button>`;
+    if (S.more) out.push(`<button type="button" class="btn sm chold" data-chold="1">${S.busyOld ? "불러오는 중…" : "이전 글 더 보기"}</button>`);
     L.forEach(m => {
       const d = dayKey(m.at);
-      if (d !== lastDay) { flush(); out += `<div class="chday">${dayName(d)}</div>`; lastDay = d; }
-      if (m.id > S.lastRead && lastDay && !out.includes('class="chnew"') && m.uid !== me() && m.kind !== "auto" && S.lastRead > 0) { flush(); out += `<div class="chnew">여기부터 새 글</div>`; }
+      if (d !== lastDay) { flush(); out.push(`<div class="chday">${dayName(d)}</div>`); lastDay = d; }
+      if (m.id > S.lastRead && lastDay && !newOn && m.uid !== me() && m.kind !== "auto" && S.lastRead > 0) { flush(); newOn = true; out.push(`<div class="chnew">여기부터 새 글</div>`); }
       if (m.kind === "auto" && !m.deleted_at) { if (!run) run = { key: m.id, ids: [], html: "", last: m.at }; run.ids.push(m.id); run.html += msgHtml(m); run.last = m.at; return; }
       flush();
-      out += msgHtml(m);
+      out.push(msgHtml(m));
     });
     flush();
-    S.pending.forEach(p => { if (!p.uid || p.uid === me()) out += pendHtml(p); });
-    if (!L.length && !S.pending.size) out += `<p class="chempty">${S.stf ? "이 상태의 업무가 없습니다. 같은 칸을 한 번 더 누르면 전체로 돌아갑니다." : c === "all" ? "아직 글이 없습니다. 아래 칸에 쓰고 [보내기]를 누르면 지점 전체가 봅니다." : "이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요."}</p>`;
+    S.pending.forEach(p => { if (!p.uid || p.uid === me()) out.push(pendHtml(p)); });
+    if (!L.length && !S.pending.size) out.push(`<p class="chempty">${S.stf ? "이 상태의 업무가 없습니다. 같은 칸을 한 번 더 누르면 전체로 돌아갑니다." : c === "all" ? "아직 글이 없습니다. 아래 칸에 쓰고 [보내기]를 누르면 지점 전체가 봅니다." : "이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요."}</p>`);
     return out;
+  }
+  // [web] 2026-12-28 질문 570: 새 글 하나 · 30초 상태 읽기마다 채팅 칸을 통째로 다시 만들어, 밀던 손가락 아래 글이 사라지며 끊겼다 → 글자가 달라진 칸만 바꾼다.
+  //   눌러서 잠긴 단추(저장 실패 뒤 풀려야 함) · 찾은 글 표시(hit) · 직원이 고치던 칸이 있는 글은 늘 새로. 처음이거나 칸 수가 안 맞으면 통째로(true)
+  let feedP = null;
+  function patchFeed(f) {
+    const N = feedParts(), P = feedP; feedP = N;
+    if (!P || P.length !== f.children.length || !N.length) { f.innerHTML = N.join(""); if (f.children.length !== N.length) feedP = null; return true; }
+    const K = [...f.children], BAD = ":disabled,input,select,textarea,.hit", stale = e => e.matches(BAD) || !!e.querySelector(BAD);
+    const same = (i, j) => P[i] === N[j] && !stale(K[i]);
+    const mk = L => { const t = document.createElement("template"); t.innerHTML = L.join(""); return t.content; };
+    let a = 0, z = 0; const most = Math.min(P.length, N.length);
+    if (P.length === N.length) { for (let i = 0; i < N.length; i++) if (!same(i, i)) K[i].replaceWith(mk([N[i]])); return false; }
+    while (a < most && P[a] === N[a]) a++;
+    while (z < most - a && P[P.length - 1 - z] === N[N.length - 1 - z]) z++;
+    for (let i = 0; i < a; i++) if (stale(K[i])) K[i].replaceWith(mk([N[i]]));
+    for (let i = 1; i <= z; i++) if (stale(K[K.length - i])) K[K.length - i].replaceWith(mk([N[N.length - i]]));
+    const end = z ? f.children[P.length - z] : null; K.slice(a, P.length - z).forEach(e => e.remove());
+    f.insertBefore(mk(N.slice(a, N.length - z)), end);
+    return false;
   }
   // ---- 「자동 기록」 칸(결정 363 = 가) — 단추를 누르면 생긴 자동 글(청소 시작 · 입실 · 불출 완료 …)만, 새것 위. 글 · 서버는 그대로(보이는 자리만)
   const auDef = () => false;   // 2026-12-19 결정 365 = 가: PC도 처음 닫힘 — [자동 기록 n] 1번으로 열고, 연 · 닫은 상태는 이 기기에 기억
@@ -1175,13 +1195,13 @@
     const sb = $("chatStat"); if (sb) { sb.hidden = !S.embed || !!kc; sb.innerHTML = S.embed && !kc ? statHtml() : ""; }
     $("chatMsg").textContent = S.msg || ""; $("chatMsg").hidden = !S.msg;
     if (S.embed && S.focus != null) { const fm = S.msgs.get(+S.focus); if (fm && fm.kind === "auto") S.auOn = true; }   // 다른 화면에서 자동 글로 오면 칸을 열고 그 줄로(기억은 안 바꿈)
-    f.innerHTML = feedHtml();
+    const whole = patchFeed(f);
     paintAuto();
     if (S.focus != null && S.embed) { const el = $("chatAuto") && $("chatAuto").querySelector(`[data-cid="${S.focus}"]`); if (el) { el.classList.add("hit"); el.scrollIntoView({ block: "center" }); S.focus = null; return; } }
     if (S.focus != null) { const el = f.querySelector(`[data-cid="${S.focus}"]`); if (el) { el.classList.add("hit"); el.scrollIntoView({ block: "center" }); S.focus = null; return; } }
-    if (atEnd) f.scrollTop = f.scrollHeight;
+    if (atEnd) { if (f.scrollHeight - f.clientHeight - f.scrollTop > 1) f.scrollTop = f.scrollHeight; }
     else if (stick === "old") f.scrollTop = f.scrollHeight - prevH + prevTop;
-    else f.scrollTop = prevTop;
+    else if (whole) f.scrollTop = prevTop;   // 바뀐 칸만 갈았으면 자리를 다시 쓰지 않는다(쓰면 아이폰에서 미끄러지던 화면이 멈춤)
   }
   function paintBadge() {
     lineSoon();

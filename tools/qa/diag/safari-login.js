@@ -21,11 +21,13 @@ async function mk(b) {
 const st = () => { const g = document.getElementById('gate'); return { rs: document.readyState, gate: g ? !g.hidden : null, cls: g && g.className, txt: g && g.innerText.replace(/\s+/g, ' ').slice(0, 60), name: window.name, ss: Object.keys(sessionStorage).filter(k => k.startsWith('ops-')) }; };
 const SES = () => JSON.stringify({ access_token: jwt(), refresh_token: 'old', expires_at: Math.floor(Date.now() / 1000) + 3600, expires_in: 3600, token_type: 'bearer', user: USER });
 const watch = (p, tag, n) => { p.on('framenavigated', f => { if (f === p.mainFrame()) { n.nav++; if (n.nav < 12) say(tag, 'navigated', n.nav); } }); p.on('load', () => { n.load++; if (n.load < 12) say(tag, 'load', n.load); }); p.on('pageerror', e => say(tag, 'pageerror', e.message.slice(0, 160))); p.on('crash', () => say(tag, 'CRASH')); p.on('requestfailed', r => { if (n.nav < 12) say(tag, 'reqfail', r.url().slice(-70), (r.failure() || {}).errorText); }); };
+const BT = []; require('http').createServer((q, r) => { const o = Object.fromEntries(new URL(q.url, 'http://x').searchParams); o.at = Date.now(); BT.push(o); r.writeHead(204, { 'access-control-allow-origin': '*' }); r.end(); }).listen(8799);
 (async () => {
   const b = await chromium.launch(); say('engine', b.version());
-  for (const how of ['name', 'name2', 'seed', 'plain-reload', 'lock', 'name2']) {   // name = 정식 시험의 방법(window.name) · seed = 오래된 로그인을 처음부터 넣고 엶 · plain-reload = 오래되지 않은 창 새로고침 · lock = 업무 화면에서 잠금
-    const tag = how, n = { nav: 0, load: 0 }, c = await mk(b); const s = SES();
+  for (const how of ['name', 'name2', 'seed', 'name', 'seed']) {   // name = 정식 시험의 방법(window.name) · seed = 오래된 로그인을 처음부터 넣고 엶 · plain-reload = 오래되지 않은 창 새로고침 · lock = 업무 화면에서 잠금
+    const tag = how, n = { nav: 0, load: 0, id: Math.random().toString(36).slice(2, 6) }, c = await mk(b); const s = SES();
     await c.addInitScript(([k, v, old]) => { if (!sessionStorage.getItem('__s')) { sessionStorage.setItem('__s', '1'); sessionStorage.setItem(k, v); sessionStorage.setItem('ops-last-staging', String(Date.now() - old)); } }, ['ops-auth-staging', s, how === 'seed' ? 2 * 3600e3 : 1000]);
+    const run = tag + n.id; await c.addInitScript(run => { const id = Math.random().toString(36).slice(2, 7); setInterval(() => { const g = document.getElementById('gate'); new Image().src = 'http://127.0.0.1:8799/?run=' + run + '&id=' + id + '&login=' + (g && !g.hidden && g.querySelector('[data-gdept]') ? 1 : 0) + '&r=' + Math.random(); }, 300); }, run);
     const p = await c.newPage(); watch(p, tag, n);
     say(tag, 'goto', JSON.stringify(await cap(p.goto(URL0 + '?env=staging').then(() => 1), 20000)));
     await new Promise(r => setTimeout(r, 2500)); if (how !== 'seed') { await cap(p.click('.gpl-c', { timeout: 4000 }), 5000); await cap(p.click('#gPlGo', { timeout: 4000 }), 5000); await new Promise(r => setTimeout(r, 9000)); }
@@ -38,7 +40,7 @@ const watch = (p, tag, n) => { p.on('framenavigated', f => { if (f === p.mainFra
     if (how === 'lock') say(tag, 'lock', JSON.stringify(await cap(p.evaluate(() => { const l = document.getElementById('lockBtn'); if (l) l.click(); return !!l; }), 5000)));
     else if (how !== 'seed') say(tag, 'reload', JSON.stringify(await cap(p.reload().then(() => 1), 20000)));
     for (const w of [500, 1500, 2500]) { await new Promise(r => setTimeout(r, w)); const r = await cap(p.evaluate(st), 5000); say(tag, 'state', JSON.stringify(r)); }
-    const last = await cap(p.evaluate(st), 5000), ok = last.v && last.v.gate === (how !== 'plain-reload'); console.log(`[${ok ? 'PASS' : 'FAIL'}] D-${how} — nav ${n.nav} load ${n.load} ${JSON.stringify(last)}`);
+    const tq = Date.now(), last = await cap(p.evaluate(st), 5000), ok = last.v && last.v.gate === (how !== 'plain-reload'); console.log(`[${ok ? 'PASS' : 'FAIL'}] D-${how} — 도구 읽기 ${last.hang ? '멈춤' : '됨'} · 그 순간 화면이 스스로 보낸 알림 ${BT.filter(x => x.run === run && x.at >= tq - 3000).length}개(로그인 화면 ${BT.filter(x => x.run === run && x.at >= tq - 3000 && x.login === '1').length}) · nav ${n.nav} load ${n.load} ${JSON.stringify(last)}`);
     await cap(c.close(), 5000);
   }
   await cap(b.close(), 5000); process.exit(0);

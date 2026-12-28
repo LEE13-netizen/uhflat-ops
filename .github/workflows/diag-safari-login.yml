@@ -64,4 +64,5 @@ jobs:
         run: |
           D=$PWD/tools/qa/diag; git show 003be233:web/vendor/supabase-js-2.45.4.umd.js > /tmp/lib.js; export LIB=/tmp/lib.js
           git worktree add -q --detach ../side "${{ matrix.sha }}"
-          for ms in 0 300; do echo "=== ${{ matrix.side }} 로그아웃 응답 ${ms}ms"; OUTMS=$ms node "$D/safari-noroute.js" ../side || true; done
+          for ms in 0; do echo "=== ${{ matrix.side }} 로그아웃 응답 ${ms}ms"; OUTMS=$ms node "$D/safari-noroute.js" ../side || true; done
+          cd ../side; cp "$D/safari-login.js" tools/qa/ui-auth-tab.js; bash tools/qa/run-all.sh ui-auth-tab > run.log 2>&1 || true; cat "$(ls -td /tmp/tmp.*/ui-auth-tab.log | head -1)"

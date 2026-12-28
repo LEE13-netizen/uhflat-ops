@@ -1,5 +1,5 @@
 // 2026-12-28 대표 지시 "배정 3글자 이름 한줄로 떠야함": 담당 이름이 나오는 곳마다 글자 상자를 재서 실제 줄 수로 본다 — 지어낸 이름, 로컬 저장만
-//   화면: 「청소 · 재실」 표(프론트 · 신관 비번 칸 있음 · 부서장 · 하우스맨) · 배정 화면(사람 단추 · 방 칸) · 메이드 단순 화면 · 객실 창 × 폭 360 · 390 · 768 · 1024 · 1366 · 1440 · 1920 × 보통 / 글자 크게 / 넓은 글꼴
+//   화면: 「청소 · 재실」 표(프론트 · 신관 비번 칸 있음 · 부서장 · 하우스맨) · 배정 화면(사람 단추 · 방 칸) · 메이드 단순 화면 · 객실 창 × 폭 360 · 390 · 768 · 1024 · 1366 · 1440 · 1920 × 보통 / 글자 크게 / 넓은 글꼴 / DejaVu(GitHub 컴퓨터 글꼴)
 //   ① 한글 3글자(사이 띄어 쓴 것 포함) = 언제나 한 줄 ② 4글자 · 영어 = 낱말 중간에서 꺾이지 않음 ③ 이름이 잘리거나 …가 되지 않음 ④ 화면 넘침 0 · 이름이 옆 칸을 덮지 않음
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S, SHOT = process.env.SHOT, ALL = process.env.NAME_ALL === '1';
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
@@ -28,12 +28,12 @@ const MEAS = P1 => { const out = [], root = document.querySelector('dialog[open]
   return { out, ov: document.documentElement.scrollWidth - document.documentElement.clientWidth }; };
 (async () => {
   const b = await chromium.launch(); const errs = [], T = {};
-  const W = [360, 390, 768, 1024, 1366, 1440, 1920], MODE = [['보통', '', ''], ['글자 크게', 'lg', ''], ['넓은 글꼴', '', '*{letter-spacing:.07em!important}']];
+  const W = [360, 390, 768, 1024, 1366, 1440, 1920], MODE = [['보통', '', ''], ['글자 크게', 'lg', ''], ['넓은 글꼴', '', '*{letter-spacing:.07em!important}'], ['DejaVu', '', '*{font-family:"DejaVu Sans"!important}'], ['DejaVu 크게', 'lg', '*{font-family:"DejaVu Sans"!important}']];
   const who = { fo: { uid: 'u-f', name: '김프론', dept: 'FO', h: 'fo' }, boss: { uid: 'u-h', name: '팀장님', dept: 'HK', h: 'hk', head: true, role: 'dept_admin', admin: true, title: '하우스키핑 팀장', homeB: 'annex' }, hm: { uid: 'u-2', name: '카타파', dept: 'HK', h: 'hk', title: '하우스맨', homeB: 'annex' }, maid: { uid: 'u-0', name: '가나다', dept: 'HK', h: 'hk', title: '룸메이드', homeB: 'annex' } };
   const can = { fo: { view: true, edit: true, b: null }, boss: { view: true, edit: true, b: 'annex' }, hm: { view: true, edit: true, b: 'annex' }, maid: { view: false, edit: false, b: null } };
   for (const [mn, size, css] of MODE) for (const w of W) for (const k of Object.keys(who)) {
     if (!ALL && k !== 'fo' && k !== 'boss' && ![390, 1366].includes(w)) continue;   // 하우스맨 · 메이드는 대표 폭만(시험 시간) — NAME_ALL=1이면 모두
-    if (!ALL && mn === '넓은 글꼴' && ![360, 1024, 1366].includes(w)) continue;
+    if (!ALL && /넓은|DejaVu/.test(mn) && ![360, 1024, 1366].includes(w)) continue;
     const ctx = await b.newContext({ viewport: { width: w, height: w < 600 ? 844 : 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', deviceScaleFactor: SHOT ? 2 : 1 });
     await ctx.addInitScript(([s, size]) => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:theme', 'day'); if (size) localStorage.setItem('opsFrameUi:size', size); if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {} }, [seed, size]);
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());

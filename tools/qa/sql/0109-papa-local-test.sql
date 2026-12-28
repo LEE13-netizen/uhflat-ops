@@ -96,6 +96,9 @@ begin
   select count(*) into n from t.sheet; create temp table keep as select * from t.sheet; delete from t.sheet where t.sheet.n > 3; j := t.put(); perform t.ck((j ->> 'gone')::int = 0 and (j ->> 'held')::int > 3, '한꺼번에 많이 사라지면 적지 않음', j::text);
   insert into t.sheet select * from keep on conflict do nothing; perform t.put();
   perform t.row(50, '{"kind":"이상"}'); delete from t.sheet where t.sheet.n = 4; j := t.put(); perform t.ck((j ->> 'gone')::int = 0 and (j ->> 'held')::int = 1, '못 읽은 줄이 있는 날에는 「없어짐」을 적지 않음', j::text); delete from t.sheet where t.sheet.n = 50;
+  -- 하루 1번 확인(2026-12-28): 07시 뒤 직원이 시트에 손으로 적은 당일 예약은 다음 날 한 줄로만 들어오고, 다시 읽거나 고쳐도 늘지 않음
+  perform t.row(51, jsonb_build_object('name', '가짜당일수기', 'booked', (now() at time zone 'Asia/Seoul')::date, 'date', (now() at time zone 'Asia/Seoul')::date, 'car', 'wait')); j := t.put(); perform t.put(); perform t.row(51, '{"car":"papa","time":"23:50"}'); perform t.put();
+  select count(*) into n from public.papa_rides r join public.papa_pax q on q.ride_id = r.id where q.name = '가짜당일수기'; perform t.ck((j ->> 'new')::int = 1 and n = 1, '손으로 적은 당일 예약: 다음 날 읽어도 한 줄, 다시 읽어도 겹치지 않음', n::text); delete from t.sheet where t.sheet.n = 51; perform t.put();
   -- 확인 시각
   j := public.papa_put('{"branch":"SEOCHO","code":"header"}'); j := public.papa_put('{"branch":"SEOCHO","same":true}'); perform t.ck((select code = 'header' from public.papa_sync), '머리글이 다르면 멈춤 표시, "그대로"로는 풀리지 않음'); perform t.put(); perform t.ck((select code is null from public.papa_sync), '다시 읽으면 풀림');
 end $t$;
@@ -116,6 +119,7 @@ begin
   delete from private.chat_out;
   perform t.row(70, jsonb_build_object('date', t.d(3), 'time', '09:00', 'rooms', '["main-9712"]'::jsonb, 'name', '가짜실패A', 'car', 'wait')), t.row(71, jsonb_build_object('date', t.d(3), 'name', '가짜처음부터X', 'car', 'fail')),
     t.row(72, jsonb_build_object('date', t.d(1), 'time', '05:00', 'name', '가짜새벽', 'car', 'papa')), t.row(73, jsonb_build_object('date', t.d(3), 'rooms', '["main-9799"]'::jsonb, 'name', '가짜남실패', 'car', 'wait')); perform t.put();
+  update public.papa_rides set alerted_at = now() where ride_date = t.d(0);   -- 위에서 넣은 오늘 예약이 12:00 · 23:00 시험과 겹치지 않게(돌리는 시각과 상관없이 같은 결과)
   perform t.ck(private.papa_tick((t.d(0) + time '12:00') at time zone 'Asia/Seoul') = 0, '처음 넣을 때 이미 X인 줄은 알리지 않음');
   perform t.row(70, '{"car":"fail"}'), t.row(72, '{"car":"fail"}'), t.row(73, '{"car":"fail"}'); perform t.put();
   update public.papa_rides set alerted_at = now() where ride_date = t.d(1);   -- 내일 09:00 예약의 1시간 전 알림이 08:00과 겹치지 않게

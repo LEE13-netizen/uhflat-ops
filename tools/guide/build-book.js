@@ -7,9 +7,11 @@
 const fs = require('fs'), path = require('path'), { chromium } = require('playwright');
 const DIR = path.join(__dirname, '../../docs/사용가이드/책자');
 // 책 이름 → 전체 표지에 적는 누구 것(순서 = 전체 순서)
-const BOOKS = { '프론트': '프론트 직원', '룸메이드': '룸메이드', 'Room-attendant': 'Room attendants (English)', '하우스맨': '하우스맨', '시설': '시설 직원', '키핑부서장': '키핑 부서장', '부서장': '모든 부서장이 함께 보는 것', '관리': '관리 부서 · SYSTEM OWNER' };
+const BOOKS = { '프론트': '프론트 직원', '시설': '시설 직원', '부서장': '모든 부서장이 함께 보는 것', '관리': '관리 부서 · SYSTEM OWNER' };
 // 직함별 묶음(2026-12-25 대표 원문 "각 부서 직함별 가이드 북 전체 다시 정리해서 보내줘", Ops 11기 전달) = 직함 → 들어가는 책. 파일 이름 = 순서 번호 + 직함
-const SETS = { '프론트 직원': ['프론트'], '프론트 부서장 · 책임 매니저': ['프론트', '부서장'], '룸메이드': ['룸메이드'], 'Room attendant (English)': ['Room-attendant'], '하우스맨': ['하우스맨'], '키핑 부서장': ['키핑부서장', '부서장'], '시설 직원': ['시설'], '시설 부서장': ['시설', '부서장'], '관리 · OWNER': ['관리', '부서장'] };
+const SETS = { '프론트 직원': ['프론트'], '프론트 부서장 · 책임 매니저': ['프론트', '부서장'], '시설 직원': ['시설'], '시설 부서장': ['시설', '부서장'], '관리 · OWNER': ['관리', '부서장'] };
+// 파일 번호(03~06 · 11은 새 모양 = build-sheet.js가 만든다)
+const NO = { '프론트 직원': 1, '프론트 부서장 · 책임 매니저': 2, '시설 직원': 7, '시설 부서장': 8, '관리 · OWNER': 9 };
 const file = (n, t) => 'OPS 사용가이드 - ' + String(n).padStart(2, '0') + ' ' + t.replace(/ · /g, ' ') + '.pdf';
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const txt = s => esc(s).replace(/\[(긴급|Emergency)\]/g, '<b class="red">$1</b>').replace(/\[([^\]]+)\]/g, '<b>[$1]</b>')
@@ -91,20 +93,20 @@ const page = (title, css, body) => `<!doctype html><meta charset="utf-8"><title>
   }
   if (one) {
     const len = n => build(n, done[n], { at: 0, n: 0 }).n, NM = { '부서장': '부서장 공통' };
-    for (const f of fs.readdirSync(DIR)) if (/^OPS 사용가이드 - .*\.pdf$/.test(f)) fs.unlinkSync(path.join(DIR, f));   // 이름이 바뀐 옛 묶음이 남지 않게
-    let no = 0; const list = [];
+    for (const f of fs.readdirSync(DIR)) if (/^OPS 사용가이드 - (01|02|07|08|09|10) .*\.pdf$/.test(f)) fs.unlinkSync(path.join(DIR, f));   // 이름이 바뀐 옛 묶음이 남지 않게
+    ; const list = [];
     for (const [who, L] of Object.entries(SETS)) {
       const n = L.reduce((a, x) => a + len(x), 0); let at = 0, body = '', css = '', parts = [];
       if (L.length > 1) L.reduce((a, x) => (parts.push(`${NM[x] || who.split(' ')[0]} ${a + 1}쪽부터`), a + len(x)), 0);
       for (const x of L) { const r = build(x, done[x], { at, n, who: at ? '' : who, parts: parts.join(' · ') }); body += r.body; css = r.css; at += r.n; }
-      const f = file(++no, who); await save(b, page(who + ' 사용 가이드', css, body), f); list.push(f + ' ' + n + '쪽');
+      const f = file(NO[who], who); await save(b, page(who + ' 사용 가이드', css, body), f); list.push(f + ' ' + n + '쪽');
     }
     // 전체: 표지 1쪽 + 모든 책
     const n = 1 + Object.keys(BOOKS).reduce((a, x) => a + len(x), 0); let at = 1, rows = '', body = '', css = '';
     for (const x of Object.keys(BOOKS)) { const r = build(x, done[x], { at, n }); rows += `<div><b>${esc(BOOKS[x])}</b><em>${at + 1}</em></div>`; body += r.body; css = r.css; at += r.n; }
     const cover = `<div class="pg"><div style="margin-top:46mm"><h1 style="font-size:34pt">UHC OPS 사용 가이드</h1><div class="cv">${rows}</div><p class="cn">내 직함의 쪽부터 봅니다. 부서장은 자기 부서 것과 부서장이 함께 보는 것을 같이 봅니다.</p></div><div class="ft"><span>${day} 판</span><span>1 / ${n}</span></div></div>`;
     css += '.cv{border-top:1.2pt solid #1D1D1F;margin-top:9mm}.cv div{display:flex;justify-content:space-between;padding:3mm 1mm;border-bottom:.4pt solid #D6D6D3;font-size:14pt}.cv em{font-style:normal;color:#6F6F6F}.cn{color:#4A4A48;margin-top:7mm}';
-    const f = file(++no, '전체'); await save(b, page('UHC OPS 사용 가이드 ' + day, css, cover + body), f); list.push(f + ' ' + n + '쪽'); console.log(list.join('\n') + '\n' + day + ' 판');
+    const f = file(10, '전체'); await save(b, page('UHC OPS 사용 가이드 ' + day, css, cover + body), f); list.push(f + ' ' + n + '쪽'); console.log(list.join('\n') + '\n' + day + ' 판');
   }
   await b.close();
 })();

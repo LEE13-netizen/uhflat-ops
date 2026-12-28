@@ -23,14 +23,15 @@ h3{font-size:19pt;letter-spacing:-.02em;margin:0 0 4mm;line-height:1.15}h3.big{f
 .g .nt{font-size:11pt!important}*+.g{margin-top:9mm}
 table{border-collapse:collapse;width:100%;font-size:12pt}td{padding:2.1mm 0;border-top:.4pt solid #CFCFCC;vertical-align:top}td:first-child{width:72mm;font-weight:700;padding-right:6mm}
 .ft{position:absolute;left:16mm;right:16mm;bottom:7mm;display:flex;justify-content:space-between;color:#777;font-size:9pt}`;
-function build(name) {
+function build(name, at = 0) {
   const L = fs.readFileSync(path.join(DIR, name + '.md'), 'utf8').split('\n').map(x => x.trim()).filter(Boolean);
   const img = (n, w) => { const b = fs.readFileSync(path.join(DIR, name + '-그림', n + '.png')); const px = b.readUInt32BE(16) / 2; return `<img alt="" src="data:image/png;base64,${b.toString('base64')}" style="width:${w || Math.min(83, px * .235).toFixed(1)}mm">`; };
-  let out = name, title = '', P = [''], open = '', close = () => { P[P.length - 1] += { r: '</div></div>', c: '</div></div>', t: '</table>' }[open] || ''; open = ''; };
+  let join = '', out = name, title = '', P = [''], open = '', close = () => { P[P.length - 1] += { r: '</div></div>', c: '</div></div>', t: '</table>' }[open] || ''; open = ''; };
   const add = h => { P[P.length - 1] += h; };
   for (const l of L) {
     let m;
     if ((m = l.match(/^out:\s*(.+)$/))) out = m[1];
+    else if ((m = l.match(/^join:\s*(.+)$/))) join = m[1];   // 뒤에 붙일 책(쪽 번호가 이어진다)
     else if ((m = l.match(/^# (.+)$/))) { title = m[1]; add(`<h1>${esc(title)}</h1>`); }
     else if (l.startsWith('~ ')) add(`<div class="sub">${t(l.slice(2))}</div>`);
     else if (l.startsWith('@ ')) { const [p, h, x] = l.slice(2).split('|').map(s => s.trim()); add(`<div class="d">${img(p, 82)}<div><h2>${esc(h)}</h2><p>${t(x)}</p></div></div>`); }
@@ -45,8 +46,8 @@ function build(name) {
     else throw new Error('자리 없는 글: ' + l);
   }
   close();
-  const body = P.map((h, i) => `<div class="pg">${h}${i ? `<div class="ft"><span>${esc(title)}</span><span>${i + 1}</span></div>` : ''}</div>`).join('');
-  return { out, html: `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style>${body}` };
+  const body = P.map((h, i) => `<div class="pg">${h}${i + at ? `<div class="ft"><span>${esc(title)}</span><span>${i + at + 1}</span></div>` : ''}</div>`).join('');
+  return { out, html: `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style>${body}${join ? build(join, P.length).body : ''}`, body };
 }
 (async () => {
   const b = await chromium.launch();

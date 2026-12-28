@@ -173,7 +173,7 @@
       if (!r) return;
       const ok = r.made.filter(x => x && (x.id || x.clean)).length;
       failsIn(m.id, r); (r.made || []).forEach(x => setHow(m.id, x && x.idx, x));
-      S.msg = r.err ? r.err : ok ? "✓ AI 해석으로 " + (ok > 1 ? ok + "건 " : "") + "기록을 만들었습니다 — 결과 줄에서 확인 · 틀리면 [취소]" : S.msg;
+      S.msg = r.err ? r.err : ok ? "✓ AI 해석으로 " + (ok > 1 ? ok + "건 " : "") + "기록을 만들었습니다 — 틀리면 글을 눌러 [취소]" : S.msg;
       const row = await D.one(m.id).catch(() => null); if (row) put([row]); soon(m.id); refreshNeed(); if (S.open) paint();
     }).catch(() => {});
   }
@@ -471,7 +471,7 @@
   async function qtyOk(v, btn) {
     const D = CD(), [id, i] = v.split("|"), m = S.msgs.get(+id); if (!m || !D) return;
     if (btn) btn.disabled = true;
-    try { const r = await D.confirmQty(+id, m.body, i == null ? undefined : +i); setHow(id, i, r); S.need.delete(+id); S.msg = r && r.joined ? "✓ 이미 " + (r.by ? r.by + "님이 " : "") + "올린 불출에 연결함 — 결과 줄에서 상태를 봅니다" : "✓ 불출로 기록했습니다 — 결과 줄에서 상태를 봅니다"; }
+    try { const r = await D.confirmQty(+id, m.body, i == null ? undefined : +i); setHow(id, i, r); S.need.delete(+id); S.msg = r && r.joined ? "✓ 이미 " + (r.by ? r.by + "님이 " : "") + "올린 불출에 연결함" : "✓ 불출로 기록했습니다"; }
     catch (e) { setFail(id, i, e); S.msg = koErr(e, "기록하지 못했습니다. 다시 눌러 주세요."); if (btn) btn.disabled = false; }
     try { const row = await D.one(+id); if (row) put([row]); } catch (e) {}
     paint(); refreshRefs();
@@ -634,8 +634,8 @@
       const L = await D.cxlFind(c), no = c.rid.split("-")[1];
       const d = L[0], more = d ? Object.keys(d.items || {}).filter(k => d.items[k] && !c.ids.includes(k)).map(k => OPS.Desk.itemName(k) + " " + d.items[k]).concat(Object.keys(d.tasks || {}).filter(k => d.tasks[k]).map(k => OPS.Desk.itemName(k)), d.other ? [d.other] : []) : [];
       if (L.length === 1 && !OPS.Desk.canCancel(d, deskMe())) S.msg = `${d.by ? d.by + "님이" : "다른 분이"} 올린 불출입니다 — 그분이나 프론트 · 부서장이 취소할 수 있습니다`;   // 결정 387 · 489
-      else if (L.length === 1 && more.length) S.msg = `${more.join(" · ")}도 같이 있는 불출이라 취소하지 않았습니다 — 통째로 취소한 뒤 남길 물건만 다시 올려 주세요(그 불출의 결과 줄 [취소])`;   // 재검수 X1
-      else if (L.length !== 1) S.msg = L.length ? `${no}호에 열린 불출이 ${L.length}건입니다 — 취소할 불출의 결과 줄에서 [취소]를 눌러 주세요` : `${no}호에 취소할 열린 불출이 없습니다(이미 끝났거나 취소됨)`;
+      else if (L.length === 1 && more.length) S.msg = `${more.join(" · ")}도 같이 있는 불출이라 취소하지 않았습니다 — 통째로 취소한 뒤 남길 물건만 다시 올려 주세요(그 글을 누르면 [취소])`;   // 재검수 X1
+      else if (L.length !== 1) S.msg = L.length ? `${no}호에 열린 불출이 ${L.length}건입니다 — 취소할 글을 눌러 [취소]를 눌러 주세요` : `${no}호에 취소할 열린 불출이 없습니다(이미 끝났거나 취소됨)`;
       else if (G.confirm(`${OPS.Desk.whose(L[0])}을 취소합니다.\n\n${no}호 · ${OPS.Desk.line(L[0])}\n\nOPS 안의 기록만 바뀌고, 감사 기록에 남습니다.`)) { await OPS.Desk.cancel(L[0], actor()); await D.fixLeft(m, idx, "none", ""); S.need.delete(+id); S.msg = `✓ ${no}호 · ${OPS.Desk.line(L[0])} 불출을 취소했습니다`; }
       if (btn) btn.disabled = false;
     } catch (e) { S.msg = koErr(e, "취소하지 못했습니다. 다시 눌러 주세요."); if (btn) btn.disabled = false; }
@@ -645,7 +645,7 @@
   async function fixLeft(v, btn) {
     const D = CD(), [id, i, k] = v.split("|"), m = S.msgs.get(+id), idx = i === "" ? null : +i; if (!m || !D) return;
     if (btn) btn.disabled = true;
-    try { const txt = D.leftTxt(m, idx), r = await D.fixLeft(m, idx, k, txt); if (r) setHow(id, idx, r); S.fail.delete(failKey(id, idx)); S.need.delete(+id); S.msg = k === "none" ? "그냥 대화로 두었습니다" : "✓ " + (k === "deliv" ? "키핑 불출로" : "시설 업무로") + " 보냈습니다 — 결과 줄에서 상태를 봅니다"; }
+    try { const txt = D.leftTxt(m, idx), r = await D.fixLeft(m, idx, k, txt); if (r) setHow(id, idx, r); S.fail.delete(failKey(id, idx)); S.need.delete(+id); S.msg = k === "none" ? "그냥 대화로 두었습니다" : "✓ " + (k === "deliv" ? "키핑 불출로" : "시설 업무로") + " 보냈습니다"; }
     catch (e) { S.msg = koErr(e, "정리하지 못했습니다. 다시 눌러 주세요."); if (btn) btn.disabled = false; }
     try { const row = await D.one(+id); if (row) put([row]); } catch (e) {}
     paint(); refreshRefs();
@@ -799,6 +799,98 @@
     const cx = open && cxOk(m, m.ref_col);   // 결정 387 = 가: 여러 건 줄과 같은 조건
     const hw = howTxt(m); return `<div class="chres s-${esc(endCls(m.ref_col, m.ref_id, st))}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""}${hw ? " · " + hw : ""} · ${endTxt(m.ref_col, m.ref_id, st)}${avTxt(p, st, m)}${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${m.id}">취소</button>` : ""}</div>`;
   }
+  // ---- 글 끝 상태 한 낱말 · 사람이 할 일만(2026-12-28 대표 지시, 질문 588) ----------------------------------
+  //   원문 "여기 채팅창 하단에 뜨는게 너무 많아서 저거 없애야 사람들이 안헷갈려할거같은데 / 생수 4병만 딱뜨고 / ai 인식 되었는데 뭐 따로 작업이 필요한것만 두고 완료 표시 만 뜨게하거나 최대한 없애돼 기능만 남겨주는형식"
+  //   resLine · needLine이 만드는 것 = 「자세히」(글을 누르면). 평소에는 거기서 상태 한 낱말(stOf)과 사람이 눌러야 하는 단추(askOf)만 꺼내 보인다 → 단추 · 권한 판정은 한 곳 그대로
+  const DETONLY = /data-ch(?:cx|done|sfix|snot|sreply|cundo|sundo|dundo)=/;   // 자세히에서만: 취소 · 완료 · 고치기 · 재고 아님 · 답하기 · 되돌리기
+  const btnsOf = h => (String(h || "").match(/<button[\s\S]*?<\/button>/g) || []).filter(b => !DETONLY.test(b)).join("");
+  const QW = { open: "접수", doing: "가는 중", done: "✓ 완료", cancel: "취소됨", fail: "못 함", part: "일부만", wait: "확인 남음" };
+  function oneSt(col, ref, r) {   // 기록 하나 → [색, 낱말]
+    const st = r ? (r.gone ? "cancel" : r.state) : "open", e = dlvEnd(col, ref, st), k = !e ? st : e[0] === "doing" ? "wait" : e[1] === ST.fail ? "fail" : "part";
+    return [k === "part" ? "fail" : k === "wait" ? "doing" : k, k === "doing" && col !== "deliveries" ? "진행 중" : QW[k] || k];
+  }
+  const cleanSt = c => !c ? null : c.mine ? (c.done ? ["done", QW.done] : ["open", QW.open]) : c.other ? ["doing", "바뀜"] : ["doing", "넣기 전"];
+  function stOf(m) {
+    if (m.parse && m.parse.kind === "stock") { const s = S.stk.get(m.id), ok = s && s.ok || {}, n = s && (s.sides || []).length; return !s || m.parse.ask || m.parse.need || !m.parse.b ? null : s.done ? ["done", QW.done] : n ? ["doing", `확정 ${s.sides.filter(x => ok[x]).length}/${n}`] : null; }
+    const mp = multiOf(m);
+    if (mp) {
+      const L = mp.list.map((q, i) => { if (q.kind === "clean") return cleanSt(S.cst.get(m.id + ":" + i)); const r = S.ref.get(m.id + ":" + i); return r ? oneSt(r.col, r.ref, r) : null; }).filter(Boolean), n = k => L.filter(x => x[0] === k).length, live = L.length - n("cancel"), d = n("done"), f = n("fail");
+      if (!L.length) return null; if (!live) return ["cancel", QW.cancel];
+      return d === live ? ["done", live > 1 ? `✓ ${d}/${live}` : QW.done] : [f ? "fail" : d ? "doing" : "open", (d ? `✓ ${d}/${live}` : `접수 ${live}`) + (f ? ` · 못 함 ${f}` : "")];
+    }
+    const cp = cleanOf(m); if (cp) return cp.old || cp.need || !cp.rid ? null : cleanSt(S.cst.get(m.id));
+    if (!m.ref_id || !m.parse || !KN[m.parse.kind]) return null;
+    const r = S.ref.get(m.id); if (!r && !S.refAt) return null;   // 아직 상태를 읽기 전 — 끝난 일이 「접수」로 번쩍이지 않게
+    return oneSt(m.ref_col, m.ref_id, r);
+  }
+  // 글에 없는 것을 시스템이 정했을 때만 그 낱말을 상태 옆에 작게(원칙 8): 동 · 호수 · 안 쓴 수 · "수건" = 바스 · 오후로 본 시각 · 넣어 둔 정비 시간 · AI가 읽은 뜻
+  const twin = no => { const R = CD() && CD().rooms || []; return R.includes("main-" + no) && R.includes("annex-" + no); };
+  const has = (m, no) => new RegExp("(?<![0-9])" + String(no).replace(/[^0-9A-Za-z]/g, "") + "(?![0-9])").test(m.body || "");
+  function addOf(m) {
+    const P = OPS.ChatParse, mp = multiOf(m), cp = mp ? null : cleanOf(m), p = cp || m.parse || {}, L = [], low = String(m.body || "").toLowerCase();
+    if (cp && (cp.old || cp.need)) return L;
+    const bl = q => q.rid && q.room && !q.need && twin(q.room) && !(P && (P.roomBlds(m.body, q.room).length || P.textBld(low, q.room))) ? BN[String(q.rid).split("-")[0]] : "";
+    if (mp) { [...new Set(mp.list.map(bl).filter(Boolean))].forEach(x => L.push(x)); return L; }
+    if (p.kind !== "clean" && (!KN[p.kind] || !m.ref_id)) return L;
+    const b = bl(p); if (b) L.push(b);
+    if (p.room && !has(m, p.room)) L.push(p.room);
+    if (p.kind === "clean") {
+      const c = S.cst.get(m.id), w = c && c.mine && c.reply && c.reply.window;
+      if (!p.only) { if (!p.from && !p.to && w) L.push(w); else if (p.pm) L.push([p.from, p.to].filter(Boolean).join("~")); }
+      return L;
+    }
+    if (m.parse_src === "ai") { L.push(p.kind === "deliv" ? itemTxt(p) || KN.deliv : KN[p.kind]); return L; }
+    if (p.kind === "deliv" && m.parse_src !== "edit") {
+      const g = CD() ? CD().parse(m.body || "", { at: m.at }) : null, nq = g && g.kind === "deliv" && (g.nq || []).filter(id => !((OPS.Desk && OPS.Desk.TASKS) || []).some(t => t.id === id)) || [], tw = (p.items || []).filter(x => x.id === "big" || x.id === "small");
+      if (tw.length && !/바스|페이스|큰|작은|대형|소형|bath|face|big|small|large/i.test(low)) L.push(itemTxt({ items: tw }).replace(/ 타월/g, "") + (nq.includes(tw[0].id) && tw[0].qty === 1 ? " 1" : ""));
+      else if (nq.length) L.push("1");
+      if (S.how.get(failKey(m.id)) === "join") L.push("이미 있음");
+    }
+    return L;
+  }
+  const CWS = { past: "지난 시간", time: "시각을 못 읽음", nobld: "그 동에 없는 호수", delay: "몇 시인지 모름", mixed: "할지 말지 모름", late: "정비가 끝난 시각", day: "오늘 것만 됩니다" };
+  function shortOf(h) {   // 「자세히」의 확인 필요 줄 → 짧은 한 마디(없으면 "확인 필요")
+    const lt = h.match(/기록 안 됨: (<span[\s\S]*?<\/span>)/); if (lt) return "기록 안 됨: " + lt[1];
+    if (/어느 동/.test(h)) return "어느 동?";
+    if (/맞나요\? </.test(h) || /몇 개가 맞나요/.test(h)) return "맞나요?";
+    if (/못 넣음|기록 안 됨<|· 기록 없음|만들지 못함/.test(h)) return "저장 안 됨";
+    if (/어느 방 것인지/.test(h)) return "어느 방? 방마다 따로 적어 주세요";
+    if (/호가 없습니다/.test(h)) return "없는 호수";
+    const c = Object.keys(CWHY).find(k => h.includes(esc(CWHY[k]))); if (c) return CWS[c] + " · 다시 적어 주세요";
+    if (/못 읽어 확인|99를 넘어/.test(h)) return "수 확인 · 다시 적어 주세요";
+    if (/호수가 없음|호수를 넣으면/.test(h)) return "호수가 없음 · 다시 적어 주세요";
+    if (/못 알아봄|해석하지 못함/.test(h)) return "무슨 일인가요?";
+    if (/이 건만 따로/.test(h)) return "이 건만 다시 적어 주세요";
+    return "확인 필요";
+  }
+  function askOf(m, R, N) {   // 사람이 눌러야 하는 것만. 누를 것이 없는 다른 직원에게는 "확인 필요" 낱말만(stOf 자리)
+    const rows = [], mine = m.uid === me(), put = (h, no) => { const b = btnsOf(h), t = shortOf(h); if (b || (mine && personal())) rows.push(`<div class="chaskr"><span>${no ? `<b>${esc(no)}</b> ` : ""}${t}</span>${b}</div>`); else rows.push(""); };
+    if (/class="chres chmulti"/.test(R)) {
+      const mp = multiOf(m);
+      (R.match(/<li class="need">[\s\S]*?<\/li>/g) || []).forEach(h => {
+        const i = +(h.match(/data-ch(?:mk|bld|cxl|left|qok)="\d+\|(\d+)/) || h.match(/<li class="need">(\d+)\./) || [])[1], ix = /data-ch(?:mk|bld|cxl|left|qok)="\d+\|\d/.test(h) ? i : i - 1, q = mp && mp.list[ix] || {};
+        if (/· 기록 없음/.test(h) && (!S.refAt || Date.now() - Date.parse(m.at) < 8000)) return;   // 아직 읽는 · 만드는 중
+        put(h, q.room || "");
+      });
+      if (mp && mp.over) rows.push(mine ? `<div class="chaskr"><span>10건 넘음 · 나머지 ${mp.over}건은 다시 보내 주세요</span></div>` : "");
+    }
+    else if (/data-av="got"/.test(R)) { const no = ((R.match(/data-r="([^"]+)"/) || [])[1] || "").split("-").slice(1).join("-"); rows.push(`<div class="chaskr">${no && !has(m, no) ? `<b>${esc(no)}</b> ` : ""}${btnsOf(R)}</div>`); }
+    else if (/data-chsok=/.test(R) || (/class="chres need"/.test(R) && !(m.parse && m.parse.kind === "stock" && !btnsOf(R)))) put(R);
+    else if (/data-chcput=/.test(R)) rows.push(`<div class="chaskr">${btnsOf(R)}</div>`);
+    if (N && !(rows.length && !btnsOf(N))) { const has1 = rows.length === 1 && /<button/.test(rows[0]); if (rows.length && !has1 && !rows.some(x => /<button/.test(x))) rows.length = 0; if (has1) rows[0] = rows[0].replace(/<\/div>$/, btnsOf(N) + "</div>"); else put(N); }   // 같은 까닭이 두 줄이 되지 않게
+    return rows;
+  }
+  const endWho = (col, ref) => {   // 자세히: 누가 언제 끝냈는지
+    const d = col === "deliveries" && OPS.dlvDoc ? OPS.dlvDoc(ref) : col === "tasks" && OPS.taskDoc ? OPS.taskDoc(ref) : null; if (!d) return "";
+    const x = col === "tasks" ? (d.doneAt ? { at: d.doneAt, by: d.doneBy || d.assignee || "" } : null) : d.cancel || d.fail || d.done || d.go; if (!x || !x.at) return "";
+    return `<div class="chend"><span data-noi18n data-orig>${esc(x.by || "")}</span> ${hm(new Date(x.at).toISOString())}</div>`;
+  };
+  function tailOf(m) {   // { st: 글 오른쪽 끝, low: 글 아래 }
+    const R = resLine(m), N = needLine(m), det = S.all || S.sel === m.id || S.stkEdit === m.id, rows = askOf(m, R, N), st = !det && rows.some(x => /data-chcput=/.test(x)) ? null : stOf(m), wait = !st && rows.some(x => !x);
+    const av = /class="avt w"/.test(R) ? "남은 수 없음" : "", add = st ? addOf(m) : [], w = st || (wait ? ["doing", "확인 필요"] : null);
+    return { st: w ? `<span class="chq s-${w[0]}">${add.map(x => `<small>${esc(x)}</small> `).join("")}${av ? `<small class="w">${av}</small> ` : ""}<b>${esc(w[1])}</b></span>` : "",
+      low: det ? R + (m.ref_id ? endWho(m.ref_col, m.ref_id) : "") + N : rows.join("") ? `<div class="chask">${rows.join("")}</div>` : "" };
+  }
   // 이미 한 불출(결정 331 = 가): 글에 한 일을 쓴 말이 있으면(서버는 done 칸을 남기지 않음 → 이 기기에서 같은 규칙으로 다시 읽음)
   const doneOf = m => !!(m && m.kind === "user" && CD() && (m.parse && m.parse.done || (CD().parse(m.body || "") || {}).done));
   async function doneUndo(id, btn) {
@@ -852,7 +944,7 @@
     const x = String(body || "").trim().match(/^(\d{3,4})\s*호?\s*(완료|끝|done)\s*!?$/i); if (!x) return false;
     const L = S.order.map(i => S.msgs.get(i)).filter(m => m && m.ref_id && m.parse && m.parse.room === x[1] && canDone(m.ref_col) && ["open", "doing"].includes((S.ref.get(m.id) || { state: "open" }).state));
     if (L.length === 1) { try { await finish(L[0].id); } catch (e) { S.msg = e.message; } return true; }
-    if (L.length > 1) { S.msg = x[1] + "호에 열린 일이 " + L.length + "개입니다 — 끝낼 일의 결과 줄에서 [완료]를 눌러 주세요"; return true; }
+    if (L.length > 1) { S.msg = x[1] + "호에 열린 일이 " + L.length + "개입니다 — 끝낼 글을 눌러 [완료]를 눌러 주세요"; return true; }
     return false;
   }
   async function pickBld(v, btn) {
@@ -904,7 +996,7 @@
         setHow(id, null, await D.make(+id, m.body, pz));
       }
       const row = await D.one(+id); if (row) put([row]);
-      S.need.delete(+id); S.fail.delete(failKey(id)); S.msg = k === "none" ? "그냥 대화로 두었습니다" : "기록으로 보냈습니다 — 결과 줄에서 상태를 봅니다";
+      S.need.delete(+id); S.fail.delete(failKey(id)); S.msg = k === "none" ? "그냥 대화로 두었습니다" : "기록으로 보냈습니다";
       refreshRefs();
     } catch (e) { if (k === "make") setFail(id, null, e); S.msg = koErr(e, "정리하지 못했습니다. 다시 눌러 주세요."); if (btn) btn.disabled = false; }
     paint();
@@ -913,7 +1005,7 @@
     const D = CD(); if (!D) return;
     if (S.refBusy) { S.refAgain = true; return; }   // 이미 읽는 중이면 끝난 뒤 한 번만 더(겹쳐 부르지 않음)
     S.refBusy = true;
-    try { await refreshRefs1(D); } finally { S.refBusy = false; if (S.refAgain) { S.refAgain = false; refreshRefs(); } }
+    try { await refreshRefs1(D); } finally { S.refBusy = false; S.refAt = 1; if (S.refAgain) { S.refAgain = false; refreshRefs(); } }
   }
   // 2026-12-28 끝난 것을 바로: 앱이 실시간으로 받은 기록(불출 · 시설 업무 · 분실물) 목록으로 결과 줄 상태를 고친다 — 전에는 30초마다 읽을 때까지 「접수」로 남았다.
   //   서버에 다시 묻지 않음. 상태 나누기는 서버 private.chat_ref_st(0088)와 같다. 30초 읽기는 안전망으로 그대로
@@ -1103,11 +1195,11 @@
     const E = EN(), tr = !E && m.tr && (document.documentElement.lang === "en" ? m.tr.en : m.tr.ko);
     const sel = S.sel === m.id, pinned = S.pins.has(m.id) && !pinEnded(m);
     const ment = (m.mention_uids || []).includes(me()) ? ' <span class="chat-me">나를 부름</span>' : "";
-    const lab = S.embed && labOf(m), j = lab && jobOf(m), rm = lab && roomOf(m);   // 커맨드 센터: 업무 글 = 카드(종류 색 띠 · 호수 크게 · 상태 테두리)
+    const lab = S.embed && labOf(m), j = lab && jobOf(m), q = tailOf(m);   // 커맨드 센터: 업무 글 = 카드(종류 색 띠 · 상태 테두리). 글 위 꼬리표 · 큰 호수는 뺌(588) — 호수는 글 안에서 굵게
     const jc = lab ? ` job k-${lab[0]}${j ? (j.late ? " s-late" : j.open ? " s-open" : j.done ? " s-done" : "") : ""}` : "";
     return `<div class="chmsg${mine ? " me" : ""}${sel ? " sel" : ""}${jc}" data-cid="${m.id}">
-      ${labHtml(m)}${rm ? `<b class="chrm" data-noi18n>${esc(rm)}</b>` : ""}${whoHtml(m, mine ? "" : ment)}
-      <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${E ? bubEn(m, E) : bodyHtml(m)}${photosHtml(m)}${tr && tr !== m.body ? (S.embed ? `<details class="chtr"${S.trOpen.has(m.id) ? " open" : ""}><summary data-chtr="${m.id}">번역 보기</summary><div>${esc(tr)}</div></details>` : `<div class="chtr">${esc(tr)}</div>`) : ""}${resLine(m)}${needLine(m)}</div>
+      ${whoHtml(m, mine ? "" : ment)}
+      <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0"><div class="chqr"><div class="chqb">${E ? bubEn(m, E) : bodyHtml(m)}</div>${q.st}</div>${photosHtml(m)}${tr && tr !== m.body ? (S.embed ? `<details class="chtr"${S.trOpen.has(m.id) ? " open" : ""}><summary data-chtr="${m.id}">번역 보기</summary><div>${esc(tr)}</div></details>` : `<div class="chtr">${esc(tr)}</div>`) : ""}${q.low}</div>
       ${mine && S.phFail.has(m.id) ? `<span class="meta"><span class="err">사진 ${S.phFail.get(m.id).filter(Boolean).length}장을 올리지 못했습니다</span> <button type="button" class="btn sm" data-chphre="${m.id}">못 올린 사진 다시 올리기</button></span>` : ""}
       <span class="meta">${pinned ? `<span class="chpin" title="${esc((S.pins.get(m.id).by_name || "") + " 님이 고정")}">${NT() ? "공지" : "중요"}</span> ` : ntcOf(m.id) ? `<span class="chpin" title="공지로 올린 글">공지</span> ` : ""}${hm(m.at)}</span>
       ${sel && NT() && (canDel || canNtc() || (canPin() && S.pins.has(m.id))) ? `<div class="chact">${canPin() && !S.pinOff && S.pins.has(m.id) ? `<button type="button" class="btn sm" data-chpin="${m.id}|0">공지에서 내리기</button>` : canNtc() && !ntcOf(m.id) && m.kind === "user" ? `<button type="button" class="btn sm" data-chntc="${m.id}">공지로 올리기</button>` : ""}${canDel ? `<button type="button" class="btn sm" data-chdel="${m.id}">이 글 지우기</button>` : ""}</div>`
@@ -1319,7 +1411,7 @@
   const noReply = fn => { const k = S.replyTo; S.replyTo = null; try { return fn(); } finally { S.replyTo = k; } };
   const lineMent = body => { const w = new Set((body.match(/@[^\s@]+/g) || []).map(x => x.slice(1))); return S.people.filter(p => w.has(p.name)).map(p => p.user_id); };   // 고르는 창이 없어 이름이 똑같을 때만
   const bare = h => String(h || "").replace(/<button[\s\S]*?<\/button>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-  function lineSent(id) { const m = S.msgs.get(id); S.lineMsg = { t: Date.now(), h: S.msg ? esc(S.msg) : "✓ 보냈습니다 " + (m ? bare(resLine(m)) || bare(needLine(m)) : "") }; setTimeout(lineSoon, 10100); lineSoon(); }
+  function lineSent(id) { const m = S.msgs.get(id); S.lineMsg = { t: Date.now(), h: S.msg ? esc(S.msg) : "✓ 보냈습니다 " + (m ? (q => bare(q.st) || bare(q.low))(tailOf(m)) : "") }; setTimeout(lineSoon, 10100); lineSoon(); }
   function lineTop() {
     const L = S.order.slice(-60).map(i => S.msgs.get(i)).filter(m => m && m.kind === "user" && !m.deleted_at), N = L.filter(m => S.need.has(m.id) || needLine(m));
     const u = m => (m.parse && m.parse.urgent ? 1 : 0); N.sort((a, b) => u(b) - u(a) || a.id - b.id);   // 긴급 먼저, 그다음 오래 기다린 것
@@ -1439,6 +1531,7 @@
     const mk = t.closest("[data-chmk]"); if (mk) { e.stopPropagation(); remakeItem(mk.dataset.chmk, mk); return; }
     const bl = t.closest("[data-chbld]"); if (bl) { e.stopPropagation(); pickBld(bl.dataset.chbld, bl); return; }
     const tro = t.closest("[data-chtr]"); if (tro) { e.preventDefault(); const id = +tro.dataset.chtr; if (S.trOpen.has(id)) S.trOpen.delete(id); else S.trOpen.add(id); paint(); return; }   // 결정 366: 번역 접기 — 글 고르기(아래)와 섞이지 않게 먼저
+    if (t.closest(".chsedit")) return;   // 재고 고치는 칸을 눌러 글이 접히지 않게
     const s = t.closest("[data-chsel]"); if (s) { const id = +s.dataset.chsel; S.sel = S.sel === id ? null : id; S.msg = ""; paint(); return; }
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { catchUp(); markRead(); } });
@@ -1478,7 +1571,7 @@
   }
   OPS.ChatPins = { list: pinList, open: pinOpen, set: pinSet, reload: loadPins };
   OPS.Chat = { mount, open, close, attach, detach, line, tab: k => { S.ctab = k || "chat"; paintTabs(); },   // 2026-12-21 리허설 R4: 다른 화면에서 「오늘 업무」 탭으로 바로(불출 대기 칩)
-    repaint: () => paint(), docs, tabs: () => { if (S.open) paintTabs(); },
+    repaint: () => paint(), docs, all: on => { S.all = !!on; paint(); }, /* 시험용: 모든 글을 「자세히」로 */ tabs: () => { if (S.open) paintTabs(); },
     kpi: part => (S.on && S.embed ? statHtml(part || "kpi") : ""), refresh: () => Promise.all([refreshRefs(), refreshNeed()]), state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
   G.OPS_CHAT = { mount };
 })(window);

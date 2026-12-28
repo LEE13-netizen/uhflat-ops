@@ -87,7 +87,7 @@ async function boot(b, auth, opt) {
     for (const f of ['js/chatparse.js', 'web/chat-data.js', 'web/chat.js']) await page.addScriptTag({ url: 'http://127.0.0.1:8765/' + f });   // 시험 페이지(local.html)는 앱 파일만 싣는다
   }
   if (pre) await pre(page);   // 커맨드 센터가 처음 열리기 전에 넣을 자료(처음 여는 동 · 층을 보는 시험)
-  await page.evaluate(() => window.OPS_CHAT.mount());
+  await page.evaluate(async () => { await window.OPS_CHAT.mount(); OPS.Chat.all(true); });   /* 588: 모든 글을 「자세히」로 — 평소 모양은 ui-chat-quiet */
   await page.waitForTimeout(500);
   return { ctx, page, log };
 }
@@ -273,7 +273,7 @@ async function boot(b, auth, opt) {
       await page.click('#chatSend'); await page.waitForTimeout(1000);
       const r1 = await page.evaluate(no => { const k = Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')).find(k => k.endsWith('main-' + no)); const d = k && JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc'))[k];
         const L = [...document.querySelectorAll('#chatPane .chres')]; const last = window.__rows[window.__rows.length - 1];
-        return { reply: d && d.reply && { w: d.reply.window, kinds: d.reply.kinds, cm: d.reply.cm, items: d.reply.items }, last: last.id, line: L.length ? L[L.length - 1].textContent : '', undo: !!document.querySelector('#chatPane [data-chcundo]'), lab: !!document.querySelector('#chatPane [data-cid="' + last.id + '"] .chlab.cln') }; }, no);
+        return { reply: d && d.reply && { w: d.reply.window, kinds: d.reply.kinds, cm: d.reply.cm, items: d.reply.items }, last: last.id, line: L.length ? L[L.length - 1].textContent : '', undo: !!document.querySelector('#chatPane [data-chcundo]'), lab: !document.querySelector('#chatPane .chmsg .chlab') }; }, no);
       rec('⑪ 보내면 오늘 그 방 재실 요청(11:00~15:00 · 정비 + 쓰레기 수거 · 글 번호) · 메모에 글 안 옮김 · 결과 줄 ✓ · [되돌리기] · CLN', r1.reply && r1.reply.w === '11:00~15:00' && JSON.stringify(r1.reply.kinds) === '["정비","쓰레기 수거"]' && r1.reply.cm === r1.last && !r1.reply.items && /✓ 청소표에 넣음/.test(r1.line) && r1.undo && r1.lab, JSON.stringify(r1));
       await page.evaluate(() => { window.confirm = () => true; });
       await page.click('#chatPane [data-chcundo]'); await page.waitForTimeout(900);

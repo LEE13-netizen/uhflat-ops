@@ -142,7 +142,7 @@ const seedTasks = (page, titles, rid) => page.evaluate(async ([titles, rid]) => 
     const pv = await page.evaluate(() => { const s = document.getElementById('fsPhS'); return s ? s.innerText.replace(/\s+/g, ' ').trim() : ''; });
     await page.locator('#dlg [data-fodone]').click(); await page.waitForTimeout(1400);
     let t = await task(page, '프론트가 대신 처리'), f = await fake(page), ev = await evs(page, t.id, '완료 사진');
-    rec('⑤-4 사진을 고르고 [프론트가 처리 완료] 1번 → 끝남 + 사진 1장 + 이력', /프론트가 처리 완료/.test(pv) && /완료/.test(t.status) && f.wfiles.includes(`SEOCHO/t/${t.id}-1.jpg`) && ev.length === 1 && ev[0].by === '이프론', `${t.status} · ${pv.slice(0, 50)} · ${await toastT(page)}`);
+    rec('⑤-4 사진을 고르고 [시설 대신 해결함] 1번 → 끝남 + 사진 1장 + 이력', /대신 해결함/.test(pv) && /완료/.test(t.status) && f.wfiles.includes(`SEOCHO/t/${t.id}-1.jpg`) && ev.length === 1 && ev[0].by === '이프론', `${t.status} · ${pv.slice(0, 50)} · ${await toastT(page)}`);
     await noDlg(page);
 
     // ---- ⑥ 분실물 등록

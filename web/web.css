@@ -1935,7 +1935,9 @@ body.ctltv .notebar{display:none!important}
 .forow .w{font-size:13px;color:var(--muted)}
 .fofold>.sub{margin:0;padding:0 12px 8px}
 .fofold>.folist{margin:0;padding:0 12px 12px}
-.fohint{margin:6px 0 0}
+.fohint{margin:10px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px}
+.fowait{font-size:13px;color:var(--muted)}.folnk{margin-left:0;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;min-height:32px}
+@media(max-width:760px){.folnk{min-height:44px}}
 .hvsent{margin:6px 0 0}
 
 /* 2026-12-07 린넨 투입 자동 기록: 청소 줄의 린넨 한 줄 · 수량 고치기 창 · 재고 화면의 기준표 카드 */

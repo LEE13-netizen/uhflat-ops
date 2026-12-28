@@ -14,7 +14,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { side: before, sha: 29c3346400b74e26888b9b11405a65deee99ec7b }
           - { side: after, sha: 8e3c4bcd640beb123131b054e3f313cbb099cac0 }
     steps:
       - uses: actions/checkout@v4
@@ -58,10 +57,9 @@ jobs:
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
           retry sudo env "PATH=$PATH" timeout -k 15 600 sh -c 'dpkg --configure -a && playwright install-deps webkit'
           retry timeout -k 15 300 playwright install webkit
-      - name: 글꼴 · 로그인 6번(Safari 엔진)
+      - name: 고친 시험 3번(Safari 엔진)
         env:
           QA_BROWSER: webkit
         run: |
-          D=$PWD/tools/qa/diag; git show 003be233:web/vendor/supabase-js-2.45.4.umd.js > /tmp/lib.js; export LIB=/tmp/lib.js; git worktree add -q --detach ../side "${{ matrix.sha }}"
-          node "$D/safari-font.js" ../side || true
-          if [ "${{ matrix.side }}" = after ]; then cd ../side; cp "$D/new-auth-tab.js" tools/qa/ui-auth-tab.js; for i in 1 2; do bash tools/qa/run-all.sh ui-auth-tab > run.log 2>&1 || true; echo "=== #$i"; cat "$(ls -td /tmp/tmp.*/ui-auth-tab.log | head -1)"; done; fi
+          D=$PWD/tools/qa/diag; git worktree add -q --detach ../side "${{ matrix.sha }}"; cd ../side; cp "$D/new-auth-tab.js" tools/qa/ui-auth-tab.js; cp "$D/new-first-lib.js" tools/qa/ui-first-lib.js
+          for i in 1 2 3; do for t in ui-auth-tab ui-first-lib; do T=$SECONDS; bash tools/qa/run-all.sh $t > run.log 2>&1 || true; echo "=== $t #$i $((SECONDS-T))초"; cat "$(ls -td /tmp/tmp.*/$t.log | head -1)"; done; done

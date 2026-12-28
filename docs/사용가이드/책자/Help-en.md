@@ -9,6 +9,7 @@ My screen looks different | Close the app and open it again. The v number at the
 "Wrong name (login ID) or PIN." | Check your department and name. Forgot your PIN? Ask your team lead for a new one.
 "Your account is locked." | Wait for the minutes on the screen. Urgent? Your team lead can unlock it.
 "Your sign-up is waiting for approval." | Ask your team lead to approve you.
+I want a new PIN | Room attendant: [Change PIN] at the bottom of the screen. Others: tap your name, then [Change PIN].
 = I got stuck
 "Not saved" | Tap [Send again]. Do not refresh first, or you lose it.
 No alerts on my phone | iPhone: use the Home Screen icon. Tap [Turn on alerts]. Allow alerts in phone settings. Check silent mode and Do Not Disturb.

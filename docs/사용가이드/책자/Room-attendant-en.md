@@ -4,7 +4,7 @@ out: OPS 사용가이드 - 04 Room attendant (English)
 @ start | Start work | Tap [Start shift]. Your rooms appear.
 @ card | At the door | Start from the top room. Tap [▶ Start].
 @ linen | Count the linen | Same as the list? Tap [All normal — as default].
-@ insp | Check the room | Good? Tap [O]. Problem? Tap [X].
+@ insp | Check the room | "Must check": tap [O] or [X]. Others: tap [X] only for a problem.
 @ inspend | Finish the room | Tap this button. Then go to the next room.
 @ bar | Something is wrong | Tap [Problem], [Linen issue] or [Help].
 @ end | Go home | "Left" shows 0? Tap [End shift].
@@ -26,10 +26,11 @@ Tap [Record cleaning ▶]. Look at the numbers.
 You put in the same? Tap [All normal — as default].
 Then tap [✔ Done].
 + insp 82
-Look at each thing. Tap [O] or [X].
+Look at each thing. For "Must check", always tap [O] or [X].
+For the others, tap [X] only if there is a problem.
 . [X] on something broken calls maintenance at once.
 + waitinsp 82
-Tap [Check done · wait for inspection]. Your part is finished.
+At the bottom, tap [Rest is good]. Your part is finished.
 ---
 ## The guest is staying | big
 + done 86

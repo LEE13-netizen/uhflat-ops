@@ -21,6 +21,7 @@ h3{font-size:19pt;letter-spacing:-.02em;margin:0 0 4mm;line-height:1.15}h3.big{f
 .r{display:grid;column-gap:9mm;margin-bottom:5mm}.r p{margin:0 0 3mm;font-size:13.5pt;line-height:1.4}.nt{color:#555;font-size:11.5pt!important}
 .g{display:grid;grid-template-columns:1fr 1fr;column-gap:12mm;row-gap:9mm}.g h4{font-size:15.5pt;line-height:1.2;letter-spacing:-.015em;margin:0 0 2.6mm}.g img{max-width:83mm;margin-bottom:2.8mm}.g p{margin:0 0 1.4mm;font-size:12pt}
 .g .nt{font-size:11pt!important}*+.g{margin-top:9mm}
+.ld{font-size:13.5pt;line-height:1.4;margin:0 0 4mm}
 table{border-collapse:collapse;width:100%;font-size:12pt}td{padding:2.1mm 0;border-top:.4pt solid #CFCFCC;vertical-align:top}td:first-child{width:72mm;font-weight:700;padding-right:6mm}
 .ft{position:absolute;left:16mm;right:16mm;bottom:7mm;display:flex;justify-content:space-between;color:#777;font-size:9pt}`;
 function build(name, at = 0) {
@@ -43,6 +44,7 @@ function build(name, at = 0) {
     else if (l.startsWith('== ')) { close(); add(`<h3>${esc(l.slice(3))}</h3><table>`); open = 't'; }
     else if (open === 't') { const [a, x] = l.split('|').map(s => s.trim()); add(`<tr><td>${esc(a)}</td><td>${t(x)}</td></tr>`); }
     else if (open) add(l.startsWith('. ') ? `<p class="nt">${t(l.slice(2))}</p>` : `<p>${t(l)}</p>`);
+    else if (/<\/h3>$|class="ld">[^<]*(<b>[^<]*<\/b>[^<]*)*<\/p>$/.test(P[P.length - 1])) add(`<p class="ld">${t(l)}</p>`);   // 제목 바로 아래, 그림 없는 글
     else throw new Error('자리 없는 글: ' + l);
   }
   close();

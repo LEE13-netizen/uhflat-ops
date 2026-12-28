@@ -5,4 +5,5 @@
 - `srv8.sh` · `bs8.sh`: 시험용 화면을 만들어 띄운다(run-all의 시험 화면 만들기와 같은 방식).
 - `ko/` 한국어 화면, `en/` 같은 화면의 영어판(`gen.py` · `fix.sh`가 `ko/`와 같은 원본에서 만든다), `boss.js` · `boss-gap.js` 부서장 화면.
 - `crop-hk.py` · `crop-boss.py` · `fix-plus.py`: 찍은 그림을 책 그림으로 자른다. `sheet.py`: 자른 그림을 한 장에 모아 본다.
+- `n1.js` · `n2.js` · `crop-night.py`: 야간 책의 정산 화면.
 - 한계: 작업했던 폴더 주소가 그대로 적혀 있어 그대로는 돌지 않는다. 앞부분의 주소를 바꿔 쓴다. `crop-boss.py`는 예전 판 그림도 재료로 쓴다(git 기록에 있음).

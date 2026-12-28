@@ -27,6 +27,8 @@
   //   시간 범위 뒤에 호수가 띄어쓰기로 이어진 메모("13-21 1208")는 앞의 시간만 남기고 뒤는 그대로 가린다(2026-12-27)
   // 메모에 "11-15"만 적으면 시트가 11월 15일(날짜 값)로 바꿔 둔다 → 시간 범위로 되돌림(시작 8~12 · 끝 22 이하 · 시작 < 끝일 때만 — 진짜 날짜를 시간으로 읽지 않게). 구글 자동 csMd_와 같은 식
   const memoMd = v => { if (v !== Math.floor(v) || v < 4e4 || v > 6e4) return ""; const d = new Date((v - 25569) * 864e5), a = d.getUTCMonth() + 1, b = d.getUTCDate(); return a >= 8 && a < b && b <= 22 ? a + "-" + b : ""; };
+  // 뒤 시각을 네 자리로 붙여 적은 "10-1630" → "10-16:30"(tools/gsheet-push/Settle.gs csHm4_와 같은 식)
+  const memoHm = v => v.replace(/(^|[^\d\-~∼:.])(\d{1,2})\s*([-~∼])\s*(\d{2})([03]0)(?![\d\-:.])/, (m, p, a, t, b, n) => +a >= 7 && +a < +b && +b <= 23 ? p + a + t + b + ":" + n : m);
   const maskMemo = v => v.replace(/\+?\d[\d\- ().]{6,}\d/g, m => { if (m.replace(/\D/g, "").length < 8) return m; const t = /^(\d{1,2})\s*-\s*(\d{1,2})(?=\s+[1-9]\d{2,3}(?!\d))/.exec(m); return (t && +t[1] < +t[2] && +t[2] <= 24 ? t[0] + " " : "") + "(연락처)"; });
   function scrub(wb) {
     const X = G.XLSX, out = { sheets: 0, dropped: 0 };
@@ -60,6 +62,7 @@
           // 메모 · 청소 칸 안의 전화번호 · 메신저 ID처럼 보이는 것(숫자 8자리 이상 덩어리)은 판정 전에 "(연락처)"로 바꾼다. 시간(14:00 · 3시)은 그대로
           const nv = maskMemo(c.v);
           if (nv !== c.v) { c.v = nv; out.masked = (out.masked || 0) + 1; }
+          if (a.c === col.kind + 1) c.v = memoHm(c.v);
           delete c.w; delete c.h; delete c.r;                           // 서식 글자 사본도 버림
         }
       });
@@ -457,5 +460,5 @@
   }
   const copyCount = (book, day, b) => { const c = dayCounts(book, day, b); return c ? CL().BLDG[b].types.reduce((a, t) => a + KINDS.reduce((q, k) => q + c[t][k], 0), 0) : 0; };
 
-  G.SettleClean = { copyStop, copyAsk, tabState, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, maskMemo, memoMd, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, cellNote, BLANK, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { copyStop, copyAsk, tabState, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, maskMemo, memoHm, memoMd, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, cellNote, BLANK, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

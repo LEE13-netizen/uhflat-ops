@@ -4957,6 +4957,8 @@ function csCell_(v) { return typeof v === 'number' ? { t: 'n', v: v } : typeof v
 // 시트의 시각 값(하루 = 1) → 14:00
 function csHm_(v) { var m = Math.round(v * 1440) % 1440; return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
 // 메모에 "11-15"만 적으면 시트가 11월 15일(날짜 값)로 바꿔 둔다 → 시간 범위로 되돌림(시작 8~12 · 끝 22 이하 · 시작 < 끝일 때만 — 진짜 날짜를 시간으로 읽지 않게). 파일 올리기 memoMd와 같은 식
+// 뒤 시각을 네 자리로 붙여 적은 메모 "10-1630" → "10-16:30"(정시 · 30분만, 시작 7시부터 · 시작 < 끝 ≤ 23시). settle/clean-calc.js memoHm과 같은 식
+function csHm4_(v) { return v.replace(/(^|[^\d\-~∼:.])(\d{1,2})\s*([-~∼])\s*(\d{2})([03]0)(?![\d\-:.])/, function (m, p, a, t, b, n) { return +a >= 7 && +a < +b && +b <= 23 ? p + a + t + b + ':' + n : m; }); }
 function csMd_(v) { if (v !== Math.floor(v) || v < 4e4 || v > 6e4) return ''; var d = new Date((v - 25569) * 864e5), a = d.getUTCMonth() + 1, b = d.getUTCDate(); return a >= 8 && a < b && b <= 22 ? a + '-' + b : ''; }
 function csBlank_(v) { return v === '' || v === null || v === undefined; }
 // 한 동 → 엔진이 읽는 시트. body = [{ c, values }]
@@ -4969,7 +4971,7 @@ function csSheet_(cols, headRow, dates, body) {
     if (csBlank_(v)) return;
     var c = b.c + j, r = CS_HDR + i, x = csCell_(v);
     if (c >= cols.col.kind + 3 && c <= cols.col.kind + 5 && c !== cols.col.deliv && c !== cols.col.room && c !== cols.col.type && !/^\s*추가\s*(건|청소|정비|요청)?\s*$/.test(csS_(v))) return;
-    if (x.t === 's' && (c === memo || c === cols.col.kind)) x.v = csMask_(x.v);
+    if (x.t === 's' && (c === memo || c === cols.col.kind)) { x.v = csMask_(x.v); if (c === memo) x.v = csHm4_(x.v); }
     if (c === memo && x.t === 'n' && v > 0 && v < 1) { timeval[r + 1] = 1; x = { t: 's', v: csHm_(v) }; }   // 메모에 시각 값(글자 아님)을 넣은 방 — 사람이 보는 대로 14:00으로 읽음(파일 올리기 scrub과 같은 식)
     if (c === memo && x.t === 'n' && csMd_(v)) { timeval[r + 1] = 2; x = { t: 's', v: csMd_(v) }; }
     put(r, c, x);

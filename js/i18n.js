@@ -530,6 +530,7 @@
     [/안 누른 항목 (\d+)개를 O로 저장합니다/, "Saves $1 unanswered as O"], [/한 번에 확인 (\d+)개/g, "$1 marked at once"], [/필수 (\d+)개를 먼저 골라 주세요/g, "Answer the $1 must-check item(s) first"], [/「필수」 (\d+)개는 직접 고르고, 나머지는 문제만 X를 누르세요\./, "Answer the $1 \"Must check\" item(s) yourself. For the rest, tap X only for problems."],
     [/청소 끝을 저장했습니다\. 이제 ② 인스펙에서 「필수」 (\d+)개를 직접 고르고, 나머지는 문제만 X를 누른 뒤, 목록 맨 아래 단추를 누르세요\./, "Cleaning finished is saved. Now in ② Inspection answer the $1 \"Must check\" item(s) yourself, tap X only for problems in the rest, then tap the button at the end of the list."]   // 결정 577
   );
+  Object.assign(EXACT, { "성함 없음 — 예약표 메모 확인": "No name — check the note in the reservation sheet", "성함 불러오는 중…": "Loading name…", "성함을 불러오지 못했습니다. 잠시 뒤 다시 읽습니다.": "Could not load the name. Trying again shortly.", "예약자 정보를 불러오지 못했습니다. 잠시 뒤 다시 열어 주십시오.": "Could not load guest details. Please open it again shortly." });   // 591
   Object.assign(EXACT, { "필수": "Must check" });
   Object.assign(EXACT, { "바뀜": "Changed", "넣기 전": "Not in list" });   // 588 글 끝 상태 한 낱말
   let obs = null;

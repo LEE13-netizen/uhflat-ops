@@ -65,7 +65,7 @@ Tap [Cleaned] and record the linen.
 Tap [+ Linen]. Add only the extra pieces.
 ### You need the door code | pw
 Tap the room number. You changed the code? Tap [Edit].
-. Never write the code in chat.
+. New wing: the code is by the room number on the cleaning sheet. Never write it in chat.
 ### You found a guest's item | lost
 Menu, Archive, [Lost & found]. Write the room, the item and where you put it.
 . No guest names. No photos of ID or bank cards.

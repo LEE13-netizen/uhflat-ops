@@ -102,7 +102,7 @@
         ${btn ? `<div class="pbtns">${btn.replace(/<button /g, `<button ${st.busy ? "disabled " : ""}`)}</div>` : ""}</section>
       <section class="sp-card"><p class="sp-g">내 계정으로 알림을 받는 기기 <b>${onN}</b>대${st.subs ? ` · 최근 7일 받은 알림 ${st.subs.sent7 || 0} · 열어 본 것 ${st.subs.opened7 || 0}` : ""}</p>
         ${subs.filter(x => x.on).map(x => `<p class="sp-g">· ${esc(x.device || "기기")}${x.lastOk ? " · 마지막 받음 " + esc(new Date(x.lastOk).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })) : ""}</p>`).join("")}
-        <p class="sp-g"><b>이런 글이 오면 알립니다</b> <span>「업무 대화」에서 나를 부른 글 · 내가 맡은 방이 적힌 글 · 근무 중일 때 우리 부서를 부른 글과 우리 부서로 온 불출 · 시설 업무 · 분실물</span></p></section>`;
+        <p class="sp-g"><b>이런 글이 오면 알립니다</b> <span>「업무 대화」에서 나를 부른 글 · 내가 맡은 방이 적힌 글 · 근무 중일 때 우리 부서를 부른 글과 우리 부서로 온 불출 · 시설 업무 · 분실물</span><br><span>다른 부서가 우리 부서에 맡긴 일 · 내가 맡긴 일이 못 함 · 일부만 · 조치 불가로 끝났을 때</span></p></section>`;
   }
   // 지금 아는 상태(""= 아직 모름) — 단순 화면의 "꺼져 있습니다" 한 줄은 꺼짐이 확인된 뒤에만 보인다(깜빡임 방지)
   let known = "", back = false;

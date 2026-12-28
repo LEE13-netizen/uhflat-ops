@@ -122,6 +122,12 @@
       .concat(mine.filter(x => x.pending && deptCode(x.dept_id) === "HK").map(x => ({ uid: x.user_id, name: x.name, wait: true })));   // 승인을 기다리는 다른 신청자의 이름도(그 사람 것일 수 있음)
     return L.find(a => a.uid !== uid && (nn(a.name) === k || nn(a.clean) === k)) || null;
   }
+  // 2026-12-28: 청소표 위 「계정 없는 이름」 상자를 없애며 그 상자에만 있던 것 두 가지를 여기로 — ① 청소표에서 아직 계정이 없는 이름(누르면 칸에 채워짐, 저장은 사람이) ② 두 계정이 같은 이름을 쓰는 중
+  const cnFree = s => { const si = sheetInfo(), L = ((si || {}).names || []).filter(x => !cnOwner(x.n, "", si)), hb = s.home_b || hbMine(); if (!L.length) return "";
+    const near = L.filter(x => !hb || !x.b.length || x.b.includes(hb)), show = near.concat(L.filter(x => !near.includes(x)));
+    return `<div class="sp-cnf"><span class="sp-c">${si.today ? "오늘" : esc(si.date.slice(5).replace("-", "/"))} 청소표에서 아직 계정이 없는 이름 ${show.length}개 — 누르면 「청소표 이름」 칸에 채워집니다</span><div>${show.map(x => `<button type="button" class="btn sm" data-sp="cnfill" data-v="${esc(x.n)}" data-noi18n>${esc(x.n)}</button>`).join("")}</div></div>`; };
+  const cnTwin = s => { if (!s.active || s.pending || deptCode(s.dept_id) !== "HK") return ""; const si = sheetInfo(), o = [s.clean_name, s.name].filter(Boolean).map(n => ({ n, o: cnOwner(n, s.user_id, si) })).find(x => x.o && !x.o.wait);
+    return o ? ` <span class="sx wait sp-twin" title="${esc(cnDup(o.n, o.o))}">「<span data-noi18n>${esc(o.n)}</span>」 <span data-noi18n>${esc(o.o.name)}</span> 계정도 씀 — 같은 방이 보임</span>` : ""; };
   const cnDup = (n, o) => o.wait ? `「${n}」은(는) 승인을 기다리는 다른 신청자의 이름과 같습니다. 같은 사람인지 확인하세요 — 둘 다 쓰면 두 사람에게 같은 방이 보입니다.` : `「${n}」은(는) 이미 ${o.name} 계정이 쓰는 이름입니다. 그대로 두면 두 사람에게 같은 방이 보입니다. ${o.away ? "그 계정을 안 쓰면 그 동 부서장이나 관리자(OWNER)에게 비워 달라고 하세요." : "안 쓰는 계정이면 아래 직원 목록 [정보 수정]에서 청소표 이름을 비우세요."}`;
   // 고른 값: auto(가입 이름이 청소표에 그대로 있음) · ""(안 고름) · same(이름과 같음) · type(직접 적기) · n:<청소표 이름>
   function cnPick(s, si) {
@@ -224,10 +230,10 @@
             const editRow = st.edit === s.user_id && !isSup ? `<tr class="sp-editr"><td colspan="7"><form id="spEdit" class="sp-form" data-u="${s.user_id}"><label>이름<input name="name" required maxlength="20" value="${esc(s.name)}"></label>
               <label>직함 <span class="sp-c" id="spEGrade">${esc(editNote(s, s.title || ""))}</span>${titleSel(dc, s.title || "", 'name="title" id="spETitle"')}</label>
               <label>아이디 <span class="sp-c">보통 이름과 같게</span><input name="login_id" maxlength="20" value="${esc(s.login_id)}"></label>
-              ${dc === "HK" ? `<label>청소표 이름 <span class="sp-c">구글 청소표 담당 칸에 적히는 그대로 · 이름과 같으면 비움</span><input name="clean_name" maxlength="20" value="${esc(s.clean_name || "")}" placeholder="${esc(s.name)}"></label>` : ""}
+              ${dc === "HK" ? `<label>청소표 이름 <span class="sp-c">구글 청소표 담당 칸에 적히는 그대로 · 이름과 같으면 비움</span><input name="clean_name" maxlength="20" value="${esc(s.clean_name || "")}" placeholder="${esc(s.name)}"></label>${cnFree(s)}` : ""}
               ${dc === "HK" && hbList().length > 1 ? `<label>담당 동 <span class="sp-c">이 동 방만 누를 수 있습니다</span><select name="home_b">${hbMine() ? "" : `<option value="">정하지 않음</option>`}${hbOpts().map(b => `<option value="${esc(b.id)}" ${s.home_b === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>` : ""}
               <button class="btn main">저장</button><button type="button" class="btn" data-sp="edit_close">취소</button></form></td></tr>` : "";
-            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${s.clean_name && deptCode(s.dept_id) === "HK" ? ` <span class="sp-c sp-cn">청소표: ${esc(s.clean_name)}</span>` : ""}${deptCode(s.dept_id) === "HK" && hbList().length > 1 && s.active ? (s.home_b ? ` <span class="sp-c sp-hb">${esc(hbName(s.home_b))}</span>` : ` <span class="sx wait sp-hb">담당 동 없음</span>`) : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '프론트 야간 파트'에 켜져 있음">야간 파트</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
+            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${s.clean_name && deptCode(s.dept_id) === "HK" ? ` <span class="sp-c sp-cn">청소표: ${esc(s.clean_name)}</span>` : ""}${cnTwin(s)}${deptCode(s.dept_id) === "HK" && hbList().length > 1 && s.active ? (s.home_b ? ` <span class="sp-c sp-hb">${esc(hbName(s.home_b))}</span>` : ` <span class="sx wait sp-hb">담당 동 없음</span>`) : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '프론트 야간 파트'에 켜져 있음">야간 파트</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
           }).join("")}</tbody></table></div>
           <p class="sp-g">비활성화해도 그 직원이 남긴 업무 기록은 지워지지 않습니다. 잠금: PIN을 10번 틀리면 30분, 그 뒤 5번 틀릴 때마다 다시 30분. 시간이 지나면 저절로 풀리고, 급하면 [잠금 해제].</p></section>`;
       } else if (st.tab === "settings") {
@@ -309,6 +315,7 @@
       }
       paintBadge(); return;
     }
+    if (a === "cnfill") { const i = document.querySelector('#spEdit input[name="clean_name"]'); if (i) { i.value = b.dataset.v; i.focus(); } return; }
     if (a === "cnretry") { const f = cnFail(); if (f) await act(() => call({ action: "update", user_id: f.uid, clean_name: f.clean }), `${f.name} — 청소표 이름 「${f.clean}」(으)로 맞췄습니다.`); return; }
     if (a === "reset_pin") {
       if (!confirm((s ? s.name : "") + " 직원의 PIN을 초기화합니다. 지금 PIN은 쓸 수 없게 됩니다.")) return;

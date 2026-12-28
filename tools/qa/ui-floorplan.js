@@ -26,7 +26,7 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
       ov: document.documentElement.scrollWidth - innerWidth, theme: document.documentElement.dataset.theme,
       names: [...document.querySelectorAll('.fpw .fpnm, .fpw .fpt')].filter(e => e.getBoundingClientRect().width > 0).length,
       nm: [...document.querySelectorAll('.fpw .fpc.blk .fpnm')].filter(e => e.getBoundingClientRect().width > 0 && e.textContent.trim()).length,
-      word: (() => { const C = [...document.querySelectorAll('.fpw .fpc[data-room]')].filter(e => e.getBoundingClientRect().width > 0); return { n: C.length, blk: C.filter(c => c.classList.contains('blk')).length, w: C.filter(c => /^(투숙 중|퇴실|퇴실 완료|공실|기록 없음)/.test(((c.querySelector('.fpw2') || {}).textContent || '').trim())).length }; })(),
+      word: (() => { const C = [...document.querySelectorAll('.fpw .fpc[data-room]')].filter(e => e.getBoundingClientRect().width > 0); return { n: C.length, blk: C.filter(c => c.classList.contains('blk')).length, w: C.filter(c => /^(투숙 중|퇴실|퇴실 완료|정비 중|입실 대기|공실|기록 없음)/.test(((c.querySelector('.fpw2') || {}).textContent || '').trim())).length }; })(),
       small: [...document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps], .fpw .fph, .fprule button, .fpsum button')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && innerWidth <= 600 && (r.height < 43.5 || r.width < 43.5); }).length,
       spill: [...document.querySelectorAll('.fpw .fpc:not(.other) > *')].filter(e => { const p = e.parentElement.getBoundingClientRect(), r = e.getBoundingClientRect(); return r.width > 0 && (r.right > p.right + 1 || r.bottom > p.bottom + 1); }).length
     }));

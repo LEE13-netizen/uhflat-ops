@@ -74,7 +74,7 @@ async function client(b, me, mobile) {
   await page.goto(URL0 + '#' + me.dept.toLowerCase()); await page.waitForTimeout(700);
   for (const f of ['web/chat.css', 'web/ops-board.css']) await page.addStyleTag({ url: ORG + '/' + f });
   for (const f of ['js/chatparse.js', 'web/chat-data.js', 'web/chat.js']) await page.addScriptTag({ url: ORG + '/' + f });
-  await page.evaluate(() => window.OPS_CHAT.mount()); pages.push(page); await page.waitForTimeout(500); await shut(page);
+  await page.evaluate(async () => { await window.OPS_CHAT.mount(); OPS.Chat.all(true); });   /* 588: 모든 글을 「자세히」로 — 평소 모양은 ui-chat-quiet */ pages.push(page); await page.waitForTimeout(500); await shut(page);
   return page;
 }
 const shut = p => p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });

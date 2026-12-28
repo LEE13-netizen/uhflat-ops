@@ -1,7 +1,7 @@
 // 2026-12-28 대표 결정 574 = 가("574 가 만들기"): 가입을 승인할 때 「청소표 이름」도 바로 고른다. 가짜 이름 · 가짜 계정만, 서버 함수는 대역
 //   ① 키핑 신청 줄에만 칸 · 고를 것 = 오늘 청소표 이름 중 아직 안 맞는 이름(신청자 동 먼저) ② 똑같은 이름이면 묻지 않음 ③ 안 골라도 승인됨 + 안내
 //   ④ 승인 → 이어서 update(clean_name만) ⑤ 이름 저장 실패 → 승인됐다고 밝히고 [다시] ⑥ 다른 활성 계정(다른 동 · 안 쓰는 계정)이 쓰는 이름 알림
-//   ⑦ 직접 적기: 적고 바로 [승인] 1번 ⑧ [맞추기] 카드에 이미 맞춰진 이름 · 같은 이름 계정 둘 ⑨ 메이드 배정 0실 한 줄(영어 · 한국어) ⑩ 360 · 390 · PC 넘침 0 · 44px
+//   ⑦ 직접 적기: 적고 바로 [승인] 1번 ⑧ [정보 수정]에 "아직 계정이 없는 이름"(누르면 채움) · 목록 줄에 같은 이름을 쓰는 계정(2026-12-28 청소표 위 상자에서 옮김) ⑨ 메이드 배정 0실 한 줄(영어 · 한국어) ⑩ 360 · 390 · PC 넘침 0 · 44px
 //   SHOT=폴더 를 주면 그림도 남긴다
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -86,12 +86,18 @@ const fit = page => page.evaluate(() => { const b = document.querySelector('#sta
     // ⑥ 정보 수정에서도 알림
     await page.locator('#staffPanel [data-sp="edit"][data-u="p-2"]').click(); await page.waitForTimeout(200); await page.fill('#spEdit input[name="clean_name"]', '두리'); await page.locator('#spEdit button.main').click(); await page.waitForTimeout(700); m = await msg(page);
     rec('⑥ [정보 수정]에서 다른 계정이 쓰는 이름 → 저장하고 알림', /이미 연습계정 계정이 쓰는/.test(m) && await page.evaluate(() => window.__staff.find(x => x.user_id === 'p-2').clean_name) === '두리', m);
-    // ⑧ [맞추기] 카드
+    // ⑧ 2026-12-28 대표 지시로 청소표 위 상자를 없애고, 거기에만 있던 것을 직원 창으로
     await page.evaluate(() => { document.querySelector('#staffPanel [data-sp="close"]').click(); const s = document.querySelector('[data-duty="start"][data-dutyb="main"]'); if (s) s.click(); }); await page.waitForTimeout(700); await closeDlg(page);
     await sheet(page, D, Object.assign({}, S1, { [m5]: '보라' })); await page.evaluate(() => document.querySelector('[data-tab="svc"]').click()); await page.waitForTimeout(700);
-    const gap = await page.evaluate(() => { const e = document.querySelector('#asgGap'); return e ? { t: e.innerText.replace(/\s+/g, ' '), used: e.querySelector('.asgused') ? e.querySelector('.asgused').textContent : '', dup: (e.querySelector('.asgdup') || {}).textContent || '' } : null; });
-    rec('⑧ [맞추기]: 같은 이름을 쓰는 계정 둘을 늘 보임', !!gap && /「두리」 이름을 계정 2개가/.test(gap.dup) && /연습계정/.test(gap.dup) && /세나/.test(gap.dup), JSON.stringify(gap));
-    rec('⑧ [맞추기]: 이미 맞춰진 이름과 그 계정(접힘)', !!gap && /이미 다른 계정과 맞춰진 이름 2개/.test(gap.used) && /하나 → Hana Test/.test(gap.used) && /미나 → Mina Test/.test(gap.used), gap && gap.used);
+    rec('⑧ 청소표 위 「계정 없는 이름」 상자 없음', await page.locator('.asgap,[data-asgmatch]').count() === 0, '');
+    await panel(page); const tw = await page.evaluate(() => [...document.querySelectorAll('#staffPanel .sp-twin')].map(e => e.closest('tr').querySelector('b').textContent + ': ' + e.textContent.replace(/\s+/g, ' ')));
+    rec('⑧ 직원 목록: 같은 이름(두리)을 쓰는 계정 줄에 표시', tw.length >= 1 && tw.every(x => /「두리」/.test(x) && /계정도 씀/.test(x)) && /연습계정/.test(tw.join()), tw.join(' | '));
+    await page.locator('#staffPanel [data-sp="edit"][data-u="p-2"]').click(); await page.waitForTimeout(250);
+    const fr = await page.evaluate(() => [...document.querySelectorAll('#spEdit [data-sp="cnfill"]')].map(e => e.textContent)); await shot(page, 'pc-head-edit', '#spEdit');
+    rec('⑧ [정보 수정]: 아직 계정이 없는 이름(보라)만 · 이미 쓰는 이름은 없음', fr.includes('보라') && !fr.some(x => /하나|미나|두리/.test(x)), fr.join());
+    await calls(page); await page.locator('#spEdit [data-sp="cnfill"][data-v="보라"]').click(); await page.waitForTimeout(150); const nv = await page.inputValue('#spEdit input[name="clean_name"]'), c0 = (await calls(page)).length;
+    await page.locator('#spEdit button.main').click(); await page.waitForTimeout(700); c = await calls(page);
+    rec('⑧ 이름을 누르면 칸에 채워지기만 하고, [저장]을 눌러야 저장', nv === '보라' && c0 === 0 && c.length >= 1 && c[0].action === 'update' && c[0].clean_name === '보라', JSON.stringify([nv, c0, c]));
   }
   { // 오늘 청소표가 비면 가장 최근 것 · OWNER가 부서를 바꾸면 칸이 따라감
     const page = await boot({ role: 'mg' }, OWNER), rm = await page.evaluate(D => Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}).filter(k => k.startsWith('main-'))[0], D);

@@ -2623,6 +2623,7 @@
   // 2026-12-19 결정 367 = 가: 커맨드 센터 채팅 탭 내용(web/chat.js가 읽음) — 「오늘 업무」 = 처리 대기 줄(taskRow · delivRow 그대로 = 같은 단추 · 같은 저장 · 권한 그대로),
   //   「알림」 = 미마감 띠 항목(같은 가는 곳). 새 저장 경로 없음(Ops 11기 "한곳에서 업무를 전체 처리")
   OPS.CCTabs = {
+    once: fn => boardOnce(fn),   // 탭 숫자(금일 입실 · 오늘 업무 · 알림)를 한 번에 셀 때 같은 집계를 한 번만(570)
     // 2026-12-20 대표 지시("프론트에서 가장 중요한게 입실이라 커맨드센터에 금일 입실 명단 만 따로 뺸 폼"): 채팅 칸 탭 「금일 입실 n」 = 「오늘 입실」 목록(결정 284) 그대로 —
     //   같은 줄 · 같은 [입실] · [노쇼] · 윙스 대조(data-cido · data-nsdo, 새 저장 없음). 프론트 · 관리 · OWNER(ciCan)만. n = 남은 입실
     arr() {
@@ -2715,11 +2716,18 @@
   }
   // 2026-12-20 대표 지적("채팅방이 조금 짤리는걸 … 너무 짧아서"): 채팅 칸 높이가 "화면 − 머리줄 − 120px" 고정이라 띠 · 제목 · KPI 아래에서 시작하면 입력 줄이 화면 밖.
   //   → 칸이 실제로 시작하는 자리를 재서 화면 남은 높이를 다 쓰게(--ccavail). PC 「같이」는 배치도 칸도 같은 높이(넘치면 그 칸 안에서 밀기). 휴대폰은 칸 = 화면 − 붙는 띠(내리면 칸 전체 · 입력 줄이 한 화면)
+  // 2026-12-28 질문 570: 휴대폰은 주소창이 접히고 펴질 때마다 innerHeight가 바뀐다 → 채팅 칸이 그때마다 늘고 줄어 내리고 올리는 손 밑에서 글이 80px 넘게 튀었다.
+  //   주소창이 보일 때의 높이(100svh)로 한 번만 정한다. svh를 모르는 옛 브라우저는 예전 그대로. <html>에 붙여 [글자 크게] 배율을 받지 않게
+  let svhEl = null;
+  function smallH() {
+    if (!svhEl) { svhEl = document.createElement("i"); svhEl.setAttribute("aria-hidden", "true"); svhEl.style.cssText = "position:fixed;top:0;left:0;width:0;height:100svh;visibility:hidden;pointer-events:none"; document.documentElement.append(svhEl); }
+    return Math.min(innerHeight, svhEl.offsetHeight || innerHeight);
+  }
   function ccFit() {
     const w = $("ccWrap"), ch = $("ccChat"); if (!w || !ch || ch.hidden || !document.body.classList.contains("cc-on")) return;
     const ph = matchMedia("(max-width:600px)").matches;
     let h;
-    if (ph) { const ob = $("openbar"), hd = document.querySelector("body>header"), st0 = x => x && !x.hidden && /sticky|fixed/.test(getComputedStyle(x).position) ? x.getBoundingClientRect().height : 0; h = innerHeight - st0(hd) - st0(ob) - 16; }
+    if (ph) { const ob = $("openbar"), hd = document.querySelector("body>header"), st0 = x => x && !x.hidden && /sticky|fixed/.test(getComputedStyle(x).position) ? x.getBoundingClientRect().height : 0; h = smallH() - st0(hd) - st0(ob) - 16; }
     else h = innerHeight - (ch.getBoundingClientRect().top + scrollY) - 12;
     const z = +getComputedStyle(document.body).zoom || 1;   // 2026-12-28 질문 570: [글자 크게](1.15배)면 화면에서 잰 높이를 배율로 나눠야 칸이 화면 안에 듦
     w.style.setProperty("--ccavail", Math.max(ph ? 360 : 420, Math.round(h / z)) + "px");
@@ -6363,7 +6371,16 @@
   }
   // ---------- [web] 미마감 알림: 부서마다 아직 끝나지 않은 일을 화면 위에 계속 띄운다 ----------
   // 오늘 화면을 볼 때만 센다. 누르면 그 객실만 현황판에서(할 청소는 청소표로). 탭 제목에도 숫자, 30분마다 남아 있으면 한 번 알림
+  // 2026-12-28 질문 570(대표 원문 "버벅이는건 커맨드센터에서 내리고 올리고 할떄"): 한 번 다시 그리는 동안 같은 집계를 4~7번 하던 것을 1번만. 그리는 동안에만 기억하고(boardOnce) 끝나면 버린다 — 옛 숫자가 남지 않게
+  let bsOn = 0, bsMemo = null;
+  const boardOnce = fn => { if (!bsOn++) bsMemo = null; try { return fn(); } finally { if (!--bsOn) bsMemo = null; } };
   function boardSets() {
+    if (!bsOn) return boardSetsNow();
+    const k = [st.master, st.rdate, st.role, st.rb, st.svc, st.svcPrev, st.tasks, st.tasks.length, st.deliv, st.days, st.days[st.rdate], st.manual, st.stayIdx, st.excl];
+    if (!bsMemo || k.some((v, i) => v !== bsMemo.k[i])) bsMemo = { k, out: boardSetsNow() };
+    return bsMemo.out;
+  }
+  function boardSetsNow() {
     const M = boardM(); if (M === DEMO) return null;
     const by = roomTasks(M), needIds = new Set(), hotIds = new Set();
     by.forEach((ts, id) => { if (ts.some(t => Core.needsAck(t, st.role))) needIds.add(id); if (ts.some(t => t.priority === "긴급")) hotIds.add(id); });
@@ -11470,7 +11487,8 @@
   const slidKey = e => { const box = e.closest(slidIn), c = e.id ? "#" + CSS.escape(e.id) : e.tagName + [...e.classList].filter(x => !/^(on|open|sel|hot)$/.test(x)).map(x => "." + CSS.escape(x)).join(""); return { box: box.id, c, n: [...box.querySelectorAll(c)].indexOf(e), x: e.scrollLeft, y: e.scrollTop }; };
   const slidNow = () => { const v = [st.tab, st.bMode, st.role, st.rb, st.rdate, st.ak].join("|"), same = v === slid.v, L = []; slid.v = v; if (same) slid.forEach(e => { if (e.isConnected) L.push(slidKey(e)); }); slid.clear(); return L; };
   const slidBack = L => L.forEach(k => { const b = $(k.box), e = b && k.n >= 0 && b.querySelectorAll(k.c)[k.n]; if (!e) return; if (k.x && !e.scrollLeft) e.scrollLeft = k.x; if (k.y && !e.scrollTop) e.scrollTop = k.y; slid.add(e); });
-  function render() {
+  function render() { return boardOnce(renderNow); }
+  function renderNow() {
     const slidL = slidNow();
     rbFix();
     if (st.tab !== "svc") st.asgBoard = false;   // [web] 오늘 배정 화면은 청소표 안에서만

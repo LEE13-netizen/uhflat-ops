@@ -18,7 +18,7 @@ Tap [Turn on alerts], then Allow. Your phone rings for new rooms.
 . iPhone: do "Put OPS on your phone or computer" first.
 . No rooms on your screen? See "You see no rooms" on the last page.
 ## Cleaning a check-out room | big
-+ card 82
++ card 74
 At the door, tap [▶ Start].
 . "Same-day check-in" means a new guest comes today. Clean that room first.
 + linen 82
@@ -26,10 +26,10 @@ Tap [Record cleaning ▶]. Look at the numbers.
 You put in the same? Tap [All normal — as default].
 Then tap [✔ Done].
 + insp 82
-Look at each thing. For "Must check", always tap [O] or [X].
-For the others, tap [X] only if there is a problem.
+"Must check": always tap [O] or [X].
+The others: tap [X] only for a problem.
 . [X] on something broken calls maintenance at once.
-+ waitinsp 82
++ waitinsp 70
 At the bottom, tap [Rest is good]. Your part is finished.
 ---
 ## The guest is staying | big
@@ -63,6 +63,7 @@ Tap [Problem], choose the room, then tap the picture.
 ### You found a guest's item | lost
 Tap [Problem]. Write what it is, then tap [Lost item found].
 . No guest names. No photos of faces, ID or bank cards.
+. You want a new PIN? Tap [Change PIN] at the bottom of the screen.
 ---
 ## Danger | big
 + sos 86

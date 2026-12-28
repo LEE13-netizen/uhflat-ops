@@ -4,7 +4,7 @@ const LANG=process.env.L2;
 // 린넨 기준표 · 인스펙 항목(지어낸 값)
 const R=G.seed.property.main.rooms;Object.keys(R).forEach((k,i)=>{R[k]=Object.assign({},R[k],{type:'A',sheetType:'A'})});
 G.seed.linenCfg={main:{id:'main',sets:{2:{large:2,small:2}},types:{A:2},short:{},tsets:{A:{large:2,small:2,mq:1,tq:1,ms:0,ts:0,pc:4,dc:1}}},
- insp:{id:'insp',on:true,since:D,days:7,v:1,zones:[{id:'za',name:'현관'},{id:'zb',name:'욕실'}],items:[{id:'ia',z:'za',t:'도어락 작동',en:'Door lock works',to:'fm',when:'all'},{id:'ib',z:'za',t:'바닥 청결',en:'Clean floor',to:'hk',when:'all'},{id:'ic',z:'zb',t:'배수 확인',en:'Drain works',to:'fm',when:'all'},{id:'id',z:'zb',t:'거울 물기',en:'Mirror dry',to:'hk',when:'all'}]}};
+ insp:{id:'insp',on:true,since:D,days:7,v:1,zones:[{id:'za',name:'현관'},{id:'zb',name:'욕실'}],items:[{id:'ia',must:true,z:'za',t:'도어락 작동',en:'Door lock works',to:'fm',when:'all'},{id:'ib',z:'za',t:'바닥 청결',en:'Clean floor',to:'hk',when:'all'},{id:'ic',must:true,z:'zb',t:'배수 확인',en:'Drain works',to:'fm',when:'all'},{id:'id',z:'zb',t:'거울 물기',en:'Mirror dry',to:'hk',when:'all'}]}};
 const MO=G.out.filter(k=>k.startsWith('main-')),MS=G.stay.filter(k=>k.startsWith('main-'));
 const who=(uid,name)=>({uid,name});
 const S=G.seed.roomSvc,key=id=>D+'__'+id;

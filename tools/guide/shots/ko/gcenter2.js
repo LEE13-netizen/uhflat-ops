@@ -85,7 +85,7 @@ async function boot(b, auth, opt) {
   }, [auth, opt.rows||ROWS, opt]);
   if (!(await page.evaluate(() => !!window.OPS_CHAT))) {
     await page.addStyleTag({ url: 'http://127.0.0.1:8772/web/chat.css' }); await page.addStyleTag({ url: 'http://127.0.0.1:8772/web/sos.css' }); await page.addStyleTag({ url: 'http://127.0.0.1:8772/web/ops-board.css' });
-    for (const f of ['js/chatparse.js', 'web/chat-data.js', 'web/sos.js', 'web/chat.js']) await page.addScriptTag({ url: 'http://127.0.0.1:8772/' + f });   // 시험 페이지(local.html)는 앱 파일만 싣는다
+    for (const f of ['js/chatparse.js', 'web/chat-data.js', 'web/chat-en.js', 'web/sos.js', 'web/chat.js']) await page.addScriptTag({ url: 'http://127.0.0.1:8772/' + f });   // 시험 페이지(local.html)는 앱 파일만 싣는다
   }
   await page.evaluate(() => { window.OPS_CHAT.mount(); window.OPS_SOS && window.OPS_SOS.mount(); });
   await page.waitForTimeout(500);

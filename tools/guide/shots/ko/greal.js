@@ -8,5 +8,5 @@ module.exports=async p=>{await p.evaluate(()=>{
  window.Notification={permission:'granted',requestPermission:async()=>'granted'};window.PushManager=function(){};const reg={pushManager:{getSubscription:async()=>sub,subscribe:async()=>sub}};
  Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{register:async()=>reg,ready:Promise.resolve(reg),getRegistration:async()=>reg,addEventListener(){}}});});
  for(const c of ['chat.css','ops-board.css','sos.css'])await p.addStyleTag({url:U+'web/'+c});
- for(const f of ['web/push.js','js/chatparse.js','web/chat-data.js','web/sos.js','web/chat.js'])await p.addScriptTag({url:U+f});
+ for(const f of ['web/push.js','js/chatparse.js','web/chat-data.js','web/chat-en.js','web/sos.js','web/chat.js'])await p.addScriptTag({url:U+f});
  await p.evaluate(()=>{window.OPS_PUSH.mount();window.OPS_CHAT.mount();window.OPS_SOS.mount()});await p.evaluate(async()=>{for(let i=0;i<3;i++)await OPS.LinenLedger.api({}).list('2026-11-01T00:00:00Z').catch(e=>console.log('LL',e.message));if(!OPS.LinenLedger.flowOn())console.log('FLOW off')});await p.waitForTimeout(500);};

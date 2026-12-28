@@ -207,7 +207,6 @@ table.ct .ctroom{font-family:var(--font-num);font-weight:600;letter-spacing:-.02
 .asgt{border:1px solid var(--hair);border-radius:14px;background:var(--card)}
 .asgsel{border:1px solid var(--line);border-radius:10px}
 .asgp{border-color:var(--hair);border-radius:var(--r-card)}
-.asgap{background:var(--fill);border-radius:var(--r-card)}
 /* ===== v3 — 끝 ===== */
 
 /* ===== 2026-12-19 디자인 교정 C(커맨드 센터 v7 기준, docs/디자인교정-전수표.md S14 · S15 · 6장) — 룸메이드 · 시설 단순 화면 — 모양만 =====
@@ -484,10 +483,8 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
 .fs .fsne .lnk{min-height:44px;justify-self:start}
 .fs .fsneh{margin:14px 2px 6px;font-size:15px;font-weight:600;color:var(--muted)}
 
-/* 2026-12-28 결정 574: 배정 0실 「방이 안 보이면」 한 줄(영어 · 한국어) · [맞추기] 카드의 이미 맞춰진 이름 · 같은 이름 계정 둘 */
+/* 2026-12-28 결정 574: 배정 0실 「방이 안 보이면」 한 줄(영어 · 한국어) */
 .fs .fswait .fsnm{max-width:34em;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
-.asgap .asgused{margin-top:6px}.asgap .asgused summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}.asgap .asgused p{margin:0 0 6px;overflow-wrap:anywhere}
-.asgap .asgdup{display:block;margin-top:6px;font-weight:600;overflow-wrap:anywhere}
 
 /* ===== 2026-12-28 대표 결정 587: 신관 청소표 비번 칸(js/app.js ctPw) — PC = 호수 다음 칸, 휴대폰 = 호수 단추 안 둘째 줄(누르는 칸은 하나) ===== */
 .ctpw{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:600;font-size:15px;color:inherit;white-space:nowrap}
@@ -499,5 +496,18 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
   table.ct.haspw .ctroom{display:inline-flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;line-height:1.15;margin:0;padding:4px 0;text-align:left}
   .ctroom .ctpw{font-size:14px;letter-spacing:0;white-space:normal;overflow-wrap:anywhere;max-width:9em}
   .ctroom .ctpw.no{font-size:12px}
+}
+/* ===== 2026-12-28 대표 지시 "배정 3글자 이름 한줄로": 담당 이름(js/app.js nmHtml) — 표 칸이 36px로 줄어 글자마다 꺾이던 것(overflow-wrap:anywhere를 물려받음). 모자란 폭은 메모 칸이 내준다 ===== */
+table.ct td.ctwho{overflow-wrap:normal;word-break:keep-all}
+.nm1{white-space:nowrap}
+.nm2{overflow-wrap:normal;word-break:keep-all}
+.asgtile span>span{display:inline;max-width:none;overflow:visible}
+.asgtile span>.nm2{overflow-wrap:break-word}
+.asgtile span:has(>.nml){margin-right:-7px;max-width:calc(100% + 7px);font-size:12px;letter-spacing:-.03em}   /* 긴 낱말(8글자 이상)이 있는 영어 이름 */
+@media(min-width:1024px){table.ct .ctwho .nm2{white-space:nowrap}}
+@media(max-width:600px){
+  table.ct .ctwho{max-width:none}
+  table.ct thead tr,table.ct tr[data-ctrow]{grid-template-columns:4.6em 4.4em minmax(0,auto) minmax(min-content,1fr)}
+  table.ct.haspw thead tr,table.ct.haspw tr[data-ctrow]{grid-template-columns:minmax(5.9em,auto) 4.4em minmax(0,auto) minmax(min-content,1fr)}
 }
 @media print{.ctpwc,.ctpw{display:none!important}}   /* 종이에는 비번을 남기지 않음 */

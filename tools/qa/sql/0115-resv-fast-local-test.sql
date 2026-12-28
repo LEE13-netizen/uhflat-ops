@@ -5,10 +5,10 @@
 create schema t; create table t.r (n serial, ok boolean, what text, note text);
 create or replace function t.ck(ok boolean, what text, note text default '') returns void language sql as $w$ insert into t.r (ok, what, note) values (coalesce(ok, false), what, note) $w$;
 -- 옛 함수를 다른 이름으로(되돌림 파일의 정의 그대로). 고르기 함수는 남겨 새 함수와 나란히 부른다
-select pg_get_functiondef('public.guest_put_sync(jsonb,text,jsonb)'::regprocedure) new_put, pg_get_functiondef('private.audit_strip(jsonb,text[])'::regprocedure) new_strip \gset
+select pg_get_functiondef('public.guest_put_sync(jsonb,text,jsonb)'::regprocedure) new_put \gset
 \i supabase/rollback/0115_resv_fast.down.sql
-alter function public.guest_put_sync(jsonb, text, jsonb) rename to old_put; alter function private.audit_strip(jsonb, text[]) rename to old_strip;
-:new_put; :new_strip;
+alter function public.guest_put_sync(jsonb, text, jsonb) rename to old_put;
+:new_put;
 \i supabase/migrations/0115_resv_fast.sql
 insert into auth.users (id) values ('00000000-0000-0000-0000-000000000001');
 create or replace function t.pick(a text[]) returns text language sql volatile as $w$ select a[1 + floor(random() * array_length(a, 1))::int] $w$;
@@ -77,17 +77,6 @@ do $t$ declare rows jsonb; begin
   rows := (select jsonb_agg(jsonb_build_object('room', room_id, 'ci', ci_date, 'out', plan_out, 'name', name, 'resNo', res_no, 'phones', jsonb_build_array(phone1), 'platform', platform)) from public.guest_info);
   perform t.ck(cardinality(private.guest_sync_same('SEOCHO', rows)) = 300, '바뀐 것이 없으면 모든 줄을 건너뜀');
   perform t.ck(cardinality(private.guest_sync_same('NOPE', rows)) = 0, '다른 지점 줄과는 견주지 않음');
-end $t$;
--- 감사 기록의 "저장 직전 판": 무작위 문서로 옛 함수와 비교
-do $t$ declare i int; v jsonb; m text[]; bad int := 0; hit int := 0; fast int := 0; a jsonb; k text; begin
-  for i in 1..1500 loop
-    v := (select jsonb_object_agg(k1, case floor(random() * 5)::int when 0 then to_jsonb(random()) when 1 then '[{"name":"x"}]'::jsonb when 2 then to_jsonb(t.pick(array['name', '"name": ', '__prev": ', '가'])) when 3 then '{}'::jsonb
-          else (select jsonb_object_agg(t.pick(array['a', 'b', 'st', 'memo', 'name', 'x__prev', 'q"r__prev', 'phone1', 'no', 't']) || '', case when random() < 0.3 then jsonb_build_object(t.pick(array['guest', 'z', 'memo', 'a.b']), 1) else to_jsonb(n) end) from generate_series(1, 3) n) end)
-          from (select distinct t.pick(array['rooms', 'a', 'memo', 'name', 'main-101', 'resNo', 'log', 'b', 'c', 'd', 'e', 'f', 'k__prev']) k1 from generate_series(1, 1 + i % 4)) q);
-    if i % 50 = 0 then v := (array['null'::jsonb, '[]'::jsonb, '3'::jsonb, null, '{}'::jsonb, '"name"'::jsonb])[1 + (i / 50) % 6]; end if;
-    if i % 5 = 2 then m := '{!a,rooms.*}'; elsif i % 5 = 1 then m := '{*.memo}'; elsif i % 5 = 3 then m := '{memo}'; elsif i % 5 = 4 then m := null; else m := '{}'; end if;
-    a := private.old_strip(v, m); if a is distinct from private.audit_strip(v, m) then bad := bad + 1; end if; if jsonb_array_length(a -> 'stripped') > 0 then hit := hit + 1; else fast := fast + 1; end if;
-  end loop; perform t.ck(bad = 0 and hit > 300 and fast > 300, '저장 직전 판에서 손님 정보 칸 빼기: 무작위 문서 1,500개가 옛 함수와 같음', '다른 것 ' || bad || ' · 뺀 칸 있음 ' || hit || ' · 없음 ' || fast);
 end $t$;
 select t.ck(not has_function_privilege('authenticated', 'private.guest_sync_same(text,jsonb)', 'execute') and not has_function_privilege('anon', 'public.guest_put_sync(jsonb,text,jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.guest_put_sync(jsonb,text,jsonb)', 'execute') and has_function_privilege('service_role', 'public.guest_put_sync(jsonb,text,jsonb)', 'execute'), '권한 그대로(서버 함수만)');
 select case when ok then '[PASS] ' else '[FAIL] ' end || what || case when note <> '' then ' — ' || left(note, 700) else '' end from t.r order by n;

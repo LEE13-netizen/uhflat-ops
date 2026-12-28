@@ -1,4 +1,4 @@
--- 0115 되돌리기 — guest_put_sync는 0107 정의로, audit_strip은 0039 정의로. 자료 변경 없음
+-- 0115 되돌리기 — guest_put_sync는 0107 정의로. 자료 변경 없음
 create or replace function public.guest_put_sync(p_rows jsonb, p_branch text, p_seen jsonb default null)
 returns jsonb language plpgsql security definer set search_path = '' as $f$
 declare e jsonb; ok int := 0; skip int := 0; changed int := 0; held int := 0; r jsonb; a jsonb := jsonb_build_object('uid', null, 'dept', 'SYS');
@@ -44,10 +44,5 @@ begin
 end $f$;
 revoke execute on function public.guest_put_sync(jsonb, text, jsonb) from public, anon, authenticated;
 grant execute on function public.guest_put_sync(jsonb, text, jsonb) to service_role;
-
-create or replace function private.audit_strip(v jsonb, masks text[])
-returns jsonb language sql immutable set search_path = '' as $f$
-  select jsonb_build_object('data', private.audit_strip_v(v, masks, '{}'), 'stripped', private.audit_strip_p(v, masks, '{}'))
-$f$;
 
 drop function if exists private.guest_sync_same(text, jsonb);

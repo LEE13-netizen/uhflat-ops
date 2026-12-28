@@ -6769,7 +6769,14 @@
   }
   // 사람 줄이 붙는 자리: 머리 줄이 위에 붙어 있는 화면(PC)에서는 그 아래
   function asgTopFix() { try { const h = document.querySelector("header"), t = h && getComputedStyle(h).position === "sticky" ? Math.round(h.getBoundingClientRect().height) : 0; document.documentElement.style.setProperty("--asg-top", t + "px"); } catch (e) {} }
-  window.addEventListener("resize", () => { if (st.asgBoard) asgTopFix(); });
+  { let w0 = innerWidth; window.addEventListener("resize", () => { if (!st.asgBoard) return; asgTopFix(); if (innerWidth !== w0) { w0 = innerWidth; asgFit(); } }); }
+  // [web] 2026-12-28 담당 이름 한 줄: 영어 이름의 긴 낱말이 방 칸보다 넓으면(기기 글꼴 · 글자 크게마다 다름) 줄이거나 꺾지 않고 방 칸을 그 낱말만큼 넓힌다 — 모든 층이 같은 폭. 들어가면 예전 그대로
+  function asgFit() {
+    const b = document.getElementById("asgBoard"); if (!b) return;
+    b.style.removeProperty("--asgw"); b.classList.add("fitm");   // fitm = 낱말을 꺾지 않은 채로 잰다
+    let need = 0; b.querySelectorAll(".asgtile span>.nm2").forEach(e => { const s = e.parentElement, d = s.scrollWidth - s.clientWidth; if (d > 0) need = Math.max(need, s.closest(".asgtile").offsetWidth + d + 1); });
+    b.classList.remove("fitm"); if (need) b.style.setProperty("--asgw", need + "px");
+  }
   function asgToNone() { const n = document.querySelector("#asgBoard .asgtile.none"); if (!n) return; try { n.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} n.classList.remove("blink"); void n.offsetWidth; n.classList.add("blink"); try { n.focus({ preventScroll: true }); } catch (e) {} }
   function asgEntry() {
     if (pastLock() || !asgUi() || st.asgBoard || boardM() === DEMO) return "";
@@ -11587,6 +11594,7 @@
     //   같은 단추(data-bf)를 그대로 옮기므로 누르면 지금처럼 그 객실만 보인다(동작 · 숫자 · 시험 선택자 그대로). 판 안에는 남기지 않는다(같은 숫자 두 번 안 보임)
     if (inOps) { const ol = $("view").querySelector(".opsline"), ox = $("view").querySelector(".opsx"); if (ol && ox) ol.append(ox); }   // 결정 473: 고르기 줄을 제목 줄로(같은 단추를 옮기기만)
     if (st.tab === "board") { const cats = $("view").querySelector(".cats"), sw = $("view").querySelector(".opsline") || $("view").querySelector(".viewsw"); if (cats) { cats.classList.add("sumcards"); if (sw) sw.after(cats); else $("view").prepend(cats); } }
+    if (st.asgBoard) asgFit();
     slidBack(slidL);
     if (keep) restoreForm(keep);
     if (keepD) tpkEnhance();   // [web] 2026-12-05 시간 칸을 먼저 만들어 두어야 치던 숫자와 커서를 되살릴 수 있다
@@ -12104,7 +12112,7 @@
     }
     if (e.target.closest("[data-pgreload]")) { mem.set("tab", st.tab); location.reload(); return; }   // 2026-12-27 화면이 새로 바뀌지 않을 때
     if (e.target.id === "connRetry") { mem.set("tab", st.tab); location.reload(); return; }
-    if (e.target.closest("#sizeBtn")) { mem.set("size", mem.get("size", "") === "lg" ? "" : "lg"); applyTheme(); fitHead(); requestAnimationFrame(ccFit); return; }
+    if (e.target.closest("#sizeBtn")) { mem.set("size", mem.get("size", "") === "lg" ? "" : "lg"); applyTheme(); fitHead(); requestAnimationFrame(ccFit); asgFit(); return; }
     const ds = e.target.closest("[data-delstay]");
     if (ds) { Store.remove(COL.manualStays, ds.dataset.delstay).catch(err => flash(err.message)); st.addMsg = "삭제했습니다."; return; }
     const ge = e.target.closest("[data-gedit]");

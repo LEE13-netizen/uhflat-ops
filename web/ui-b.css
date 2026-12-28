@@ -503,6 +503,7 @@ table.ct td.ctwho{overflow-wrap:normal;word-break:keep-all}
 .nm2{overflow-wrap:normal;word-break:keep-all}
 .asgtile span>span{display:inline;max-width:none;overflow:visible}
 .asgtile span>.nm2{overflow-wrap:break-word}
+.asgb.fitm .asgtile span>.nm2{overflow-wrap:normal}   /* 재는 동안만(js/app.js asgFit) */
 .asgtile span:has(>.nml){margin-right:-7px;max-width:calc(100% + 7px);font-size:12px;letter-spacing:-.03em}   /* 긴 낱말(8글자 이상)이 있는 영어 이름 */
 @media(min-width:1024px){table.ct .ctwho .nm2{white-space:nowrap}}
 @media(max-width:600px){

@@ -4,8 +4,8 @@
 body.heroon{--h-mo:light-dark(#C1363E,#FF8078);
   --h-fl:light-dark(#D9DADD,#121315);--h-is:light-dark(rgb(0 0 0/.28),rgb(0 0 0/.75));--h-sh:light-dark(rgb(0 0 0/.20),rgb(0 0 0/.60));
   --h-wt:light-dark(#A4A6AC,#74767D);--h-wf:light-dark(#86888F,#35363A);--h-ws:light-dark(#8E9097,#4A4B51);--h-co:light-dark(#CDCED2,#1A1B1E);--h-tx:light-dark(#55565C,#94959C);--h-ed:light-dark(rgb(255 255 255/.9),rgb(255 255 255/.38));--h-gl:light-dark(rgb(190 43 36/.28),rgb(255 106 97/.6))}
-/* 방 색(질문 585) — 「같이」(PC · 휴대폰)와 「현황판 크게」(.cq, web/center-v8.css)가 같이 쓰는 한 벌. t = 면 · f = 앞면 · i = 글자. 칸 색 = 방 상태 하나, 열린 업무는 까만 숫자로만 */
-body.heroon,.cq{
+/* 방 색(결정 585 · 586) — 커맨드 센터 새 배치(여기)와 운영판 · 「현황판 크게」 · [기존 배치](web/center-v8.css)가 같이 쓰는 한 벌. t = 면 · f = 앞면 · i = 글자. 칸 색 = 방 상태 하나, 열린 업무는 까만 숫자로만 */
+body.heroon,.fpw.ops,.fpshw{
   --t-stay:light-dark(#FFFFFF,#484A50);--f-stay:light-dark(#B9BBC1,#2B2C30);--i-stay:light-dark(#1D1D1F,#F0F0F2);
   --t-vac:light-dark(#EDEEF0,#2C2D31);--f-vac:light-dark(#BFC1C6,#1C1D1F);--i-vac:light-dark(#4B4C52,#C4C5CA);
   --t-ing:light-dark(#F7DD96,#7C5C14);--f-ing:light-dark(#C9A348,#4A370B);--i-ing:light-dark(#3D2B00,#FFF4D6);
@@ -64,7 +64,7 @@ body.heroon,.cq{
 .hrfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 16px;min-height:26px;font-size:12px;color:var(--muted)}
 .hrfoot .hrlg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;list-style:none}.hrfoot .hrlg li{display:flex;align-items:center;gap:5px}
 .hrfoot .hrlg i{box-sizing:border-box;width:14px;height:12px;border-radius:2px;background:var(--t-stay);box-shadow:inset 0 0 0 1px var(--f-stay)}.hrfoot .hrlg .i-hot{background:var(--t-hot);box-shadow:none}.hrfoot .hrlg .i-out{background:var(--t-out);box-shadow:inset 0 0 0 1px var(--f-out)}.hrfoot .hrlg .i-ing{background:var(--t-ing);box-shadow:inset 0 0 0 1px var(--f-ing)}.hrfoot .hrlg .i-rdy{background:var(--t-rdy);box-shadow:inset 0 0 0 1px var(--f-rdy)}.hrfoot .hrlg .i-vac{background:var(--t-vac);box-shadow:inset 0 0 0 1px var(--f-vac)}.hrfoot .hrlg .i-oth{background:none;box-shadow:none;border:1px dashed var(--h-tx)}
-:is(.hrlg .i-job,.fpw.ops.cc.cq .cclg .e-job){display:inline-grid;place-items:center;box-sizing:border-box;width:auto;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#0C0C0D;box-shadow:0 0 0 1px rgb(255 255 255/.28);color:#fff;font:700 11px/16px var(--font-ui,inherit)}:is(.hrlg .i-job,.cq .cclg .e-job)::before{content:"2"}   /* 열린 업무 = 칸의 까만 숫자와 같은 모양 */
+.hrlg .i-job.i-job{display:inline-grid;place-items:center;box-sizing:border-box;width:auto;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#0C0C0D;box-shadow:0 0 0 1px rgb(255 255 255/.28);color:#fff;font:700 11px/16px var(--font-ui,inherit)}.hrlg .i-job::before{content:"2"}   /* 열린 업무 = 칸의 까만 숫자와 같은 모양 */
 .ccseg .herob{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-ctl);background:none;color:var(--ink);font-size:13px;cursor:pointer;white-space:nowrap}
 .ccseg .herob[aria-pressed=true]{background:var(--seg-on);font-weight:600}
 .hrtip{position:absolute;z-index:6;min-width:150px;max-width:260px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);box-shadow:0 12px 32px -8px rgb(0 0 0/.55);font-size:13px;line-height:1.45;pointer-events:none}

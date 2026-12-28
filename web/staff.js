@@ -94,8 +94,10 @@
     if (A().kind !== "personal") { st.data = null; return; }
     st.data = await call({ action: "list" });
     const { data } = await window.OPS.SB.from("departments").select("id, code, name").order("sort");
-    st.depts = data || [];
+    if (data && data.length) st.depts = data;   // 다시 읽다 실패하면 앞서 읽은 부서 목록을 그대로 쓴다(승인 결과 글이 묻히지 않게)
     if (window.OPS.rosterReload) await window.OPS.rosterReload();   // 결정 574: 방금 승인 · 수정한 청소표 이름까지 담긴 계정 목록(다른 동 계정 포함)
+    // 2026-12-28: 부서 · 계정 목록까지 와야 표를 그린다. 전에는 승인 대기 수를 세며 먼저 받은 목록만으로 그려, 느린 망에서 "이 부서의 직함은 관리자(OWNER)만…"이라는 틀린 안내가 보이고 「청소표 이름」 칸이 없었다(시험 DB에서 확인)
+    st.ready = st.depts.length > 0; if (!st.ready) throw new Error("부서 목록을 읽지 못했습니다. 이 창을 닫았다가 다시 열어 주십시오.");
     // 휴대폰 알림 켠 직원(대표 결정 487 · DB 규칙 0103) — OWNER · 부서장만, 0103 없는 서버면 카드 없음
     try { const r = await window.OPS.SB.rpc("push_coverage"); st.cov = r.error ? null : r.data; } catch (e) { st.cov = null; }
   }
@@ -170,7 +172,7 @@
       body = `<section class="sp-card"><h3>개인 프로그램 관리자 계정 만들기</h3>
         <p class="sp-g">처음 한 번만 합니다. 만든 뒤에는 이 계정(부서 공용)이 아니라 <b>개인 아이디</b>로 로그인해 직원을 등록합니다. 임시 PIN은 한 번만 보이니 바로 적어 두십시오.</p>
         <form id="spBoot" class="sp-form"><label>이름 <span class="sp-c">로그인 아이디</span><input name="name" required maxlength="20" placeholder="예: 홍길동"></label><label>직함<select name="title"><option value="관리자">관리자</option></select></label><button class="btn main">만들기</button></form></section>`;
-    } else if (st.data) {
+    } else if (st.data && st.ready) {
       const tabs = [["staff", "직원·권한"]].concat(sup ? [["settings", "일반 설정"], ["audit", "계정 기록"]] : []);
       body = `<div class="sp-tabs">${tabs.map(([k, n]) => `<button type="button" data-sptab="${k}" aria-pressed="${st.tab === k}">${n}</button>`).join("")}</div>`;
       if (st.tab === "staff") {
@@ -241,7 +243,7 @@
         body += `<section class="sp-card"><h3>계정 기록 <span class="sp-c">최근 60건</span></h3>${st.logs ? `<div class="scroll"><table class="sp-t"><thead><tr><th>시각</th><th>누가</th><th>무엇을</th><th>대상</th></tr></thead><tbody>
           ${st.logs.map(l => `<tr><td>${fmt(l.at)}</td><td>${esc(nameOf(l.actor_id))}</td><td>${esc(ACTION[l.action] || l.action)}</td><td>${esc(l.target_id && l.target_id !== l.actor_id ? (l.before && l.before.name && l.action === "staff_delete" ? l.before.name : nameOf(l.target_id)) : "")}${l.after && l.after.login_id ? " (" + esc(l.after.login_id) + ")" : ""}</td></tr>`).join("")}</tbody></table></div>` : "불러오는 중…"}</section>`;
       }
-    } else body = `<p class="sp-g">불러오는 중…</p>`;
+    } else body = st.err ? "" : `<p class="sp-g" role="status">불러오는 중…</p>`;
     box.innerHTML = `<div class="sp-head"><b>일반 설정 · 직원·권한</b><button type="button" class="x2" data-sp="close" aria-label="닫기">×</button></div>
       ${st.msg ? `<p class="sp-msg ${st.err ? "err" : ""}">${esc(st.msg)}</p>` : ""}
       ${cnFailBar()}
@@ -270,7 +272,7 @@
     if (tab) st.tab = tab;
     let box = document.getElementById("staffPanel");
     if (!box) { box = document.createElement("div"); box.id = "staffPanel"; box.className = "sp"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "일반 설정 · 직원·권한"); document.body.appendChild(box); }
-    box.hidden = false; st.open = true; st.msg = ""; render();
+    box.hidden = false; st.open = true; st.msg = ""; st.err = false; render();
     load().then(render).catch(e => { st.msg = e.message; st.err = true; render(); });
   }
 

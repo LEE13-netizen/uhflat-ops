@@ -35,6 +35,7 @@ async function go(page, tab) {   // 사람처럼: 메뉴 → 항목 (두 번 누
   if (!(await page.locator('#side.open, .side.open, aside.open').count())) { const m = page.locator('#menuBtn, #rail .rmenu').filter({ visible: true }).first(); if (await m.count()) { await m.click(); await page.waitForTimeout(450); }   /* 2026-12-19 결정 367: PC(1100px 이상)는 왼쪽 메뉴 줄 [전체 메뉴] = 같은 서랍 */ }
   const t = page.locator('[data-tab="' + tab + '"]').filter({ visible: true }).first();
   if (!(await t.count())) {   // 2026-12-18 결정 311: 설정은 메뉴가 아니라 「내 계정 → 설정」 단추(.wgo)로 — 접힌 계정 묶음 안이라 보이지 않을 수 있어 바로 누름
+    if (tab === 'board') { await page.evaluate(() => window.__qaBoard()); await page.waitForTimeout(450); return true; }   // 2026-12-28: 커맨드 센터가 있으면 메뉴에 배치도가 없다 — 숫자 칸으로 들어가는 것과 같은 화면(guard-shim.js)
     if (tab !== 'settings') return false;
     const ok = await page.evaluate(() => { const e = document.querySelector('.wgo[data-tab="settings"]'); if (e) e.click(); return !!e; });
     if (ok) await page.waitForTimeout(450); return ok;

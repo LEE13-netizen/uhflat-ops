@@ -14,8 +14,8 @@ create or replace function private.papa_match(r public.papa_rides) returns table
            case when case r.kind when 'send' then g.plan_out else g.ci_date end = r.ride_date then 0 when r.ride_date between g.ci_date and g.plan_out then 1 else 2 end as near
       from p join public.guest_info g on g.branch_id = r.branch_id and g.gone_at is null and g.noshow_at is null
        and g.ci_date <= r.ride_date + 1 and g.plan_out >= r.ride_date - 1 and split_part(g.room_id, '-', 1) = r.bld
-     -- 먼저 거르기(맞을 수 없는 손님만 뺌): 낱말이 같으려면 첫 낱말이 성함에 글자로 있어야 하고, 뒤 8자리가 같으려면 그 숫자가 번호에 그대로 있어야 한다
-     where strpos(lower(g.name), p.w[1]) > 0
+     -- 먼저 거르기(맞을 수 없는 손님만 뺌): 낱말이 같으려면 낱말마다 성함에 글자로 있어야 하고, 뒤 8자리가 같으려면 그 숫자가 번호에 그대로 있어야 한다
+     where (strpos(lower(g.name), p.w[1]) > 0 and not exists (select 1 from unnest(p.w) k where strpos(lower(g.name), k) = 0))
         or exists (select 1 from unnest(p.t) k where strpos(translate(g.phone1, ' ().-', ''), k) > 0 or strpos(translate(g.phone2, ' ().-', ''), k) > 0)) q
    where cardinality(q.why) > 0 and private.papa_ours(r.branch_id, q.room_id) order by q.room_id, q.near, q.ci_date
 $f$;

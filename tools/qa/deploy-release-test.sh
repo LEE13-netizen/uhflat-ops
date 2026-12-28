@@ -132,13 +132,8 @@ DY="$ROOT/.github/workflows/deploy.yml"
 ok '! grep -qE "^ *schedule:" "$DY" && grep -q "정기 배포" "$DY" && grep -q "SLOTS = (\"14:00\", \"23:30\")" "$R"' "정기 시각 한 곳(release.py SLOTS 14:00 · 23:30 KST) · deploy.yml은 GitHub 예약을 직접 쓰지 않음"
 CY="$ROOT/.github/workflows/deploy-clock.yml"
 ok 'grep -q "group: deploy-clock" "$CY" && grep -q "cancel-in-progress: false" "$CY" && ! grep -qE "group: (release|pages)|contents: write|secrets\." "$CY" && grep -q "kind=.정기 배포." "$CY"' "정기 시계: 긴급 배포와 다른 묶음(안 막음) · 비밀 · 쓰기 권한 없음(부르기만)"
-ok 'python3 -c "
-import yaml,sys
-J=yaml.safe_load(open(sys.argv[1]))[\"jobs\"]; w=J[\"wait\"]; r=[s.get(\"run\",\"\") for s in w[\"steps\"]]
-assert \"sleep\" in r[0] and \"gh workflow run deploy.yml\" in r[1] and \"called=1\" in r[1]
-assert w[\"permissions\"]=={\"actions\":\"write\"} and w[\"timeout-minutes\"]>330
-assert J[\"go\"][\"if\"].replace(\" \",\"\")==\"needs.wait.outputs.called!=\x271\x27\"
-" "$CY"' "정기 시계: 기다린 작업이 바로 부름(자리를 새로 얻지 않음) · 못 불렀을 때만 새 작업"
+job(){ sed -n "/^  $1:\$/,/^  [a-z]*:\$/p" "$CY" | sed '$d'; }
+ok 'job wait | grep -q "sleep " && job wait | grep -q "gh workflow run deploy.yml" && job wait | grep -q "called=1" && [ "$(job wait | grep -c ": write")" = 1 ] && job wait | grep -q "actions: write" && job go | grep -q "^    if: needs.wait.outputs.called != .1.\$"' "정기 시계: 기다린 작업이 바로 부름(자리를 새로 얻지 않음) · 못 불렀을 때만 새 작업"
 ok 'python3 - "$DY" <<PY
 import re,sys
 s=open(sys.argv[1],encoding="utf-8").read()

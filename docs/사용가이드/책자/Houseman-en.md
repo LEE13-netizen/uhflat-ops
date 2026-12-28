@@ -9,10 +9,14 @@ out: OPS 사용가이드 - 05-E Houseman (English)
 @ end | Go home | Tap [End shift].
 !! Danger? | Call 119 first. Then tap [Emergency] in Command center.
 ---
+## Your first day
++ push 86
+Menu, [Lock-screen alerts], [Turn on alerts], then Allow.
+. iPhone: in Safari, use Add to Home Screen first. Then open OPS from that icon.
 ## A guest needs something | big
-+ tab 112
++ tab 100
 In Command center, open [Today's tasks].
-+ deliv 112
++ deliv 100
 Leaving now? Tap [On my way].
 Delivered it? Tap [Done].
 . The front desk sees it at once.
@@ -78,8 +82,5 @@ Tap [Undo] right away. Later, tap the room number and look for "My recent record
 ### It did not save | fail
 Tap [Send again]. Do not refresh first.
 . Still not saved? Call your supervisor.
-### Your first day | push
-Menu, [Lock-screen alerts], [Turn on alerts], Allow.
-. iPhone: in Safari, use Add to Home Screen first.
-### You leave and work is not finished
+### Work is not finished | left
 [End shift] shows what is left. Choose a reason, then tap [Hand over & end shift].

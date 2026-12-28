@@ -48,13 +48,14 @@ async function boot(b, auth, opt = {}) {
       return api; };
     OPS.SB = { from: q, rpc: async (fn, a) => { window.__calls.push([fn, a]);
         if (fn === 'chat_need') return { data: need, error: null };
+        if (fn === 'chat_ref_status' && opt.refs) return { data: opt.refs.filter(x => a.p_ids.includes(x.id)), error: null };
         if (fn === 'chat_ref_status') return { data: [{ id: 11, col: 'deliveries', ref: 'zz-d1', state: 'done' }, { id: 15, col: 'tasks', ref: 'zz-t1', state: 'open' }, { id: 17, col: 'lostFound', ref: 'zz-l1', state: 'open' }].filter(x => a.p_ids.includes(x.id)), error: null };
         if (fn === 'chat_read') return { data: a.p_last, error: null };
         return { data: null, error: { code: 'x', message: 'no' } }; },
       functions: { invoke: async (fn, o) => { window.__ai.push(o.body); return window.__aiFn ? window.__aiFn(o.body) : { data: { ok: false, code: 'off' }, error: null }; } },
       channel() { const c = { h: {}, on(ev, f, cb) { if (ev === 'system') return c; c.h[f.event] = cb; return c; }, subscribe(cb) { if (c.h.INSERT) window.__ch = c; setTimeout(() => cb && cb('SUBSCRIBED'), 0); return c; } }; return c; } };
     if (opt.lang !== "ko") { const l = document.getElementById("langBtn"); if (l) l.click(); if (document.documentElement.lang !== "en") OPS.I18n.set("en"); }
-  }, [auth, ROWS, NEED, opt]);
+  }, [auth, opt.rows || ROWS, opt.need || NEED, opt]);
   if (!(await page.evaluate(() => !!window.OPS_CHAT))) {
     for (const f of ['chat', 'ops-board']) await page.addStyleTag({ url: 'http://127.0.0.1:8765/web/' + f + '.css' });
     for (const f of ['js/chatparse.js', 'web/chat-data.js', 'web/chat-en.js', 'web/chat.js']) await page.addScriptTag({ url: 'http://127.0.0.1:8765/' + f });
@@ -70,7 +71,7 @@ const left = p => p.evaluate(N => { document.querySelectorAll('div, section').fo
   for (let n; (n = w.nextNode());) { const e = n.parentElement; if (!e || /^(SCRIPT|STYLE)$/.test(e.nodeName) || !e.getClientRects().length || e.closest('[data-orig], .av, details:not([open]) > :not(summary)')) continue; const t = cut(n.nodeValue); if (K.test(t)) out.push(t.trim().slice(0, 60) + (t.trim().length < 3 ? ' <' + e.className + '>' : '')); }
   document.querySelectorAll('[placeholder], [title], [aria-label]').forEach(e => { if (!e.getClientRects().length || e.closest('[data-orig], #langBtn')) return; for (const a of ['placeholder', 'title', 'aria-label']) { const t = cut(e.getAttribute(a) || ''); if (K.test(t)) out.push('(' + a + ') ' + t.slice(0, 160)); } });
   return [...new Set(out)]; }, NAMES);
-module.exports = { boot, left, shut, NAMES };
+module.exports = { boot, left, shut, NAMES, u, au };
 if (require.main === module) (async () => {
   const b = await chromium.launch();
   const look = async (p, id) => { await p.waitForTimeout(400); const L = await left(p), o = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); rec('① ' + id, !L.length && o <= 1, L.length ? L.length + ' 남은 한글: ' + L.slice(0, 60).join(' | ') : `한글 0 · 가로 넘침 ${o}`); };
@@ -93,7 +94,7 @@ if (require.main === module) (async () => {
       rec('② 자동 글: 머리말만 영어 · 이름 그대로', /Cleaning started · 1003 · 정재실/.test(au) && /✓ Cleaning done · 2 rooms · 1003 1005/.test(au) && /↗ Checked out · 1006/.test(au), au.replace(/\s+/g, ' ').slice(0, 200));
       await ctx.close(); }
     { const { ctx, page } = await boot(b, { title: '하우스맨' }, { lang: 'ko', size: { width: 1440, height: 900 } }); await center(page); await page.waitForTimeout(700);
-      const k = await page.evaluate(() => ({ ai: window.__ai.length, en: document.querySelectorAll('.chen, .chko, .chtrs, #chatFeed [data-orig] .chen').length, tr: [...document.querySelectorAll('#chatFeed details.chtr summary')].map(e => e.textContent), b: document.querySelector('#chatFeed [data-cid="11"] .bub').innerHTML.slice(0, 60) }));
+      const k = await page.evaluate(() => ({ ai: window.__ai.length, en: document.querySelectorAll('.chen, .chko, .chtrs, #chatFeed [data-orig] .chen').length, tr: [...document.querySelectorAll('#chatFeed details.chtr summary')].map(e => e.textContent), b: document.querySelector('#chatFeed [data-cid="11"] .chqb').innerHTML.slice(0, 60) }));
       rec('③ 한국어 화면: 번역 부르기 0 · 예전 모양 · [번역 보기]', k.ai === 0 && k.en === 0 && k.tr.length === 1 && k.tr[0] === '번역 보기' && k.b.startsWith('<b class="chroom">1111</b>호 생수 4병'), JSON.stringify(k)); await ctx.close(); }
     // 가짜 서버 함수: 새 판(여러 글 한 번에)
     const NEW = () => { window.__aiFn = async x => { await new Promise(r => setTimeout(r, 60)); return { data: { ok: true, src: 'ai', to: 'en', list: x.items.map(i => ({ msgId: i.msgId, en: 'EN of ' + i.msgId })) }, error: null }; }; };

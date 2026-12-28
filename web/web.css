@@ -2810,6 +2810,6 @@ dialog#wkDlg::backdrop{background:var(--scrim,rgb(0 0 0/.5))}
   .openbar .obp .obpg{flex:1 1 auto}   /* 펼친 진행 막대: 똑같이 셋으로 나누지 않고 글 길이만큼 — "입실 준비 19/114"의 숫자가 "19/…"로 잘렸다(폭 360) */
   .asgd>summary{min-height:44px}
 }
-.asgtile span{-webkit-line-clamp:3}
+.asgtile span{-webkit-line-clamp:5}
 .asgg-go{white-space:normal;overflow-wrap:anywhere;text-align:right}
 @media(min-width:601px) and (max-width:1099px){.cckpi.cckpi :is(.kp,.chst){flex:1 1 auto;min-width:max-content}}   /* 휴대폰 가로 · 태블릿: 숫자가 이름 위에 겹치지 않게 — 자리가 모자라면 다음 줄로 */

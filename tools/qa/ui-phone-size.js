@@ -66,7 +66,8 @@ const fits = m => !!m && m.l >= -1 && m.r <= m.W + 1 && m.x <= m.W + 1 && m.b <=
       if (!title) { await page.setViewportSize({ width: 360, height: 740 }); await goTab(page, 'svc'); const NAME = 'Mohammad Abdullah Rahman Khan';
         await page.evaluate(async nm => { const D = '2026-12-02', rd = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[D].rooms, ids = Object.keys(rd).filter(k => k.startsWith('main-') && /퇴실|연박/.test(rd[k].stay || '')).slice(0, 6); window.__guardRole = 'MG'; for (const id of ids) await OPS.Svc.setAsg(D, id, (await OPS.Store.get('roomSvc', D + '__' + id)) || null, { role: 'MG', name: '관리', uid: 'u-mg' }, nm, 'u-x'); window.__guardRole = ''; }, NAME); await page.waitForTimeout(500);
         await page.evaluate(() => { const e = document.querySelector('[data-asgopen]'); if (e) e.click(); }); await page.waitForTimeout(500);
-        const t = await page.evaluate(nm => { const L = [...document.querySelectorAll('.asgtile span')].filter(e => nm.startsWith(e.textContent.trim().slice(0, 6)) && e.textContent.trim().length > 5); return { n: L.length, cut: L.filter(e => e.scrollHeight > e.clientHeight + 2).length }; }, NAME); rec('⑩ 360 · 배정판 칸에 네 낱말 이름이 다 보임', t.n > 0 && !t.cut, JSON.stringify(t)); }
+        for (const wide of [0, 1]) { if (wide) await page.addStyleTag({ content: '.asgtile span{letter-spacing:.09em!important}' });   // 기기마다 글꼴 폭이 다르다(GitHub 글꼴에서 네 낱말 이름이 세 줄을 넘었다)
+        const t = await page.evaluate(nm => { const L = [...document.querySelectorAll('.asgtile span')].filter(e => nm.startsWith(e.textContent.trim().slice(0, 6)) && e.textContent.trim().length > 5); return { n: L.length, cut: L.filter(e => e.scrollHeight > e.clientHeight + 2).length }; }, NAME); rec('⑩ 360 · 배정판 칸에 네 낱말 이름이 다 보임' + (wide ? '(글자가 넓은 기기)' : ''), t.n > 0 && !t.cut, JSON.stringify(t)); } }
       await ctx.close();
     }
   } catch (e) { rec('시험 실행', false, e.stack); }

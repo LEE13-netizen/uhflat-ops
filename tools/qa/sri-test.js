@@ -52,10 +52,13 @@ for (const u of uses) {
 //    저장소 파일의 해시 = 받을 때 두 번 받아 확인한 원본 해시(아래 OFFICIAL), 그 파일을 부르는 곳의 integrity = 그 해시.
 //    tools/artifact-base는 쓰지 않는 기록용 원본(DEVELOPMENT.md)이라 이 규칙에서 뺀다.
 const OFFICIAL = { 'xlsx-0.20.3.full.min.js': 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT',   // https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js
-  'supabase-js-2.45.4.umd.js': 'sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o' };   // npm @supabase/supabase-js@2.45.4 dist/umd/supabase.js(MIT) — 2026-12-28 못 받으면 로그인 화면이 안 떠서
-// 저장소로 옮긴 도구: [패키지, 저장소 파일 이름 꼴]. CDN에서 다시 부르면 실패. 야간 검수(na/)는 폐지 예정이라 supabase-js를 옮기지 않았다
-const MOVED = [['xlsx', /(xlsx-\d+\.\d+\.\d+\.full\.min\.js)/g, []], ['@supabase/supabase-js', /(supabase-js-\d+\.\d+\.\d+\.umd\.js)/g, ['na/']]];
-const LICENSE = { 'xlsx-': 'LICENSE-xlsx.txt', 'supabase-js-': 'LICENSE-supabase-js.txt' };
+  'supabase-js-2.45.4.umd.js': 'sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o',   // npm @supabase/supabase-js@2.45.4 dist/umd/supabase.js(MIT) — 2026-12-28 못 받으면 로그인 화면이 안 떠서
+  'jszip-3.10.1.min.js': 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG',   // npm jszip@3.10.1 dist/jszip.min.js(MIT 또는 GPLv3) — 숨긴 행 읽기가 밖에 기대지 않게
+  'node-forge-1.4.0.min.js': 'sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq' };   // npm node-forge@1.4.0 dist/forge.min.js(BSD-3 또는 GPLv2)
+// 저장소로 옮긴 도구: [패키지, 저장소 파일 이름 꼴]. CDN에서 다시 부르면 실패. 야간 검수(na/)는 폐지 예정이라 xlsx 말고는 옮기지 않았다
+const MOVED = [['xlsx', /(xlsx-\d+\.\d+\.\d+\.full\.min\.js)/g, []], ['@supabase/supabase-js', /(supabase-js-\d+\.\d+\.\d+\.umd\.js)/g, ['na/']],
+  ['jszip', /(jszip-\d+\.\d+\.\d+\.min\.js)/g, ['na/']], ['node-forge', /(node-forge-\d+\.\d+\.\d+\.min\.js)/g, ['na/']]];
+const LICENSE = { 'xlsx-': 'LICENSE-xlsx.txt', 'supabase-js-': 'LICENSE-supabase-js.txt', 'jszip-': 'LICENSE-jszip.txt', 'node-forge-': 'LICENSE-node-forge.txt' };
 for (const [pkg, , skip] of MOVED) uses.filter(u => u.pkg === pkg && !['tools/artifact-base/'].concat(skip).some(d => u.rel.startsWith(d))).forEach(u => ok(false, `${u.rel}:${u.line} ${pkg}를 CDN(${u.pkg}@${u.ver})에서 부름 — 저장소 web/vendor 파일만(결정 305)`));
 const VDIR = path.join(ROOT, 'web/vendor');
 const vfiles = fs.existsSync(VDIR) ? fs.readdirSync(VDIR).filter(f => f.endsWith('.js')) : [];

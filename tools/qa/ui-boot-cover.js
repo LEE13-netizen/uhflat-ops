@@ -20,11 +20,11 @@ function ch(){var c={on:function(){return c},subscribe:function(f){setTimeout(fu
 window.supabase={createClient:function(){var u={id:'u-qa',email:'qa@x',app_metadata:{}},s={user:u,access_token:'t'};return{auth:{getSession:async function(){return{data:{session:${nosess ? 'null' : 's'}}}},getUser:async function(){return{data:{user:u}}},
 onAuthStateChange:function(){return{data:{subscription:{unsubscribe:function(){}}}}},signOut:async function(){return{}},signInWithPassword:async function(){return{error:{message:'stub'}}},setSession:async function(){return{}}},
 from:q,rpc:function(){return q('rpc')},channel:ch,removeChannel:function(){},removeAllChannels:function(){},functions:{invoke:async function(){return{data:null,error:null}}},storage:{from:function(){return q('st')}}}}};})();`;
-const APP = /\/(js|web|settle)\/[^?]+\.js\?v=/;   // 로그인 뒤 web/auth.js가 하나씩 싣는 화면 파일(OPS_APP_SCRIPTS — 주소 끝에 ?v=판)
+const APP = /\/(js|web|settle)\/(?!vendor\/)[^?]+\.js\?v=/;   // 로그인 뒤 web/auth.js가 하나씩 싣는 화면 파일(OPS_APP_SCRIPTS — 주소 끝에 ?v=판)
 async function boot(b, { theme = 'day', delay = 40, fail = '', failOnce = '', slow = '', slowMs = 0, hang = false, libDelay = 0, saved = true, nosess = false } = {}) {
   const reqs = [];   // 화면 파일 요청(주소마다 몇 번)
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ko-KR' });
-  await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => setTimeout(() => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB(hang, nosess) }), libDelay));
+  await ctx.route('**/web/vendor/supabase-js-*', r => setTimeout(() => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB(hang, nosess) }), libDelay));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await ctx.route(/supabase\.co\//, r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{}' }));
   await ctx.route(APP, r => { const u = r.request().url(), n = failOnce ? reqs.filter(x => x.includes(failOnce)).length : 0; reqs.push(u);

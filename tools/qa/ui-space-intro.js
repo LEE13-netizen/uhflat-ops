@@ -10,7 +10,7 @@ const STUB = eval(fs.readFileSync(__dirname + '/ui-login-v3.js', 'utf8').match(/
 const URL = 'http://127.0.0.1:8765/gate.html';
 async function gate(b, { intro = false, motion = 'no-preference', phone = false, up = true, before, block, lib = 0 } = {}) {
   const ctx = await b.newContext({ viewport: phone ? { width: 390, height: 664 } : { width: 1440, height: 900 }, isMobile: phone, hasTouch: phone, locale: 'ko-KR', reducedMotion: motion });
-  await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => setTimeout(() => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB }), lib));
+  await ctx.route('**/web/vendor/supabase-js-*', r => setTimeout(() => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB }), lib));
   await ctx.route('**/auth/v1/health', r => up ? r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }) : r.abort());
   await ctx.route('**/functions/v1/login', r => r.fulfill({ status: r.request().method() === 'OPTIONS' ? 200 : 401, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '{"error":"PIN이 맞지 않습니다","remaining":4}' }));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());

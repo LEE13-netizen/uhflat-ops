@@ -9,7 +9,7 @@ return{auth:{getSession:async function(){return{data:{session:null}}},onAuthStat
 async function gate(b, { mobile = false, health = 'ok' } = {}) {
   const ctx = await b.newContext(mobile ? { ...devices['iPhone 13'], locale: 'ko-KR' } : { viewport: { width: 1440, height: 900 }, locale: 'ko-KR' });
   const errs = [];
-  await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB }));
+  await ctx.route('**/web/vendor/supabase-js-*', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB }));
   await ctx.route('**/auth/v1/health', r => health === 'ok' ? r.fulfill({ status: 200, contentType: 'application/json', body: '{"name":"GoTrue"}' }) : r.abort('internetdisconnected'));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   const page = await ctx.newPage(); page.on('pageerror', e => errs.push(e.message));

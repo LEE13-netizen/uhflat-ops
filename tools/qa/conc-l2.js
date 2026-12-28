@@ -15,7 +15,7 @@ async function newBrowser() { return chromium.launch({ proxy: PROXY ? { server: 
 async function login(b, id, dept, { mobile = false, ctx: keep } = {}) {
   const ctx = keep || await b.newContext(Object.assign({ locale: 'ko-KR', timezoneId: 'Asia/Seoul', ignoreHTTPSErrors: true }, mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1366, height: 900 } }));
   if (!keep) {
-    await ctx.route(/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js/, r => r.fulfill({ path: SBJS, contentType: 'application/javascript' }));
+    await ctx.route(/web\/vendor\/supabase-js/, r => r.fulfill({ path: SBJS, contentType: 'application/javascript' }));
     await ctx.route(u => { const s = String(u); return !s.startsWith('http://127.0.0.1') && !s.includes('vgdavojjtfchdlfzngtk.supabase.co') && !s.includes('cdn.jsdelivr.net'); }, r => r.abort());
     await ctx.addInitScript(() => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1'));  localStorage.setItem('opsFrameUi:introOff', '1'); } catch (e) {} });
   }

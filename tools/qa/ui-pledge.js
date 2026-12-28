@@ -24,7 +24,7 @@ async function ctxNew(b, srv, { mobile, ver, lang } = {}) {
   const ctx = await b.newContext(mobile ? { ...devices['iPhone 13'], locale: 'ko-KR' } : { viewport: { width: 1280, height: 860 }, locale: 'ko-KR' });
   if (ver) await ctx.addInitScript(v => { let p; Object.defineProperty(window, 'OPS_PLEDGE', { configurable: true, get() { return p; }, set(x) { x.ver = v; p = x; } }); }, ver);   // 문구 판이 오른 뒤를 흉내
   if (lang) await ctx.addInitScript(l => { try { localStorage.setItem('opsFrameUi:lang', l); } catch (e) {} }, lang);
-  await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: LIB }));
+  await ctx.route('**/web/vendor/supabase-js-*', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: LIB }));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await ctx.route(/\/web\/pledge\.js/, r => (srv.noPl ? r.abort() : r.continue()));   // srv.noPl = 서약 문구 파일을 받지 못하는 경우(⑩)
   await ctx.route(/supabase\.co\//, r => { const u = decodeURIComponent(r.request().url()), m = r.request().method();

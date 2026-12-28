@@ -8,7 +8,7 @@ const menu = page => page.evaluate(() => ({ tabs: [...document.querySelectorAll(
   const b = await chromium.launch();
   { // 첫 화면: 부서 3칸 + 맨 아래 작은 SYSTEM OWNER 링크
     const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ko-KR' });
-    await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB }));
+    await ctx.route('**/web/vendor/supabase-js-*', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB }));
     await ctx.route('**/auth/v1/health', r => r.fulfill({ status: 200, body: '{}' })); await ctx.route(/fonts/, r => r.abort());
     const page = await ctx.newPage(); await page.goto(GATE); await page.waitForTimeout(1000);
     const g = await page.evaluate(() => { const o = document.getElementById('gOwner'), t = document.querySelectorAll('.lkd [data-gdept]'), last = [...document.querySelectorAll('#gate .gbox *')].filter(e => e.getBoundingClientRect().height).pop();

@@ -1768,6 +1768,32 @@ function diagMemos(D) {
   Object.keys(grp).sort(function (a, b) { return grp[b].n - grp[a].n; }).slice(0, 20).forEach(function (s, i) { var x = grp[s];
     console.log('못 찾음 모양 ' + (i + 1) + ') ' + x.n + '건 · 플랫폼 ' + Object.keys(x.ch).map(function (c) { return c + ' ' + x.ch[c]; }).join(', ') + ' · 예약번호 찾음 ' + x.res + ' · 번호 찾음 ' + x.ph + ' — ' + s); });
 }
+// ---- 이름 진단(2026-12-29 대표 결정 591 = 가) — 대표가 1번 실행. 이름을 못 읽은 방의 번호와 메모 줄 모양만(글자는 모두 가림: 한글 → 가 · 영문 → A/a · 숫자 → 9). OPS로 보내지 않음 · 구글 쓰기 0 ----
+//   D(없으면 오늘)부터 7일 안에 묵거나 나가는 숙박(= OPS로 손님 정보를 보내는 범위). diagMemos와 달리 머리글 낱말도 남기지 않는다
+function nameMask_(v) {
+  return Array.from(String(v)).map(function (ch) { if (/\s/.test(ch)) return ' '; if (/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(ch)) return '가'; if (/\d/.test(ch)) return '9'; if (/\p{Script=Latin}/u.test(ch)) return /\p{Lu}/u.test(ch) ? 'A' : 'a';
+    if (/\p{Script=Han}/u.test(ch)) return '漢'; if (/[\u3040-\u30ff]/.test(ch)) return 'カ'; if (/\p{L}/u.test(ch)) return 'ж'; if (/\p{M}/u.test(ch)) return ''; return /[-:：\/()+.,#@_]/.test(ch) ? ch : '?'; }).join('');
+}
+function diagNames(D) {
+  D = /^\d{4}-\d{2}-\d{2}$/.test(String(D || '')) ? String(D) : kstDay_();
+  var secret = P.getProperty('SYNC_SECRET');
+  if (!secret) throw new Error('setup을 먼저 실행하세요');
+  var stays = resvStays_(D, secret);
+  if (!stays) { console.log('이름 진단: 예약표 파일을 찾지 못함'); return; }
+  var end = CT_.addDays(D, 7), by = {}, n = 0, miss = [], empty = [];
+  [['본관', 'main'], ['신관', 'annex']].forEach(function (p) { var S = stays[p[1]]; if (!S) return;
+    Object.keys(S.rooms).forEach(function (r) { var R = S.rooms[r];
+      Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (c.txt) return;
+        var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
+        if (co < D || ci > end) return;
+        var x = by[p[0] + r + '|' + ci] = by[p[0] + r + '|' + ci] || { room: p[0] + r, day: ci.slice(5) + '~' + co.slice(5), ch: '', cm: [], ok: 0 };
+        if (c.ch) x.ch = String(c.ch).slice(0, 12); if (c._cm) { x.cm.push(c._cm); if (CT_.guestOf(c._cm).name) x.ok = 1; } }); }); });
+  Object.keys(by).forEach(function (k) { var x = by[k]; n++; if (x.ok) return; (x.cm.length ? miss : empty).push(x); });
+  console.log('이름 진단 ' + D + ' ~ ' + end + ': 숙박 ' + n + ' · 이름 찾음 ' + (n - miss.length - empty.length) + ' · 못 찾음 ' + miss.length + ' · 메모 빈칸 ' + empty.length + (empty.length ? ' (' + empty.slice(0, 30).map(function (x) { return x.room; }).join(', ') + ')' : ''));
+  miss.slice(0, 40).forEach(function (x) {
+    var L = x.cm[0].split(/\r?\n/).map(function (t) { return t.trim(); }).filter(Boolean);
+    console.log(x.room + ' · ' + x.day + ' · ' + (x.ch || '플랫폼 모름') + ' — ' + L.slice(0, 14).map(function (t) { return nameMask_(t.slice(0, 60)); }).join(' / ') + (L.length > 14 ? ' / +' + (L.length - 14) : '')); });
+}
 // ---- 예약번호 진단(2026-12-22 대표 결정 432 = 가) — 대표가 1번 실행 → 실행 기록에 건수만(값 · 메모 글 · 객실은 기록하지 않음). OPS로 아무것도 보내지 않는다 ----
 //   D(없으면 오늘)부터 7일 안에 묵는 칸 중 플랫폼별: 칸 수 · 예약번호 찾음(고치기 전 규칙) · 찾음(432 규칙) · 아직 못 찾음 · 못 찾은 칸 메모의 숫자 덩어리 길이(카드 꼴 뺌)
 var PLAT_RE_ = /아고다|agoda|부킹|booking|익스|expedia|트립|trip\.?com|ctrip|야놀자|yanolja|에어비앤비|airbnb|스테이션|여기어때|디다|웹베즈|트래블로카|네이버/i;
@@ -2104,10 +2130,85 @@ return "";
 //   여기어때 모양은 끝 고정이 없어 23~27로 시작하는 카드번호를 예약번호로 볼 수 있었음)
 const cardGrouped = v => { const g = String(v).trim().split(/[ -]+/), d = String(v).replace(/\D/g, ""); return g.length >= 3 && g[0].length === 4 && d.length >= 13 && d.length <= 19; };
 const noCard = t => String(t).replace(CARD_RUN, m => cardLike(m) && (cardGrouped(m) || !resNoKnown(m)) ? " " : m);
+// 2026-12-29 대표 결정 591 = 가: 이름을 못 읽던 메모 모양을 넓힌다. 틀린 이름이 빈칸보다 나쁘므로 애매하면 잡지 않는다. 예전에 찾던 이름은 그대로(끝의 「님」만 뗌)
+//   NB_* = 이름이 아닌 말. 성씨 표는 띄어 쓴 이름("홍 길동") · 번호와 붙은 이름에만 쓴다
+const NB_KO = /(추가|요청|포함|결제|입실|퇴실|체크|조식|수건|침대|객실|고층|저층|금연|흡연|환불|취소|레이트|얼리|여권|보증금|요금|할인|발송|완료|필요|가능|불가)|^(확인|예정|문자|안내|대표|직원|담당|매니저|부장|과장|팀장|사장|실장|주임|대리|프론트|본인|남편|아내|배우자|일행|동행|지인|가족|친구|손님|고객|투숙객|게스트|외국인|내국인|남자|여자|남성|여성|아기|유아|단체|한국|한국인|중국인|일본인|홍콩|마카오|태국|베트남|싱가포르|싱가폴|말레이시아|필리핀|인도|몽골|호주|캐나다|영국|독일|프랑스|러시아|스페인|이탈리아|본관|신관|전화|연락|연락처|휴대폰|핸드폰|카톡|라인|위챗|왓츠앱|이메일|메일|도착|늦은|당일|오전|오후|야간|새벽|내일|오늘|어제|청소|비번|비고|메모|특이사항|참고|주의|수기|구두|현금|카드|방문|번호|선불|후불|미정|공실|스위트|디럭스|스탠다드|트윈|더블|퀸|킹|싱글|온돌|패밀리)$/;
+const NB_EN = /^(check|checkin|checkout|floor|please|request|requests|smoking|nonsmoking|arrival|arrive|departure|airport|pickup|baby|crib|cot|extra|towel|towels|pillow|pillows|breakfast|included|include|excluded|paid|payment|prepaid|credit|refund|refundable|view|quiet|near|connecting|adjoining|adjacent|together|honeymoon|birthday|anniversary|thank|thanks|night|nights|people|person|persons|pax|states|kingdom|zealand|taiwan|japan|thailand|vietnam|singapore|malaysia|indonesia|philippines|australia|canada|france|germany|russia|usa|customer|booker|confirmation|reservation|genius|parking|luggage|storage|upgrade|information|details|detail|total|contact|property|country|region|superior|premier|executive|residence|apartment|penthouse|loft|terrace|com|airbnb|bnb|kakaotalk|kakao|whatsapp|wechat|instagram|email|phone|mobile|language|chinese|japanese|korean|preferred|special|with|without|the|and|for|not|provided|cancelled|canceled|cancellation|policy|free|female|same|today|tomorrow|pending|virtual|card|visa|mastercard|amex|manager|staff|front|desk|hotel|flat|station|superhost|manual|walkin|hello|dear|sorry|review|message|instant)$/i;
+const NB_PH = /hong\s*kong|south\s*africa|saudi\s*arabia|sri\s*lanka|^the\s/i;
+const KO_SUR = /^(김|이|박|최|정|강|조|윤|장|임|한|오|서|신|권|황|안|송|류|유|전|홍|고|문|양|손|배|백|허|남|심|노|하|곽|성|차|주|우|구|민|진|나|지|엄|채|원|천|방|공|현|함|변|염|여|추|도|소|석|선|설|마|길|연|위|표|명|기|반|왕|금|옥|육|인|맹|제|모|탁|국|어|은|편|용|남궁|황보|제갈|사공|선우|서문|독고)$/;
+const KO_SUR_W = /^(한|이|전|안|방|고|주|현|명|인|원|성|금|기|위|모|반|선|도|소|공|제|국|용|차|우|나|지|구|오|하)$/;   // 성씨이면서 흔한 낱말("이 고객" · "한 달간") — 머리줄 · 번호 바로 다음 줄일 때만
+const KO_G2 = /^(고객|객실|손님|예약|번호|사람|정도|이상|이하|달간|주간|박만|박은|방은|방에|방만|분만|분이|분은|명만|침구|식사|기간|상태|사용|이용|대기|배정|이동|부탁|전달|드림|나옴|나감|있음|없음|안됨|안함|됩니|합니)$/;
+const CJ_NO = /[房楼层層樓床餐巾早晚需请請要不有无無入退住店费費元已未加换換送接停车車客人名国國籍号號码碼电電话話日台港急层]/;   // 「早餐」 · 「高楼层」 · 「中国」 같은 요청 · 나라 말
+const CJ_SUR = /^[王李张張刘劉陈陳杨楊黄黃赵趙吴吳周徐孙孫马馬朱胡郭何林罗羅郑鄭梁谢謝宋唐许許韩韓冯馮邓鄧曹彭曾肖田董袁潘蔡蒋蔣余于杜叶葉程苏蘇魏吕呂丁任沈姚卢盧姜崔钟鐘谭譚陆陸汪范石廖贾賈夏韦韋方邹鄒孟熊秦邱江尹薛段雷侯龙龍史陶黎贺賀顾顧毛郝龚龔邵万萬钱錢严嚴戴莫孔汤湯]/;
+const NAME_LB2 = /^(성명|영문\s*(?:이름|성함|성명|명)|한글\s*(?:이름|성함|성명)|예약자\s*성[함명]|고객\s*성[함명]|투숙[객자]\s*성[함명]|투숙객\s*명|투숙객|투숙자|대표\s*투숙객(?:\s*이름)?|게스트(?:\s*이름|\s*명)?|방문자(?:\s*이름|\s*명)?|여행자(?:\s*이름|\s*명)?|투숙자\s*이름|고객\s*이름|name|full\s*name|booked\s*by|booker(?:'s)?(?:\s*name)?|customer(?:'s)?\s*name|main\s*guest|primary\s*guest|lead\s*guest|guest(?:'s)?|guest'?s?\s*names?|travell?er(?:'s)?(?:\s*name)?|姓名|客人姓名|入住人(?:姓名)?|氏名|お名前|宿泊者名)$/i;
+const PLAT_W = "아고다|agoda|부킹닷컴|부킹|booking\\.?com|booking|익스피디아|익스|expedia|트립닷컴|씨트립|트립|trip\\.?com|ctrip|야놀자|yanolja|에어비앤비|에어비엔비|비엔비|airbnb|스테이션|여기어때|디다트래블|다트래블|디다|웹베즈|트래블로카|traveloka|네이버|올마이투어";
+const HD_STAFF = new RegExp("^(?:" + PLAT_W + ")(?:닷컴|\\.com)?\\s*[-–—]\\s*[가-힣A-Za-z]{1,12}(?:\\s*(?:님|매니저))?$", "i"), HD_ONLY = new RegExp("^(?:" + PLAT_W + ")(?:닷컴|\\.com)?(?:\\s*[\\/·:]?\\s*[가-힣]{2,4})?$", "i"), HD_ANY = new RegExp("(?:" + PLAT_W + ")", "i");
+const latKey = v => nameKey(String(v).replace(/[^\x00-\x7f]/g, ch => { const x = ch.normalize("NFD")[0]; return /[a-z]/i.test(x) ? x : /\p{L}/u.test(ch) ? "x" : ""; }));   // 악센트 · đ · ø 글자도 한 글자로 셈
+const enBad = v => NB_PH.test(v) || v.split(/[^\p{L}]+/u).some(x => NB_EN.test(x));
+// 한 줄이 사람 이름인가 → 이름 또는 "". o.lb = 이름표가 붙은 값, o.first = 머리줄 · 번호 바로 다음 줄, o.strict = 담당 없는 머리줄(더 좁게), o.air = 에어비앤비(이름 한 낱말만 보여 주는 곳)
+function personOf(v, o) {
+v = String(v || "").trim();
+v = v.replace(/\s*[(（[]?\s*(?:외\s*)?\d{1,2}\s*(?:인|명|pax|people|persons?|guests?|adults?)\s*[)）\]]?$/i, "").trim();   // "… 2명" · "… 외 1명" · "… (2 guests)"
+let tel = 0;
+const t = v.replace(/[\s\/,|]*(?:\(?\+?\d[\d\s().-]{7,}\d)$/, ""); if (t !== v) { if (PH_LB.test(t)) return ""; v = t.trim(); tel = 1; }   // "이름 010-0000-0000"
+if (!v || v.length > 60 || /[\d@#:：*?!~=<>\[\]{}₩$%]/.test(v)) return "";
+const ho = /[가-힣]\s*님$/.test(v); if (ho) v = v.replace(/\s*님$/, "");
+if (/[가-힣]/.test(v)) {
+const n = v.replace(/\s+/g, ""), p = v.split(/\s+/);
+if (!/^[가-힣]{2,5}$/.test(n) || NM_STOP.test(n) || NB_KO.test(n) || p.some(x => NB_KO.test(x) || (x.length > 1 && NM_STOP.test(x)))) return "";
+if (p.length === 1) return o.lb || ho ? n.length <= 5 ? v : "" : o.strict || n.length > 4 || (tel && !KO_SUR.test(n[0])) ? "" : v;
+if (p.length !== 2 || !KO_SUR.test(p[0]) || p[1].length < 1 || p[1].length > 2 || KO_G2.test(p[1])) return "";
+if (o.lb || ho) return v;
+return o.strict || p[1].length !== 2 || (KO_SUR_W.test(p[0]) && !o.first) ? "" : v;
+}
+if (/^[\p{Script=Latin}][\p{Script=Latin}\p{M}'’ .,\/-]*$/u.test(v)) {
+v = v.replace(/[\s,.\/-]+$/, "");
+if (enBad(v)) return "";
+const c = v.split(",").map(x => x.trim());
+if (c.length === 2) return /^\p{Lu}[\p{Lu}'’-]+$/u.test(c[0]) && /^\p{Lu}[\p{Lu}'’ -]+$/u.test(c[1]) && latKey(c.join(" ")) ? c.join(", ") : "";   // "SMITH, JOHN"(모두 큰 글자일 때만)
+if (c.length > 2) return "";
+const w = v.split(/[^\p{L}'’.-]+/u).filter(Boolean);
+if (latKey(v)) return o.strict && !w.every(x => /^\p{Lu}/u.test(x)) ? "" : v;
+const one = /^(?:(?:mr|mrs|ms|miss|dr)\.?\s+)?\p{L}[\p{L}'’-]{1,24}$/iu.test(v) && w.length <= 2 && /^\p{Lu}/u.test(w[w.length - 1]) && !w.some(x => NM_STOP.test(x));
+return one && (o.lb || (w.length === 2 && !o.strict) || (o.air && o.first && w[0].length >= 3)) ? v : "";
+}
+if (/^\p{Lu}\p{L}+(?:[ -]\p{Lu}\p{L}+){1,3}$/u.test(v) && !/\p{Script=Latin}/u.test(v)) return v;   // 키릴 · 그리스 글자 두 낱말부터
+const jh = /(?:さん|様|さま|先生|女士|小姐)$/.test(v), j = v.replace(/\s*(?:さん|様|さま|先生|女士|小姐)$/, "");
+if (CJ_NO.test(j)) return "";
+if (/^\p{Script=Han}{2,4}$/u.test(j) || /^\p{Script=Han}{1,3}[ 　]\p{Script=Han}{1,3}$/u.test(j)) return o.lb || jh || (o.first && !o.strict && CJ_SUR.test(j) && j.replace(/\s/g, "").length <= 3) ? j : "";
+if (/^[\u30a0-\u30ff]{2,10}[ 　・·][\u30a0-\u30ff]{2,10}$/.test(j)) return j;   // 가타카나는 두 낱말일 때만("タオル" = 수건)
+if (/^[\p{Script=Han}\u3040-\u30ff][\p{Script=Han}\u3040-\u30ff ・　]{1,14}$/u.test(j)) return o.lb || jh ? j : "";
+return "";
+}
+// 예전 규칙이 이름을 못 찾았을 때만: ① 다른 이름표(성명 · Booked by · 姓名 …) · 이름표와 값 사이가 빈칸뿐인 줄 · First/Last name 두 줄 ② 머리줄 아래 이름 줄
+function nameMore(L) {
+const next = i => { let j = i + 1; while (j < L.length && !L[j]) j++; return L[j] || ""; };
+let fn = "", ln = "";
+for (let i = 0; i < L.length; i++) {
+const l = L[i]; if (!l) continue;
+const m = l.match(/^([^:：\t]{1,16}?)\s*(?:[:：]|\t|\s[-–—=]\s)\s*(.*)$/), k = (m ? m[1] : l).replace(/^[\s\-•·*▶]+/, "").trim(), val = m && m[2] ? m[2].split("\t")[0] : m || NAME_LB2.test(k) || NAME_LB.test(k) ? next(i) : "";
+if (/^(first|given)\s*name$/i.test(k)) fn = personOf(val, { lb: 1 }); else if (/^(last|family|sur)\s*name$|^surname$/i.test(k)) ln = personOf(val, { lb: 1 });
+else if (NAME_LB2.test(k) || NAME_LB.test(k)) { const p = personOf(val.split(/[;]/)[0], { lb: 1 }); if (p) return p; }
+const sp = l.match(/^(투숙객\s*이름|예약자\s*명|예약자\s*이름|예약자\s*성함|고객\s*명|고객\s*이름|성함|성명|guest\s*names?)\s+(.+)$/i); if (sp) { const p = personOf(sp[2], { lb: 1 }); if (p) return p; }
+}
+if (fn && ln) return fn + " " + ln;
+let ci = L.findIndex(l => l.length <= 30 && (HD_STAFF.test(l) || (/ - /.test(l) && CH_RE.test(l)))), strict = 0;
+if (ci < 0) { ci = L.findIndex(l => l.length <= 30 && HD_ONLY.test(l)); strict = 1; }
+if (ci < 0) return "";
+const staff = ((L[ci].match(/[-–—\/·:]\s*([^-–—\/·:]+)$/) || [])[1] || (strict ? L[ci].split(/\s+/)[1] : "") || "").replace(/\s*(님|매니저)$/, "").trim(), air = /에어비[앤엔]비|비엔비|airbnb/i.test(L[ci]);
+let first = 1;
+for (const v of L.slice(ci + 1).filter(Boolean).slice(0, strict ? 4 : 6)) {
+if (HD_ANY.test(v)) break;   // 다른 머리줄이 나오면 그 아래는 다른 예약일 수 있음
+if (staff && v.replace(/\s*(님|매니저)$/, "") === staff) { first = 0; continue; }
+const p = personOf(v, { first, strict, air }); if (p) return p;
+if (!/^[\d\s().+\-\/#~]+$/.test(v) && !/^[A-Z]{2,4}[0-9A-Z]{6,}$/.test(v)) first = 0;   // 번호 · 날짜만인 줄은 건너뛰어도 "바로 다음"으로 봄
+}
+return "";
+}
 function guestOf(cm) {
 const out = { name: "", resNo: "", phones: [] };
 if (!cm) return out;
-const L = noCard(cm).split(/\r?\n/).map(x => x.trim());
+const L = noCard(String(cm).normalize("NFC").replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "")).split(/\r?\n/).map(x => x.trim());   // 591: 풀어 쓴 한글(맥) · 보이지 않는 글자
 const PH = memoPhones(L), dg = v => String(v || "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
 const keep = (v, bare) => { const d = dg(v); if (!d || (/^\d+$/.test(d) && samePh(d, PH)) || (bare && PH_CC.test(d))) return ""; return v; };   // bare = 이름표 없는 숫자
 const next = i => { let j = i + 1; while (j < L.length && !L[j]) j++; return L[j] || ""; };
@@ -2142,12 +2243,13 @@ if (ci >= 0) L.slice(ci + 1).filter(Boolean).slice(0, 6).forEach(v0 => {
 const v = v0.replace(/\s*\(\d{4,12}\)\s*$/, "");   // 이름 뒤 "(숫자)" 꼬리는 떼고 본다(트래블로카)
 if (!out.resNo && /^[A-Za-z0-9-]{6,30}$/.test(v0) && /\d/.test(v0) && !/^\d{2,6}000$/.test(v0) && resNoKnown(v0)) out.resNo = keep(v0, 1);
 if (!out.resNo && !AMT_W.test(v0) && !/\d,\d{3}/.test(v0) && !/^\d{2,6}000$/.test(v0)) { const lab = /^(?:#|no\.?|itinerary\s*#?|확인\s*번호|예약\s*번호)\s*[:：]?\s*/i.test(v0), o = otaResNo(L[ci], v0.replace(/^(?:#|no\.?|itinerary\s*#?|확인\s*번호|예약\s*번호)\s*[:：]?\s*/i, "")); if (o) out.resNo = keep(o, !lab); }   // 432: 그 플랫폼 꼴(위). 금액 꼴(5~9자리 숫자만 · 끝 000)은 받지 않음
-if (out.name || /\d|[:：@]/.test(v)) return;
+if (out.name || /\d|[:：@]/.test(v) || v === (L[ci].split(" - ").pop() || "").trim()) return;   // 591: 머리줄의 담당 직원 이름이 다시 적힌 줄은 손님이 아님
 const w = nm(v.replace(/\t.*/, ""));
-if (!w || !nameKey(w)) return;
+if (!w || !nameKey(w) || NB_KO.test(w.replace(/\s*님$/, "")) || enBad(w)) return;   // 591: 「수건추가」 · "High floor" 같은 요청 글 · 나라 · 방 타입은 이름이 아님
 if (/[가-힣]/.test(w) ? /^[가-힣]{2,4}$/.test(w) : /^[A-Za-z][A-Za-z' .\/-]{2,58}$/.test(w)) out.name = w;
 });
 }
+if (!out.name) out.name = nameMore(L); else if (/^[가-힣][가-힣 ]{1,5}님$/.test(out.name) && !NM_STOP.test(out.name.replace(/\s*님$/, ""))) out.name = out.name.replace(/\s*님$/, "");   // 591
 // 432 넓힘(2026-12-22 대표 "전부 읽게 해줘"): 「플랫폼 - 직원」 머리줄이 없거나 꼴이 달라도 — 진단에서 부킹 10자리 31 · 트립 16자리 22가 못 잡힘
 //   ① 이름표 줄(어느 플랫폼이든) ② 플랫폼 낱말과 같은 줄의 번호("부킹 1234567890") ③ 메모의 플랫폼 낱말이 한 종류면 그 꼴에 맞는 숫자만인 줄
 //   카드 거르기(noCard)가 먼저 돌았고, 전화 · 날짜 · 카드 꼴은 받지 않는다

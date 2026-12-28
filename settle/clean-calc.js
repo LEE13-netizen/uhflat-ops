@@ -458,7 +458,33 @@
     const cols = days.map(d => CL().pasteColumn(b, dayCounts(book, d, b), b === "main" ? 0 : delivery(book, d, b)).split("\n"));
     return { days, bad, text: cols[0].map((_, i) => cols.map(c => c[i]).join("\t")).join("\n") };
   }
+  // 붙이면 정산 탭의 이미 적힌 숫자가 바뀌는 날(최종 숫자는 총괄 · 청소팀 협의로 정해짐, 2026-12-28 대표 답): diff = 다른 칸 수를 앎 · unknown = 탭 숫자를 읽지 못해 모름
+  function overwrite(book, b, days) {
+    const R = { diff: [], unknown: [] };
+    days.forEach(d => { const r = (book.days[d] || {})[b], t = tabState(book, d, b); if (!r || r.src !== "sheet") return; if (t.k === "diff") R.diff.push({ day: d, n: t.n }); else if (t.k === "none") R.unknown.push(d); });
+    return R;
+  }
+  // 협의용 표: 정산 탭과 다른 칸마다 [날짜 · 종류 · 탭 · OPS · 차이 · 까닭 · 해당 호수]. 어느 쪽이 맞는지는 적지 않는다. 배달이 섞이는 본관 D 재실 · 배달 줄은 뺌
+  function diffRows(book, b, days) {
+    const out = [];
+    days.forEach(day => {
+      if (tabState(book, day, b).k !== "diff") return;
+      dayDiff(book, day, b).cells.forEach(x => {
+        if (!x.t || (b === "main" && x.t === DV_TYPE && x.k === "재실")) return;
+        const L = (((book.days[day] || {})[b] || {}).list || []).filter(r => r.type === x.t && r.kind === x.k && !r.ready), fin = r => finalStatus(book, day, b, r), no = R => R.map(r => r.room).join(" ");
+        const off = L.filter(r => fin(r) === "skip"), G = [];
+        const put = (why, R) => { if (R.length) G.push([why, no(R)]); };
+        if (x.tool > x.sheet) put("OPS가 센 방이 더 많음", L.filter(r => fin(r) === "count"));
+        else {
+          put("완료 칸이 비어 뺀 방", off.filter(r => r.reason === BLANK.why)); put("완료 칸 글로 뺀 방", off.filter(r => isOm(r) && r.reason !== BLANK.why));
+          put("완료인데 요청 시간이 없어 뺀 방", off.filter(r => r.done && r.reason === "시간 기입 없음")); put("완료인데 메모 때문에 뺀 방", off.filter(r => r.done && !isOm(r) && r.reason !== "시간 기입 없음"));
+        }
+        out.push({ day, b, t: x.t, k: x.k, tab: x.sheet, ops: x.tool, gap: x.sheet - x.tool, why: G.length ? G[0][0] : "까닭 못 찾음", rooms: G.length ? G[0][1] + G.slice(1).map(g => ` / ${g[0]}: ${g[1]}`).join("") : "" });
+      });
+    });
+    return out;
+  }
   const copyCount = (book, day, b) => { const c = dayCounts(book, day, b); return c ? CL().BLDG[b].types.reduce((a, t) => a + KINDS.reduce((q, k) => q + c[t][k], 0), 0) : 0; };
 
-  G.SettleClean = { copyStop, copyAsk, tabState, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, maskMemo, memoHm, memoMd, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, cellNote, BLANK, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { copyStop, copyAsk, tabState, overwrite, diffRows, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, maskMemo, memoHm, memoMd, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, cellNote, BLANK, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

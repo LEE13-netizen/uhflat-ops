@@ -910,6 +910,20 @@
     S.refBusy = true;
     try { await refreshRefs1(D); } finally { S.refBusy = false; if (S.refAgain) { S.refAgain = false; refreshRefs(); } }
   }
+  // 2026-12-28 끝난 것을 바로: 앱이 실시간으로 받은 기록(불출 · 시설 업무 · 분실물) 목록으로 결과 줄 상태를 고친다 — 전에는 30초마다 읽을 때까지 「접수」로 남았다.
+  //   서버에 다시 묻지 않음. 상태 나누기는 서버 private.chat_ref_st(0088)와 같다. 30초 읽기는 안전망으로 그대로
+  const isO = v => !!v && typeof v === "object";
+  const docSt = (col, d) => (col === "deliveries" ? (isO(d.cancel) ? "cancel" : isO(d.fail) ? "fail" : isO(d.done) ? "done" : isO(d.go) ? "doing" : "open")
+    : col === "tasks" ? (d.status === "완료" || d.status === "완료 대기" ? "done" : d.status === "취소" ? "cancel" : d.status === "진행 중" || d.status === "보류" ? "doing" : "open") : isO(d.seen) ? "done" : "open");
+  const docSig = new Map();   // 상태가 같아도 까닭(못 함 · 일부만)이 나중에 오면 다시 그린다(30초 읽기가 실시간보다 먼저 닿은 때)
+  function docs(col, list) {
+    if (!S.on || !S.msgs.size) return;
+    const by = new Map((list || []).map(d => [d.id, d])); let n = 0;
+    const put1 = (k, id, ref, idx) => { const d = by.get(ref); if (!d) return; const s = docSt(col, d), o = S.ref.get(k), g = s + "|" + (isO(d.fail) ? d.fail.why : isO(d.done) && d.done.partial ? d.done.note : ""); if (o && !o.gone && o.ref === ref && o.state === s && docSig.get(k) === g) return; docSig.set(k, g); S.ref.set(k, Object.assign({}, o || {}, { id, col, ref, state: s, gone: false }, idx == null ? {} : { idx })); n++; };
+    S.order.slice(-300).forEach(id => { const m = S.msgs.get(id); if (m && m.ref_col === col && m.ref_id) put1(id, id, m.ref_id); });
+    [...S.ref].forEach(([k, r]) => { if (typeof k === "string" && r.col === col && r.ref) put1(k, r.id, r.ref, r.idx); });   // 여러 건 글의 건마다(350)
+    if (n) { paint(); pinsChanged(); }
+  }
   async function refreshRefs1(D) {
     refreshClean().then(() => { if (S.open) paint(); });
     stockRefresh().then(() => { if (S.open) paint(); }).catch(() => {});
@@ -1441,7 +1455,7 @@
   }
   OPS.ChatPins = { list: pinList, open: pinOpen, set: pinSet, reload: loadPins };
   OPS.Chat = { mount, open, close, attach, detach, line, tab: k => { S.ctab = k || "chat"; paintTabs(); },   // 2026-12-21 리허설 R4: 다른 화면에서 「오늘 업무」 탭으로 바로(불출 대기 칩)
-    repaint: () => paint(),
+    repaint: () => paint(), docs, tabs: () => { if (S.open) paintTabs(); },
     kpi: part => (S.on && S.embed ? statHtml(part || "kpi") : ""), refresh: () => Promise.all([refreshRefs(), refreshNeed()]), state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
   G.OPS_CHAT = { mount };
 })(window);

@@ -35,7 +35,8 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
   const red = () => page.evaluate(() => { const A = [...document.querySelectorAll('#openbar .obr .ob.hot:not(.more)')], m = document.querySelector('#openbar .ob.more'); return { all: A.length, off: A.filter(e => !e.getBoundingClientRect().width).length, chips: document.querySelectorAll('#openbar .obr .ob[hidden]:not(.more)').length, more: m && !m.hidden ? m.textContent.trim() : '' }; });
   const r1 = await red();
   rec('② PC: 긴급이 3개를 넘어도 모두 보임 · 숨은 것이 있으면 [+그 수]', r1.all > 3 && r1.off === 0 && r1.more === (r1.chips ? '+' + r1.chips : ''), JSON.stringify(r1));
-  await page.setViewportSize({ width: 620, height: 900 }); await page.waitForTimeout(300);
+  await page.setViewportSize({ width: 620, height: 900 });
+  await page.waitForFunction(() => { const m = document.querySelector('#openbar .ob.more'); return m && !m.hidden; }, null, { timeout: 8000 }).catch(() => {});   // 띠는 창 폭이 바뀐 것을 다음 그리기 때 안다 — 느린 기기에서는 0.3초보다 늦다. 끝내 안 생기면 아래에서 실패
   if ((await red()).more) { await page.click('#openbar [data-obmore]'); await page.waitForTimeout(200); const r2 = await red(); rec('② [+n] 누르면 모두 · [접기]', r2.chips === 0 && r2.off === 0 && r2.more === '접기', JSON.stringify(r2));
     await page.click('#openbar [data-obmore]'); await page.waitForTimeout(200); const r3 = await red(); rec('② [접기] → 다시 [+n]', /^\+\d+$|^급/.test(r3.more), JSON.stringify(r3)); } else rec('② 좁히면(620) [+n]이 생김', false, JSON.stringify(await red()));
   await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(300);

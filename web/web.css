@@ -2799,3 +2799,17 @@ dialog#wkDlg::backdrop{background:var(--scrim,rgb(0 0 0/.5))}
 @media(max-width:600px){:root[lang=en][data-size=lg] .fshk .fsbar button{font-size:12px!important;letter-spacing:-.02em;padding-inline:2px;overflow-wrap:normal}}   /* 「Proble/m」처럼 낱말이 쪼개지지 않게 */
 /* 같은 점검: 단순 화면 머리의 긴 이름(외국인 이름)이 알림 · 언어 단추 밑으로 들어가거나 두세 글자만 보이던 것 → 자리가 모자랄 때만 두 줄(짧은 이름은 그대로 한 줄) */
 .fs .fsh .fsme{white-space:normal;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2}
+/* ---------- 2026-12-28 질문 570 ③ 누르는 자리 · 긴 이름 · 가로 화면(모양은 그대로) ---------- */
+@media(max-width:600px){
+  /* 미마감 띠 칩: 보이는 크기(34px)는 그대로, 누르는 자리만 위아래 5px씩 넓혀 44px. 띠의 안쪽 여백을 줄 안으로 옮김(띠 높이 같음) */
+  .openbar{padding-block:0}.openbar .obr{padding-block:5px}
+  .openbar .ob{position:relative}.openbar .ob::after{content:"";position:absolute;inset:-6px -1px}
+  .openbar.openbar.obopen .obr.obr{row-gap:10px}
+  @supports(overflow-x:clip){.openbar:not(.obopen) .ob.ob:not(.more),.openbar.ob1 .ob.ob:not(.more){overflow-x:clip;overflow-y:visible}}
+  .undobar button,.asgsel,.srow .lpl select{min-height:44px}
+  .openbar .obp .obpg{flex:1 1 auto}   /* 펼친 진행 막대: 똑같이 셋으로 나누지 않고 글 길이만큼 — "입실 준비 19/114"의 숫자가 "19/…"로 잘렸다(폭 360) */
+  .asgd>summary{min-height:44px}
+}
+.asgtile span{-webkit-line-clamp:5}
+.asgg-go{white-space:normal;overflow-wrap:anywhere;text-align:right}
+@media(min-width:601px) and (max-width:1099px){.cckpi.cckpi :is(.kp,.chst){flex:1 1 auto;min-width:max-content}}   /* 휴대폰 가로 · 태블릿: 숫자가 이름 위에 겹치지 않게 — 자리가 모자라면 다음 줄로 */

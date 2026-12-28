@@ -42,4 +42,26 @@ rec('하루 모아 보기: 청소표에 있는 방만 "청소 기록 없음", �
   rec('손님 글에 못 들어간 날(직원 이름 없음 · 영어에 한글 없음)', /방해 금지 표시가 있어 청소하지 못했습니다 13:00/.test(z) && !/가짜/.test(z) && /Do Not Disturb sign 13:00/.test(ze) && !/[가-힣]/.test(ze), z.replace(/\n/g, ' / '));
   const fs = require('fs'), M = __dirname + '/../../supabase/migrations/', rx = ['0075_work_chat_auto.sql', '0079_work_chat_arrivals.sql'].flatMap(f => [...fs.readFileSync(M + f, 'utf8').matchAll(/\(\d+, 'roomSvc', null, '([^']+)'/g)].map(m => new RegExp(m[1]))), acts = [...fs.readFileSync(__dirname + '/../../js/svc.js', 'utf8').matchAll(/"(못 들어감[^"]*)"/g)].map(m => m[1]).concat(['방해 금지', '손님이 거절', '안에 계심'].map(w => '못 들어감 · ' + w));
   rec('채팅 자동 글 규칙에 걸리는 이력 이름 없음', rx.length >= 14 && acts.length >= 5 && !acts.some(a => rx.some(r => r.test(a))), rx.length + '규칙 · ' + acts.join(' | ')); }
-console.log(bad ? `실패 ${bad}` : '모두 통과'); process.exit(bad ? 1 : 0);
+// 579 최종 청소표의 완료: OPS에 끝난 기록이 있으면 OPS만 · 시각 · 수 없음 · 메모에 청소 안 함은 세지 않음 · 입실 전 준비와 퇴실 뒤 청소는 합계에 없음
+{ const SH = { a: { '2026-12-01': ['객실청소', 1], '2026-12-02': ['재실청소', 1], '2026-12-04': ['전체재실', 1], '2026-12-05': ['객실청소', 1] }, b: { '2026-12-05': ['객실청소', 1], '2026-12-07': ['재실청소', 0], '2026-12-08': ['객실청소', 1] } }, dc = { a: { '2026-12-02': docs.a['2026-12-02'], '2026-12-04': { start: hk('2026-12-04T10:00') } }, b: {} };
+  const sheetOf = (d, r) => { const z = SH[r][d]; return z ? { kinds: [z[0]], st: z[1], who: '가짜담당' } : null; }, b = o => RS.build(Object.assign({ segs, docsOf: r => new Map(Object.entries(dc[r])), deliv: [], others: [], today: '2026-12-20' }, o)), S = b({ sheetOf }), O = b({}), G = d => S.days.find(x => x.d === d), h = { name: x => x.by, room: r => r, kind: k => k }, H = RS.html(S, h);
+  rec('청소표 완료: OPS가 먼저(12/2는 OPS 줄만), 없는 날만 더함', G('2026-12-02').rows.map(r => r.k).join() === 'clean' && S.sum.clean === 2 && S.sum.sheet === 1 && O.sum.clean === 1, JSON.stringify(S.sum));
+  rec('입실 전 준비(12/1 · 옮긴 날 새 방) = 「입실 전」, 나간 뒤 옛 방 · 퇴실일 객실청소는 없음', G('2026-12-01').rows[0].pre && G('2026-12-05').rows.map(r => r.k + r.rid + r.pre).join() === 'sheetbtrue' && !G('2026-12-08').rows.length, JSON.stringify(G('2026-12-05').rows));
+  rec('시작만 누른 날: 시작은 그대로 + 「완료 · 청소표」, "완료 기록 없음"은 없음', G('2026-12-04').rows.map(r => r.k).join() === 'clean,sheet' && !/완료 기록 없음/.test(H));
+  rec('메모에 청소 안 함: 청소로 세지 않고 "기록 없음"도 아님', S.sum.sx === 1 && !G('2026-12-07').clean && !G('2026-12-07').none && /메모는 청소 안 함/.test(H), S.sum.none);
+  rec('화면에 담당 · 출처, 시각 · 수는 지어내지 않음', /완료 · 청소표<\/b> <span class="w">청소표 담당 <span data-noi18n>가짜담당/.test(H) && !/23:59|00:00/.test(H) && !S.sum.hand.large === !O.sum.hand.large);
+  const k = RS.text(S, 'ko', r => r + '호'), e = RS.text(S, 'en', r => r);
+  rec('손님 글: 청소표로 확인된 날은 날짜와 종류만, 안 한 날 · 담당 이름은 없음', /- 12\/4 a호 객실 전체 청소$/m.test(k) && !/12\/7|12\/1 |가짜담당/.test(k) && !/[가-힣]/.test(e.replace(/Room [ab]/g, '')), k.replace(/\n/g, ' / '));
+  const c = (sd, doc) => ({ rid: 'a', date: DAY, doc, req: null, sheet: '재실청소', sd, deliv: [], others: [] }), Z = RS.cells({ cells: [c({ kinds: ['재실청소'], st: 1, who: '' }), c({ kinds: ['재실청소'], st: 0, who: '' }), c(null)] });
+  rec('하루 모아 보기: 청소표로 끝난 방 · 안 한 방은 「기록 없는 방」에서 빠짐', Z.sum.sheet === 1 && Z.sum.sx === 1 && Z.sum.none.length === 1 && Z.sum.clean === 1);
+  require('../../web/csv-sets.js'); const CS = OPS.CsvSets, R = CS.cleanRows({ '2026-12-02': [{ roomId: 'a', done: hk('2026-12-02T10:41', { kind: '재실청소' }) }, { roomId: 'b', start: hk('2026-12-02T10:00') }] }, id => ({ bld: '본관', no: id }), ['a', 'b'].map(id => ({ date: '2026-12-02', id, bld: '본관', no: id, kind: '재실청소', asg: '가짜담당' })));
+  rec('CSV: 기록 출처 칸, OPS에 있으면 OPS 줄만, 청소표 줄은 시각 · 완료한 사람 빈칸', CS.CLEAN_COLS.some(x => x.h === '기록 출처') && R.map(x => x.no + x.src + x.done + x.doneBy).join() === 'aOPS10:41가짜키핑,b청소표', JSON.stringify(R.map(x => x.src))); }
+{ const fs = require('fs'), Q = __dirname + '/../../', L = ['js', 'web', 'settle', 'supabase/functions', 'tools/gsheet-push'].flatMap(d => fs.readdirSync(Q + d, { recursive: true }).filter(f => /\.(js|ts|gs|html)$/.test(f)).map(f => d + '/' + f)).filter(f => /SheetDone|clean_sheet_done/.test(fs.readFileSync(Q + f, 'utf8'))).sort();
+  rec('이 값을 쓰는 파일은 둘뿐 — 정산 · 내일 청소표 · 린넨 · 채팅 · 서버 함수는 모름', L.join() === 'js/app.js,web/room-stay.js', L.join()); }
+{ // 읽기 창구: 오늘은 묻지 않음 · 한 번만 읽음 · 못 읽으면 예전 그대로 · CSV는 반쪽을 만들지 않음
+  const SD = OPS.SheetDone, y = OPS.Rooms.addDays(OPS.ymd(Date.now()), -1), t = OPS.ymd(Date.now()), calls = []; SD.read = async (...a) => { calls.push(a.join()); return { rows: [[y, 'main', '201', '재실청소', 0], [y, 'main', '201', '객실청소', 1]], days: [[y, 'main', 1], [y, 'annex', 0]] }; };
+  (async () => { SD.day(t); SD.day(y); SD.day(y); await new Promise(r => setTimeout(r, 20));
+    rec('오늘은 묻지 않고 같은 날은 한 번만 · 같은 호수 두 줄은 완료가 먼저 · 중간본이면 기다림', calls.length === 1 && SD.of(y, { b: 'main', no: '201' }).st === 1 && !SD.of(y, { b: 'annex', no: '201' }) && SD.wait(y), calls.join('|'));
+    calls.length = 0; const m = await SD.range(OPS.Rooms.addDays(t, -70), t); rec('CSV 기간은 31일씩 · 오늘 제외', calls.length === 3 && calls[2].split(',')[1] === y && m.size === 1, calls.join('|'));
+    SD.read = async () => { throw { code: 'PGRST202' }; }; const n = await SD.range(y, y); SD.read = async () => { throw { code: '57014' }; }; let er = ''; try { await SD.range(y, y); } catch (e) { er = e.message; } rec('CSV: 함수가 아직 없으면 예전처럼, 읽기 실패면 만들지 않음', n === null && /읽지 못했습니다/.test(er), er);
+    console.log(bad ? `실패 ${bad}` : '모두 통과'); process.exit(bad ? 1 : 0); })(); }

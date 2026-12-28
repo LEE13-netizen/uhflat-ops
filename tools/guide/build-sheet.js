@@ -32,7 +32,7 @@ function build(name, at = 0) {
   for (const l of L) {
     let m;
     if ((m = l.match(/^out:\s*(.+)$/))) out = m[1];
-    else if ((m = l.match(/^join:\s*(.+)$/))) join = m[1];   // 뒤에 붙일 책(쪽 번호가 이어진다)
+    else if ((m = l.match(/^join:\s*(.+)$/))) { join = m[1]; if (L.every(x => /^(out|join):/.test(x))) P = []; }   // 뒤에 붙일 책(쉼표로 여럿, 쪽 번호가 이어진다). out · join만 있으면 묶기만 한다
     else if ((m = l.match(/^# (.+)$/))) { title = m[1]; add(`<h1>${esc(title)}</h1>`); }
     else if (l.startsWith('~ ')) add(`<div class="sub">${t(l.slice(2))}</div>`);
     else if (l.startsWith('@ ')) { const [p, h, x] = l.slice(2).split('|').map(s => s.trim()); add(`<div class="d">${img(p, 82)}<div><h2>${esc(h)}</h2><p>${t(x)}</p></div></div>`); }
@@ -49,7 +49,8 @@ function build(name, at = 0) {
   }
   close();
   const body = P.map((h, i) => `<div class="pg">${h}${i + at ? `<div class="ft"><span>${esc(title)}</span><span>${i + at + 1}</span></div>` : ''}</div>`).join('');
-  return { out, html: `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style>${body}${join ? build(join, P.length).body : ''}`, body };
+  let n = P.length, tail = ''; for (const j of join.split(',').map(x => x.trim()).filter(Boolean)) { const r = build(j, at + n); tail += r.body; n += r.n; }
+  return { out, n, html: `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style>${body}${tail}`, body: body + tail };
 }
 (async () => {
   const b = await chromium.launch();

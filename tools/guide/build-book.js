@@ -7,11 +7,11 @@
 const fs = require('fs'), path = require('path'), { chromium } = require('playwright');
 const DIR = path.join(__dirname, '../../docs/사용가이드/책자');
 // 책 이름 → 전체 표지에 적는 누구 것(순서 = 전체 순서)
-const BOOKS = { '프론트': '프론트 직원', '시설': '시설 직원', '부서장': '모든 부서장이 함께 보는 것', '관리': '관리 부서 · SYSTEM OWNER' };
+const BOOKS = { '부서장': '모든 부서장이 함께 보는 것', '관리': '관리 부서 · SYSTEM OWNER' };
 // 직함별 묶음(2026-12-25 대표 원문 "각 부서 직함별 가이드 북 전체 다시 정리해서 보내줘", Ops 11기 전달) = 직함 → 들어가는 책. 파일 이름 = 순서 번호 + 직함
-const SETS = { '프론트 직원': ['프론트'], '프론트 부서장 · 책임 매니저': ['프론트', '부서장'], '시설 직원': ['시설'], '시설 부서장': ['시설', '부서장'], '관리 · OWNER': ['관리', '부서장'] };
-// 파일 번호(03~06 · 11은 새 모양 = build-sheet.js가 만든다)
-const NO = { '프론트 직원': 1, '프론트 부서장 · 책임 매니저': 2, '시설 직원': 7, '시설 부서장': 8, '관리 · OWNER': 9 };
+const SETS = { '관리 · OWNER': ['관리', '부서장'] };
+// 파일 번호(다른 책은 새 모양 = build-sheet.js가 만든다)
+const NO = { '관리 · OWNER': 9 };
 const file = (n, t) => 'OPS 사용가이드 - ' + String(n).padStart(2, '0') + ' ' + t.replace(/ · /g, ' ') + '.pdf';
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const txt = s => esc(s).replace(/\[(긴급|Emergency)\]/g, '<b class="red">$1</b>').replace(/\[([^\]]+)\]/g, '<b>[$1]</b>')
@@ -93,7 +93,7 @@ const page = (title, css, body) => `<!doctype html><meta charset="utf-8"><title>
   }
   if (one) {
     const len = n => build(n, done[n], { at: 0, n: 0 }).n, NM = { '부서장': '부서장 공통' };
-    for (const f of fs.readdirSync(DIR)) if (/^OPS 사용가이드 - (01|02|07|08|09|10) .*\.pdf$/.test(f)) fs.unlinkSync(path.join(DIR, f));   // 이름이 바뀐 옛 묶음이 남지 않게
+    for (const f of fs.readdirSync(DIR)) if (/^OPS 사용가이드 - (09|10) .*\.pdf$/.test(f)) fs.unlinkSync(path.join(DIR, f));   // 이름이 바뀐 옛 묶음이 남지 않게
     ; const list = [];
     for (const [who, L] of Object.entries(SETS)) {
       const n = L.reduce((a, x) => a + len(x), 0); let at = 0, body = '', css = '', parts = [];

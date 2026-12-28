@@ -1,6 +1,6 @@
 from PIL import Image
 import shutil
-B='/tmp/claude-0/s/845683449104/scratchpad/';R='/home/user/uhflat-ops/docs/사용가이드/책자/';S=R+'프론트-그림/';D=R+'프론트-새-그림/'
+B='/tmp/claude-0/s/845683449104/scratchpad/';R='/home/user/uhflat-ops/docs/사용가이드/책자/';S=B+'oldfo/';D=R+'프론트-그림/'
 for p in '로그인 공지 근무끝 금일입실 당일입실 인수인계받기 퇴실 취소 객실창 룸체인지 템플릿 보냄 채팅-불출 채팅-하자 채팅-청소 채팅-분실물 택배받기'.split():shutil.copy(S+p+'.png',D)
 def c(s,d,b,src=S):
     i=Image.open(src+s+'.png').convert('RGB');i.crop((b[0],b[1],min(b[2],i.width),min(b[3],i.height))).save(D+d+'.png',optimize=True)

@@ -28,7 +28,7 @@ Look at each thing. Tap [O] or [X].
 + waitinsp 82
 Tap [Check done · wait for inspection]. Your part is finished.
 ---
-## The guest is staying one more night | big
+## The guest is staying | big
 + done 86
 Tap [▶ Start], count the linen, tap [✔ Done]. That is all. No checklist.
 . Always tap [✔ Done]. If a guest says "nobody cleaned", this is your proof.

@@ -126,6 +126,7 @@ jobs:
     continue-on-error: true
     strategy:
       fail-fast: false
+      max-parallel: 2         # 2026-12-28: 한 번에 6개씩 돌면 run-all 하나가 자리(동시에 20개)를 11개 써서, PR 2개면 정기 배포까지 줄을 섰다(12/28 14:00 → 14:18)
       matrix:
         browser: [chromium, webkit]
         group: ['fo_staff,fo_head,fo_lead', 'hk_maid,hk_houseman,hk_head', 'fm,owner,shared_fo']

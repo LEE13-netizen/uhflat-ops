@@ -25,7 +25,7 @@ var SETTLE_URLS = {   // 정산 연동(결정 270, DB 규칙 0072) — 예약표
   staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-settle',
   prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-settle'
 };
-var PAPA_URLS = {   // PAPA 밴 예약(결정 545, DB 규칙 0109) — 07~23시 1시간마다, 시트가 바뀌었을 때만
+var PAPA_URLS = {   // PAPA 밴 예약(결정 545, DB 규칙 0109) — 하루 1번 07시(대표 지시 2026-12-28), 시트가 바뀌었을 때만
   staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-papa',
   prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-papa'
 };
@@ -601,7 +601,7 @@ function ledUndo() {
 // ---- PAPA 밴 수요조사 → OPS(결정 545 · 548, docs/PAPA-연동-545-설계메모.md 5장). 이 시트는 다른 지점과 함께 쓰므로 읽기만 한다 ----
 //   읽는 칸 = 번호 ~ 금액(브랜드 D는 뺌) + 배차여부(V). 결제방식 · 결제 완료 여부 · 승인요청 · 예약 경로 · 비고는 읽지 않는다. 다른 지점 줄은 여기서 버린다.
 //   머리글이 하나라도 다르면 줄은 보내지 않고 "머리글 다름"만 알린다. 기록에는 건수 · 초만. 파일 번호는 속성 PAPA_FILE에만(papaDry가 이름으로 찾아 넣음)
-//   대표가 누르는 함수: papaDry(보내지 않고 건수만 · 처음 1번) · papaTestOnce(시험 DB로 1번, 성함 · 연락처 · 금액은 가려서) · papaOn(운영으로 보내기 시작) · papaOff
+//   대표가 누르는 함수: papaDry(보내지 않고 건수만 · 처음 1번) · papaTestOnce(시험 DB로 1번, 성함 · 연락처 · 금액은 가려서) · papaOn(운영으로 보내기 시작 — 켜진 뒤에 누르면 5분 안에 다시 읽음) · papaOff
 var PAPA_NAME = 'PAPA 밴 수요조사', PAPA_TAB = "'픽업/샌딩'!", PAPA_RANGES = ['B1:C', 'E1:R', 'V1:V'], PAPA_MAX = 3;   // PAPA_MAX = 24시간에 이만큼(분) 쓰면 그날은 쉼
 var PAPA_HEAD = ['N', '탑승자명', '지점', '숙박호수', '종류', '공항', '승하차시간', '출/도', '항공편명', '연락처', '예약일시', '탑승일시', '리드타임', '탑승인원', '러기지수량', '금액', '배차여부'];   // papa-core.js HEAD와 같게(시험이 비교)
 function papaTo_() { return (P.getProperty('PAPA_TARGETS') || '').split(',').filter(function (k) { return PAPA_URLS[k]; }); }
@@ -620,10 +620,10 @@ function papaRead_(id) {
 function papaTick_(before) {
   var to = papaTo_(), id = P.getProperty('PAPA_FILE'), h = kstHour_(), now = Date.now();
   if (!to.length || !id || h < NIGHT_END || now < +(P.getProperty('PAPA_NEXT') || 0) || before > 180e3) return;
-  var secret = P.getProperty('SYNC_SECRET'), hour = (Math.floor(now / 36e5) + 1) * 36e5, say = '', good = false, sent = 0;
+  var secret = P.getProperty('SYNC_SECRET'), hour = (Math.floor(now / 36e5) + 1) * 36e5, next = Date.parse(kstDay_() + 'T0' + NIGHT_END + ':00:00+09:00') + 864e5, say = '', good = false, sent = 0;
   var tell = function (list, body) { list.forEach(function (k) { try { var r = post_(PAPA_URLS[k], secret, body); if (r.status === 'ok' || r.status === 'nochange') sent++; else say += ' ' + k + ':' + (r.code || r.status); } catch (e) { say += ' ' + k + ':오류'; } }); };
-  // 한도가 가까우면 예약표가 느려지는 때(CAP_MIN - 1)부터 PAPA가 먼저 쉰다. 까닭은 두 시간 넘게 못 읽었을 때만 화면에 알림(한 번 쉰 것은 멈춤이 아님)
-  if (use24_('papa') >= PAPA_MAX || use24_() >= CAP_MIN - 1) { P.setProperty('PAPA_NEXT', String(hour)); if (now - +(P.getProperty('PAPA_OK') || 0) > 2 * 36e5) tell(to, { step: 'fail', code: 'budget' }); useAdd_('papa', Date.now() - now); P.setProperty('PAPA_LAST', new Date().toISOString() + ' 건너뜀(한도)'); return; }
+  // 한도가 가까우면 예약표가 느려지는 때(CAP_MIN - 1)부터 PAPA가 먼저 쉰다. 1시간 뒤 다시 보고, 까닭은 하루(26시간) 넘게 못 읽었을 때만 화면에 알림(한 번 쉰 것은 멈춤이 아님)
+  if (use24_('papa') >= PAPA_MAX || use24_() >= CAP_MIN - 1) { P.setProperty('PAPA_NEXT', String(hour)); if (now - +(P.getProperty('PAPA_OK') || 0) > 26 * 36e5) tell(to, { step: 'fail', code: 'budget' }); useAdd_('papa', Date.now() - now); P.setProperty('PAPA_LAST', new Date().toISOString() + ' 건너뜀(한도)'); return; }
   P.setProperty('PAPA_NEXT', String(now + RETRY_MS));   // 끝까지 못 가면 15분 뒤 다시
   try {
     var done = {}; try { done = JSON.parse(P.getProperty('PAPA_DONE') || '{}') || {}; } catch (e) {}
@@ -636,7 +636,7 @@ function papaTick_(before) {
       tell(to.filter(function (k) { return need.indexOf(k) < 0; }), { step: 'same' }); P.setProperty('PAPA_DONE', JSON.stringify(done));
       good = sent === to.length; say = (need.length ? ' 서초 ' + S.rows.length + '줄 보냄' : ' 그대로') + say;
     }
-    if (good) { P.setProperty('PAPA_NEXT', String(hour)); P.setProperty('PAPA_OK', String(now)); }
+    if (good) { P.setProperty('PAPA_NEXT', String(next)); P.setProperty('PAPA_OK', String(now)); }
   } finally { var ms = Date.now() - now; useAdd_('papa', ms); P.setProperty('PAPA_LAST', new Date().toISOString() + ' ' + Math.round(ms / 1000) + '초 ·' + say); }
 }
 // 진단: 보내지 않고 권한 · 머리글 · 건수 · 걸린 초만. 파일 번호가 없으면 이름으로 찾아 하나일 때만 속성에 넣는다
@@ -1502,7 +1502,7 @@ function quietSet_(key, fp) { P.setProperty(key, fp ? JSON.stringify({ fp: fp, a
 //   스크립트가 켜지는 시간(하루 약 600번)은 여기서 잴 수 없어 90분까지 쓰지 않는다. status()의 숫자와 구글 "실행" 화면을 보고 CAP_MIN 하나만 고친다.
 var CAP_MIN = 84;          // 지난 24시간 합이 이만큼이면 정산은 건너뛰고 예약표는 가장 느린 간격으로
 var FILL_MIN = 8;          // 처음 한 번 채우기(지난 달 정산 · 청소 정산)를 합쳐 24시간에 이만큼까지만 — 2~3일에 나눠 끝남
-var PLAN_MIN = { clean: 7, settle: 6, cs: 2, papa: 2 };   // 먼저 떼어 두는 몫(하루). 실제로 더 썼으면 그만큼 뗀다. 남는 시간이 예약표 몫
+var PLAN_MIN = { clean: 7, settle: 6, cs: 2, papa: 1 };   // 먼저 떼어 두는 몫(하루). 실제로 더 썼으면 그만큼 뗀다. 남는 시간이 예약표 몫
 var USE_KINDS = ['clean', 'resv', 'settle', 'cs', 'papa', 'fill'];
 function useB_(k) { try { return JSON.parse(P.getProperty('USE24_' + k) || '{}') || {}; } catch (e) { return {}; } }
 // 판을 바꾼 첫 실행: 옛 기록(USE_DAY, 오늘 것만)을 24시간으로 늘려 넣는다 — 어제 저녁에 쓴 것을 0으로 보고 더 쓰지 않게

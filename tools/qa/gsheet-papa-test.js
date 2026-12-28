@@ -34,10 +34,12 @@ ok(!/남의손님|브랜드X|비밀/.test(JSON.stringify(p)) && W.google.every(g
 const P2 = CORE.parse(p.rows, '2026-12-29');
 ok(P2.length === 2 && P2[0].n === 1 && P2[0].rooms[0] === 'main-1203' && P2[0].time === '09:00' && P2[0].amount === '77,000' && P2[0].car === 'papa' && P2[1].rooms[0] === 'annex-507', '보낸 줄이 서버 해석에서 제자리로 읽힘(호수 · 시각 · 금액 · 배차)', P2);
 ok(W.google.every(g => /^get /.test(g)), '구글에는 읽기만');
-W.tick(5); ok(!W.ops.length && !W.google.length, '같은 시간 안에는 아무것도 부르지 않음');
-W.tick(60); ok(steps(W) === 'prod:same' && W.google.length === 1, '다음 시간: 그대로면 수정 시각만 보고 읽지 않음', [steps(W), W.google]);
-W.mod = 'm2'; W.rows.splice(9, 0, line(9, '가짜셋', '4_더 서초(본관)', '1510')); W.tick(60); ok(steps(W) === 'prod:put' && W.ops[0].rows.length === 3, '바뀌면 다시 읽어 보냄');
-W.mod = 'm3'; W.rows[8][11] = '예약 일자'; W.tick(60); ok(steps(W) === 'prod:fail(header)' && !/가짜/.test(JSON.stringify(W.ops)), '머리글이 바뀌면 줄은 보내지 않고 알림만', W.ops);
+let extra = 0; const to7 = () => { const k = W.now + 2 * 36e5; return ((Math.floor(k / 864e5) + 1) * 864e5 - k) / 6e4; };
+while (to7() > 6) { W.tick(5); extra += W.ops.length + W.google.length; } ok(!extra, '하루 1번: 다음 날 07시 전까지 5분마다 깨어나도 아무것도 부르지 않음', extra);
+W.tick(to7()); ok(steps(W) === 'prod:same' && W.google.length === 1 && new Date(W.now + 9 * 36e5).getUTCHours() === 7, '다음 날 07시: 그대로면 수정 시각만 보고 읽지 않음', [steps(W), W.google, new Date(W.now + 9 * 36e5).toISOString()]);
+W.papaOn(); W.tick(5); ok(steps(W) === 'prod:put', 'papaOn을 다시 누르면 그날 바로 다시 읽음', steps(W));
+W.mod = 'm2'; W.rows.splice(9, 0, line(9, '가짜셋', '4_더 서초(본관)', '1510')); W.tick(to7()); ok(steps(W) === 'prod:put' && W.ops[0].rows.length === 3, '바뀌면 다시 읽어 보냄');
+W.mod = 'm3'; W.rows[8][11] = '예약 일자'; W.tick(to7()); ok(steps(W) === 'prod:fail(header)' && !/가짜/.test(JSON.stringify(W.ops)), '머리글이 바뀌면 줄은 보내지 않고 알림만', W.ops);
 W.rows[8] = H.slice(); W.tick(16); ok(steps(W) === 'prod:put', '고쳐지면 15분 뒤 저절로 다시');
 W = world(); W.rows[8].splice(3, 0, '새 칸'); W.tick(); ok(steps(W) === 'prod:fail(header)', '칸이 하나 끼어들면 멈춤');
 W = world({ now: '2026-12-29T03:00:00' }); W.tick(); ok(!W.ops.length && !W.google.length, '새벽(0~7시)에는 쉼');

@@ -24,11 +24,11 @@
     if ((r.flag || []).includes("dow")) a.push("시트의 날짜와 요일이 다름"); if ((r.flag || []).includes("time")) a.push("시각 확인"); return a.filter(Boolean).join(" · "); };
   const BY = { phone: "연락처", name: "성함" }, byTxt = b => (Array.isArray(b) ? b : []).map(x => BY[x] || x).join(" · ") + " 같음";
   const CODE = { gperm: "시트 보기 권한 없음", header: "시트의 칸이 바뀜", budget: "구글 실행 한도", gapi: "구글 시트 읽기 실패", script: "연동 오류" };
-  // 시트 확인 시각: 낮에는 1시간마다 확인한다. 실패 까닭이 있거나 09~23시에 130분이 넘으면 멈춤으로
+  // 시트 확인 시각: 하루 1번(07시) 확인한다. 실패 까닭이 있거나 26시간이 넘으면 멈춤으로
   function sync() {
     const y = S.sync; if (!y || !y.okAt) return { bad: true, t: "시트를 아직 받지 못함" + (y && y.code ? " — " + (CODE[y.code] || "연동 오류") : "") };
-    const m = Math.max(0, Math.round((Date.now() - Date.parse(y.okAt)) / 6e4)), h = +kst().slice(11, 13), ago = m < 60 ? m + "분 전" : m < 1440 ? Math.floor(m / 60) + "시간 전" : Math.floor(m / 1440) + "일 전", bad = !!y.code || (m > 130 && h >= 9);
-    return { bad, t: "시트 확인 " + ago + (bad ? " · 멈춤" + (y.code ? "(" + (CODE[y.code] || "연동 오류") + ")" : "") + " — 시트에서 직접 확인" : y.held ? " · 시트의 줄이 크게 줄어 없어진 예약은 반영하지 않음" : "") };
+    const m = Math.max(0, Math.round((Date.now() - Date.parse(y.okAt)) / 6e4)), ago = m < 60 ? m + "분 전" : m < 1440 ? Math.floor(m / 60) + "시간 전" : Math.floor(m / 1440) + "일 전", bad = !!y.code || m > 1560;
+    return { bad, t: "시트 확인 " + ago + "(하루 1번, 아침 7시)" + (bad ? " · 멈춤" + (y.code ? "(" + (CODE[y.code] || "연동 오류") + ")" : "") + " — 시트에서 직접 확인" : y.held ? " · 시트의 줄이 크게 줄어 없어진 예약은 반영하지 않음" : "") };
   }
 
   // ---- 서버 ----

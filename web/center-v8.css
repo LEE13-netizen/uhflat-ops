@@ -21,11 +21,11 @@ html .fpw.ops.ops .fpgeo .fpc.ops.blk.s-ooo .fpw2,html .fpw.ops.ops .fpgeo .fpc.
 html .fpw.ops .fpline .fpoooN.fpoooN{width:auto;margin:0 auto 0 0;padding:0 4px;font-size:13px;white-space:nowrap}.fpw.ops .fpline:has(.fpoooN) .fplamp{margin-right:0}
 @media(max-width:600px){html .fpw.ops .fpline .fpoooN.fpoooN{margin:-10px 0 -5px auto;padding:0}html .fpw.ops .fpline:has(.fpoooN) .fplamp.fplamp{flex:1 1 0;min-width:0;font-size:12px;letter-spacing:-.02em;gap:6px}}   /* 누르는 칸 44는 그대로, 줄 높이는 늘리지 않음 */
 html .fpw.ops.ops .fpc.ops.hit{outline:2px solid var(--ink)}
-/* 열린 업무 = 까만 동그라미 숫자(585 · 586). 좁은 칸은 오른쪽 아래, 넓은 칸은 오른쪽 위, 낮은 칸(한 동 보기)은 호수 줄 높이 안에 */
+/* 열린 업무 = 까만 동그라미 숫자(585 · 586). 좁은 칸(80px 미만 — 글꼴이 넓은 기기에서도 호수와 안 닿게)은 오른쪽 아래, 넓은 칸은 오른쪽 위, 낮은 칸(한 동 보기)은 호수 줄 높이 안에 */
 html .fpw.ops.ops .fpc.ops .ccbdg.ccbdg{position:absolute;box-sizing:border-box;top:auto;bottom:4px;right:3px;min-width:18px;height:18px;margin:0;padding:0 4px;border-radius:9px;background:#0C0C0D;color:#fff;box-shadow:0 0 0 1px rgb(255 255 255/.28);font:700 12px/18px var(--font-num,inherit);text-align:center;pointer-events:none}
-@container (min-width:56px){html .fpw.ops.ops .fpc.ops .ccbdg.ccbdg{top:2px;bottom:auto;right:2px}}
-html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .ccbdg.ccbdg{min-width:15px;height:15px;padding:0 3px;border-radius:8px;line-height:15px}@container (min-width:56px){html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .ccbdg.ccbdg{top:0;right:1px}}   /* 상태 줄에 닿지 않게 */
-html .fpw.ops.ops .fpg .fpc.ops .ccbdg.ccbdg{top:2px;bottom:auto;right:2px;min-width:21px;height:21px;padding:0 5px;border-radius:11px;font-size:14px;line-height:21px}   /* 휴대폰 */
+@container (min-width:80px){html .fpw.ops.ops .fpc.ops .ccbdg.ccbdg{top:2px;bottom:auto;right:2px}}
+html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .ccbdg.ccbdg{min-width:15px;height:15px;padding:0 2px;border-radius:8px;line-height:15px}@container (min-width:80px) or (max-height:57px){html .fpw.ops.ops.cc1b .fpgeo .fpc.ops.blk .ccbdg.ccbdg{top:0;right:0}}   /* 상태 줄에 닿지 않게 */
+html .fpw.ops.ops .fpg .fpc.ops .ccbdg.ccbdg{top:2px;bottom:auto;right:2px;min-width:21px;height:21px;padding:0 5px;border-radius:11px;font-size:14px;line-height:21px}html .fpw.ops.ops .fpg .fpc.ops:has(.ccbdg) .fpn{transform:translateX(-10px)}   /* 휴대폰: 호수를 왼쪽으로 비켜 두 자리 숫자가 닿지 않게(글꼴이 넓어도) */
 html .fpw.ops.ops .fpgeo .fpc.other.other{background:none;border:1px dashed light-dark(#C4C4C9,#37373B);box-shadow:none}
 html .fpw.ops.ops .fpgeo .fpc.other::after{content:none}
 html .fpw.ops.ops .fpc.other :is(.fpn,.fpoth){color:light-dark(#85868C,#6E6F75)}

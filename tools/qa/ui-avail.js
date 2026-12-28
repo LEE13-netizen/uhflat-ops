@@ -28,7 +28,7 @@ async function seed(p, opt) {
 }
 const CNT = { main: { topper: 4, blanket: 2, pillow: 6, mat: 5, scent: 1 }, annex: { topper: 0, blanket: 4, pillow: 3, mat: 2, scent: 2 } }, no = r => r.split('-')[1];
 async function up(b, who, tab, opt, mobile) { const x = await boot(b, who, { mobile }); await withLinks(x.page); await shut(x.page); const r = await seed(x.page, opt); await go(x.page, tab); await x.page.waitForTimeout(400); await shut(x.page); await x.page.waitForTimeout(200); return Object.assign(x, { r }); }
-const post = async (p, t) => { await p.fill('#chatIn', t); await p.click('#chatSend'); await p.waitForTimeout(900); await p.evaluate(() => OPS.Chat.refresh().then(() => OPS.Chat.repaint())); await p.waitForTimeout(400); };
+const post = async (p, t) => { await p.evaluate(() => OPS.Chat.all(true)); await p.fill('#chatIn', t); await p.click('#chatSend'); await p.waitForTimeout(900); await p.evaluate(() => OPS.Chat.refresh().then(() => OPS.Chat.repaint())); await p.waitForTimeout(400); };
 const T = {
   async morning(b) {
     const { page: p, ctx, log } = await up(b, HK, 'work'); let c = await txt(p, '.av558');

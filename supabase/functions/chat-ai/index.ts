@@ -3,6 +3,7 @@
 //   act:
 //     parse     { branch, msgId, text, bld? }  → { ok, src:"ai", kind(deliv · defect · lost · hand · clean · stock · chat · none — js/chatparse.js와 같은 코드, clean이면 from · to · kinds · only), room, rid, items, item, qty, how, urgent, lang, ko, en }
 //     translate { branch, msgId, text, to }    → { ok, src:"ai", to, lang, text }
+//               { branch, to:"en", items:[{msgId, text}] } (576: 영어 화면에 보이는 글, 최대 10개) → { ok, src:"ai", list:[{msgId, en}] } — 저장된 본문과 같은 글만, 결과는 그 글의 tr.en에 씀(비어 있을 때만)
 //     day       { branch, date, msgs:[{id, at, dept, text, made}] } 또는 0078 pg_cron { branch, day, shift, from, to }(서버가 그 사이 글을 읽고 chat_day에 upsert)
 //               → { ok, src:"ai", summary, handover, missed, arch }  (할 일을 만들지 않음 — 부서장 [할 일로 보내기]용)
 //   실패는 HTTP 200 + { ok:false, code } — 채팅은 AI와 상관없이 돈다(5초 넘음 = timeout, 키 없음 = off, 하루 상한 = limit, 사람당 = rate_user, 인사 · 짧은 답 = skip).
@@ -125,6 +126,68 @@ async function writeTr(admin: any, b: any, out: any) {
   return error ? "dberr" : "ok";
 }
 
+// AI 한 번 부르기(하나 · 여러 글 · 하루 끝이 같이 씀) → { msg } 또는 { code }(실패 종류만, 글 없음)
+async function callAI(r: any, model: string, key: string, left: number, day: boolean): Promise<{ msg?: any; code?: string }> {
+  const client = new Anthropic({ apiKey: key, maxRetries: day ? 1 : 0, timeout: left });
+  try {
+    const msg = await client.beta.messages.create({
+      model, max_tokens: r.maxTokens,
+      system: CORE.systemParam(r),
+      messages: [{ role: "user", content: r.user }],
+      output_config: { effort: EFFORT(day) as any, format: { type: "json_schema", schema: r.schema } },
+      ...(noThink(model, day) ? { thinking: { type: "between_tools" } } : {}),
+      betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+    } as any, { signal: AbortSignal.timeout(left) });
+    return { msg };
+  } catch (e) {
+    const code = e instanceof Anthropic.APIConnectionTimeoutError || e instanceof Anthropic.APIUserAbortError || (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError" ? "timeout"
+      : e instanceof Anthropic.AuthenticationError ? "key"
+      : e instanceof Anthropic.RateLimitError ? "rate"
+      : e instanceof Anthropic.APIError ? "api" + ((e as any).status || "") : "err";
+    console.error("chat-ai: 호출 실패 " + code);   // 종류만(글 없음)
+    return { code };
+  }
+}
+
+// 여러 글 영어로(대표 지시 576): 저장된 글을 서버가 직접 읽어 부른 쪽이 보낸 본문과 같은 글만 다룬다(아무 글이나 번역으로 덮어쓰지 못하게).
+//   이미 번역이 있으면 그것 · 같은 지점의 같은 글이 이미 번역돼 있으면 복사(AI 안 부름) · 나머지만 AI 한 번. tr.en이 비어 있을 때만 쓴다(다른 칸은 그대로)
+async function saveEn(admin: any, branch: string, r: any, en: string) {
+  const q = admin.from("chat_msgs").update({ tr: { ko: (r.tr && r.tr.ko) || "", en }, lang: r.lang || "ko" }).eq("id", r.id).eq("branch_id", branch).is("deleted_at", null);   // 글 본문은 지울 때만 바뀐다(deleted_at)
+  const { error } = r.tr ? await q.or("tr.is.null,tr->>en.is.null,tr->>en.eq.") : await q.is("tr", null);
+  if (error) console.error("chat-ai: 번역 저장 실패 " + (error.code || ""));
+  return !error;
+}
+async function trList(b: any, admin: any, t0: number, uid: string | null): Promise<Response> {
+  const sel = "id, body, tr, lang, kind, deleted_at";
+  const { data: rows, error } = await admin.from("chat_msgs").select(sel).eq("branch_id", b.branch).in("id", b.items.map((x: any) => Number(x.msgId)));
+  if (error) return json(200, { ok: false, code: "dberr" });
+  const { have, todo } = CORE.splitItems(b.items, rows);
+  let left = todo;
+  const short = left.filter((r: any) => r.body.length <= 120 && !/["\\]/.test(r.body)).map((r: any) => r.body);   // 주소에 싣는 값이라 짧은 글만
+  if (short.length) {   // 같은 글이 이미 번역돼 있으면(최근 90일) 그 번역
+    const since = new Date(Date.now() - 90 * 864e5).toISOString();
+    const { data: old } = await admin.from("chat_msgs").select("body, tr").eq("branch_id", b.branch).in("body", short).not("tr->>en", "is", null).neq("tr->>en", "").is("deleted_at", null).gte("at", since).order("id", { ascending: false }).limit(50);
+    const same = new Map((old || []).map((r: any) => [r.body, CORE.trEn(r)]));
+    await Promise.all(left.map(async (r: any) => { const en = same.get(r.body); if (en) { have[r.id] = en; await saveEn(admin, b.branch, r, en as string); } }));
+    left = left.filter((r: any) => !have[r.id]);
+  }
+  const reply = (x: any = {}) => json(200, Object.assign({ ok: true, src: "ai", to: "en", list: Object.keys(have).map(id => ({ msgId: id, en: have[id] })), ms: Date.now() - t0 }, x));
+  if (!left.length) return reply({ ai: 0 });
+  // AI를 못 부르거나 실패해도 이미 있는 번역은 돌려준다. 남은 글은 code "wait" = 나중에 다시
+  const wait = (code: string) => Object.keys(have).length ? json(200, { ok: true, src: "ai", to: "en", code, list: Object.keys(have).map(id => ({ msgId: id, en: have[id] } as any)).concat(left.map((r: any) => ({ msgId: String(r.id), code: "wait" }))) }) : json(200, { ok: false, code });
+  const key = env("ANTHROPIC_API_KEY").trim(); if (!key) return wait("off");
+  const lim = await take(admin, b, uid); if (!lim.ok) return wait(lim.code || "limit");
+  const model = MODEL(), g = await callAI(CORE.translateListRequest(left), model, key, Math.max(1000, BG_MS - (Date.now() - t0)), false);
+  if (g.code) { await done(admin, lim.id, { tin: 0, tout: 0 }, model, false, g.code); return wait(g.code); }
+  const u = CORE.usage(g.msg), j = CORE.readJson(g.msg);
+  console.log("chat-ai: 토큰 " + JSON.stringify({ act: "tr", n: left.length, in: u.tin, out: u.tout }));   // 숫자만
+  await done(admin, lim.id, u, model, !j.err, j.err || null);
+  if (j.err) return wait(j.err);
+  const got = CORE.normTranslateList(j.val, left);
+  await Promise.all(left.map(async (r: any) => { if (got[r.id]) { have[r.id] = got[r.id]; await saveEn(admin, b.branch, r, got[r.id]); } }));
+  return reply({ ai: left.length, tok: u });
+}
+
 async function msgUid(admin: any, b: any): Promise<string | null> {
   if (!/^[0-9]{1,18}$/.test(String(b.msgId || ""))) return null;
   const { data } = await admin.from("chat_msgs").select("uid").eq("id", Number(b.msgId)).eq("branch_id", b.branch).maybeSingle();
@@ -198,6 +261,7 @@ Deno.serve(async (req) => {
 async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: number, uid: string | null): Promise<Response> {
   // 인사 · 짧은 답은 AI로 보내지 않는다(외국어여도). 트리거 경로의 외국어 인사는 같은 글자의 저장된 번역이 있으면 그것을 씀
   //   처음 보는 외국어 인사는 처음 한 번만 AI로 번역해 저장(대표 결정 300 = 가) — 해석(parse)은 쓰지 않음(인사는 「확인 필요」가 아님)
+  if (b.items) return await trList(b, admin, t0, uid);   // 여러 글 영어로(576)
   let trOnly = false;
   const dict = await dictFor(admin, b.branch);
   if (b.act !== "day" && CORE.skipReason(b.text, b.rule, dict.chat) === "chat") {
@@ -239,23 +303,8 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
   const day = b.act === "day", model = MODEL();
   const left = day ? DAY_MS : (viaTrigger ? BG_MS : LIVE_MS) - (Date.now() - t0);
   if (left < 500) { await done(admin, lim.id, { tin: 0, tout: 0 }, model, false, "timeout"); return json(200, { ok: false, code: "timeout" }); }   // 받아 둔 호출 줄을 닫음
-  const client = new Anthropic({ apiKey: key, maxRetries: day ? 1 : 0, timeout: left });
-  let msg: any;
-  try {
-    msg = await client.beta.messages.create({
-      model, max_tokens: r.maxTokens,
-      system: CORE.systemParam(r),
-      messages: [{ role: "user", content: r.user }],
-      output_config: { effort: EFFORT(day) as any, format: { type: "json_schema", schema: r.schema } },
-      ...(noThink(model, day) ? { thinking: { type: "between_tools" } } : {}),
-      betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
-    } as any, { signal: AbortSignal.timeout(left) });
-  } catch (e) {
-    const code = e instanceof Anthropic.APIConnectionTimeoutError || e instanceof Anthropic.APIUserAbortError || (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError" ? "timeout"
-      : e instanceof Anthropic.AuthenticationError ? "key"
-      : e instanceof Anthropic.RateLimitError ? "rate"
-      : e instanceof Anthropic.APIError ? "api" + ((e as any).status || "") : "err";
-    console.error("chat-ai: 호출 실패 " + code);   // 종류만(글 없음)
+  const { msg, code } = await callAI(r, model, key, left, day);
+  if (code) {
     await done(admin, lim.id, { tin: 0, tout: 0 }, model, false, code);
     if (day) await putDay(admin, b, null);
     // 키 거절이면 값은 빼고 모양만 서버 로그에(관리자가 비밀을 다시 넣을 때 참고, 응답에는 넣지 않음 — 보안 점검 H1): 키 종류 · 길이 · 앞뒤 빈칸

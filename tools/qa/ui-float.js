@@ -83,11 +83,14 @@ const work = async (b, [key, nm, hash, auth]) => {
   const { ctx, page } = await boot(b, hash, auth), bad = [], over = [], tabsRow = []; let n = 0, foot = false, rows = 0; const gray = new Set();
   const simple = await page.evaluate(() => document.body.classList.contains('fsimple'));
   for (const w of W) {
+    // 2026-12-28: 두 장면을 기다려도 폭 바뀜(resize)이 그보다 늦게 오는 때가 있었다(이름 단추를 옆 메뉴로 옮기는 placeMe가 아직 안 돎) → 신호를 실제로 받을 때까지 기다림. 끝내 안 오면 그대로 재서 실패한다
+    await page.evaluate(w => { window.__rz = innerWidth === w ? Promise.resolve(1) : new Promise(r => addEventListener('resize', function f() { if (innerWidth === w) { removeEventListener('resize', f); r(1); } })); }, w);
     await page.setViewportSize({ width: w, height: w < 700 ? 780 : 900 });
+    await page.evaluate(() => Promise.race([window.__rz, new Promise(r => setTimeout(r, 5000))]));
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));   // 2026-12-27: 느린 점검 컴퓨터에서 폭은 이미 360인데 화면이 폭 바뀜(resize)을 받기 전에 재서 「관리 360 +114」가 때때로 나던 것 → 두 장면 그려진 뒤 잼
     const tabs = simple ? ['단순 화면'] : await page.evaluate(() => [...new Set([...document.querySelectorAll('#tabs [data-tab]')].map(x => x.dataset.tab).concat([...document.querySelectorAll('.viewsw [data-tab]')].map(x => x.dataset.tab), 'ctl'))]);
     for (const t of tabs) {
-      if (!simple) { const ok = await page.evaluate(t => { const d = document.getElementById('dlg'); if (d.open) d.close(); let x = document.querySelector(`#tabs [data-tab="${t}"]`) || document.querySelector(`#view [data-tab="${t}"]`); if (!x) { const o = document.querySelector('#tabs [data-tab="board"]'); if (o) o.click(); x = document.querySelector(`#view [data-tab="${t}"]`); } if (x) x.click(); return !!x; }, t); if (!ok) continue; }
+      if (!simple) { const ok = await page.evaluate(t => { const d = document.getElementById('dlg'); if (d.open) d.close(); let x = document.querySelector(`#tabs [data-tab="${t}"]`) || document.querySelector(`#view [data-tab="${t}"]`); if (!x) { const o = document.querySelector('#tabs [data-tab="board"], #tabs [data-tab="svc"]'); if (o) o.click(); x = document.querySelector(`#view [data-tab="${t}"]`); } if (x) x.click(); return !!x; }, t); if (!ok) continue; }
       else await page.evaluate(() => window.dispatchEvent(new Event('resize')));
       await page.waitForTimeout(simple ? 350 : 60); n++;   // 단순 화면은 아래 줄 높이(--fsbar-h)를 다시 잰 뒤
       const m = await measure(page);

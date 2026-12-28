@@ -49,6 +49,9 @@
 .chmsg .meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .chmsg .meta .err{color:var(--hot);font-weight:600}
 .chroom{font-weight:700}
+/* 영어 화면(576): 영어가 위, 한국어 원문은 아래 작게 */
+.chko{margin-top:3px;font-size:12.5px;font-weight:400;line-height:1.45;color:var(--muted)}
+.chtrs{margin-top:2px;font-size:12px;font-weight:400;color:var(--muted)}
 .chtr{margin-top:6px;padding-top:6px;border-top:1px solid var(--hair);font-size:13px;opacity:.85}
 .chact{display:flex;gap:6px;flex-wrap:wrap}
 .chin{display:flex;gap:6px;align-items:flex-end;padding:8px 10px 4px;background:var(--head-glass);border-top:1px solid var(--hair);position:relative}
@@ -81,10 +84,9 @@ body.cc-on #view{grid-area:view;min-width:0}
 .chatpane.embed .chin,.chatpane.embed .chhint{background:var(--card)}
 /* 기록 흐름 모양(로그형): 시각 · 꼬리표 · 누가 · 글 한 줄 — 말풍선 대신 줄 */
 .chatpane.embed .chfeed{gap:0;padding:4px 0 8px}
-.chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:none;align-self:stretch;align-items:stretch;display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;row-gap:2px;padding:8px 14px;border-bottom:1px solid var(--hair)}
-.chatpane.embed .chmsg .chlab{grid-column:1;grid-row:1}
-.chatpane.embed .chmsg .who{grid-column:2;grid-row:1}
-.chatpane.embed .chmsg .meta{grid-column:3;grid-row:1;text-align:right}
+.chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:none;align-self:stretch;align-items:stretch;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;row-gap:2px;padding:8px 14px;border-bottom:1px solid var(--hair)}
+.chatpane.embed .chmsg .who{grid-column:1;grid-row:1}
+.chatpane.embed .chmsg .meta{grid-column:2;grid-row:1;text-align:right}
 .chatpane.embed .chmsg .bub,.chatpane.embed .chmsg.me .bub{grid-column:1/-1;background:none;border:0;border-radius:0;padding:0;color:var(--ink);font-size:14px}
 .chatpane.embed .chmsg.me{background:color-mix(in srgb,var(--brand) 4%,var(--card))}
 .chatpane.embed .chmsg.hit,.chatpane.embed .chmsg.sel{background:var(--fill)}
@@ -117,7 +119,6 @@ body.cc-on #view{grid-area:view;min-width:0}
 .ccjn{font-style:normal;font-weight:700;color:var(--hot)}.chips button[aria-pressed=true] .ccjn{color:inherit}   /* 고른 칩은 검정 바탕(다크 흰 바탕)이라 칩 글자색으로 — 재검수 N5 */
 .fpw.cc .fpc.ops.job{z-index:2}
 .fpw.cc .ccbdg{position:absolute;bottom:calc(100% - 4px);right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--ink);color:var(--card);font:700 10px/16px var(--font-num);text-align:center;box-shadow:0 0 0 2px var(--card);pointer-events:none}
-.fpw.cc .fpc.ops.hot .ccbdg{background:var(--hot-line);color:var(--on-hot,#fff)}
 .fpw.cc .fpc.ops{overflow:visible}
 /* 해석 미리보기 · 결과 줄(2차-나) */
 .chprev{position:absolute;left:14px;right:70px;bottom:100%;pointer-events:none}
@@ -131,6 +132,23 @@ body.cc-on #view{grid-area:view;min-width:0}
 .chmulti ol{margin:4px 0 0;padding-left:18px}.chmulti li{margin:2px 0;line-height:1.5}.chmulti li.need{color:var(--warn-ink,#90672A)}.chmulti li.s-done b{color:var(--ok,#257C55)}.chmulti li .btn{margin-left:4px}   /* 한 글 여러 건(350) */
 .chres.need{border-left-color:var(--warn-line,#B98536);color:var(--warn,#90672A)}
 .chmsg.me .bub .chres{color:inherit;opacity:.9}
+/* 글 끝 상태 한 낱말 · 사람이 할 일(질문 588): 알아들은 글은 글 + 낱말 하나, 자세히는 글을 누를 때만 */
+.chqr{display:flex;align-items:flex-end;gap:10px}.chqr.b{align-items:center}
+.chqb{flex:1 1 auto;min-width:0}
+.chq{flex:none;max-width:60%;text-align:right;font-size:12.5px;font-weight:500;line-height:1.75;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chq b{font-weight:600;color:var(--muted)}
+.chq small{font-size:12px;color:var(--ink)}.chq small::after{content:" ·";color:var(--muted)}.chq small.w{color:var(--warn)}
+.chq.s-done b{color:var(--ok)}.chq.s-doing b{color:var(--warn)}.chq.s-fail b,.chq.s-cancel b{color:var(--hot)}
+.chqr>.btn{flex:none;align-self:center;min-height:36px}@media(max-width:600px){.chqr>.btn{min-height:44px}}
+.chask{margin-top:6px;display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:var(--warn)}
+.chaskr{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.chaskr>span b{color:var(--ink)}
+.chaskr .chbld,.chaskr .chneeda{display:contents}
+.chaskr .btn.sm{min-height:36px}
+@media(max-width:600px){.chaskr .btn.sm{min-height:44px}}
+.chend{margin-top:4px;font-size:12.5px;font-weight:400;color:var(--muted)}.chmsg.me:not(.job) .bub .chend{color:inherit}
+.chmsg.me:not(.job) .bub .chq,.chmsg.me:not(.job) .bub .chq b,.chmsg.me:not(.job) .bub .chq small,.chmsg.me:not(.job) .bub .chask{color:inherit}
+.chatpane.embed .chmsg.me .bub .chq{color:var(--muted)}.chatpane.embed .chmsg.me .bub .chq b{color:var(--muted)}.chatpane.embed .chmsg.me .bub .chq small{color:var(--ink)}.chatpane.embed .chmsg.me .bub .chask{color:var(--warn)}
+.chatpane.embed .chmsg.me .bub .chq.s-done b{color:var(--ok)}.chatpane.embed .chmsg.me .bub .chq.s-doing b,.chatpane.embed .chmsg.me .bub .chq small.w{color:var(--warn)}.chatpane.embed .chmsg.me .bub .chq.s-fail b,.chatpane.embed .chmsg.me .bub .chq.s-cancel b{color:var(--hot)}
 /* 「확인 필요」 */
 .chneed{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--warn,#90672A)}
 .chneeda{display:flex;flex-wrap:wrap;gap:6px}
@@ -184,6 +202,10 @@ body.cc-on #view{grid-area:view;min-width:0}
 .ntcf{border:1px solid var(--line);border-radius:var(--r-card,14px);padding:12px 14px;margin:10px 0}.ntcf h3{margin:0 0 8px}
 .ntcf .f{display:block;margin:6px 0}.ntcf input:not([type=checkbox]),.ntcf textarea,.ntcf select{width:100%;box-sizing:border-box;min-height:40px}
 .ntcper{display:flex;gap:10px;flex-wrap:wrap}.ntcper[hidden]{display:none}
+/* 2026-12-28 결정 580: 로그인 뒤 공지 팝업 — 글만 안에서 내려가고 단추는 늘 보임 */
+.ntcpop{width:min(520px,94vw)}.ntcp0{display:flex;flex-direction:column;max-height:86vh;max-height:86dvh;padding:18px;box-sizing:border-box}.ntcp0 h2{margin:0;outline:0}
+.ntcpl{overflow:auto;min-height:0;overscroll-behavior:contain}.ntch b{overflow-wrap:anywhere;min-width:0}.ntcpe{margin:8px 0 0;color:var(--hot);font-weight:700}
+.ntcpa{display:flex;gap:8px;margin-top:12px}.ntcpa .btn{min-height:48px}.ntcpa .main{flex:1}
 @media (max-width:720px){.ntcdlg button,.ntcdlg select,.ntcdlg input:not([type=checkbox]){min-height:44px}}
 
 /* ---- 커맨드 센터 「자동 기록」 칸(2026-12-19 결정 363 = 가, 대표 원문 "권장안으로"): 업무 흐름 = 사람 글만, 자동 글은 옆 칸(PC) · 위 칸(휴대폰) ---- */
@@ -227,23 +249,19 @@ body.cc-on.cc-both.cc-auto .ccwrap{grid-template-columns:minmax(560px,1fr) minma
 .chst.zero span::before{background:var(--line)}
 .chst[aria-pressed="true"]{background:var(--soft);box-shadow:inset 0 -2px 0 var(--ink)}
 /* 업무 카드: 종류 색 띠 · 호수 크게 · 상태 테두리 */
-.chatpane.embed .chmsg.job{position:relative;margin:6px 10px;border:1px solid var(--hair);border-radius:12px;padding:10px 12px 10px 16px;background:var(--card);grid-template-columns:auto auto minmax(0,1fr) auto}
+.chatpane.embed .chmsg.job{position:relative;margin:6px 10px;border:1px solid var(--hair);border-radius:12px;padding:10px 12px 10px 16px;background:var(--card);grid-template-columns:minmax(0,1fr) auto}
 .chatpane.embed .chmsg.job::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:4px;border-radius:0 3px 3px 0;background:var(--k,var(--line))}
 .chatpane.embed .chmsg.job.k-dlv{--k:var(--st-stay)}.chatpane.embed .chmsg.job.k-fix,.chatpane.embed .chmsg.job.k-lost{--k:var(--hot-line)}
 .chatpane.embed .chmsg.job.k-cln,.chatpane.embed .chmsg.job.k-hnd{--k:var(--warn-line)}.chatpane.embed .chmsg.job.k-ask{--k:var(--muted)}
-.chatpane.embed .chmsg.job .chlab{grid-column:1;grid-row:1;align-self:center}
-.chatpane.embed .chmsg.job .chrm{grid-column:2;grid-row:1;align-self:center;font:600 20px/1 var(--font-num);letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.chatpane.embed .chmsg.job .who{grid-column:3;grid-row:1;align-self:center;min-width:0}
-.chatpane.embed .chmsg.job .meta{grid-column:4;grid-row:1;align-self:center}
+.chatpane.embed .chmsg.job .who{grid-column:1;grid-row:1;align-self:center;min-width:0}
+.chatpane.embed .chmsg.job .meta{grid-column:2;grid-row:1;align-self:center}
 .chatpane.embed .chmsg.job .bub{font-size:15px}
 .chatpane.embed .chmsg.job.s-late{border-color:var(--hot-line)}
 .chatpane.embed .chmsg.job.s-open{border-color:color-mix(in srgb,var(--warn-line) 50%,var(--hair))}
 .chatpane.embed .chmsg.job.me{background:color-mix(in srgb,var(--brand) 3%,var(--card))}
 @media(max-width:600px){
   .chst{min-height:52px;padding:6px 8px}.chst b{font-size:20px}.chst span{font-size:11px;gap:4px}
-  .chatpane.embed .chmsg.job{margin:6px 8px;grid-template-columns:auto auto minmax(0,1fr)}
-  .chatpane.embed .chmsg.job .who{grid-column:1/-1;grid-row:2}
-  .chatpane.embed .chmsg.job .meta{grid-column:3;justify-self:end}
+  .chatpane.embed .chmsg.job{margin:6px 8px}
 }
 
 /* ---- 커맨드 센터 가독성 정리(2026-12-19 결정 366 = 가) — 화면만, 기능 · 숫자 · 누르면 가는 곳 그대로 ---- */
@@ -297,18 +315,11 @@ body.cc-on.cc-both.cc-auto .ccwrap{grid-template-columns:minmax(560px,1fr) minma
 /* ③ 배치도(커맨드 센터): 타 운영사 = 점선 자리 + 흐린 호수만(빗금 없음, 264), 범례 = 색 칩 */
 .fpw.ops.cc .fpc.other,.fpw.ops.cc .fpgeo .fpc.other{background:transparent;border:1px dashed var(--line);box-shadow:none}
 .fpw.ops.cc .fpc.other .fpn,.fpw.ops.cc .fpc.other .fpoth{color:var(--muted)}
-.fpw.cc .cclg{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0;padding:0;list-style:none;font-size:12.5px;color:var(--ink)}
-.fpw.cc .cclg li{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.fpw.cc .cclg i{display:inline-block;width:16px;height:12px;border-radius:3px;background:var(--card);box-shadow:inset 0 0 0 2px var(--ink)}
-.fpw.cc .cclg i.e-hot{box-shadow:inset 0 0 0 2px var(--hot-line)}
-.fpw.cc .cclg i.e-need{box-shadow:inset 0 0 0 2px var(--warn-line)}
-.fpw.cc .cclg i.e-oth{box-shadow:none;border:1px dashed var(--muted)}
 /* ④ 업무 상태 띠(363 2단계)도 한 줄로 얇게: 점 · 이름 · 숫자를 옆으로(높이 58 → 44) */
 .chst{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;min-height:44px;padding:4px 12px}
 .chst span{color:var(--ink);font-size:12.5px}
 .chst b{font:600 18px/1 var(--font-num)}
 @media(max-width:600px){.chst{min-height:44px;padding:4px 8px;gap:4px}.chst b{font-size:16px}.chst span{font-size:11.5px}}
-.fpw.cc .fpgeo .fpc.ops.blk .ccbdg{bottom:auto;top:2px;right:2px}
 /* 한 줄에서 긴급 칩이 먼저 보이게: 칩이 있으면 진행 막대는 [퇴실 0/95 · 입실 … ▾] 한 칩으로 접고 누르면 같은 줄에 펼침(휴대폰과 같은 방식, 숫자는 칩에 그대로) */
 @media(min-width:601px){
   .openbar.ccline.pgfold:not(.pgopen) .obp{display:none}

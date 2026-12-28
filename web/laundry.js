@@ -133,7 +133,7 @@
     return `<section class="card" id="lwCard"><h2>세탁 대조</h2>
       <p class="sub hint">우리 수 = 룸메이드가 청소 때 센 걷음(하루 마감 기록, 지점 전체). 업체 칸은 명세를 보고 적습니다(미리 채우지 않음). 하루 차이는 참고이고 7일 누적이 기준입니다(회수한 날과 업체가 받은 날이 다를 수 있음).</p>
       ${c.msg ? `<p class="msg" role="status">${esc(c.msg)}</p>` : ""}
-      <p class="lwsum"><b>7일 누적 차이</b>(업체 − 우리): <span data-noi18n>${esc(sumTxt)}</span></p>
+      <p class="lwsum"><b>7일 누적 차이</b>(업체 − 우리): <span>${esc(sumTxt)}</span></p>
       ${c.can.write && S7.missing.length ? `<p class="lnwarn" role="status">업체 숫자를 안 적은 날 <b>${S7.missing.length}</b>일(최근 7일) — 명세를 보고 아래 칸에 적습니다.</p>` : ""}
       ${S7.part.length ? `<p class="lnwarn" id="lwPart" role="status">일부 품목만 적은 날 <b>${S7.part.length}</b>일(최근 7일) — ${c.can.write ? "빈 칸을 채웁니다. 명세에 없는 품목은 0을 적습니다." : "모두 적어야 「일치」로 봅니다."}</p>` : ""}
       <p class="lwp">세탁 단가: ${priceTxt}${c.can.price && !c.priceOpen ? ` <button type="button" class="lnk" data-lwprice="1">단가 고치기</button>` : ""}</p>${pf}

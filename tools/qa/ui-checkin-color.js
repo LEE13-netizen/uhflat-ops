@@ -1,5 +1,5 @@
 // 2026-12-19 대표 결정 357 = 가 · 358 = 가(조사 docs/입실색-룸체인지-357-조사.md): 판 칸 색 · 글자(블록 + 운영판 배치도)
-//   ① 오늘 [입실] 전 = "입실 대기"(흰 칸 + 초록 테두리 s-rdy) · 뒤 = "입실 완료"(초록 s-cin) · 연박 = "투숙 중"(청록 s-stay) · 노쇼 · 입실 취소 · 퇴실 처리
+//   ① 오늘 [입실] 전 = "입실 대기"(s-rdy) · 뒤 = "입실 완료"(s-cin) · 연박 = "투숙 중"(청록 s-stay) · 노쇼 · 입실 취소 · 퇴실 처리
 //   ② 룸체인지 직후(예약표 반영 전): 옛 방 = 빨강 "정비 전 · 룸체인지"(입실 가능 점 없음) · 새 방 = "입실 완료/투숙 중 · 룸체인지" + "성함 반영 대기"(옛 성함 안 옮김, 결정 239)
 //   ③ 예약표 반영 뒤: 옛 방은 키핑 업무가 끝날 때까지 "정비 전" · 새 방은 예약표 기준 · 업무를 끝내면 옛 방 덧씌움 없음
 // 시험 이름은 모두 지어낸 값이다.
@@ -71,7 +71,7 @@ const V = {}; const out = (k, id, v) => { V[k] = v; console.log(`${k} ${id}: ${v
   out('④A 옛 방', IN, await look(p, IN)); out('④A 새 방', FREE, await look(p, FREE));
   out('④B 옛 방', ST2, await look(p, ST2)); out('④B 새 방', FREE2, await look(p, FREE2));
   const has = (k, ...re) => re.every(r => r.test(V[k] || ''));
-  rec('① [입실] 전 = 입실 대기(배치도 s-rdy)', has('①-a [입실] 전', /배치도: rdy "공실입실 대기"/));
+  rec('① [입실] 전 = 입실 대기(배치도 s-rdy)', has('①-a [입실] 전', /배치도: rdy "입실 대기"/));
   rec('① [입실] 뒤 = 입실 완료(초록 s-cin) + 성함', has('①-b [입실] 후', /블록: 입실 완료 \[가짜오늘\]/, /배치도: cin "입실 완료" \[가짜오늘\]/));
   rec('① 연박 = 투숙 중(청록 s-stay) 그대로', has('②', /블록: 투숙 중 \[가짜연박\]/, /배치도: stay "투숙 중"/));
   rec('① [입실] 취소 → 다시 입실 대기', has('⑤-입실 취소', /배치도: rdy/));
@@ -83,12 +83,12 @@ const V = {}; const out = (k, id, v) => { V[k] = v; console.log(`${k} ${id}: ${v
   await p.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; const C = window.OPS.Core; for (const t of (await window.OPS.Store.all(window.OPS.COL.tasks))) if (/^룸체인지/.test(t.title || '')) await window.OPS.Store.update(window.OPS.COL.tasks, t.id, { status: '완료' }); window.__guardRole = g; }).catch(e => console.log('close fail', e.message));
   out('⑥ 업무 끝 뒤 옛 방', IN, await look(p, IN));
   rec('③ 룸체인지 업무를 끝내면 옛 방 "정비 전 · 룸체인지"가 사라짐', !/룸체인지/.test(V['⑥ 업무 끝 뒤 옛 방'] || 'x'), V['⑥ 업무 끝 뒤 옛 방']);
-  // 운영판 칸 색: 입실 대기 = 흰 칸 + 초록 테두리, 입실 완료 = 초록 바탕
+  // 운영판 칸 색
   await p.evaluate(() => { const b = document.querySelector('[data-bmode="fp"]'); if (b) b.click(); }); await p.waitForTimeout(500);
   const col = await p.evaluate(() => { const g = s => { const e = document.querySelector('.fpc.' + s + ':not(.job):not(.need):not(.hot)'); if (!e) return null; const c = getComputedStyle(e); return { bg: c.backgroundColor, sh: c.boxShadow }; }; const card = (() => { const i = document.createElement('i'); i.style.color = 'var(--card)'; document.body.appendChild(i); const v = getComputedStyle(i).color; i.remove(); return v; })(); return { rdy: g('s-rdy'), cin: g('s-cin'), card }; });
-  // 2026-12-23 결정 481 · 490 = 가: 할 일 없는 방은 모두 같은 회색 칸 — 입실 대기만 초록 테두리로 구분, 입실 완료는 상태 글자로(357의 "초록 칸 · 흰 칸"을 이만큼 바꿈)
-  const grn = s => { const m = (s.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)|rgb\((\d+), (\d+), (\d+)\)/) || []).slice(1).filter(Boolean).map(Number); return m[1] > m[0] * 1.15; };
-  rec('④ 운영판: 입실 대기 칸 = 초록 테두리 · 입실 완료 칸 = 같은 회색 바탕에 초록 테두리 없음', col.rdy && col.cin && col.rdy.bg === col.cin.bg && grn(col.rdy.sh) && !grn(col.cin.sh), JSON.stringify(col));
+  // 2026-12-28 결정 586: 운영판도 커맨드 센터와 같은 색 — 입실 대기 = 초록 면, 입실 완료 = 투숙 중과 같은 흰(다크 회색) 칸, 상태는 글자로
+  const grn = s => { const m = (s.match(/\d+/g) || []).slice(0, 3).map(Number); return m[1] > m[0] * 1.15; };
+  rec('④ 운영판: 입실 대기 칸 = 초록 면 · 입실 완료 칸 = 초록 아님', col.rdy && col.cin && grn(col.rdy.bg) && !grn(col.cin.bg), JSON.stringify(col));
   const lg = await p.evaluate(() => [...document.querySelectorAll('.fpsum [data-fpk]')].map(b => b.dataset.fpk + ':' + b.innerText.replace(/\s+/g, ' ')).join(' | '));
   rec('④ 요약 칸에 "오늘 입실 완료"(cin) · "입실 대기"(rdy) 글자', /cin:[^|]*오늘 입실 완료/.test(lg) && /rdy:[^|]*입실 대기/.test(lg), lg);
   rec('화면 오류 없음', errs.length === 0, errs.slice(0, 3).join(' | ') || '0');

@@ -16,7 +16,7 @@ async function attach(page, auth) {
   await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 }
 const at = page => page.evaluate(() => JSON.parse(sessionStorage.getItem('ops.view') || '{}').t || '');
-const tap = async (page, t) => { await page.evaluate(t => { const q = t => document.querySelector(`[data-tab="${t}"]`); (q(t) || q('board')).click(); }, t); await page.waitForTimeout(400); };
+const tap = async (page, t) => { await page.evaluate(t => { const q = t => document.querySelector(`[data-tab="${t}"]`); if (t === 'board') window.__qaBoard(); else (q(t) || q('board') || q('svc')).click(); }, t); await page.waitForTimeout(400); };
 const again = async (page, auth) => { await page.reload(); await page.waitForTimeout(700); await attach(page, auth); };
 // 보이는 칸 가운데 테두리가 3:1 아래인 것
 const weak = page => page.evaluate(() => { const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), px = c => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); return [...cv.getImageData(0, 0, 1, 1).data]; }, L = p => p.slice(0, 3).map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);

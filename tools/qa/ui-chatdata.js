@@ -9,6 +9,7 @@ const ROOT = process.env.S && fs.existsSync(path.join(process.env.S, 'site/js'))
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 globalThis.OPS = {};
 require(path.join(ROOT, 'js/chatparse.js'));
+{ const m = require('fs').readFileSync(path.join(ROOT, 'js/core.js'), 'utf8'), i = m.indexOf('const CARD_RE'), j = m.indexOf('const clean ='); if (i < 0 || j < i) throw new Error('core.js 가림 코드를 못 찾음'); new Function('OPS', m.slice(i, j))(globalThis.OPS); }   // 실제 비번 · 카드 가림(OPS.mask) 그대로
 require(path.join(ROOT, 'web/chat-data.js'));
 const OPS = globalThis.OPS, D = OPS.ChatData;
 const calls = [], rows = new Map(); let nid = 100, denyDeliv = false, noTable = false;
@@ -47,6 +48,10 @@ OPS.SB = { from: q, async rpc(fn, a) { calls.push([fn, JSON.parse(JSON.stringify
     rec('① 사람 안전 종류(sos) 실음 — 호수 없는 글 · 한 건 · 여러 건, 시설 긴급은 없음(0103)', z[0] && z[0].sos === 'person' && z[1].sos === 'fire' && !(z[2] || {}).sos && z[3] && z[3].sos === 'person' && z[3].kind === 'multi', JSON.stringify(z)); }
   r = await D.send('1405 세면대 물 안 내려가요 긴급'); const ct = last('createTask');
   rec('② 하자 → 시설 업무(onceId · 긴급 · 동) → 연결', ct && ct[1].toDept === 'FM' && ct[1].onceId === 'chat-' + r.id && ct[1].priority === '긴급' && ct[1].building === 'annex' && r.made.col === 'tasks', JSON.stringify(ct && ct[1]));
+  { const L = '1405 세면대 아래 배관에서 물이 조금씩 새서 바닥이 젖어 있습니다. 손님이 저녁 7시 이후에 방문해 달라고 하셨습니다 긴급'; await D.send(L); const t1 = last('createTask')[1].title;
+    await D.send(L + ' ' + '가'.repeat(120)); const t2 = last('createTask')[1].title;
+    const T = ['1405 물이 새요 비번: 123456 ' + '나'.repeat(150), '가'.repeat(111) + ' 비번 123456'].map(D.workTitle);
+    rec('② 시설 업무 글 = 120자까지(뒤에 붙은 방문 시각도 감) · 넘치면 … · 비번은 자르기 전에 가림(570)', t1 === L && t2.length === 120 && t2.endsWith('…') && T.every(t => t.length <= 120 && !/1234?/.test(t)), JSON.stringify([t1.length, t2.length, T[1].slice(-12)])); }
   r = await D.send('1207 충전기 두고 감'); const al = last('addLost');
   rec('② 분실물 → 분실물 기록 → 연결', al && al[1].roomId === 'main-1207' && r.made.col === 'lostFound', JSON.stringify(al && al[1]));
   // ③

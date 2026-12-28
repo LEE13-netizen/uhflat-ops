@@ -1657,9 +1657,6 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .fsrow.fix,.fsrow.wait{background:var(--soft);border-style:dashed}
 .fsrow.other{background:var(--soft);border-style:dashed;opacity:.92}   /* 2026-12-09 결정 146: 남의 방 = 보기만 + [이 방 내가 할게요] */
 .fsunk{font-size:13px;font-weight:700;color:var(--muted);border:1px dashed currentColor;border-radius:6px;padding:1px 6px}
-.asgap{margin:6px 0 12px;padding:8px 12px;border-radius:10px;background:var(--soft);color:var(--ink);font-size:14px}
-.asgap b{color:var(--warn)}
-.asgmatchs{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}.asgmatch{display:inline-flex;align-items:center;gap:6px;font-weight:600}.asgmatch select{min-height:36px;max-width:200px}   /* 2026-12-11 청소표 이름 → 계정 [맞추기] */
 .fsi{min-width:0;display:grid;gap:4px}
 .fsl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
 .fsn{font-size:28px;line-height:1.05;font-weight:700;letter-spacing:-.5px;white-space:nowrap}
@@ -1720,6 +1717,12 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .fsrow.hot{background:#FBE3E4;border-color:#C0262D;border-left-color:#C0262D;color:#000}
 .fsrow.hot .fst.pri,.fsrow.hot .fsst{color:#8C1210}
 .fsrow.hot .fsfm,.fsrow.hot .fsmeta{color:#333}
+/* 2026-12-28 질문 570: 두 줄을 넘는 업무 글 = 단추 아래 카드 전체 폭으로 끝까지(js/app.js fmLong이 .long을 붙임) */
+.fsrow.fm.long .fsi{display:contents}
+.fsrow.fm.long .fsl{grid-column:1;grid-row:1}
+.fsrow.fm.long .fsa{grid-column:2;grid-row:1}
+.fsrow.fm.long :is(.fsst,.fsx,.fsmeta){grid-column:1/-1}
+.fsrow.fm.long .fsx span{display:block;overflow:visible}
 .fsn.none{font-size:18px;letter-spacing:0}
 .fspr{padding:2px 8px;border-radius:999px;background:#C0262D;color:#fff;font-size:13px;font-weight:700}
 .fsst.back{color:var(--hot)}
@@ -1775,7 +1778,7 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .asgg.big{font-weight:700}.asgg small{font-size:13px;font-weight:500;color:var(--muted)}.asgg small.asgw{color:var(--warn);font-weight:700}
 .asgg-go{margin-left:auto;font-size:13px;font-weight:700;white-space:nowrap}
 .asgsub>.asgg{background:none;border-style:dashed}
-.asgtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin:8px 0 0}
+.asgtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--asgw,84px)),1fr));gap:8px;margin:8px 0 0}
 .asgtile{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;min-height:64px;min-width:0;padding:4px 8px;border:1.5px solid var(--line);border-radius:var(--r-ctl);background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer;overflow:hidden}
 .asgtile b{font-size:18px;line-height:1.2}.asgtile small{font-size:13px;line-height:1.2;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .asgtile span{font-size:13px;font-weight:700;line-height:1.3;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
@@ -1791,7 +1794,7 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .btn.asgnx{border-color:var(--warn);background:var(--warn-bg);color:var(--warn);font-weight:700}
 .asgb-ok{color:var(--ok);font-weight:700;font-size:15px}.asgb-ok::before{content:"✔ "}
 @media (prefers-reduced-motion:reduce){.asge:active,.asgtile:active,.asgg:active,.asgpp:active{transform:none}.asgb-p.nudge,.asgtile.blink{animation:none;outline:3px solid var(--warn)}}
-@media(max-width:600px){.asgtiles{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}.asgb-foot{margin-inline:-8px;padding:8px}.asgb-foot .btn{padding:0 12px}.asgw-l{display:none}}
+@media(max-width:600px){.asgtiles{grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--asgw,76px)),1fr))}.asgb-foot{margin-inline:-8px;padding:8px}.asgb-foot .btn{padding:0 12px}.asgw-l{display:none}}
 @media(min-width:601px){.asgb-p{flex-wrap:wrap;overflow-x:visible}}   /* PC는 사람 줄을 여러 줄로. 붙는 자리(--asg-top)는 머리 줄 높이 — app.js asgTopFix */
 
 /* ---------- 2026-12-07 배정 변경 표시: 부서장 배정 화면 "변경" · 룸메이드 "새로 배정됨"(청소표의 주황색 표시를 대신) ---------- */
@@ -1935,7 +1938,9 @@ body.ctltv .notebar{display:none!important}
 .forow .w{font-size:13px;color:var(--muted)}
 .fofold>.sub{margin:0;padding:0 12px 8px}
 .fofold>.folist{margin:0;padding:0 12px 12px}
-.fohint{margin:6px 0 0}
+.fohint{margin:10px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px}
+.fowait{font-size:13px;color:var(--muted)}.folnk{margin-left:0;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;min-height:32px}
+@media(max-width:760px){.folnk{min-height:44px}}
 .hvsent{margin:6px 0 0}
 
 /* 2026-12-07 린넨 투입 자동 기록: 청소 줄의 린넨 한 줄 · 수량 고치기 창 · 재고 화면의 기준표 카드 */
@@ -2149,8 +2154,7 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .ipc{margin-left:6px;font-size:15px;font-weight:700;color:var(--muted)}
 .ipzs{display:flex;flex-direction:column;gap:6px;margin:8px 0 12px}
 .ipz{border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.ipz.open{border-color:var(--ink)}
-.ipzh{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 12px;border:0;background:var(--soft);color:var(--ink);font:inherit;font-size:16px;cursor:pointer;text-align:left}
+.ipzh{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:36px;margin:0;padding:0 12px;background:var(--soft);color:var(--ink);font:inherit;font-size:15px}
 .ipz.fin .ipzh{color:var(--muted)}
 .ipz.fin .ipzh span{color:var(--ok);font-weight:700}
 .ipzb{display:flex;flex-direction:column}
@@ -2182,7 +2186,9 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .lostbar .lbr>span{flex:1;min-width:180px;overflow-wrap:anywhere}
 .srow .lpl{margin-top:6px}
 .srow .lpl select{min-height:40px;max-width:100%}
-.ipnx{align-self:flex-end;min-height:44px;margin:8px 10px}
+.ipmust{display:inline-block;margin:0 6px 2px 0;padding:1px 7px;border:1.5px solid var(--ink);border-radius:6px;font-size:13px;font-weight:700;line-height:1.4;vertical-align:1px}
+#dlg .ipall .btn.main.ipallb[aria-disabled=true],#dlg .ipall .btn.main.ipallb[aria-disabled=true]:hover{background:var(--soft);color:var(--muted);border:1px dashed var(--muted);box-shadow:none;filter:none}
+.ipall{margin:14px 0 4px}.ipall .ipallb{width:100%;min-height:56px;font-size:18px}.ipall .sub{margin:6px 0 0;text-align:center}   /* 2026-12-28 결정 577: 목록 맨 아래 [전체 · 나머지 이상 없음] */
 .ipwhy{min-height:1.4em}
 .fsip .lnl{font-weight:700}
 .iprs{margin:6px 0 10px;padding-left:20px;font-size:15px;line-height:1.6}
@@ -2786,3 +2792,30 @@ dialog#wkDlg::backdrop{background:var(--scrim,rgb(0 0 0/.5))}
 /* 로그인 없는 시험 페이지(이름 칸 · 저장 표시가 머리줄에 있음)에서도 칩 때문에 두 줄이 되지 않게 — 실제 로그인 화면(webhead)은 이 칸들이 없다 */
 @media(min-width:1100px){body:not(.webhead) .top .me{gap:4px}body:not(.webhead) .top .me input{width:4.5em}body:not(.webhead) .top #where{font-size:0}}
 @media(min-width:601px) and (max-width:1279px){.rsv[data-k=stop] .rsx{display:none}}
+
+/* [web] 2026-12-28 질문 570(칸 출력 점검): [글자 크게]는 body를 1.15배로 키우는데 100vw · dvh는 그 배율을 모른다 → 휴대폰에서 모든 창이 화면보다 넓고 높아 닫기 ×가 화면 밖으로 나갔다.
+   창 · 알림 풍선의 최대 크기를 1.15로 나눈다. 넓은 화면(PC)의 창은 자기 폭이 더 작아 그대로 */
+:root[data-size=lg] dialog{max-width:calc(100vw / 1.15)!important;max-height:calc(92dvh / 1.15)!important}
+:root[data-size=lg] :is(.opstoast,.undobar,.cmenu){max-width:calc((100vw - 24px) / 1.15)!important}
+@media(max-width:600px){:root[data-size=lg] .openbar{top:0}}   /* 휴대폰은 머리줄이 붙지 않으므로 미마감 띠는 맨 위(보통 크기와 같게) — 84px 아래에 떠서 뒤 글이 비쳤다 */
+/* 같은 점검: 룸메이드 카드의 단추 칸이 글 길이만큼 넓어져 영어(「Guest inside → Front desk」)와 글자 크게에서 왼쪽 글(청소 종류 · 당일 입실 · 단계)을 덮었다 → 단추 칸을 46%까지만, 긴 단추 글은 두 줄로. 한국어 보통 크기는 그대로 */
+:is(:root[lang=en],:root[data-size=lg]) .fs.fshk .fsrow{grid-template-columns:minmax(0,1fr) minmax(42%,46%)}
+:is(:root[lang=en],:root[data-size=lg]) .fs.fshk .fsi{grid-template-columns:minmax(0,1fr)}:is(:root[lang=en],:root[data-size=lg]) .fs.fshk .fsasg{max-width:100%;box-sizing:border-box;flex-wrap:wrap;row-gap:0}   /* 줄바꿈이 안 되는 단계 이름(「Before check-out」)이 글 칸 전체를 넓혀 단추 밑으로 들어가던 것(Safari 엔진 시험에서 찾음) → 글은 자기 칸 안에서 줄바꿈 */
+@media(max-width:600px){:root[lang=en][data-size=lg] .fs.fshk .fsrow{grid-template-columns:minmax(0,1fr)}}   /* 영어 + 글자 크게: 옆에 둘 자리가 없어 단추를 글 아래로 */
+@media(max-width:600px){:root[lang=en][data-size=lg] .fshk .fsbar button{font-size:12px!important;letter-spacing:-.02em;padding-inline:2px;overflow-wrap:normal}}   /* 「Proble/m」처럼 낱말이 쪼개지지 않게 */
+/* 같은 점검: 단순 화면 머리의 긴 이름(외국인 이름)이 알림 · 언어 단추 밑으로 들어가거나 두세 글자만 보이던 것 → 자리가 모자랄 때만 두 줄(짧은 이름은 그대로 한 줄) */
+.fs .fsh .fsme{white-space:normal;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2}
+/* ---------- 2026-12-28 질문 570 ③ 누르는 자리 · 긴 이름 · 가로 화면(모양은 그대로) ---------- */
+@media(max-width:600px){
+  /* 미마감 띠 칩: 보이는 크기(34px)는 그대로, 누르는 자리만 위아래 5px씩 넓혀 44px. 띠의 안쪽 여백을 줄 안으로 옮김(띠 높이 같음) */
+  .openbar{padding-block:0}.openbar .obr{padding-block:5px}
+  .openbar .ob{position:relative}.openbar .ob::after{content:"";position:absolute;inset:-6px -1px}
+  .openbar.openbar.obopen .obr.obr{row-gap:10px}
+  @supports(overflow-x:clip){.openbar:not(.obopen) .ob.ob:not(.more),.openbar.ob1 .ob.ob:not(.more){overflow-x:clip;overflow-y:visible}}
+  .undobar button,.asgsel,.srow .lpl select{min-height:44px}
+  .openbar .obp .obpg{flex:1 1 auto}   /* 펼친 진행 막대: 똑같이 셋으로 나누지 않고 글 길이만큼 — "입실 준비 19/114"의 숫자가 "19/…"로 잘렸다(폭 360) */
+  .asgd>summary{min-height:44px}
+}
+.asgtile span{-webkit-line-clamp:5}
+.asgg-go{white-space:normal;overflow-wrap:anywhere;text-align:right}
+@media(min-width:601px) and (max-width:1099px){.cckpi.cckpi :is(.kp,.chst){flex:1 1 auto;min-width:max-content}}   /* 휴대폰 가로 · 태블릿: 숫자가 이름 위에 겹치지 않게 — 자리가 모자라면 다음 줄로 */

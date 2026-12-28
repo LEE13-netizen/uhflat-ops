@@ -71,7 +71,7 @@ async function boot(b, auth, opt) {
     await page.addStyleTag({ url: 'http://127.0.0.1:8765/web/chat.css' }); await page.addStyleTag({ url: 'http://127.0.0.1:8765/web/ops-board.css' });
     for (const f of ['js/chatparse.js', 'web/chat-data.js', 'web/chat.js']) await page.addScriptTag({ url: 'http://127.0.0.1:8765/' + f });   // 시험 페이지(local.html)는 앱 파일만 싣는다
   }
-  await page.evaluate(() => window.OPS_CHAT.mount());
+  await page.evaluate(async () => { await window.OPS_CHAT.mount(); OPS.Chat.all(true); });   /* 588: 모든 글을 「자세히」로 — 평소 모양은 ui-chat-quiet */
   await page.waitForTimeout(500);
   return { ctx, page, log };
 }
@@ -107,7 +107,7 @@ async function look(page) {
       if (mob) { await page.evaluate(() => { const c = [...document.querySelectorAll('button')].find(x => /^채팅/.test(x.textContent.trim()) && x.offsetParent); if (c) c.click(); }); await page.waitForTimeout(400); }
       let a = await look(page);
       if (process.env.CHAT_SHOT) await page.locator('#chatPane').screenshot({ path: `${process.env.CHAT_SHOT}-${mob ? 'm' : 'pc'}.png` });   // 전후 그림(저장소에 넣지 않음)
-      rec(`① ${tag}: 꼬리표 = 한국어 업무 이름(불출 · 하자) · 영어 약어 없음`, a.labs.includes('불출') && a.labs.includes('하자') && !a.labs.some(x => /^[A-Z]{2,}$/.test(x)), JSON.stringify(a.labs));
+      rec(`① ${tag}: 사람 글 위 꼬리표 없음(588) · 영어 약어 없음`, !a.labs.some(x => /불출|하자|^[A-Z]{2,}$/.test(x)), JSON.stringify(a.labs));
       const w = a.who.map(x => x.t);
       rec(`② ${tag}: 보낸 사람 줄 = 아이콘 + 부서 · 이름(동 없음)`, a.who.length >= 3 && a.who.every(x => x.ico) && w.includes('프론트 · 시험프론트') && w.includes('키핑 · 시험메이드') && w.includes('시설 · 시험시설') && !w.some(x => /본관|신관/.test(x)), JSON.stringify(a.who));
       // ③ 결정 363 = 가: 흐름 = 사람 글만 · 자동 글은 「자동 기록」 칸 — 결정 365 = 가: PC도 처음 닫힘, [자동 기록 n] 1번으로 열기
@@ -125,19 +125,19 @@ async function look(page) {
       await page.evaluate(() => { const c = (window.__chs || []).find(x => x.h.INSERT && x.h.UPDATE && x.h['*']); window.__chok = !!c; if (c) c.h.INSERT({ new: window.__rows.find(x => x.id === 40) }); }); await page.waitForTimeout(400);
       const n = await look(page), after = await page.evaluate(() => document.getElementById('chatFeed').scrollHeight);
       rec(`③ ${tag}: 새 자동 글 → [자동 기록 8] · ${mob ? '칸 닫힌 채' : '칸 맨 위 1299'} · 흐름 자동 글 0 · 흐름 높이 그대로`, /자동 기록 8/.test(n.bTxt) && n.feedAuto === 0 && Math.abs(after - before) <= 2 && (mob ? !n.railOpen && !c2.railOpen : n.railOpen && /1299/.test(n.railRows[0])), JSON.stringify({ b: n.bTxt, open: n.railOpen, first: n.railRows[0], h: [before, after], ok: await page.evaluate(() => window.__chok) }));
-      const cb = cr(a.cB.fg, a.cB.bg), cl = Math.min(...a.cL.map(x => cr(x.fg, x.bg)));
+      const cb = cr(a.cB.fg, a.cB.bg), cl = Math.min(21, ...a.cL.map(x => cr(x.fg, x.bg)));
       rec(`④ ${tag}: 대비 4.5 이상([자동 기록] ${cb.toFixed(2)} · 꼬리표 최소 ${cl.toFixed(2)})${mob ? ' · [자동 기록] 44px' : ''} · 넘침 0`, cb >= 4.5 && cl >= 4.5 && (!mob || a.bh >= 44) && a.docW <= a.vw && a.over === 0, JSON.stringify({ bh: a.bh, docW: a.docW, vw: a.vw, over: a.over }));
       // ⑤ 상태 띠 · 업무 카드
       const st = await page.evaluate(() => { const B = [...document.querySelectorAll('#ccKpiChat .chst')].filter(e => e.offsetParent); const J = [...document.querySelectorAll('#chatFeed .chmsg.job')];
         const C = [...document.querySelectorAll('#chatChips .chstc')].filter(e => e.offsetParent);
-        return { chips: C.map(b => b.textContent.replace(/\s+/g, ' ').trim()), tiles: B.map(b => b.textContent.replace(/\s+/g, ' ').trim()), h: Math.min(...B.map(b => b.getBoundingClientRect().height)), jobs: J.map(e => (e.querySelector('.chrm') || {}).textContent || ''), band: J.length ? getComputedStyle(J[0], '::before').width : '' }; });
+        return { chips: C.map(b => b.textContent.replace(/\s+/g, ' ').trim()), tiles: B.map(b => b.textContent.replace(/\s+/g, ' ').trim()), h: Math.min(...B.map(b => b.getBoundingClientRect().height)), jobs: J.map(e => (e.querySelector('.chroom') || {}).textContent || ''), band: J.length ? getComputedStyle(J[0], '::before').width : '' }; });
       rec(`⑤ ${tag}: 위 칸 = 「20분 넘은 업무」 하나 · 거르기 칩에 진행 중 1(결정 473) · 업무 카드 2(1713 · 1405, 왼쪽 색 띠)${mob ? ' · 칸 44px 이상' : ''}`, st.tiles.length === 1 && /^20분 넘은 업무/.test(st.tiles[0]) && st.chips.includes('진행 중 1') && !st.chips.some(x => / 0$/.test(x)) && st.jobs.join(',') === '1713,1405' && st.band === '4px' && (!mob || st.h >= 44), JSON.stringify(st));
       await page.locator('#chatChips [data-chstf="doing"]').click(); await page.waitForTimeout(200);
       const f1 = await page.evaluate(() => ({ n: document.querySelectorAll('#chatFeed .chmsg').length, on: document.querySelector('#chatChips [data-chstf="doing"]').getAttribute('aria-pressed') }));
       await page.locator('#chatChips [data-chstf="doing"]').click(); await page.waitForTimeout(200);
       const f2 = await page.evaluate(() => document.querySelectorAll('#chatFeed .chmsg').length);
       rec(`⑤ ${tag}: [진행 중] 1번 = 그 업무 1건만 · 다시 누르면 전체(사람 글 3)`, f1.n === 1 && f1.on === 'true' && f2 === 3, JSON.stringify({ f1, f2 }));
-      const sc = await page.evaluate(src => { const bgOf = new Function('return ' + src)(); const b = document.querySelector('#ccKpiChat .chst b'), r = document.querySelector('#chatFeed .chrm'); return [b, r].map(e => ({ fg: getComputedStyle(e).color, bg: bgOf(e) })); }, bgOf.toString());
+      const sc = await page.evaluate(src => { const bgOf = new Function('return ' + src)(); const b = document.querySelector('#ccKpiChat .chst b'), r = document.querySelector('#chatFeed .chroom'); return [b, r].map(e => ({ fg: getComputedStyle(e).color, bg: bgOf(e) })); }, bgOf.toString());
       const scr = Math.min(...sc.map(x => cr(x.fg, x.bg)));
       rec(`⑤ ${tag}: 상태 띠 숫자 · 호수 대비 4.5 이상(${scr.toFixed(2)})`, scr >= 4.5, JSON.stringify(sc));
       // ⑥ 불출을 [일부만] · [못 함]으로 끝내면 결과 줄에 그대로 + 적은 말(2026-12-24, 전에는 일부만 = 「✓ 완료」). 다 드린 것은 지금처럼 「✓ 완료」

@@ -21,7 +21,7 @@ declare out text := ''; f int := 0; n int := 0; r record; u uuid; ids jsonb := '
   d text := to_char((now() at time zone 'Asia/Seoul')::date, 'YYYY-MM-DD'); before int;
 begin
   delete from public.ops_docs where col = 'duty';   -- 시험 DB에 남은 근무 기록이 섞이지 않게(끝에서 되돌림)
-  for r in select * from (values ('fo', 'FO', 'staff', '', true, 'x'), ('fo2', 'FO', 'staff', '', true, ''), ('fohead', 'FO', 'dept_admin', '', true, 'x'), ('own', 'FO', 'super_admin', '', true, 'x'),
+  for r in select * from (values ('fo', 'FO', 'staff', '', true, 'x'), ('fo2', 'FO', 'staff', '', true, ''), ('fohead', 'FO', 'dept_admin', '', true, 'x'), 
       ('hkm', 'HK', 'staff', 'main', true, 'main'), ('hka', 'HK', 'staff', 'annex', true, 'annex'), ('hk0', 'HK', 'staff', '', true, ''), ('hkoff', 'HK', 'staff', 'main', true, 'x'), ('hkgone', 'HK', 'staff', 'main', false, 'main'),
       ('headm', 'HK', 'dept_admin', 'main', true, 'x'), ('heada', 'HK', 'dept_admin', 'annex', true, 'x'), ('head0', 'HK', 'dept_admin', '', true, 'x'), ('fm', 'FM', 'staff', '', true, ''), ('fmhead', 'FM', 'dept_admin', '', true, 'x')) v(k, dp, g, hb, act, duty) loop
     u := gen_random_uuid(); insert into auth.users (id) values (u);
@@ -104,10 +104,10 @@ begin
   if k = 0 and (select data ? 'fail' from public.ops_docs where id = 't112d7') then out := out || E'\n[PASS] 공용 계정이 맡긴 일 · 서버 저장: 0건'; else f := f + 1; out := out || E'\n[FAIL] 공용 ' || k; end if;
 
   -- 되돌리기: 지운 업무 되살리기
-  n := n + 1; delete from private.chat_out; perform pg_temp.who((ids ->> 'own')::uuid);
-  perform pg_temp.task('t112u', 'FO', 'FM'); delete from public.ops_docs where id = 't112u'; perform pg_temp.who(null);
+  n := n + 1; delete from private.chat_out; perform pg_temp.who((ids ->> 'fohead')::uuid);
+  perform pg_temp.task('t112u', 'FO', 'FM'); perform pg_temp.who(null); delete from public.ops_docs where id = 't112u';
   select id into aid from private.biz_audit where doc_id = 't112u' and op = 'delete' order by id desc limit 1; delete from private.chat_out;
-  perform pg_temp.who((ids ->> 'own')::uuid); s := pg_temp.try(format('select public.audit_undo(%s, true)', aid)); perform pg_temp.who(null); select count(*) into k from private.chat_out;
+  perform pg_temp.who((ids ->> 'fohead')::uuid); s := pg_temp.try(format('select public.audit_undo(%s, true)', aid)); perform pg_temp.who(null); select count(*) into k from private.chat_out;
   if s = 'ok' and k = 0 and exists (select 1 from public.ops_docs where id = 't112u') then out := out || E'\n[PASS] 되돌리기로 되살아난 업무: 0건'; else f := f + 1; out := out || E'\n[FAIL] 되돌리기 ' || s || ' ' || k || ' aid=' || coalesce(aid::text, '-'); end if;
 
   -- 직원이 새 함수를 직접 부르지 못함

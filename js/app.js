@@ -56,6 +56,7 @@
   };
   // [web] 웹 로그인: 허용된 부서만(프로그램 관리자 = 모든 부서)
   const canRole = id => !OPS.Auth || OPS.Auth.allowed.includes(id);
+  OPS.viewRole = () => st.role;   // 지금 보고 있는 부서 화면(OWNER가 바꿔 볼 수 있음) — 계정 권한이 아니라 보이는 화면을 맞출 때만
   OPS.headOf = r => !!(OPS.Auth && OPS.Auth.head && OPS.Auth.dept === r);   // [web] 부서장(자기 부서 업무 전부 처리)
   if (!OPS.DEPTS.some(d => d.id === st.role) || !canRole(st.role)) st.role = OPS.Auth ? OPS.Auth.dept : "FO";
   st.locked = mem.get("locked", "") === "1";

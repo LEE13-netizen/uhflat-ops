@@ -7,7 +7,8 @@
   const OPS = G.OPS = G.OPS || {}, D = document;
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const S = { on: false, off: false, rows: [], sync: null, seg: "", open: null, pax: new Map(), msg: "", undo: null, busy: false, dlg: null, arch: new Map(), at: 0 };
-  const can = () => !!(OPS.SB && OPS.Guest && OPS.Guest.can());
+  const may = () => !!(OPS.SB && OPS.Guest && OPS.Guest.can());   // 받을 수 있는 계정(서버와 같은 기준) — 자료 받기 · 알림을 눌러 열기
+  const can = () => may() && !["HK", "FM"].includes(OPS.viewRole ? OPS.viewRole() : "");   // 화면에 보일지: OWNER가 부서를 키핑 · 시설로 바꿔 보면 실제 그 부서 화면처럼 숨김(2026-12-28 대표 지적)
   const kst = ms => new Date((ms == null ? Date.now() : ms) + 9 * 36e5).toISOString();
   const today = () => kst().slice(0, 10), plus = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
   const at = r => r.date && r.time ? Date.parse(r.date + "T" + r.time + ":00+09:00") : null;
@@ -36,7 +37,7 @@
   const fail = e => { const m = e && e.message; return m && /[가-힣]/.test(m) ? m : "PAPA 예약을 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요."; };
   async function rpc(fn, a) { const { data, error } = await OPS.SB.rpc(fn, a || {}); if (error) { if (error.code === "PGRST202" || error.code === "42883" || /Could not find the function|does not exist/.test(error.message || "")) S.off = true; throw error; } return data; }
   async function load() {
-    if (!can() || S.off) { if (S.on) { S.on = false; S.rows = []; S.pax.clear(); changed(); } return; }
+    if (!may() || S.off) { if (S.on) { S.on = false; S.rows = []; S.pax.clear(); changed(); } return; }
     try { const d = await rpc("papa_list"); S.on = true; S.rows = d.rows || []; S.sync = d.sync; S.at = Date.now(); } catch (e) { if (e && e.code === "42501") { S.on = false; S.rows = []; } }
     changed();
   }
@@ -105,7 +106,7 @@
     else h = `<h3>PAPA 예약</h3>${msgH()}<div class="pp">${row(r, { open: true, date: true })}</div>${r.st === "other" ? `<p>우리 객실 아님${r.why === "notlist" ? " · OPS 객실 목록에 없는 방" : ""}</p>` : r.st === "gone" ? `<p>시트에서 없어진 예약입니다.</p>` : ""}`;
     const s = el.scrollTop; el.innerHTML = h + `<button type="button" class="btn ppclose" data-ppclose="1">닫기</button>`; if (!el.open) el.showModal(); el.scrollTop = s;
   }
-  function openRide(id) { id = +id; if (!id || !can()) return; S.msg = ""; S.undo = null; S.dlg = { id, wait: !find(id) }; if (S.dlg.wait) load().then(() => { if (S.dlg) S.dlg.wait = false; paintDlg(); }); paintDlg(); }
+  function openRide(id) { id = +id; if (!id || !may()) return; S.msg = ""; S.undo = null; S.dlg = { id, wait: !find(id) }; if (S.dlg.wait) load().then(() => { if (S.dlg) S.dlg.wait = false; paintDlg(); }); paintDlg(); }
   function pick(id) { const p = { busy: true }; S.dlg = { id, pick: p }; paintDlg(); rpc("papa_pick_list", { p_id: id }).then(d => { Object.assign(p, d, { busy: false }); paintDlg(); }, e => { p.err = fail(e); p.busy = false; paintDlg(); }); }
 
   // ---- 보관함 「PAPA」 ----
@@ -132,7 +133,7 @@
   D.addEventListener("keydown", e => { const b = (e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("div[data-ppride]"); if (b) { e.preventDefault(); openRide(e.target.dataset.ppride); } });
   function param(u) { const p = new URLSearchParams(u), id = p.get("papa"); if (!id || !/^\d+$/.test(id)) return ""; openRide(id); return id; }
   function mount() {
-    if (S.t || !can()) return; const first = new URLSearchParams(location.search).get("papa");
+    if (S.t || !may()) return; const first = new URLSearchParams(location.search).get("papa");
     load().then(() => { if (!S.on || !first) return; param(location.search); const p = new URLSearchParams(location.search); p.delete("papa"); try { history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : "") + location.hash); } catch (e) {} });
     S.t = setInterval(() => { if (D.hidden) return; if (Date.now() - S.at > 5 * 6e4) load(); else if (S.rows.some(r => { const m = left(r); return m != null && m > -2 && m < 62; })) changed(); }, 6e4);
     D.addEventListener("visibilitychange", () => { if (!D.hidden && Date.now() - S.at > 6e4) load(); });

@@ -3,7 +3,7 @@
 --     크기의 63%는 플랫폼 파일과 맞춰 볼 때만 쓰는 메모 낱말 묶음, 15%는 화면이 쓰지 않는 장부 · 점검이다.
 -- 바꾸는 것
 --   1) 새 표 public.settle_sheet_part(지점 · 달 · 동 · 조각마다 1줄): base = 금액 쪽 전부 · memo = memo · tk · rmap · ledger · checks. 사람은 직접 못 읽고 못 씀(0072와 같음)
---      settle_sheet_month는 지문 · 시각 · 건수만 남고 payload는 '{}'(칸은 둠 — 되돌리기용). 지금 있는 자료는 이 규칙이 옮긴다
+--      지금 있는 자료는 이 규칙이 조각으로 베낀다. 옛 한 덩어리(payload)는 지우지 않고 그대로 두고, 그 묶음이 다음에 바뀔 때만 '{}'로 비운다(옛 값이 새 값처럼 남지 않게 — 그 뒤의 되돌리기는 조각을 다시 붙임)
 --   2) settle_sheet_put: 바뀐 조각만 다시 씀. 받는 값 · 돌려주는 값 · 지문 판단 · 8MB 한도 · 연동 상태 기록은 그대로
 --   3) settle_sheet_read · settle_sheet_srv · settle_sheet_checks: 조각을 붙여 예전과 글자까지 같은 값(옛 화면 · 지금 서버 함수가 그대로 돈다)
 --   4) 새 읽기 settle_sheet_parts(달, 받을 조각, 이미 가진 base 지문): 화면이 필요한 조각만. 볼 사람 = settle_sheet_read와 같은 검사(settle_sheet_ok)
@@ -121,12 +121,11 @@ begin
   return n;
 end $f$;
 
--- 지금 있는 자료 옮기기(한 번 — 옮긴 줄은 payload가 '{}'라 다시 돌려도 건드리지 않음)
+-- 지금 있는 자료 베끼기(원래 묶음과 다르면 전체가 취소됨. 남아 있는 옛 덩어리는 늘 지금 조각과 같은 값이라 다시 돌려도 같다)
 do $m$ declare s record; begin
   lock table public.settle_sheet_month in share row exclusive mode;
   for s in select m.branch_id, m.ym, m.bld, m.payload from public.settle_sheet_month m where m.payload <> '{}'::jsonb loop
     perform private.settle_sheet_part_put(s.branch_id, s.ym, s.bld, s.payload);
     if private.settle_sheet_join(s.branch_id, s.ym, s.bld) is distinct from s.payload then raise exception '정산 조각이 원래 묶음과 다릅니다(% %)', s.ym, s.bld; end if;
-    update public.settle_sheet_month m set payload = '{}' where m.branch_id = s.branch_id and m.ym = s.ym and m.bld = s.bld;
   end loop;
 end $m$;

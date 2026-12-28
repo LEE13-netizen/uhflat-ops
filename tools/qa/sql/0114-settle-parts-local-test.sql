@@ -68,7 +68,7 @@ create table t.before as select ym, bld, payload, fp, changed_at from public.set
 grant select on t.before to authenticated; select t.who((select id from t.u where k = 'FO'));
 select t.ck(count(*) = 4 and bool_and(b.payload::text = r.payload::text and b.fp = r.fp and b.changed_at = r.changed_at), $q$자료가 있는 채로 적용: 읽기 글자 · 지문 · 바뀐 시각 그대로$q$, count(*)::text) from (values ($q$2026-10$q$), ($q$2026-11$q$), ($q$2026-12$q$)) m(ym) cross join lateral public.settle_sheet_read(m.ym) r left join t.before b on b.ym = m.ym and b.bld = r.bld;
 select t.who(null);
-select t.ck(bool_and(payload = '{}'), '옮긴 뒤 옛 칸은 비어 있음') from public.settle_sheet_month;
+select t.ck(count(*) = 4 and bool_and(b.payload::text = m.payload::text), '옛 덩어리는 지우지 않고 그대로') from public.settle_sheet_month m join t.before b using (ym, bld);
 -- 되돌리면 그대로 돌아오는지
 \i supabase/rollback/0114_settle_parts.down.sql
 select t.ck(count(*) = 4 and bool_and(b.payload = m.payload), '되돌리면 한 덩어리가 그대로 돌아옴', count(*)::text) from public.settle_sheet_month m join t.before b using (ym, bld);

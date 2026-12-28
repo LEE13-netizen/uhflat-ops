@@ -42,7 +42,7 @@
       const rows = await S.api.sheetRead(ym, ["memo"]) || [], mine = sync.parts.filter(p => p.ym === ym), of = p => rows.find(r => r && r.bld === p.bld && r.payload && r.payload.memo && r.base_fp && r.base_fp === p.bfp);
       if (rows.length === mine.length && mine.every(of)) { mine.forEach(p => { const r = of(p); p.payload = Object.assign({}, p.payload, r.payload); p.fp = r.fp || p.fp; }); continue; }
       const all = (await S.api.sheetRead(ym, ["base", "memo"]) || []).filter(r => r && r.payload && Array.isArray(r.payload.cells)).map(r => part(ym, r));
-      if (!all.length || all.some(noMemo)) throw new Error("예약표 메모 자료를 받지 못했습니다 — 잠시 뒤 파일을 다시 올려 주세요");
+      if (!all.length || all.some(noMemo)) throw new Error("예약표 메모 자료가 비어 있음");
       sync.parts = sync.parts.filter(p => p.ym !== ym).concat(all).sort((a, b) => (a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : 0)); changed = true;
     }
     sync.synced = Math.max(sync.synced || 0, ...sync.parts.map(p => p.synced || 0)); sync.fps = fpsOf(sync.parts); return changed;
@@ -156,5 +156,7 @@
     return { ym, bld, days, rows: list, misc, dayTotal, total, nights, hid };
   }
 
-  G.SettleSheet = { fetch, memo, mainMonths, need, widen, ago, stamp, missed, stampHtml, HOURS, visible, fresh, amounts, hidOf, ymAdd, kstYm, trim };
+  // 메모를 받지 못하면 대조하지 않는다 — 「맞음」도 「틀림」도 아닌 확인 못 함
+  const NOMEMO = "확인 못 함 — 예약표 메모 자료를 받지 못해 대조하지 않았습니다(맞음 · 틀림 아님). 잠시 뒤 파일을 다시 올려 주세요.";
+  G.SettleSheet = { fetch, memo, NOMEMO, mainMonths, need, widen, ago, stamp, missed, stampHtml, HOURS, visible, fresh, amounts, hidOf, ymAdd, kstYm, trim };
 })(typeof window !== "undefined" ? window : globalThis);

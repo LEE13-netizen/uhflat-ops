@@ -1,0 +1,72 @@
+# 진단 전용 — main에 합치지 않는다(2026-12-28 ops tower main 허락). 이 가지에 올릴 때만 돈다
+name: diag-safari-login
+on:
+  push:
+    branches: [claude/diag-safari-login]
+permissions:
+  contents: read
+jobs:
+  diag:
+    name: diag ${{ matrix.side }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { side: before, sha: 29c3346400b74e26888b9b11405a65deee99ec7b }
+          - { side: after, sha: 003be233b53cedc3469679db659b1d28cb55355c }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 브라우저 캐시(판 고정)
+        # 판 · 브라우저가 이름에 들어 있어 playwright 판을 올리면 새로 받는다(아래 1.63.0과 같이 고침). 캐시가 없거나 못 읽어도 아래 단계가 그대로 내려받는다.
+        uses: actions/cache@v4
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.63.0-ubuntu-24.04-webkit
+      - name: apt 캐시 이름(webkit)
+        # 2026-12-24(Ops 11기, #868 · #869): webkit이 쓰는 우분투 패키지 약 221MB를 매번 새로 받다가 패키지 서버가 느린 날 제한 시간을 3번 넘겨 시험을 못 했다 → 받은 파일을 캐시에 남긴다.
+        #   이름 = 우분투 판 + Playwright 판(아래 1.63.0과 같이 고침) + 주(일주일마다 새로 저장, 그 사이 판이 바뀐 패키지만 apt가 새로 받음).
+        run: echo "APT_WEEK=$(date -u +%G-W%V)" >> "$GITHUB_ENV"
+      - name: apt 캐시 꺼내기(webkit)
+        # 없거나 못 읽어도 아래 단계가 그대로 내려받는다.
+        id: apt
+        uses: actions/cache/restore@v4
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          path: ~/apt-webkit
+          key: apt-webkit-ubuntu-24.04-playwright-1.63.0-${{ env.APT_WEEK }}
+          restore-keys: apt-webkit-ubuntu-24.04-playwright-1.63.0-
+      - name: apt 캐시 넣기(webkit, 지문이 맞는 파일만)
+        run: bash tools/qa/apt-cache.sh in ~/apt-webkit
+      - name: 시험 도구(판 고정, webkit)
+        run: |
+          retry(){ for i in 1 2 3; do "$@" && return 0; echo "::warning title=시험 도구::실패 또는 시간 넘김($i/3): $* — $((i*20))초 뒤 다시"; [ $i -lt 3 ] && sleep $((i*20)); done; echo "::error title=시험 도구::3번 모두 실패: $*"; return 1; }
+          retry timeout -k 15 180 pip install openpyxl==3.1.5
+          retry timeout -k 15 180 npm i -g playwright@1.63.0
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+          retry sudo env "PATH=$PATH" timeout -k 15 600 sh -c 'dpkg --configure -a && playwright install-deps webkit'
+          retry timeout -k 15 300 playwright install webkit
+      - name: 정식 시험 2번 + 진단
+        env:
+          QA_BROWSER: webkit
+          SIDE: ${{ matrix.side }}
+          SHA: ${{ matrix.sha }}
+        run: |
+          git worktree add -q --detach ../side "$SHA"; D=$PWD/tools/qa/diag; cd ../side
+          show(){ L=$(ls -td /tmp/tmp.*/"$1".log | head -1); echo "=== $SIDE $2"; cat "$L"; }
+          for i in 1 2; do bash tools/qa/run-all.sh ui-auth-tab > run.log 2>&1 || true; show ui-auth-tab "ui-auth-tab #$i"; done
+          if [ "$SIDE" = after ]; then for i in 1 2 3; do bash tools/qa/run-all.sh ui-first-lib > run.log 2>&1 || true; show ui-first-lib "ui-first-lib #$i"; done
+            cp "$D/safari-first.js" tools/qa/ui-first-lib.js; sed -i '1s/qa:skip/qa:diag/' tools/qa/ui-first-lib.js; bash tools/qa/run-all.sh ui-first-lib > run.log 2>&1 || true; show ui-first-lib "first 진단"; fi
+          cp "$D/safari-login.js" tools/qa/ui-auth-tab.js; bash tools/qa/run-all.sh ui-auth-tab > run.log 2>&1 || true; show ui-auth-tab "login 진단"

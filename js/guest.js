@@ -290,7 +290,7 @@
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
   const TTL = 60e3, SHAPE = /^[0-9*#-]{1,16}$/;
-  const S = { off: false, can: null, canFor: "", canBusy: false, map: null, at: 0, busy: false, err: "" };
+  const S = { off: false, can: null, canFor: "", canBusy: false, map: null, at: 0, okAt: 0, canAt: 0, busy: false, err: "" };
   const sb = () => (OPS.SB && typeof OPS.SB.rpc === "function" ? OPS.SB : null);
   const fake = () => (!sb() && G.__doorFake) || null;   // 로그인 없는 시험판(가짜 자료)만 — tools/qa/ui-door-pw.js
   const changed = () => { try { if (typeof D.onChange === "function") D.onChange(); } catch (e) {} };
@@ -315,10 +315,12 @@
     can() {
       const u = who();
       if (!u || S.off || (!sb() && !fake())) return null;
-      if (S.canFor !== u && !S.canBusy) {
-        S.canBusy = true; S.can = null; S.map = null; S.at = 0;
+      if (S.canFor !== u && !S.canBusy && Date.now() - S.canAt > 9e3) {
+        S.canBusy = true; S.canAt = Date.now(); S.can = null; S.map = null; S.at = 0; S.err = "";
         rpc("door_pw_can").then(d => { S.can = d && d.view ? { view: true, edit: !!d.edit, b: d.b || null } : null; S.canFor = u; S.canBusy = false; changed(); },
-          () => { S.canFor = u; S.canBusy = false; changed(); });
+          
+          // 587: 연결이 끊겨 못 물은 것은 "못 봄"으로 굳히지 않고 10초 뒤 다시 묻는다(전에는 새로고침할 때까지 칸 · 줄이 사라짐). 함수가 없는 서버(off)는 다시 묻지 않음
+          e => { S.canBusy = false; if (e && e.off) { S.canFor = u; changed(); } else setTimeout(changed, 10e3); });
       }
       return S.canFor === u ? S.can : null;
     },
@@ -327,18 +329,20 @@
       const c = D.can(); if (!c) return null;
       if (!S.busy && Date.now() - S.at > TTL) {
         S.busy = true;
-        rpc("door_pw_list").then(d => { const m = {}; (Array.isArray(d) ? d : []).forEach(r => { if (r && r.room) m[r.room] = { pw: r.pw, at: r.at, by: r.by }; }); S.map = m; S.err = ""; S.at = Date.now(); S.busy = false; changed(); },
-          e => { S.err = e.off ? "" : (e.message || ""); S.at = Date.now(); S.busy = false; changed(); });
+        rpc("door_pw_list").then(d => { const m = {}; (Array.isArray(d) ? d : []).forEach(r => { if (r && r.room) m[r.room] = { pw: r.pw, at: r.at, by: r.by }; }); const same = S.map && !S.err && JSON.stringify(S.map) === JSON.stringify(m); S.map = m; S.err = ""; S.at = S.okAt = Date.now(); S.busy = false; if (!same) changed(); },
+          e => { S.err = e.off ? "" : (e.message || "도어락 비번을 읽지 못했습니다."); if (e.code === "42501") S.map = null; S.at = Date.now(); S.busy = false; changed(); });
       }
       return S.map;
     },
     err() { return S.err; },
+    okAt() { return S.okAt; },   // 마지막으로 읽은 시각(587 — 새로 못 읽었을 때 "○시 ○분에 읽은 번호")
+    retry() { S.at = 0; D.map(); changed(); },
     get(room) { const m = D.map(); return m && m[room] ? m[room].pw : ""; },
     // 한 방 저장(빈 값 = 지움) → { kind: new | changed | same | cleared | none }
     async set(room, pw) { const r = await rpc("door_pw_set", { p_room: room, p_pw: pwNorm(pw) }); S.at = 0; changed(); return r || {}; },
     // 붙여 넣기 저장 [{ room, pw }] → { new, changed, same }
     async bulk(rows) { const r = await rpc("door_pw_bulk", { p_rows: rows }); S.at = 0; changed(); return r || {}; },
-    clear() { S.map = null; S.at = 0; S.can = null; S.canFor = ""; },
+    clear() { S.map = null; S.at = 0; S.can = null; S.canFor = ""; S.canAt = 0; S.err = ""; },
     // 붙여 넣은 글 읽기(서버에 보내기 전 미리보기). text = 청소표에서 복사한 "호수 [탭] 비번" 줄들(사이 칸이 더 있어도 첫 칸 = 호수, 마지막 칸 = 비번)
     //   b = 동(main | annex), rooms = 객실 표 { id: {b, no} }, cur = 지금 비번 { id: pw } → { rows: [{ id, no, pw, kind }], bad: [{ line, why }], n: {new, changed, same, bad} }
     parse(text, b, rooms, cur) {

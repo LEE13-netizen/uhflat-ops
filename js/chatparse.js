@@ -211,6 +211,9 @@
   const CLGOING = /(?:청소|정비)(?:를|는|은|도)? ?(?:(?:지금|이제|곧|바로|먼저) ?)*(?:하러 ?(?:가|갑|왔)|들어(?:갑|갈게|가요|가겠|왔)|시작(?:합|했|할게|하겠|함(?![가-힣]))|(?:진행 ?)?중(?:입|이에|이라|이에요|임|이요)|하고 ?있|할게|하겠)/;   // "청소 들어갑니다" = 직원이 알리는 말
   const DELAY = /(?:청소|정비)[^,.\n]{0,12}(?:연기(?!가| ?나)|미뤄|미루|늦춰|늦추|나중에)|(?:늦게|나중에)[^,.\n]{0,6}(?:청소|정비)/;   // "청소 연기해 달래요" = 언제인지 모름 → 확인 필요
   const CLDONEONLY = /(?:청소|정비)(?:는|은|도|를)? ?(?:(?:다|이미|방금) ?)*(?:끝냈|끝났|했)(?:어요|습니다|음|슴다|네요)[\s.!~]*$/;   // "청소 다 했어요" = 알리는 말(요청 아님)
+  // 청소가 늦음 · 오래 걸림 · 밀림 · 아직 안 끝남 · 하고 있음 = 직원이 상태를 알리는 말(2026-12-28 대표가 본 "1111호 청소 오래걸려요" — 청소 요청으로 잘못 읽던 것). "늦어도 3시까지"는 부탁
+  const CLSLOW = new RegExp("(?:청소|정비)(?:가|는|은|이|도|를)? ?(?:시간(?:이|은|도)? ?)?(?:(?:지금|아직도?|좀|조금|많이|너무|계속|자꾸|생각보다|더|다) ?)*(?:오래 ?걸|(?:시간 ?)?걸(?:려|리|릴)|늦(?:어(?!도)|네|습|을|었|음)|밀(?:려|렸|리|림|린)|지연|안 ?(?:끝|마)|덜 ?(?:끝|됐|되)|(?:하|진행하)고 ?있|하는 ?중|진행 ?중)|(?:아직|지금)도? ?(?:청소|정비) ?(?:하고 ?있|하는 ?중|중)"
+    + "|(?:clean(?:ing)?|housekeeping|make ?up)(?: ?(?:is|are|will be|still|a bit|a little|running|taking|going|too|so|very))* ?(?:late|long(?:er)?|delayed|behind|slow|in progress|not (?:yet )?(?:done|finished))(?![a-z])|(?:still|now) cleaning", "i");
   const NOTDONECL = /(?:청소|정비)(?:를|은|는|도|가)? ?(?:(?:아직|오늘은?) ?)*못 ?(?:했|하였|함|해 ?드|들어)/;   // "방해금지라 청소 못 했어요" = 알리는 말(재검수 N9)
   const ROOM_ONLY = /^\s*(?:본관|신관|본|신|main|new|annex)?\s*-?\s*[0-9]{3,4}\s*호?\s*(?:입니다|이에요|예요|요)?[\s.!~]*$/i;
   const TASK_IDS = ["trash", "swap", "collect"];   // 수량이 아니라 할 일(OPS.Desk.TASKS)
@@ -605,12 +608,13 @@
     // 청소 요청(결정 326): 호수 + 청소 낱말이 있으면 불출보다 먼저(“재실정비 + 쓰레기 수거” · “수건만”이 불출로 가지 않게). 하자 낱말이 있으면 하자
     //   "청소 안 하셔도 돼요 · 정비 거부" = 청소 안 함. 거절 말을 지운 나머지(tc)에 "수건만"이 있으면 수건만, 청소 말이 또 있거나 시각이 있으면 말라는 뜻인지 모름 → 확인 필요
     if (room && !isDefect && !isLost && near.length && allAsk(t) && /(?:쓸 ?수 ?있|빌릴 ?수 ?있|있|되|가능하)냐고 ?(?:물어|여쭤|문의|하)/.test(t)) return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how, need: "check" });   // "다리미 쓸 수 있냐고 여쭤보세요" = 말없이 지나가지 않게
-    if (room && !isDefect && !isLost && !notCleaned && !doneD && (allAsk(t) || (CLGOING.test(t) && !items.length && !any(t, DICT.request)) || (CLDONEONLY.test(t) && !items.length && !NOTCLEANED.test(t) && !any(t, DICT.request)) || (NOTDONECL.test(t) && !REQW.test(t) && !any(t, DICT.request))) && (items.length || any(t, C.stay) || any(t, C.full))) return Object.assign(out, { kind: "chat", room, rid });
+    if (room && !isDefect && !isLost && !notCleaned && !doneD && (allAsk(t) || (CLGOING.test(t) && !items.length && !any(t, DICT.request)) || (CLSLOW.test(t) && !items.length && !REQW.test(t) && !any(t, DICT.request)) || (CLDONEONLY.test(t) && !items.length && !NOTCLEANED.test(t) && !any(t, DICT.request)) || (NOTDONECL.test(t) && !REQW.test(t) && !any(t, DICT.request))) && (items.length || any(t, C.stay) || any(t, C.full))) return Object.assign(out, { kind: "chat", room, rid });
     if (room && !isDefect && !isLost && CLDONE.test(t) && !NOTCLEANED.test(t) && !WANT.test(t) && !items0.some(x => x.tok) && t.split(CLAUSE).filter(x => x && x.trim()).every(x => CLDONE.test(x) || LDONE.test(x) || REPORT.test(x) || /뺐|버렸|비웠/.test(x) || !/[가-힣]{2}/.test(x.replace(/본관|신관/g, "")))) return Object.assign(out, { kind: "chat", room, rid });   // "청소 마무리했고 쓰레기도 뺐습니다"
     const tc = C.none.reduce((x, p) => x.replace(new RegExp(p, "gi"), m => " ".repeat(m.length)), t), no = tc !== t, only = any(tc, C.towelOnly) ? "towel" : no ? "none" : "";
     // "수건만 2장"처럼 장수를 쓰고 청소 말이 없으면 청소표가 아니라 불출(2026-12-23) — 청소표에는 장수를 남길 곳이 없음. "청소 말고 수건만 2장"은 그대로 청소(수건만)
     const towelQty = only === "towel" && !no && !any(t, C.stay) && !any(t, C.full) && !any(t, C.towel) && !/교체|교환|바꿔|갈아/.test(t) && items0.some(x => (x.id === "big" || x.id === "small") && x.tok && x.tok.n && x.tok.unit);
-    if (room && !isDefect && !isLost && !towelQty && (only || any(t.replace(CONDCL, " "), C.full) || any(t.replace(CONDCL, " "), C.stay) || new RegExp(BEDREQ, "i").test(t.replace(new RegExp("(?:" + BEDREQ + ")" + NOKIND, "gi"), " ")))) {
+    const slowOnly = items.length > 0 && !only && CLSLOW.test(t) && (x => !any(x, C.stay) && !any(x, C.full))(t.replace(CLSLOW, " "));   // "청소 늦어지니 생수 먼저 주세요" = 불출만
+    if (room && !isDefect && !isLost && !towelQty && !slowOnly && (only || any(t.replace(CONDCL, " "), C.full) || any(t.replace(CONDCL, " "), C.stay) || new RegExp(BEDREQ, "i").test(t.replace(new RegExp("(?:" + BEDREQ + ")" + NOKIND, "gi"), " ")))) {
       const kinds = [];
       // 안 하겠다는 종류는 뺌("침구 교체 안 하고 수건만" = 수건만) — "침구 안 갈아 줬어요"(불만)는 그대로
       const ask = L => any(L.reduce((x, p) => x.replace(new RegExp("(?:" + p + ")" + NOKIND, "gi"), m => " ".repeat(m.length)), t), L);
@@ -717,7 +721,7 @@
       else { const d = read(m.join(", ").replace(/(?:지금|바로|빨리|먼저|우선|오늘) ?(?=[^,]*[0-9])/g, "")); if (d.kind === "deliv") add("deliv", m.join(", "), d, p.kind === "clean"); }
     }
     if (p.kind !== "lost" && LOSTW.test(t)) pick("lost", x => LOSTW.test(x) && LOSTSURE.test(x) && !isDefectText(lower(x)) && read(x).kind === "lost", "분실물");
-    if ((p.kind === "defect" || p.kind === "lost") && CLEANW.test(t.replace(CONDCL, " "))) pick("clean", x => { const l = lower(x).replace(CONDCL, " "); return CLEANW.test(l) && !isDefectText(l) && !LOSTW.test(l); }, "청소");
+    if ((p.kind === "defect" || p.kind === "lost") && CLEANW.test((REQW.test(t) ? t : t.replace(CLSLOW, " ")).replace(CONDCL, " "))) pick("clean", x => { const l0 = lower(x).replace(CONDCL, " "), l = REQW.test(l0.replace(CLSLOW, " ")) ? l0 : l0.replace(CLSLOW, " "); return CLEANW.test(l) && !isDefectText(l) && !LOSTW.test(l); }, "청소");
     if (used.size && !p.amb) p = Object.assign({}, p, { frag: L.filter(x => !used.has(x)).join(", ") || body });
     return [p].concat(out);
   }
@@ -758,6 +762,7 @@
       { const ph = (ctx.extra || []).filter(e => e && e.phrase && l0.includes(lower(e.phrase))); if (ph.length && L.length && !lower(ph.reduce((y, e) => y.split(lower(e.phrase)).join(" "), l0)).split(/[^가-힣]+/).some(lnoun)) return; }   // 사람이 더한 사전 낱말은 이미 읽힘
       if (/필요 ?(?:가 ?|는 ?|도 ?)?없(?!이)|필요 ?(?:하지|치) ?않|안 ?필요|괜찮(?:대|다|아요|습)|안 ?(?:주셔도|줘도|하셔도|해도)|됐(?:대|다고)/.test(l0) && !/(?:말고|대신|지만|는데) /.test(l0)) return;   // 모르는 물건을 거절한 말("샴푸는 필요없대요")
       { const m = /([가-힣]{2,}?)(?:이|가|도|은|는)? ?있(?:나요|을까요|냐고)/.exec(l); if (m && lnoun(m[1]) && !new RegExp(ITEMW, "i").test(l) && !/재고|문제|이상|사람|손님|시간|연락|위치|계획|예약|빈방|자리|어디|언제|누가|누구|무슨|하고|가고|수$/.test(m[1] + (/어디|언제|누가/.exec(l) || [""])[0])) { out.push(x); return; } }   // "가습기 있나요" = 모르는 물건을 찾는 말
+      if ((CLSLOW.test(l) || /^\s*(?:(?:좀|조금|많이|더|너무) ?)*(?:오래 ?걸|늦(?:어(?!도)|을|습)|지연|밀렸)/.test(l)) && !REQW.test(l) && !new RegExp(ITEMW, "i").test(l) && !isDefectText(l)) return;   // "청소가 생각보다 오래 걸릴 것 같습니다" = 알리는 말
       if (askDo(l)) { out.push(x); return; }   // "택배 왔는지 확인 부탁" = 사람이 할 일
       if (!l.trim() || isAskOnly(l) || (LQUES.test(l) && !REQW.test(l)) || (LDONE.test(l) && !REQW.test(l))) return;
       if (isDefectText(l) && has("defect")) return;

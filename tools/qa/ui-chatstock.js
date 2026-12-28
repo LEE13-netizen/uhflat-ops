@@ -59,7 +59,7 @@ async function boot(b, auth, rows, ok0) {
     await page.addStyleTag({ url: 'http://127.0.0.1:8765/web/chat.css' }); await page.addStyleTag({ url: 'http://127.0.0.1:8765/web/ops-board.css' });
     for (const f of ['js/chatparse.js', 'web/chat-data.js', 'web/chat.js']) await page.addScriptTag({ url: 'http://127.0.0.1:8765/' + f });
   }
-  await page.evaluate(() => window.OPS_CHAT.mount());
+  await page.evaluate(async () => { await window.OPS_CHAT.mount(); OPS.Chat.all(true); });   /* 588: 모든 글을 「자세히」로 — 평소 모양은 ui-chat-quiet */
   await page.waitForTimeout(500);
   await shut(page); await go(page, 'center'); await page.waitForTimeout(700); await shut(page);
   return { ctx, page, log };

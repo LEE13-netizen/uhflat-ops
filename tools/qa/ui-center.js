@@ -87,7 +87,7 @@ async function boot(b, auth, opt) {
     for (const f of ['js/chatparse.js', 'web/chat-data.js', 'web/chat.js']) await page.addScriptTag({ url: 'http://127.0.0.1:8765/' + f });   // 시험 페이지(local.html)는 앱 파일만 싣는다
   }
   if (pre) await pre(page);   // 커맨드 센터가 처음 열리기 전에 넣을 자료(처음 여는 동 · 층을 보는 시험)
-  await page.evaluate(() => window.OPS_CHAT.mount());
+  await page.evaluate(async () => { await window.OPS_CHAT.mount(); OPS.Chat.all(true); });   /* 588: 모든 글을 「자세히」로 — 평소 모양은 ui-chat-quiet */
   await page.waitForTimeout(500);
   return { ctx, page, log };
 }
@@ -116,12 +116,12 @@ async function boot(b, auth, opt) {
       await page.evaluate(() => { const b = document.querySelector('[data-ccfloor]'); if (b) b.click(); else window.OPS && document.dispatchEvent(new Event('x')); }); await page.waitForTimeout(400);
       const keep = await page.evaluate(() => ({ v: document.getElementById('chatIn').value, still: document.getElementById('ccChat').contains(document.getElementById('chatPane')) }));
       rec('③ 화면을 다시 그려도 쓰던 글 그대로', keep.v === '쓰는 중인 글' && keep.still, JSON.stringify(keep));
-      const a = await page.evaluate(() => { const C = [...document.querySelectorAll('.fpw.cc .fpc[data-room]')]; return { n: C.length, job: C.filter(c => c.classList.contains('job')).length, dim: C.filter(c => c.classList.contains('dim') || +getComputedStyle(c).opacity < 1).length, badge: document.querySelectorAll('.fpw.cc .fpc.job .ccbdg').length, edge: /꽉 찬 빨강 = 긴급 · 주황 테두리 = 미확인 · 색이 찬 칸 = 열린 업무/.test(document.querySelector('.fpw.cc .cclg').getAttribute('aria-label')) && document.querySelectorAll('.fpw.cc .cclg li').length === 4 }; });
+      const a = await page.evaluate(() => { const C = [...document.querySelectorAll('.fpw.cc .fpc[data-room]')]; return { n: C.length, job: C.filter(c => c.classList.contains('job')).length, dim: C.filter(c => c.classList.contains('dim') || +getComputedStyle(c).opacity < 1).length, badge: document.querySelectorAll('.fpw.cc .fpc.job .ccbdg').length, edge: [...document.querySelectorAll('.fpw.cc .cclg li')].map(e => e.textContent.trim()).join('|') === '긴급|퇴실 · 정비 전|정비 중|입실 대기|투숙 중|공실|열린 업무|타 운영사' }; });
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/center-both.png' });
-      rec('④ 「같이」 배치도(결정 349 = 나): 흐린 칸 0 · 열린 업무 있는 방(job) + 숫자 · 칸 색 뜻 = 색 칩 4개(366 · 481)', a.n > 0 && a.job >= 1 && a.badge === a.job && a.dim === 0 && a.edge, JSON.stringify(a));
+      rec('④ 「같이」 배치도(결정 349 = 나): 흐린 칸 0 · 열린 업무 있는 방(job) + 숫자 · 범례 = 새 배치와 같은 8개(586)', a.n > 0 && a.job >= 1 && a.badge === a.job && a.dim === 0 && a.edge, JSON.stringify(a));
       const lg = await page.evaluate(() => { const bg = e => getComputedStyle(e).backgroundColor, c = document.querySelector('.fpw.cc .fpc.job'), k = c.className, f = x => { c.style.transition = 'none'; c.className = k.replace(/\b(s-\w+|hot|need)\b/g, '') + ' s-stay ' + x; const v = bg(c); c.className = k; return v; }; const L = s => bg(document.querySelector('.fpw.cc .cclg ' + s));
-        return { hot: [L('i.e-hot'), f('hot')], job: [L('i.e-job'), f('')], t: document.querySelector('.fpw.cc .ccmh b').textContent.trim() }; });
-      rec('④ 범례 색 = 칸 색(긴급 · 열린 업무) · 제목 「열린 업무 있는 방 n실」(결정 481)', lg.hot[0] === lg.hot[1] && lg.job[0] === lg.job[1] && lg.hot[0] !== lg.job[0] && /^열린 업무 있는 방 \d+실$/.test(lg.t), JSON.stringify(lg));
+        return { hot: [L('i.e-hot'), f('hot')], stay: [L('i.e-stay'), f('')], t: document.querySelector('.fpw.cc .ccmh b').textContent.trim() }; });
+      rec('④ 범례 색 = 칸 색(긴급 · 투숙 중 — 열린 업무가 있어도 그대로) · 제목 「열린 업무 있는 방 n실」(결정 481)', lg.hot[0] === lg.hot[1] && lg.stay[0] === lg.stay[1] && lg.hot[0] !== lg.stay[0] && /^열린 업무 있는 방 \d+실$/.test(lg.t), JSON.stringify(lg));
       await page.locator('.fpw.cc .fpc.job').first().click(); await page.waitForTimeout(400);
       rec('④ 할 일 있는 방을 누르면 객실 창', await page.evaluate(() => !!document.getElementById('dlg').open)); await page.evaluate(() => document.getElementById('dlg').close());
       { // ⑭ 결정 366 = 가: 가독성 정리(화면만)
@@ -273,7 +273,7 @@ async function boot(b, auth, opt) {
       await page.click('#chatSend'); await page.waitForTimeout(1000);
       const r1 = await page.evaluate(no => { const k = Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')).find(k => k.endsWith('main-' + no)); const d = k && JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc'))[k];
         const L = [...document.querySelectorAll('#chatPane .chres')]; const last = window.__rows[window.__rows.length - 1];
-        return { reply: d && d.reply && { w: d.reply.window, kinds: d.reply.kinds, cm: d.reply.cm, items: d.reply.items }, last: last.id, line: L.length ? L[L.length - 1].textContent : '', undo: !!document.querySelector('#chatPane [data-chcundo]'), lab: !!document.querySelector('#chatPane [data-cid="' + last.id + '"] .chlab.cln') }; }, no);
+        return { reply: d && d.reply && { w: d.reply.window, kinds: d.reply.kinds, cm: d.reply.cm, items: d.reply.items }, last: last.id, line: L.length ? L[L.length - 1].textContent : '', undo: !!document.querySelector('#chatPane [data-chcundo]'), lab: !document.querySelector('#chatPane .chmsg .chlab') }; }, no);
       rec('⑪ 보내면 오늘 그 방 재실 요청(11:00~15:00 · 정비 + 쓰레기 수거 · 글 번호) · 메모에 글 안 옮김 · 결과 줄 ✓ · [되돌리기] · CLN', r1.reply && r1.reply.w === '11:00~15:00' && JSON.stringify(r1.reply.kinds) === '["정비","쓰레기 수거"]' && r1.reply.cm === r1.last && !r1.reply.items && /✓ 청소표에 넣음/.test(r1.line) && r1.undo && r1.lab, JSON.stringify(r1));
       await page.evaluate(() => { window.confirm = () => true; });
       await page.click('#chatPane [data-chcundo]'); await page.waitForTimeout(900);

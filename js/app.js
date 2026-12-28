@@ -10948,7 +10948,7 @@
         ${P.off.length + P.done.length ? `<details class="fsfold" data-fold="hk"${foldOpen("hk", false) ? " open" : ""}><summary><span>청소 X</span> <b>${P.off.length}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></summary><div class="fsms">${P.off.concat(P.done).map(x => fsMini(x, twoB)).join("")}</div></details>` : ""}`;
     return `<div class="fs fshk" id="fsView">${head}${phBar()}${fsPushOff()}${asgCardHtml(AD)}${yBar}${card}${nowNx}${SC.y ? "" : sum}${hintTop}<div class="fslist">${body}</div>
       ${mineHtml({}, "최근 내 기록")}
-      ${fsPushBtn()}<p class="fsout">${fsThemeBtn()}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
+      ${fsPushBtn()}<p class="fsout">${fsThemeBtn()}${fsPinBtn(en)}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
       ${lgMineFs()}<div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button>${OPS.LinenLedger && lgCan().write ? `<button type="button" class="fshelp fslg" data-lgnew="1">${OPS.LinenLedger.btnName()}</button>` : ""}<button type="button" class="fshelp" data-fsopen="help">🙋 도움</button>${chatBar(true)}</div></div>`;
   }
   // ---------- [web] 2026-12-07 고장 신고 사진 1장(대표 결정 ② · DB 규칙 0038) ----------
@@ -11436,7 +11436,7 @@
       ${P.sent.length ? `<details class="fsfold" data-fold="fmsent"${foldOpen("fmsent", false) ? " open" : ""}><summary><span>확인 기다림</span> <b>${P.sent.length}</b></summary><div class="fsms">${P.sent.map(fmMini).join("")}</div></details>` : ""}
       ${(F => F.n ? `<details class="fsfold fofold" data-fold="fofold"${foldOpen("fofold", false) ? " open" : ""}><summary><span>프론트가 대신 처리한 일</span> <b>${F.n}</b></summary><p class="sub hint">${FO_HINT}</p><div class="folist">${foRows(F)}</div></details>` : "")(foDoneFor("FM"))}
       ${mineHtml({}, "최근 내 기록")}
-      ${fsPushBtn()}<p class="fsout">${fsThemeBtn()}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
+      ${fsPushBtn()}<p class="fsout">${fsThemeBtn()}${fsPinBtn(en)}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
       <div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button><button type="button" class="fshelp" data-fsopen="help">🙋 도움</button>${chatBar(false)}</div></div>`;
   }
   async function fmMove(t, to, note, okMsg, el, extra) {
@@ -11529,7 +11529,7 @@
   document.addEventListener("pointerdown", e => { const r = e.target.closest && e.target.closest("[data-fsrow]"); if (r) st.fsRoom = r.dataset.fsrow; }, true);
   document.addEventListener("change", e => { const t = e.target; if (t && t.id === "fsEta" && /^\d{4}-\d{2}-\d{2}$/.test(t.value || "")) fmPick("eta", t.value, t.dataset.id, null); });   // [web] 2026-12-07 예정일 날짜 고르기
   document.addEventListener("click", e => {
-    const t = e.target.closest && e.target.closest("[data-fsy], [data-fspush], [data-fssnd], [data-fslang], [data-fstheme], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-fsy], [data-fspush], [data-fssnd], [data-fslang], [data-fstheme], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fspin], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
     if (t.dataset.fsy) { fsYSet(t.dataset.fsy === "1"); return; }
     if (t.dataset.fsall) { const v = t.dataset.fsall; tabMem.set(v === "2" ? "fsAllM" : "fsAll", v !== "0" ? OPS.ymd(Date.now()) : ""); if (v === "0") tabMem.set("fsAllM", ""); render(); window.scrollTo(0, 0); return; }   // 배정이 없는 날 전체 방 보기 · 닫기
     if (t.dataset.fmact) { fmAct(t.dataset.fmact, t.dataset.id, t); return; }
@@ -11543,6 +11543,7 @@
     if (t.dataset.fsopen) { fsSheet(t.dataset.fsopen); return; }
     if (t.dataset.fssend) { fsSend(t.dataset.fskind, t.dataset.fssend, t); return; }
     if (t.dataset.fsack) { if (st.role === "FM") fmAckAll(t); else fsAckAll(t); return; }
+    if (t.dataset.fspin) { if (OPS.Auth && OPS.Auth.changePin) OPS.Auth.changePin(); return; }
     if (t.dataset.fslogout) { if (OPS.Auth && OPS.Auth.lock) OPS.Auth.lock(); return; }
   });
   setInterval(() => { try { if (st.store && fieldSimple() && !document.hidden && !$("dlg").open && (st.role === "FM" ? fmTasks().length : fsRows().some(x => x.s && x.s.late && !x.s.co))) render(); } catch (e) {} }, 60000);   // 레이트 시각이 지나면 저절로 풀리게
@@ -12082,6 +12083,8 @@
   } });
   // 단순 화면(머리줄 없음): 맨 위 오른쪽 구석에 글자로만 보이고(누르는 것이 아님 — 360px 영어 화면 머리줄에는 44px 단추 자리가 없다), 누르는 곳은 맨 아래 "버전 v2.07"(44px)
   function fsVer() { return `<span class="fsverl" data-noi18n><span class="fsresv" data-k="${resvView().k}">${esc(resvFsText())}</span> · ${esc(OPS.VERSION)}</span>`; }
+  // 2026-12-28 결정 580: 룸메이드 · 시설 단순 화면에서도 본인 PIN 변경(개인 계정만) — 머리줄 「내 계정」의 것과 같은 창 · 같은 서버 함수(change-pin). 창은 화면 위에 덮이므로 끝내거나 취소하면 하던 자리 그대로
+  function fsPinBtn(en) { return OPS.Auth && OPS.Auth.kind === "personal" && OPS.Auth.changePin ? `<button type="button" class="lnk" data-fspin="1" data-noi18n>${en ? "Change PIN" : "PIN 변경"}</button>` : ""; }
   function fsVerBtn(en) { return `<p class="fsout fsvp"><button type="button" class="lnk fsver" data-ver="1" data-noi18n>${en ? "Version " : "버전 "}${esc(OPS.VERSION)}</button></p>`; }
   const fitMark = () => { const mk = document.querySelector(".top>.mark"), wm = mk && mk.querySelector(".wm"); if (wm) mk.classList.toggle("nofit", wm.scrollWidth > mk.clientWidth + 1); };
   try { new ResizeObserver(fitMark).observe(document.querySelector(".top>.mark")); } catch (e) {}

@@ -361,6 +361,8 @@ function settleMerge_(r) {
 var CS_VER = 'c3', CS_GAP = 4e3, CS_REST = 61e3, CS_HOURS = [9, 22], CS_FIRST = ['2026-12', '2026-11', '2026-10', '2026-09'], CS_RUN_MS = 4 * 60e3;
 // 대표가 누르는 함수: 지금 이어서 채우기(처음 채우기 + 이번 달). 4분 안에 못 끝내면 다음 시간에 저절로 이어진다
 function cleanSettleNow() { csRun_(true); console.log('청소 정산: ' + (P.getProperty('CS_LAST') || '')); }
+// 대표가 누르는 함수(2026-12-28): 9월에서 못 읽은 날(신관 9/19 · 9/20)과 12/4(메모 "10-1630")만 다시 읽음. 그 밖에 바뀌지 않은 날은 열지 않는다
+function cleanSettleFix() { P.setProperty('CS_AGAIN', '2026-12-04'); var q = csQueue_(); if (q.indexOf('2026-09') < 0) q.push('2026-09'); P.setProperty('CS_QUEUE', q.join(',')); P.setProperty('CS_QVER', CS_VER); cleanSettleNow(); }
 // 보내지 않고 읽어 보기만: 이번 달 날짜마다 "청소표에서 센 건수 / 정산 탭 건수 · 다른 칸 수"(값 · 이름 · 금액 없음)
 // 편집기의 [실행]은 값을 넣을 수 없어 11월 · 10월 · 9월은 이름이 다른 함수로 누른다
 function cleanDry11() { cleanSettleDry('2026-11'); }
@@ -432,6 +434,7 @@ function csMonth_(ym, targets, secret, left) {
       days.forEach(function (d) { if ((r.known || {})[d] !== csMark_(L.files[d])) (need[d] = need[d] || []).push(k); });
     } catch (e) { bad.push(k); done = false; }   // 그 보낼 곳만 건너뜀(운영 DB 적용 전 등)
   });
+  var again = P.getProperty('CS_AGAIN') || ''; if (L.files[again]) need[again] = targets.slice();   // 한 번만 다시 읽을 날(cleanSettleFix) — 다 보낸 뒤 비움
   Object.keys(need).sort().reverse().forEach(function (d) {   // 최근 날짜 먼저
     if (stop || !left()) { done = false; return; }
     var w = at ? at + CS_GAP - Date.now() : 0; if (w > 0) Utilities.sleep(w); at = Date.now();
@@ -445,6 +448,7 @@ function csMonth_(ym, targets, secret, left) {
     });
     n++;
   });
+  if (done && L.files[again]) P.setProperty('CS_AGAIN', '');
   return { done: done, note: '파일 ' + days.length + ' · 읽음 ' + n + (fails ? ' · 읽지 못한 것 ' + fails : '') + (L.dup.length ? ' · 같은 이름 ' + L.dup.length : '') + (bad.length ? ' · 보내기 실패 ' + bad.join(',') : '') };
 }
 function csMark_(f) { return CS_VER + '|' + f.modifiedTime; }

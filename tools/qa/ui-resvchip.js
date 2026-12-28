@@ -29,7 +29,7 @@ const chip = p => p.evaluate(() => { const c = document.getElementById('resvChip
 (async () => {
   const b = await chromium.launch();
   const open = async (role, w = 1366, h = 900) => {
-    const ctx = await b.newContext({ viewport: { width: w, height: h }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+    const ctx = await b.newContext({ viewport: { width: w, height: h }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }); await require('./ui-common.js').localLibs(ctx);
     await ctx.addInitScript(s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:theme', 'day'); localStorage.setItem('opsFrameUi:staffTestHead', '1'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => { errs.push('기본 창: ' + d.message().slice(0, 60)); d.accept(); });
     await p.clock.install({ time: new Date(NOW) }); await p.goto(URL + '#' + role); await p.waitForTimeout(500);

@@ -27,6 +27,8 @@
   //   시간 범위 뒤에 호수가 띄어쓰기로 이어진 메모("13-21 1208")는 앞의 시간만 남기고 뒤는 그대로 가린다(2026-12-27)
   // 메모에 "11-15"만 적으면 시트가 11월 15일(날짜 값)로 바꿔 둔다 → 시간 범위로 되돌림(시작 8~12 · 끝 22 이하 · 시작 < 끝일 때만 — 진짜 날짜를 시간으로 읽지 않게). 구글 자동 csMd_와 같은 식
   const memoMd = v => { if (v !== Math.floor(v) || v < 4e4 || v > 6e4) return ""; const d = new Date((v - 25569) * 864e5), a = d.getUTCMonth() + 1, b = d.getUTCDate(); return a >= 8 && a < b && b <= 22 ? a + "-" + b : ""; };
+  // 뒤 시각을 네 자리로 붙여 적은 "10-1630" → "10-16:30"(tools/gsheet-push/Settle.gs csHm4_와 같은 식)
+  const memoHm = v => v.replace(/(^|[^\d\-~∼:.])(\d{1,2})\s*([-~∼])\s*(\d{2})([03]0)(?![\d\-:.])/, (m, p, a, t, b, n) => +a >= 7 && +a < +b && +b <= 23 ? p + a + t + b + ":" + n : m);
   const maskMemo = v => v.replace(/\+?\d[\d\- ().]{6,}\d/g, m => { if (m.replace(/\D/g, "").length < 8) return m; const t = /^(\d{1,2})\s*-\s*(\d{1,2})(?=\s+[1-9]\d{2,3}(?!\d))/.exec(m); return (t && +t[1] < +t[2] && +t[2] <= 24 ? t[0] + " " : "") + "(연락처)"; });
   function scrub(wb) {
     const X = G.XLSX, out = { sheets: 0, dropped: 0 };
@@ -60,6 +62,7 @@
           // 메모 · 청소 칸 안의 전화번호 · 메신저 ID처럼 보이는 것(숫자 8자리 이상 덩어리)은 판정 전에 "(연락처)"로 바꾼다. 시간(14:00 · 3시)은 그대로
           const nv = maskMemo(c.v);
           if (nv !== c.v) { c.v = nv; out.masked = (out.masked || 0) + 1; }
+          if (a.c === col.kind + 1) c.v = memoHm(c.v);
           delete c.w; delete c.h; delete c.r;                           // 서식 글자 사본도 버림
         }
       });
@@ -455,7 +458,33 @@
     const cols = days.map(d => CL().pasteColumn(b, dayCounts(book, d, b), b === "main" ? 0 : delivery(book, d, b)).split("\n"));
     return { days, bad, text: cols[0].map((_, i) => cols.map(c => c[i]).join("\t")).join("\n") };
   }
+  // 붙이면 정산 탭의 이미 적힌 숫자가 바뀌는 날(최종 숫자는 총괄 · 청소팀 협의로 정해짐, 2026-12-28 대표 답): diff = 다른 칸 수를 앎 · unknown = 탭 숫자를 읽지 못해 모름
+  function overwrite(book, b, days) {
+    const R = { diff: [], unknown: [] };
+    days.forEach(d => { const r = (book.days[d] || {})[b], t = tabState(book, d, b); if (!r || r.src !== "sheet") return; if (t.k === "diff") R.diff.push({ day: d, n: t.n }); else if (t.k === "none") R.unknown.push(d); });
+    return R;
+  }
+  // 협의용 표: 정산 탭과 다른 칸마다 [날짜 · 종류 · 탭 · OPS · 차이 · 까닭 · 해당 호수]. 어느 쪽이 맞는지는 적지 않는다. 배달이 섞이는 본관 D 재실 · 배달 줄은 뺌
+  function diffRows(book, b, days) {
+    const out = [];
+    days.forEach(day => {
+      if (tabState(book, day, b).k !== "diff") return;
+      dayDiff(book, day, b).cells.forEach(x => {
+        if (!x.t || (b === "main" && x.t === DV_TYPE && x.k === "재실")) return;
+        const L = (((book.days[day] || {})[b] || {}).list || []).filter(r => r.type === x.t && r.kind === x.k && !r.ready), fin = r => finalStatus(book, day, b, r), no = R => R.map(r => r.room).join(" ");
+        const off = L.filter(r => fin(r) === "skip"), G = [];
+        const put = (why, R) => { if (R.length) G.push([why, no(R)]); };
+        if (x.tool > x.sheet) put("OPS가 센 방이 더 많음", L.filter(r => fin(r) === "count"));
+        else {
+          put("완료 칸이 비어 뺀 방", off.filter(r => r.reason === BLANK.why)); put("완료 칸 글로 뺀 방", off.filter(r => isOm(r) && r.reason !== BLANK.why));
+          put("완료인데 요청 시간이 없어 뺀 방", off.filter(r => r.done && r.reason === "시간 기입 없음")); put("완료인데 메모 때문에 뺀 방", off.filter(r => r.done && !isOm(r) && r.reason !== "시간 기입 없음"));
+        }
+        out.push({ day, b, t: x.t, k: x.k, tab: x.sheet, ops: x.tool, gap: x.sheet - x.tool, why: G.length ? G[0][0] : "까닭 못 찾음", rooms: G.length ? G[0][1] + G.slice(1).map(g => ` / ${g[0]}: ${g[1]}`).join("") : "" });
+      });
+    });
+    return out;
+  }
   const copyCount = (book, day, b) => { const c = dayCounts(book, day, b); return c ? CL().BLDG[b].types.reduce((a, t) => a + KINDS.reduce((q, k) => q + c[t][k], 0), 0) : 0; };
 
-  G.SettleClean = { copyStop, copyAsk, tabState, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, maskMemo, memoMd, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, cellNote, BLANK, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { copyStop, copyAsk, tabState, overwrite, diffRows, copyText, copyCount, DELIV_DEFAULT, emptyBook, readFile, scrub, maskMemo, memoHm, memoMd, fromOps, fromSheet, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, omitted, cellNote, BLANK, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

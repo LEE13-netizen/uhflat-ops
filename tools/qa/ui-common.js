@@ -83,4 +83,16 @@ async function ctRowsBy(page, key) {
     return [...document.querySelectorAll('#ctCard tr[data-ctrow]')].map(r => { const id = r.dataset.ctrow, sub = document.querySelector(`#ctCard tr[data-ctsub="${CSS.escape(id)}"]`);
       const rb = r.querySelector('.ctroom'); return { id, lab: rb ? rb.getAttribute('aria-label') || '' : '', no: ((rb || {}).textContent || '').replace(/\D/g, ''), t: (r.textContent + ' ' + (sub ? sub.textContent : '') + ' ' + ((r.querySelector('.ctreq[data-auto]') || {}).title || '')).replace(/\s+/g, ' ').trim(), kd: [...r.querySelectorAll('.kd')].map(e => e.className).join(' ') }; }); }, key);
 }
-module.exports = { open, S, chromium, visibleControls, go, setTime, typeTime, localLibs, noteAllSent, openStayReq, ctRowsBy };
+// 예약표 올리기(2026-12-28): 파일을 넣고 결과 글(#rMsg)이 나올 때까지 기다린다. "오늘 객실 상태가 크게 바뀝니다" 확인 창(ERR-029)은 언제 뜨든 같은 고리에서 보고 [올리기]를 누른다.
+//   예전에는 시험마다 창을 2.5초만 기다린 뒤 포기해서, 느린 컴퓨터에서 창이 늦게 뜨면 누르지 못하고 "확인을 기다리는 중…"을 결과 글로 받을 수 있었다. 돌려주는 값 = 결과 글(시간 안에 안 끝나면 그때 글)
+async function resvUpload(page, files, ms = 20000) {
+  await page.setInputFiles('#rFile', files);   // 앱은 파일을 받는 즉시 #rMsg에 "읽는 중"을 적는다 → 그 뒤의 다른 글 = 이번 결과
+  const t0 = Date.now(); let msg = '';
+  while (Date.now() - t0 < ms) {
+    const r = await page.evaluate(() => { const d = document.getElementById('dlg'), g = document.getElementById('rvGo'), m = document.getElementById('rMsg'); if (g && d && d.open) { g.click(); return { ask: 1 }; } return { t: m ? m.textContent : '' }; });
+    if (!r.ask) { msg = r.t; if (msg && !/읽는 중|확인을 기다리는 중/.test(msg)) return msg; }
+    await page.waitForTimeout(100);
+  }
+  return msg;
+}
+module.exports = { open, S, chromium, visibleControls, go, setTime, typeTime, localLibs, noteAllSent, openStayReq, ctRowsBy, resvUpload };

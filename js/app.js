@@ -2789,7 +2789,7 @@
     if (st.role === "FO" && !demo) svcRows().forEach(x => { if (foSvcNeed(x)) needIds.add(x.id); });   // [web] 입실 가능·키핑 퇴실 확인 미확인
     return { needIds, hotIds };
   }
-  const CC_LG = [["hot", "긴급"], ["out", "퇴실 · 정비 전"], ["ing", "정비 중"], ["rdy", "입실 대기"], ["stay", "투숙 중"], ["vac", "공실"], ["job", "열린 업무"], ["need", "미확인"], ["oth", "타 운영사"]];   // 「같이」 새 배치와 「현황판 크게」가 같이 쓰는 범례(이름 한 곳)
+  const CC_LG = [["hot", "긴급"], ["out", "퇴실 · 정비 전"], ["ing", "정비 중"], ["rdy", "입실 대기"], ["stay", "투숙 중"], ["vac", "공실"], ["job", "열린 업무"], ["oth", "타 운영사"]];   // 「같이」 새 배치와 「현황판 크게」가 같이 쓰는 범례(이름 한 곳)
   const FP_EDGE = "꽉 찬 빨강 = 긴급 · 주황 테두리 = 미확인 · 색이 찬 칸 = 열린 업무 · 퇴실 · 정비 중";
   function centerMap() {
     const m = ccMode(); if (m === "chat") return "";

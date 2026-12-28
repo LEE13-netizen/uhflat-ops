@@ -59,8 +59,8 @@
     const cls = (html.match(/class="([^"]*)"/) || ["", ""])[1], lv = LV(cls), x = r.x + 4, y = r.y + 4, w = r.w - 8, h = r.h - 17;
     const z = lv === "oth" ? 0 : H[lv], b = box(V, x, y, w, h, 0, z), all = b.top.concat(b.front, b.side), X = all.map(p => p[0]), Y = all.map(p => p[1]), l = Math.min(...X), t = Math.min(...Y), W = Math.max(...X) - l, Hh = Math.max(...Y) - t;
     const mv = o => { const q = {}; for (const k in o) q[k] = o[k].map(p => [p[0] - l, p[1] - t]); return q; }, m = mv(b), c = V.P(x + w / 2, y + h / 2, z), tw = m.top[1][0] - m.top[0][0], th = m.top[3][1] - m.top[0][1];
-    const lo = !V.two && th < 46, lb = !V.two && th < 60, ed = tw < 66 ? 1 : 4, inn = [V.P(x + ed, y + ed, z), V.P(x + w - ed, y + ed, z), V.P(x + w - ed, y + h - ed, z), V.P(x + ed, y + h - ed, z)].map(p => [p[0] - l, p[1] - t]);
-    const svg = `<svg class="hrs" viewBox="0 0 ${n1(W)} ${n1(Hh)}" width="${n1(W)}" height="${n1(Hh)}" aria-hidden="true">${lv === "oth" ? `<path class="hr-o" d="${path(m.top)}"/>` : `<path class="hr-s" d="${path(m.side)}"/><path class="hr-f" d="${path(m.front)}"/><path d="${path(m.front)}" fill="url(#hrFr)"/><path class="hr-t" d="${path(m.top)}"/><path d="${path(m.top)}" fill="url(#hrLt)"/><path class="hr-e" d="${path([m.top[3], m.top[2]], false)}"/><path class="hr-n" d="${path(inn)}"/>`}</svg>`;
+    const lo = !V.two && th < 46, lb = !V.two && th < 60;
+    const svg = `<svg class="hrs" viewBox="0 0 ${n1(W)} ${n1(Hh)}" width="${n1(W)}" height="${n1(Hh)}" aria-hidden="true">${lv === "oth" ? `<path class="hr-o" d="${path(m.top)}"/>` : `<path class="hr-s" d="${path(m.side)}"/><path class="hr-f" d="${path(m.front)}"/><path d="${path(m.front)}" fill="url(#hrFr)"/><path class="hr-t" d="${path(m.top)}"/><path d="${path(m.top)}" fill="url(#hrLt)"/><path class="hr-e" d="${path([m.top[3], m.top[2]], false)}"/>`}</svg>`;
     let bdg = "", ppb = ""; const body = html.replace(/<b class="ccbdg[^>]*>.*?<\/b>/, s => { bdg = s; return ""; }).replace(/<span class="ppb"[^>]*>[\s\S]*?<\/span>/, s => { const X = m.front.map(p => p[0]), Y = m.front.map(p => p[1]); ppb = (tw < 72 ? s.replace(/<i>[\s\S]*?<\/i>/, "") : s).trim().replace("<span ", `<span style="right:auto;bottom:auto;transform:translate(-50%,-100%);left:${n1((Math.min(...X) + Math.max(...X)) / 2)}px;top:${n1(Math.max(...Y) - 1)}px" `); return ""; });   // PAPA 표시(545)는 앞면 아래. 좁은 방은 「P」만(시각은 객실 창 · PAPA 탭)
     // 상태 글자는 자르지 않는다: 칸 크기에 맞는 첫 방법을 고른다 — 한 줄 → 띄어쓰기에서 두 줄 → 호수를 줄이고 두 줄 → 한 줄로 줄임(최소 10px). 폭은 한글 .9 · 그 밖 .55로 어림
     const wd = t => [...t].reduce((a, c) => a + (/[가-힣]/.test(c) ? .9 : c === " " ? .25 : .55), 0), N = tw < 38 ? 12 : tw < 42 ? 12.5 : lo ? 13 : tw < 50 ? 13.5 : tw < 66 ? 15 : 17, n2 = Math.min(N, 14), big = f => Math.min(12, (tw - 5) / f), ok = (n, f, k) => f >= 10 && n * 1.1 + f * (lb ? 1.08 : 1.15) * k <= th - (lb && k > 1 ? 4 : 1);
@@ -72,7 +72,7 @@
     const Lh = fn * 1.1 + fs * (lb ? 1.08 : 1.15) * lines;
     if (bdg) {   // 업무 수: 오른쪽 위. 호수와 옆으로 겹치는 폭이면(숫자가 넓은 글꼴에서 가렸음 — 숫자 한 자 .7로 어림) 호수 위로 올린다
       const top = m.top[1][1], bx = m.top[1][0] - (lb ? 0 : tw < 90 ? 6 : 11), by = top + (lb ? -10 : tw < 66 ? -5 : tw < 90 ? 1 : 12), no = (html.match(/<span class="fpn">([^<]*)/) || ["", ""])[1].trim().length;
-      const hit = bx - 17 < c[0] - l + no * .35 * fn; bdg = bdg.replace("<b ", `<b style="left:${n1(bx)}px;top:${n1(hit ? Math.max(top - 12, Math.min(by, c[1] - t - Lh / 2 - 12)) : by)}px" `); }
+      const hit = bx - 19 < c[0] - l + no * .35 * fn; bdg = bdg.replace("<b ", `<b style="left:${n1(bx)}px;top:${n1(hit ? Math.max(top - 14, Math.min(by, c[1] - t - Lh / 2 - 13)) : by)}px" `); }
     return body.replace(/^<(\w+) ([^>]*)>([\s\S]*)<\/\1>$/, (_, tag, at, inner) => `<${tag} ${at.replace(/class="/, `data-hk="1" class="hr v-${lv} l${lines}${tw < 66 ? " nar" : ""}${tight ? " tight" : ""}${lb ? " lo" : ""} `).replace(/style="[^"]*"/, `style="left:${n1(l)}px;top:${n1(t)}px;width:${n1(W)}px;height:${n1(Hh)}px"`)}>${svg}<span class="hrl" style="left:${n1(c[0] - l)}px;top:${n1(c[1] - t)}px;width:${n1(tw - 1)}px;--fs:${n1(fs)}px;--fn:${n1(fn)}px">${short ? inner.replace(st, tail) : tight ? inner.replace(" · ", "·") : inner}</span>${bdg}${ppb}</${tag}>`);
   }
 
@@ -95,7 +95,7 @@
   function phCell(k, html, pos) {
     const at = n => (html.match(new RegExp("^<\\w+ [^>]*?\\b" + n + '="([^"]*)"')) || ["", ""])[1], cls = at("class"), lv = LV(cls), g = c => (html.match(new RegExp('<(\\w+) class="' + c + '[^>]*>[\\s\\S]*?</\\1>')) || [""])[0], no = g("fpn");
     if (lv === "oth") return `<div class="hp v-oth" data-hk="${k}" style="${pos}" aria-hidden="true">${no}</div>`;
-    const keep = cls.split(" ").filter(c => /^(s-\w+|need|mine|chg)$/.test(c)).join(" ");
+    const keep = cls.split(" ").filter(c => /^(s-\w+|mine|chg)$/.test(c)).join(" ");
     return `<button type="button" class="hp v-${lv} ${keep}" data-hk="${k}" style="${pos}" data-fps="${at("data-room")}" aria-haspopup="dialog" aria-label="${at("aria-label")}">${no}${g("fpw2")}${g("ccbdg")}${g("ppb")}</button>`;
   }
   function phWing(w, cell) {

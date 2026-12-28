@@ -11,8 +11,7 @@ body.heroon,.cq{
   --t-ing:light-dark(#F7DD96,#7C5C14);--f-ing:light-dark(#C9A348,#4A370B);--i-ing:light-dark(#3D2B00,#FFF4D6);
   --t-rdy:light-dark(#BDE5C9,#2B6B46);--f-rdy:light-dark(#7DB18C,#184029);--i-rdy:light-dark(#0B3A1E,#E6FFF0);
   --t-out:light-dark(#F2B5AF,#9C403A);--f-out:light-dark(#C27C75,#5E2522);--i-out:light-dark(#4E0F0C,#FFEFED);
-  --t-hot:light-dark(#BE2B24,#FF6A61);--f-hot:light-dark(#8E1F19,#BF3A33);--i-hot:light-dark(#FFFFFF,#1C0503);
-  --nd:var(--warn-line);--nd-c:light-dark(#7A5208,#FFC76B)}   /* 미확인 테두리: 색이 찬 칸 위에서는 진하게(칸과 3:1 이상) */
+  --t-hot:light-dark(#BE2B24,#FF6A61);--f-hot:light-dark(#8E1F19,#BF3A33);--i-hot:light-dark(#FFFFFF,#1C0503)}
 @media(min-width:1100px){
   body.heroon .shell.wrap{max-width:none;padding-inline:16px}
   body.heroon .ccwrap.ccwrap{column-gap:16px;row-gap:8px}
@@ -49,8 +48,6 @@ body.heroon,.cq{
 .hero .hr.hr.hr.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac)}.hero .hr.hr.hr.v-ing{--t:var(--t-ing);--f:var(--f-ing);--i:var(--i-ing)}.hero .hr.hr.hr.v-rdy{--t:var(--t-rdy);--f:var(--f-rdy);--i:var(--i-rdy)}.hero .hr.hr.hr.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out)}.hero .hr.hr.hr.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot)}
 .hero .hr-t{fill:var(--t)}.hero .hr-f{fill:var(--f)}.hero .hr-s{fill:color-mix(in srgb,var(--f) 72%,#000)}
 .hero .hr.v-hot .hrs{filter:drop-shadow(0 0 13px var(--h-gl))}
-.hero .hr-n{fill:none;stroke:none}.hero .hr:is(.v-out,.v-ing,.v-rdy,.v-vac),.hp:is(.v-out,.v-ing,.v-rdy,.v-vac){--nd:var(--nd-c)}
-.hero .hr.need .hr-n{stroke:var(--nd);stroke-width:2}
 .hero .hr.mine .hr-t{stroke:var(--ink);stroke-width:2}
 .hero .hr-o{fill:none;stroke:var(--line);stroke-dasharray:3 4}
 .hero .hr:hover .hr-t{filter:brightness(1.1)}
@@ -61,12 +58,12 @@ body.heroon,.cq{
 .hero .hr.hr .hrl .fpw2{font-size:var(--fs,12px);font-weight:500;line-height:1.15;letter-spacing:-.03em;white-space:normal;word-break:keep-all;overflow:visible;text-overflow:clip}.hero .hr.hr.l1 .hrl .fpw2{white-space:nowrap}.hero .hr.hr.nar .hrl .fpw2{letter-spacing:-.07em;word-spacing:-.06em}.hero .hr.hr.tight .hrl .fpw2{letter-spacing:-.07em}
 .hero .hr.hr.hr .hrl .fpnm{display:none}   /* 성함 · 타입은 카드에서(결정 493) */
 .hero .hr.hr.v-oth .hrl .fpn{font-size:13px;font-weight:400;color:var(--h-tx)}.hero .hr.hr.v-oth .fpoth{display:none}
-.hero.hero .hr.hr.hr.hr .ccbdg.ccbdg{position:absolute;right:auto;transform:translate(-50%,-50%);min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#0C0C0D;color:#fff;font-size:12px;line-height:18px;box-shadow:0 0 0 1px rgb(255 255 255/.28);pointer-events:none}
+.hero.hero .hr.hr.hr.hr .ccbdg.ccbdg{position:absolute;right:auto;transform:translate(-50%,-50%);min-width:21px;height:21px;padding:0 5px;box-sizing:border-box;border-radius:11px;background:#0C0C0D;color:#fff;font-size:14px;line-height:21px;box-shadow:0 0 0 1px rgb(255 255 255/.28);pointer-events:none}
 .hero .hr.chg .hr-t{animation:hrchg 1s ease-in-out 3}@keyframes hrchg{50%{filter:brightness(1.35)}}
 @media(prefers-reduced-motion:reduce){.hero .hr.chg .hr-t{animation:none}}
 .hrfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 16px;min-height:26px;font-size:12px;color:var(--muted)}
 .hrfoot .hrlg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;list-style:none}.hrfoot .hrlg li{display:flex;align-items:center;gap:5px}
-.hrfoot .hrlg i{box-sizing:border-box;width:14px;height:12px;border-radius:2px;background:var(--t-stay);box-shadow:inset 0 0 0 1px var(--f-stay)}.hrfoot .hrlg .i-hot{background:var(--t-hot);box-shadow:none}.hrfoot .hrlg .i-out{background:var(--t-out);box-shadow:inset 0 0 0 1px var(--f-out)}.hrfoot .hrlg .i-ing{background:var(--t-ing);box-shadow:inset 0 0 0 1px var(--f-ing)}.hrfoot .hrlg .i-rdy{background:var(--t-rdy);box-shadow:inset 0 0 0 1px var(--f-rdy)}.hrfoot .hrlg .i-vac{background:var(--t-vac);box-shadow:inset 0 0 0 1px var(--f-vac)}.hrfoot .hrlg .i-need{box-shadow:inset 0 0 0 1.5px var(--warn-line)}.hrfoot .hrlg .i-oth{background:none;box-shadow:none;border:1px dashed var(--h-tx)}
+.hrfoot .hrlg i{box-sizing:border-box;width:14px;height:12px;border-radius:2px;background:var(--t-stay);box-shadow:inset 0 0 0 1px var(--f-stay)}.hrfoot .hrlg .i-hot{background:var(--t-hot);box-shadow:none}.hrfoot .hrlg .i-out{background:var(--t-out);box-shadow:inset 0 0 0 1px var(--f-out)}.hrfoot .hrlg .i-ing{background:var(--t-ing);box-shadow:inset 0 0 0 1px var(--f-ing)}.hrfoot .hrlg .i-rdy{background:var(--t-rdy);box-shadow:inset 0 0 0 1px var(--f-rdy)}.hrfoot .hrlg .i-vac{background:var(--t-vac);box-shadow:inset 0 0 0 1px var(--f-vac)}.hrfoot .hrlg .i-oth{background:none;box-shadow:none;border:1px dashed var(--h-tx)}
 :is(.hrlg .i-job,.fpw.ops.cc.cq .cclg .e-job){display:inline-grid;place-items:center;box-sizing:border-box;width:auto;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#0C0C0D;box-shadow:0 0 0 1px rgb(255 255 255/.28);color:#fff;font:700 11px/16px var(--font-ui,inherit)}:is(.hrlg .i-job,.cq .cclg .e-job)::before{content:"2"}   /* 열린 업무 = 칸의 까만 숫자와 같은 모양 */
 .ccseg .herob{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-ctl);background:none;color:var(--ink);font-size:13px;cursor:pointer;white-space:nowrap}
 .ccseg .herob[aria-pressed=true]{background:var(--seg-on);font-weight:600}
@@ -93,8 +90,8 @@ body.heroon,.cq{
 .hp :is(.fpn,.fpw2){display:block;max-width:100%;margin:0;color:inherit}
 .hp .fpn{font-size:16px;font-weight:650;line-height:1.15;letter-spacing:-.01em}.hp.v-oth .fpn{font-size:13px;font-weight:400;color:var(--h-tx)}
 .hp .fpw2{font-size:12px;font-weight:500;line-height:1.2;word-break:keep-all;overflow-wrap:anywhere}
-.hp .ccbdg.ccbdg{position:absolute;top:3px;right:3px;min-width:18px;height:18px;margin:0;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#0C0C0D;color:#fff;font-size:12px;line-height:18px;box-shadow:0 0 0 1px rgb(255 255 255/.28)}
-.hp.need{outline:2px solid var(--nd);outline-offset:-4px}.hp.mine{outline:2px solid var(--ink);outline-offset:-2px}
+.hp .ccbdg.ccbdg{position:absolute;top:-5px;right:-5px;min-width:21px;height:21px;margin:0;padding:0 5px;box-sizing:border-box;border-radius:11px;background:#0C0C0D;color:#fff;font-size:14px;line-height:21px;box-shadow:0 0 0 1px rgb(255 255 255/.28)}
+.hp.mine{outline:2px solid var(--ink);outline-offset:-2px}
 .hp:focus-visible{outline:3px solid var(--ink);outline-offset:1px}.hp:active{filter:brightness(1.12)}
 .hp.chg{animation:hrchg 1s ease-in-out 3}@media(prefers-reduced-motion:reduce){.hp.chg{animation:none}}
 .ph .hrfoot{justify-content:flex-start;margin-top:22px}

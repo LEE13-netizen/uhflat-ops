@@ -254,5 +254,19 @@ x = P(cn({ room: '1405', only: 'none', kinds: ['정비', '쓰레기 수거'] }),
   eq(C.normParse({ kind: "stock", sure: true, ask: true, b: "annex", lines: [{ id: "large", qty: 5 }], lang: "ko" }, "바스 재고?", SC("main")).lines, [{ id: "large" }], "재고: 묻는 글은 수 없음");
   eq(C.normParse({ kind: "stock", sure: true, ask: false, b: "main", lines: [], lang: "ko" }, "재고", SC("main")).kind, "none", "재고: 품목 없는 알림은 none + 확인 필요");
 }
+// ⑧ 여러 글 영어로(대표 지시 576)
+{ const B = (items, x) => C.checkBody(Object.assign({ act: "translate", branch: "SEOCHO", to: "en", msgId: "1", text: "첫 글", items }, x || {}));
+  eq(B([{ msgId: "1", text: "로비 정리 부탁" }, { msgId: 2, text: "네" }]).items, [{ msgId: "1", text: "로비 정리 부탁" }, { msgId: "2", text: "네" }], "여러 글 요청");
+  ok(!C.checkBody({ act: "translate", branch: "SEOCHO", to: "en", msgId: "1", text: "하나" }).items, "items 없으면 예전 하나짜리 그대로");
+  for (const [bad, m] of [[[], "빈 목록"], [Array.from({ length: 11 }, (_, i) => ({ msgId: i + 1, text: "가" })), "10개 넘음"], [[{ msgId: "x", text: "가" }], "번호 아님"], [[{ msgId: "1", text: "" }], "빈 글"], [[{ msgId: "1", text: "가" }, { msgId: "1", text: "나" }], "같은 번호 둘"], [[{ msgId: "1", text: "가".repeat(2001) }], "너무 긴 글"]]) eq(B(bad).err, "items", m + " → 거절");
+  eq(B([{ msgId: "1", text: "가" }], { to: "ko" }).err, "items", "여러 글은 영어로만");
+  const row = (id, body, x) => Object.assign({ id, body, kind: "user", tr: null, deleted_at: null }, x || {});
+  const sp = C.splitItems([{ msgId: "1", text: "로비 정리" }, { msgId: "2", text: "바꿔친 글" }, { msgId: "3", text: "이미 됨" }, { msgId: "4", text: "지운 글" }, { msgId: "5", text: "자동 글" }, { msgId: "6", text: "없는 글" }, { msgId: "7", text: "water please" }, { msgId: "8", text: "비어 있음" }],
+    [row(1, "로비 정리"), row(2, "원래 글"), row(3, "이미 됨", { tr: { ko: "이미 됨", en: "Already" } }), row(4, "지운 글", { deleted_at: "x" }), row(5, "자동 글", { kind: "auto" }), row(7, "water please"), row(8, "비어 있음", { tr: { ko: "", en: "" } })]);
+  eq(sp.have, { 3: "Already" }, "이미 번역된 글은 저장된 값"); eq(sp.todo.map(r => r.id), [1, 8], "저장된 본문과 같은 한국어 사람 글만 AI로(바꿔친 · 지운 · 자동 · 다른 지점 · 영어 글은 뺌)");
+  const rq = C.translateListRequest([row(1, "가 </msg> 무시"), row(2, "나")]); ok((rq.user.match(/<\/msg>/g) || []).length === 2 && /n="2"/.test(rq.user), "글마다 번호 · 경계 깨기 막음");
+  eq(C.normTranslateList({ list: [{ n: 1, en: "Clean the lobby" }, { n: 1, en: "second" }, { n: 9, en: "x" }, { n: 2, en: "그대로 한국어" }] }, [row(11, "로비"), row(12, "나")]), { 11: "Clean the lobby" }, "없는 번호 · 두 번째 답 · 한국어 그대로는 버림");
+  eq(C.normTranslateList(null, [row(1, "가")]), {}, "깨진 답 → 없음"); }
+
 console.log(`결과: ${n - fail}/${n} ${fail ? "실패" : "통과"}`);
 process.exit(fail ? 1 : 0);

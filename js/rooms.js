@@ -6,14 +6,14 @@
   const OPS = G.OPS = G.OPS || {};
   const CT = () => OPS.SeochoCT;
   const BNAME = { main: "본관", annex: "신관" };
-  // 외부 도구: npm 원본 그대로 주는 jsDelivr 주소 + 무결성 확인(SRI) — 주소 · 내용이 바뀌면 브라우저가 실행하지 않는다(보안 점검 C1, 2026-12-18).
+  // 파일 읽기 도구: npm 원본 그대로 저장소(web/vendor)에 둔 파일 + 무결성 확인(SRI) — 주소 · 내용이 바뀌면 브라우저가 실행하지 않는다(보안 점검 C1, 2026-12-18).
   //   해시는 npm 같은 판 파일의 sha384(tools/qa/sri-test.js가 run-all에서 다시 계산해 맞춰 봄). 판을 올릴 때는 주소와 해시를 함께 바꾼다
   // 저장소에 둔 도구(web/vendor)의 주소: 이 파일(js/rooms.js) 기준 ../web/vendor/ — 어느 화면(뿌리 · settle · na)에서 불러도 같은 곳. 서버(Deno) · node 시험에서는 쓰지 않음
   const VENDOR = (typeof document !== "undefined" && document.currentScript && document.currentScript.src) ? new URL("../web/vendor/", document.currentScript.src).href : "web/vendor/";
   const LIB = {
     xlsx: ["XLSX", VENDOR + "xlsx-0.20.3.full.min.js?v=dev", "sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"],   // 결정 305(2026-12-18): SheetJS 0.20.3(cdn.sheetjs.com 원본, Apache-2.0)을 저장소 web/vendor에 둠 — 0.18.5의 알려진 취약점(조작된 파일) 때문
-    jszip: ["JSZip", "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js", "sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG"],
-    forge: ["forge", "https://cdn.jsdelivr.net/npm/node-forge@1.4.0/dist/forge.min.js", "sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq"]
+    jszip: ["JSZip", VENDOR + "jszip-3.10.1.min.js?v=dev", "sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG"],   // 2026-12-28: jsDelivr에서 못 받으면 숨긴 행을 못 읽어, 같은 판 원본(npm)을 저장소에 둠 — 암호 푸는 forge도
+    forge: ["forge", VENDOR + "node-forge-1.4.0.min.js?v=dev", "sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq"]
   };
 
   function loadScript(url, sri) {

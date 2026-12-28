@@ -11,7 +11,7 @@ class C:
         i.save(s.D+dst+'.png',optimize=True)
 for en in (1,0):
     x='-en' if en else '';src='bken' if en else 'bkko'
-    cut=C(src,'Houseman-en' if en else '하우스맨')
+    cut=C(src,'Houseman-en' if en else '하우스맨-새')
     cut('hstart','start');cut('_hrecv','recv',(20,1122,760,1534),(178,1409,601,1518))
     cut('hdeliv','deliv');cut('hpart','part',(8,206,680,640) if en else (8,210,680,546))
     ih=(52,1409,479,1519) if en else (54,1409,528,1519)
@@ -29,7 +29,7 @@ for en in (1,0):
     fa=('fail'+x,'fail',(0,10,740,236 if en else 232),None,22,[(490,0,748,14)])
     cut('mine'+x,'mine');cut(*fa);cut('push'+x,'push');cut('sos'+x,'sos')
     # 룸메이드
-    cut=C(src,'Room-attendant-en' if en else '룸메이드')
+    cut=C(src,'Room-attendant-en' if en else '룸메이드-새')
     cut('start'+x,'start',(0,204,740,326) if en else (0,164,740,290))
     for n in 'asg card waitinsp done inspend guest late plus prob photo lost help diff mine push sos'.split():cut(n+x,n)
     cut('linen'+x,'linen',(0,28,760,450) if en else (0,28,760,410))

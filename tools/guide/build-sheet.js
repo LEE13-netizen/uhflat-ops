@@ -24,7 +24,7 @@ h3{font-size:19pt;letter-spacing:-.02em;margin:0 0 4mm;line-height:1.15}h3.big{f
 .ld{font-size:13.5pt;line-height:1.4;margin:0 0 4mm}
 table{border-collapse:collapse;width:100%;font-size:12pt}td{padding:2.1mm 0;border-top:.4pt solid #CFCFCC;vertical-align:top}td:first-child{width:72mm;font-weight:700;padding-right:6mm}
 .ft{position:absolute;left:16mm;right:16mm;bottom:7mm;display:flex;justify-content:space-between;color:#777;font-size:9pt}`;
-function build(name, at = 0) {
+function build(name, at = 0, only) {
   const L = fs.readFileSync(path.join(DIR, name + '.md'), 'utf8').split('\n').map(x => x.trim()).filter(Boolean);
   const img = (n, w) => { const b = fs.readFileSync(path.join(DIR, name + '-그림', n + '.png')); const px = b.readUInt32BE(16) / 2; return `<img alt="" src="data:image/png;base64,${b.toString('base64')}" style="width:${w || Math.min(83, px * .235).toFixed(1)}mm">`; };
   let join = '', out = name, title = '', P = [''], open = '', close = () => { P[P.length - 1] += { r: '</div></div>', c: '</div></div>', t: '</table>' }[open] || ''; open = ''; };
@@ -32,7 +32,7 @@ function build(name, at = 0) {
   for (const l of L) {
     let m;
     if ((m = l.match(/^out:\s*(.+)$/))) out = m[1];
-    else if ((m = l.match(/^join:\s*(.+)$/))) { join = m[1]; if (L.every(x => /^(out|join):/.test(x))) P = []; }   // 뒤에 붙일 책(쉼표로 여럿, 쪽 번호가 이어진다). out · join만 있으면 묶기만 한다
+    else if ((m = l.match(/^join:\s*(.+)$/))) { join = m[1]; if (L.every(x => /^(out|join):/.test(x))) P = []; }   // 뒤에 붙일 책(쉼표로 여럿, 쪽 번호가 이어진다, 이름 뒤 * = 그 책의 join은 뺌). out · join만 있으면 묶기만 한다
     else if ((m = l.match(/^# (.+)$/))) { title = m[1]; add(`<h1>${esc(title)}</h1>`); }
     else if (l.startsWith('~ ')) add(`<div class="sub">${t(l.slice(2))}</div>`);
     else if (l.startsWith('@ ')) { const [p, h, x] = l.slice(2).split('|').map(s => s.trim()); add(`<div class="d">${img(p, 82)}<div><h2>${esc(h)}</h2><p>${t(x)}</p></div></div>`); }
@@ -49,8 +49,9 @@ function build(name, at = 0) {
   }
   close();
   const body = P.map((h, i) => `<div class="pg">${h}${i + at ? `<div class="ft"><span>${esc(title)}</span><span>${i + at + 1}</span></div>` : ''}</div>`).join('');
-  let n = P.length, tail = ''; for (const j of join.split(',').map(x => x.trim()).filter(Boolean)) { const r = build(j, at + n); tail += r.body; n += r.n; }
-  return { out, n, html: `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style>${body}${tail}`, body: body + tail };
+  let n = P.length, tail = ''; const from = {}; if (!only) for (const j0 of join.split(',').map(x => x.trim()).filter(Boolean)) { const j = j0.replace(/\*$/, ''), r = build(j, at + n, j !== j0); from[j] = at + n + 1; tail += r.body; n += r.n; }
+  const pg = h => h.replace(/\{([^{}]+)\}/g, (m, j) => (from[j] ? from[j] + '쪽' : m));   // {책 이름} = 그 책이 시작하는 쪽(차례)
+  return { out, n, html: `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style>${pg(body)}${tail}`, body: pg(body) + tail };
 }
 (async () => {
   const b = await chromium.launch();

@@ -1,0 +1,11 @@
+const path=require('path'),fs=require('fs');const {chromium}=require('playwright');const BASE='http://127.0.0.1:8772/',BK=__dirname+'/../bk/';
+(async()=>{const ROOT=path.dirname(fs.realpathSync(__dirname+'/site8/js')),X=require(path.join(ROOT,'web/vendor/xlsx-0.20.3.full.min.js')),L=require(path.join(ROOT,'tools/qa/settle-case-lib.js'))(ROOT,X),{AG,memo}=L;
+const d='2026-11-05',book={start:'2026-10-25',days:75,main:[[501,d,1,150000,AG,memo('1800005678')],[502,d,1,70000,AG,memo('1800009999')],[503,d,1,60000,AG,memo('1800007777')],[504,d,1,90000,AG,memo('1800006666')]]},S=L.sync(book,['2026-10','2026-11','2026-12']),months={};
+S.parts.forEach(p=>{(months[p.ym]=months[p.ym]||[]).push({bld:p.bld,fp:'x',synced_at:'2026-11-06T02:48:00Z',payload:p.payload})});
+const b=await chromium.launch(),c=await b.newContext({viewport:{width:900,height:1000},deviceScaleFactor:2,locale:'ko-KR',timezoneId:'Asia/Seoul'});await c.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/,r=>r.abort());await c.clock.setFixedTime(new Date('2026-11-05T17:20:00Z'));
+await c.addInitScript(s=>{try{localStorage.setItem('opsSettleLocal:sheetSync',s);localStorage.setItem('opsFrameUi:theme','day')}catch(e){}},JSON.stringify({salt:S.salt,months}));
+const p=await c.newPage();p.on('pageerror',e=>console.log('PE',e.message));await p.goto(BASE+`settle/index.html?grade=staff&d=${d}`);await p.waitForTimeout(900);
+await p.addStyleTag({content:'header{position:static!important}.sv7-top,.top{position:static!important}#issBox{width:440px}'});const sh=n=>p.locator('#issBox').screenshot({path:BK+n+'.png'});
+await sh('nt0');await p.click('[data-ntadd]');await sh('nt1');await p.fill('#ntq','504');await p.click('.nt-f [data-pl] [data-b]');await p.click('.nt-f [data-t="환불 대기"]');await p.fill('.nt-f [name=z]','0');await p.fill('.nt-f [name=t]','손님 취소. 플랫폼 환불 확인 전');await p.evaluate(()=>document.activeElement.blur());await sh('nt2');
+await p.click('.nt-f [type=submit]');await p.waitForTimeout(400);await sh('nt3');await p.click('[data-ntoff]');await p.waitForTimeout(400);await sh('nt4');console.log(await p.evaluate(()=>document.querySelector('#issBox').innerText));
+await p.goto(BASE+'settle/index.html?grade=staff&d='+d);await b.close()})();

@@ -33,14 +33,14 @@ Tap [Check done · wait for inspection]. Your part is finished.
 Tap [▶ Start], count the linen, tap [✔ Done]. That is all. No checklist.
 . Always tap [✔ Done]. If a guest says "nobody cleaned", this is your proof.
 ## The guest does not open the door
-+ noent 100
++ noent 90
 Tap [Couldn't enter]. Choose why.
 . You can enter later? Tap [▶ Start]. This record shows that you came.
 ## The linen was different
 + diff 86
 Tap [Put in a different number]. Change only what was different with − and +.
 ## Linen is torn or missing
-+ disc 66
++ disc 72
 Tap [Linen issue]. Choose one of the three.
 Discard: throw it away. Soiled: wash it again. Lost: you cannot find it.
 . S is single, Q is queen.

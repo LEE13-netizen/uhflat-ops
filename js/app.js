@@ -323,9 +323,11 @@
     const F = foDoneFor(r); if (!F.n) return "";
     return `<details class="card focard"><summary><h2>프론트가 대신 처리한 일 <span class="c">${F.n}</span></h2></summary><p class="sub hint">${FO_HINT}</p><div class="folist">${foRows(F, true)}</div></details>`;
   }
-  // [프론트가 처리 완료]: 업무 창에서 1번. 시작 전이면 시작 → 끝을 이어서 저장한다(서버는 접수 → 완료를 바로 받지 않음)
+  const foDoLbl = t => OPS.deptName(t.toDept) + " 대신 해결함";
+  // [○○ 대신 해결함]: 업무 창에서 1번 + 확인. 시작 전이면 시작 → 끝을 이어서 저장한다(서버는 접수 → 완료를 바로 받지 않음)
   async function foFinish(id, btn) {
     const t = st.tasks.find(x => x.id === id); if (!t) return;
+    if (!confirm(`${t.room ? t.room + "호 · " : ""}${t.title}\n\n${OPS.deptName(t.toDept)} 대신 직접 해결했습니까?\n[확인]을 누르면 이 업무가 끝나고 ${OPS.deptName(t.toDept)} 할 일에서 빠집니다. 기록에 「프론트 처리」로 남습니다.`)) return;
     if (btn) btn.disabled = true;
     try {
       const ph = st.openId === id && $("dlg").open ? st.fsPhoto : null;   // [web] 2026-12-09 완료 사진(결정 106)
@@ -5317,7 +5319,7 @@
         ${dup.length ? `<div class="sx warnt">같은 방 열린 불출 있음(${esc(dup.map(x => D.line(x)).join(" / "))})${hk ? ` <span class="w" style="display:inline">/ also open for this room: ${esc(dup.map(x => D.line(x, true)).join(" / "))}</span>` : ""}</div>` : ""}
         <div class="sa"><span class="w ${slow ? "warnt" : ""}">요청 ${esc(whoLine(d, { short: true }))} (${age < 60 ? age + "분" : durTxt(age * 60000)} 전)${d.go ? ` · 출발 ${esc(whoLine(d.go, { short: true }))}` : ""}${d.done ? ` · 완료 ${esc(whoLine(d.done, { short: true }))}${d.done.note ? " (" + esc(d.done.note) + ")" : ""}` : ""}${d.fail ? ` · 불가(${esc(whoLine(d.fail, { short: true }))}): ${esc(d.fail.why)}${role === "FO" && !d.cancel ? " — <b>손님께 다시 안내</b>" : ""}` : ""}</span>
           ${D.isOpen(d) && hk ? `${d.go ? "" : `<button type="button" class="btn sm" data-desk="go" data-id="${esc(d.id)}">가는 중</button>`}<button type="button" class="btn sm main" data-desk="done" data-id="${esc(d.id)}">완료</button><button type="button" class="btn sm" data-desk="part" data-id="${esc(d.id)}">일부만</button><button type="button" class="btn sm" data-desk="fail" data-id="${esc(d.id)}">못 함</button>` : ""}
-          ${D.isOpen(d) && role === "FO" ? `<button type="button" class="btn sm main" data-desk="fodone" data-id="${esc(d.id)}" title="하우스맨이 없는 시간에 프론트가 직접 갖다 드렸을 때 누릅니다">프론트가 처리 완료</button>` : ""}
+          ${D.isOpen(d) && role === "FO" ? `<span class="fowait">키핑이 갖다 드리면 완료로 바뀝니다</span><button type="button" class="lnk folnk" data-desk="fodone" data-id="${esc(d.id)}" title="하우스맨이 없는 시간에 프론트가 직접 갖다 드렸을 때만 누릅니다">키핑 대신 갖다 드림</button>` : ""}
           ${D.canCancel(d, deskWho()) ? `<button type="button" class="lnk" data-desk="cancel" data-id="${esc(d.id)}">취소</button>` : ""}
           ${!D.isOpen(d) && !d.cancel && fo ? `<button type="button" class="lnk" data-desk="reopen" data-id="${esc(d.id)}">다시 요청</button>` : ""}</div>
         ${st.dNote === d.id ? `<div class="sedit"><input id="dn-${esc(d.id)}" maxlength="80" placeholder="${st.dNoteKind === "fail" ? "이유 예: 바스 타월 재고 없음 / no bath towel" : "한 것 예: 바스 타월 대신 페이스 타월 4"}"><div class="acts" style="margin:0"><button type="button" class="btn sm main" data-desk="${st.dNoteKind === "fail" ? "failok" : "partok"}" data-id="${esc(d.id)}">저장</button><button type="button" class="btn sm" data-desk="noteclose" data-id="${esc(d.id)}">닫기</button></div></div>` : ""}
@@ -5704,6 +5706,7 @@
       else if (act === "done") await D.done(d, a, "");
       else if (act === "fodone") {   // [web] 2026-12-07 ERR-087: 하우스맨이 없는 시간에 프론트가 직접 갖다 드린 불출. 완료 기록의 부서 = 프론트 → 키핑 화면에 「프론트 처리」
         if (st.role !== "FO" || !D.isOpen(d)) return;
+        if (!confirm(`${d.no}호 · ${D.line(d)}\n\n키핑 대신 직접 갖다 드렸습니까?\n[확인]을 누르면 완료로 바뀌고 키핑은 가지 않습니다. 기록에 「프론트 처리」로 남습니다.`)) return;   // 2026-12-28 잘못 누르면 물건이 안 가므로 한 번 더 묻는다
         await D.done(d, a, ""); toast(`✓ ${d.no}호 불출 — 프론트 처리로 완료했습니다. 키핑 화면에 「프론트 처리」로 보입니다.`, "ok");
       }
       else if (act === "part" || act === "fail") { st.dNote = id; st.dNoteKind = act; render(); return; }
@@ -9094,7 +9097,7 @@
   }
   // [web] 2026-11-29 다른 부서에서 온 업무: 강한 표시(맨 위 빨간 줄 · 아래 알림 · 진동). 처음 불러온 것은 알리지 않고, 그 뒤 새로 온 것만.
   //   줄은 우리 부서가 확인(열기·확인·처리)할 때까지 남는다
-  const inSeen = { tasks: null, deliv: null, lost: null };
+  const inSeen = { tasks: null, deliv: null, lost: null, end: null };
   // 우리 부서로 온 것(다른 부서가 보냄) + 우리가 보낸 것의 완료 보고(다른 부서가 끝냄)만. 남의 부서끼리 주고받은 것은 넣지 않는다
   const incomingFor = r => st.tasks.filter(t => t.fromDept && t.toDept && t.fromDept !== t.toDept && Core.needsAck(t, r) && ((t.toDept === r && t.status !== "완료 대기") || (t.fromDept === r && t.status === "완료 대기")));
   // ---------- [web] 2026-12-07 앱 안 알림 소리(3단계 · CLAUDE.md 2026-12-06 대표 결정) ----------
@@ -9145,6 +9148,17 @@
     if (!fresh.length || st.locked || st.role !== "HK") return;
     const d = fresh[0];
     toast(`새 불출${fresh.length > 1 ? " " + fresh.length + "건" : ""}: ${d.building || ""} ${d.no || ""} ${OPS.Desk.line(d)}`.replace(/\s+/g, " "), "hot"); buzz();
+  }
+  // [web] 2026-12-28 키핑이 [못 함] · [일부만]으로 끝내면 요청한 프론트에 풍선 + 소리(손님께 다시 안내해야 하는 것만). 보통 [완료]는 건수가 많아 소리 없이 줄만 바뀐다.
+  //   처음 불러온 것은 알리지 않고, 내가 누른 것 · 프론트가 대신 끝낸 것은 뺀다
+  const endKey = d => (d.cancel ? "" : d.fail ? "f" + d.fail.at : d.done && d.done.partial ? "p" + d.done.at : "");
+  function incomingEnd(list) {
+    const was = inSeen.end, me = (st.me && st.me.id) || (OPS.Auth && OPS.Auth.uid) || ""; inSeen.end = new Map(list.map(d => [d.id, endKey(d)]));
+    if (!was || st.locked) return;
+    const fresh = list.filter(d => { const k = endKey(d), z = d.fail || d.done; return k && was.get(d.id) !== k && z.role !== "FO" && !(me && z.uid === me) && ((st.role === "FO" && (!bScoped() || inBD(d, scopeB()))) || (me && d.uid === me)); }).sort((a, b) => (b.fail || b.done).at - (a.fail || a.done).at);
+    if (!fresh.length) return;
+    const d = fresh[0], z = d.fail || d.done;
+    toast(`${multiB() ? (d.building || "") + " " : ""}${d.no || ""}호 ${d.fail ? "못 함" : "일부만"} · ${OPS.Desk.line(d)} — ${(d.fail ? z.why : z.note) || ""} → 손님께 다시 안내${fresh.length > 1 ? ` (외 ${fresh.length - 1}건)` : ""}`.replace(/\s+/g, " "), "hot"); buzz();
   }
   // [web] 2026-12-09 새 분실물(대표 지시 "분실물 등록도 룸메이드가 바로바로 넘길 수 있게"): 다른 부서가 등록한 분실물이 오면 프론트에 알림 · 소리 · 진동.
   //   맨 위 「새 분실물」 줄은 프론트가 [받았음]을 누를 때까지 남는다(처음 불러온 것은 소리 없이 줄만)
@@ -11643,9 +11657,9 @@
       <h3><span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${t.room ? (bTag(t) ? esc(bTag(t)) + " " : "") + esc(t.room) + " · " : ""}${esc(t.title)}</h3>
       <div class="meta">${esc(OPS.kindName(t.kind))}${t.category ? " · " + esc(t.category) : ""} · ${route(t)} · ${fmPlanSt(t) ? fmPlanSt(t) + (t.status === "보류" ? holdMeta(t) : "") : `<b>${esc(t.status)}</b>`}${foChip(t)} · 등록 ${esc(whoLine({ uid: t.createdUid, by: t.createdBy, role: t.createdRole || t.fromDept, at: t.createdAt }))}${t.doneAt ? " · 완료 " + esc(hm(t.doneAt)) : ""}${readChip(t, st.events) ? " · " + readChip(t, st.events) : ""}</div>
       ${t.detail ? `<div class="detail">${esc(t.detail)}</div>` : ""}${phLine(t)}${phBar()}
-      ${phIn ? phPickHtml("fs", fo && !fin ? "↓ [프론트가 처리 완료]를 누르면 사진과 함께 저장합니다" : "↓ 완료 단추를 누르면 사진과 함께 저장합니다") : ""}
-      <div class="acts">${(fo ? `<button type="button" class="btn main" data-fodone="${esc(t.id)}">프론트가 처리 완료</button>` : "") + acts.map((a, i) => `<button type="button" class="btn ${i === 0 && !fo ? "main" : ""}" data-act="${esc(a.to)}" data-id="${esc(t.id)}">${esc(fmWord(t, a.label))}</button>`).join("") || `<span class="sub">${esc(OPS.deptName(st.role))} 역할에서 할 수 있는 동작이 없습니다.</span>`}</div>
-      ${fo ? `<p class="sub hint fohint">${esc(OPS.deptName(t.toDept))}${iGa(OPS.deptName(t.toDept))} 없는 시간에 프론트가 직접 해결했을 때만 누릅니다. 누르면 이 업무가 끝나고 ${esc(OPS.deptName(t.toDept))} 화면에 「프론트 처리」로 남습니다.</p>` : ""}
+      ${phIn ? phPickHtml("fs", fo && !fin ? `↓ [${foDoLbl(t)}]을 누르면 사진과 함께 저장합니다` : "↓ 완료 단추를 누르면 사진과 함께 저장합니다") : ""}
+      <div class="acts">${acts.map((a, i) => `<button type="button" class="btn ${i === 0 && !fo ? "main" : ""}" data-act="${esc(a.to)}" data-id="${esc(t.id)}">${esc(fmWord(t, a.label))}</button>`).join("") || (fo ? "" : `<span class="sub">${esc(OPS.deptName(st.role))} 역할에서 할 수 있는 동작이 없습니다.</span>`)}</div>
+      ${fo ? `<p class="fohint"><span class="fowait">${esc(OPS.deptName(t.toDept))}${iGa(OPS.deptName(t.toDept))} 끝내면 ${t.fromDept === "FO" ? "[완료 확인]이 여기에 뜹니다" : `${esc(OPS.deptName(t.fromDept))}에서 확인합니다`}</span><button type="button" class="lnk folnk" data-fodone="${esc(t.id)}" title="${esc(OPS.deptName(t.toDept))}${iGa(OPS.deptName(t.toDept))} 없는 시간에 프론트가 직접 해결했을 때만 누릅니다">${esc(foDoLbl(t))}</button></p>` : ""}
       <form class="cmt" id="cmtForm"><input id="cmtText" placeholder="댓글·조치 내용" maxlength="1000" aria-label="댓글"><button class="btn" type="submit">남기기</button></form>
       <ol class="tl">${ev.map(e => `<li><b>${esc(e.action)}</b>${e.field ? ` ${esc(e.field)}: ${esc(e.from)} → ${esc(e.to)}` : e.to && e.action !== "댓글" ? ` <span class="w">${esc(e.from ? e.from + " → " : "")}${esc(e.to)}</span>` : ""}${e.note ? `<br>${esc(e.note)}` : ""}<br><span class="w">${esc(whoLine(e))}</span></li>`).join("")}</ol>`;
     phBack();
@@ -12553,9 +12567,15 @@
       ? ""   // [web] 2026-12-23 E9: 로그인해서 쓰는 화면에 남아 있던 옛 1인 시험판 안내를 뺌
       : "서버에 연결되지 않아 이 브라우저에만 저장됩니다. 다른 기기에서는 보이지 않습니다.";
     const err = e => flash("실시간 동기화 오류: " + (e && e.message || e));
+    // 2026-12-28 불출이 본문에 안 나오는 화면(커맨드 센터 · 청소표 등)은 전체를 다시 그리지 않고 불출 수가 나오는 곳만: 메뉴 · 부서 숫자, 띠, 「오늘 업무」 탭, 열린 객실 창
+    //   전에는 아무것도 고치지 않아 끝난 불출이 숫자에 남았다. 전체 다시 그리기는 휴대폰에서 버벅인다
+    let liteId = 0;
+    const delivLite = () => { if (liteId || st.locked) return; liteId = (window.requestAnimationFrame || (f => setTimeout(f, 16)))(() => { liteId = 0; if (st.locked) return;
+      try { renderHead(); paintOpenBar(); if (OPS.Chat && OPS.Chat.tabs) OPS.Chat.tabs(); if ($("dlg").open && st.openRoomId) openRoom(st.openRoomId, true); } catch (e) { soon(); } }); };
+    const chatDocs = (col, list) => { try { if (OPS.Chat && OPS.Chat.docs) OPS.Chat.docs(col, list); } catch (e) {} };   // 채팅 결과 줄도 같은 기록으로 바로(서버에 다시 묻지 않음)
     Store.watch(COL_SNAP, list => { st.snaps = OPS.liveDocs(list); st.snapReady = true; snapTick(); if (st.tab === "ctl" || st.tab === "dash") soon(); }, err);   // [web] 3단계-1 하루 마감 스냅샷
     Store.watch(COL_OOO, list => { const o = {}; list.forEach(x => { if (x.roomId || x.id) o[x.roomId || x.id] = x; }); st.ooo = o; soon(); }, err);   // [web] 3단계-4 판매 중지
-    Store.watch(COL.tasks, list => { st.tasks = list; st.tasksGot = true; try { incomingCheck(list); } catch (e) {} soon(); bootReady(); }, err);
+    Store.watch(COL.tasks, list => { st.tasks = list; st.tasksGot = true; try { incomingCheck(list); } catch (e) {} chatDocs(COL.tasks, list); soon(); bootReady(); }, err);
     setTimeout(() => { phPurge(); }, 4000);   // [web] 2026-12-07 고장 신고 사진: 1년 지난 파일 지우기(기기마다 하루 1번, 화면을 막지 않음)
     Store.watch(COL.events, list => { st.events = OPS.liveDocs(list); st.eventsErr = false; if (st.tab === "log" || st.openId || st.tasks.some(t => t.status === "보류" || (t.toDept === "FM" && Core.isOpen(t)))) soon(); }, e => { st.eventsErr = true; err(e); });   // [web] 2026-12-07 보류 예정일은 이력에서 읽는다
     Store.watch(COL.settings, list => { applySettings(list.find(x => x.id === "main")); soon(); }, err);
@@ -12567,7 +12587,7 @@
     Store.watch(COL.stayIndex, list => { st.stayIdx = list.find(x => x.id === "main") || null; if (st.openRoomId && $("dlg").open) openRoom(st.openRoomId, true); }, err);
     // [web] 불출 = 오늘 것 + 날짜가 지나도 안 끝난 것(어젯밤 요청이 자정에 사라지지 않게). 재고 = 오늘 문서. 분실물은 전체(건수가 적다)
     // "오늘"은 앱을 켠 시각에 고정하지 않는다: 1분마다 날짜를 보고 바뀌면 다시 거른다
-    Store.watch(COL.deliveries, list => { try { incomingDeliv(list); } catch (e) {} st.delivAll = list; dayFilter(); avRefresh(); if (st.tab === "work" || st.tab === "rooms" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl") soon(); }, err);
+    Store.watch(COL.deliveries, list => { try { incomingDeliv(list); incomingEnd(list); } catch (e) {} st.delivAll = list; dayFilter(); avRefresh(); chatDocs(COL.deliveries, list); if (["work", "rooms", "board", "dash", "ctl"].includes(st.tab)) soon(); else delivLite(); }, err);
     Store.watch(COL.linenCfg, list => { st.lnCfg = (list || []).find(x => x.id === LN_DOC) || null; st.inspCfg = (list || []).find(x => x.id === "insp") || null; if (st.tab === "desk" || st.tab === "svc" || fieldSimple()) soon(); }, () => {});   // [web] 2026-12-07 린넨 기준표(없어도 화면은 그대로 — 자동 기록만 안 됨)
     Store.watch(COL.stock, list => { st.stockAll = list; dayFilter(); if (["desk", "svc", "work", "center"].includes(st.tab)) soon(); else avRefresh(); }, err);
     Store.watch(COL_HO, list => { st.handoffs = OPS.liveDocs(list); if (st.tab === "work" || st.tab === "shift") soon(); }, err);
@@ -12579,7 +12599,7 @@
         if (st.rdate === old && !st.fsY) st.rdate = t; dayFilter(); render(); }
       else if (st.tab === "work") soon();   // "넘어온 것"은 근무 시작 시각이 지나면 바뀐다
     }, 60000);
-    Store.watch(COL.lostFound, list => { st.lost = list; try { incomingLost(list); } catch (e) {} if (st.tab === "desk" || st.tab === "rooms" || st.tab === "dash" || st.openRoomId || st.role === "FO") soon(); }, err);
+    Store.watch(COL.lostFound, list => { st.lost = list; try { incomingLost(list); } catch (e) {} chatDocs(COL.lostFound, list); if (st.tab === "desk" || st.tab === "rooms" || st.tab === "dash" || st.openRoomId || st.role === "FO") soon(); }, err);
     Store.watch(COL.roomNotes, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.notes = o; if (st.tab === "board" || st.openRoomId) soon(); }, err);
     Store.watch(COL.staff, list => { st.staff = list; soon(); }, err);
     Store.watch(COL.property, list => { const m = list.find(x => x.id === "main"); st.master = m && m.rooms ? m : null; st.mix = list.find(x => x.id === "mix") || null; st.crules = list.find(x => x.id === "cleanRules") || null; computeNS(); soon(); }, err);   // [web] mix = 룸 믹스(건물 전체 운영 현황)

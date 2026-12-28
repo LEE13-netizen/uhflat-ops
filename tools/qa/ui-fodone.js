@@ -1,7 +1,7 @@
 // 2026-12-07 프론트 처리 완료(DB 규칙 0032의 화면 쪽) + ERR-087 · 088 · 089 — DB 변경 없음
 //   하우스맨 · 시설이 없는 시간(밤 · 아침 출근 전)에 프론트가 직접 해결한 일을 그 자리에서 끝낸다.
-//   ① ERR-087 불출: 프론트의 보낸 불출 줄에 [프론트가 처리 완료] 1번 → 완료 기록의 부서 = 프론트
-//   ② 프론트가 보낸 시설 업무: 업무 창의 [프론트가 처리 완료] 1번 → 시작 · 완료가 이어서 저장(이력 2줄, 둘 다 프론트) → 완료
+//   ① ERR-087 불출: 프론트의 보낸 불출 줄에 [○○ 대신 …] 1번 → 완료 기록의 부서 = 프론트
+//   ② 프론트가 보낸 시설 업무: 업무 창의 [○○ 대신 …] 1번 → 시작 · 완료가 이어서 저장(이력 2줄, 둘 다 프론트) → 완료
 //   ③ 키핑이 보낸 시설 업무: 같은 단추 → 완료 대기(요청한 키핑이 확인 — 기존 흐름 그대로)
 //   ④ 보통 단추는 그대로: 보낸 업무 줄에 [시작]이 생기지 않는다 · 키핑은 이 길을 쓰지 못한다 · 서버 흉내(guard-shim) 거절 0
 //   ⑤ 이미 시작된 업무는 끝만 저장(이력 중복 없음 — 저장이 끊긴 뒤 다시 누르는 경우)
@@ -45,7 +45,7 @@ const NIGHT = '2026-12-02T23:40:00+09:00', MORN = '2026-12-03T11:05:00+09:00', N
   await go(page, 'work'); await page.waitForTimeout(500);
   const dBtn = page.locator(`[data-desk="fodone"][data-id="${sd.dId}"]`).first();
   const d0 = await page.evaluate(id => { const x = document.querySelector(`[data-desk="fodone"][data-id="${id}"]`); if (!x) return null; const row = x.closest('.srow'); return { t: x.textContent.trim(), h: Math.round(x.getBoundingClientRect().height), go: !!row.querySelector('[data-desk="go"]'), done: !!row.querySelector('[data-desk="done"]'), cancel: !!row.querySelector('[data-desk="cancel"]') }; }, sd.dId);
-  rec('①-1 프론트의 보낸 불출 줄에 [프론트가 처리 완료] 단추 1개(키핑용 가는 중 · 완료 단추는 없음, 취소는 그대로)', d0 && d0.t === '프론트가 처리 완료' && !d0.go && !d0.done && d0.cancel, JSON.stringify(d0));
+  rec('①-1 프론트의 보낸 불출 줄에 [키핑 대신 갖다 드림] 글자 단추 1개(키핑용 가는 중 · 완료 단추는 없음, 취소는 그대로)', d0 && d0.t === '키핑 대신 갖다 드림' && !d0.go && !d0.done && d0.cancel, JSON.stringify(d0));
   await dBtn.click(); await page.waitForTimeout(600);
   let dv = (await col(page, 'deliveries')).find(x => x.id === sd.dId) || {}, tt = await toastT(page);
   rec('①-2 1번 누름 → 불출 완료 · 완료 기록의 부서 = 프론트(이름 · 시각 포함) · 취소가 아님', dv.done && dv.done.role === 'FO' && !!dv.done.at && !dv.cancel && !dv.done.partial, JSON.stringify(dv.done || null));
@@ -57,7 +57,7 @@ const NIGHT = '2026-12-02T23:40:00+09:00', MORN = '2026-12-03T11:05:00+09:00', N
   rec('④-1 보낸 업무 줄에는 [시작] · [완료] 단추가 생기지 않는다(보통 단추 그대로)', Array.isArray(rowActs) && rowActs.length === 0, JSON.stringify(rowActs));
   await page.locator(`.task[data-open="${sd.tFo}"]`).first().click(); await page.waitForTimeout(500);
   let dg = await page.evaluate(() => { const d = document.getElementById('dlg'), f = d.querySelector('[data-fodone]'); return { open: d.open, fo: f ? f.textContent.trim() : '', main: !!(f && f.classList.contains('main')), n: d.querySelectorAll('[data-fodone]').length, acts: [...d.querySelectorAll('[data-act]')].map(x => x.dataset.act), mains: d.querySelectorAll('.acts .btn.main').length, hint: (d.querySelector('.fohint') || {}).textContent || '' }; });
-  rec('②-1 업무 창: [프론트가 처리 완료] 1개가 큰 단추(큰 단추는 하나) · [시작]은 없음 · 언제 누르는지 한 줄', dg.open && dg.fo === '프론트가 처리 완료' && dg.main && dg.n === 1 && dg.mains === 1 && !dg.acts.includes('진행 중') && /시설이 없는 시간에 프론트가 직접 해결했을 때만/.test(dg.hint), JSON.stringify(dg));
+  rec('②-1 업무 창: [시설 대신 해결함] 1개, 큰 단추 아님(2026-12-28) · [시작]은 없음 · 언제 누르는지 한 줄', dg.open && dg.fo === '시설 대신 해결함' && !dg.main && dg.n === 1 && dg.mains === 0 && !dg.acts.includes('진행 중') && /시설이 끝내면/.test(dg.hint), JSON.stringify(dg));
   await page.locator('#dlg [data-fodone]').click(); await page.waitForTimeout(800);
   let tk = (await col(page, 'tasks')).find(x => x.id === sd.tFo) || {}, ev = (await col(page, 'taskEvents')).filter(e => e.taskId === sd.tFo && e.to && e.from);
   tt = await toastT(page);
@@ -81,7 +81,7 @@ const NIGHT = '2026-12-02T23:40:00+09:00', MORN = '2026-12-03T11:05:00+09:00', N
   await page.locator(`[data-room="${sd.rooms[1].id}"]`).first().click(); await page.waitForTimeout(600);
   await page.locator(`[data-open="${sd.tHk}"]`).first().click(); await page.waitForTimeout(500);
   dg = await page.evaluate(() => { const d = document.getElementById('dlg'), f = d.querySelector('[data-fodone]'); return { fo: f ? f.textContent.trim() : '', acts: [...d.querySelectorAll('[data-act]')].map(x => x.dataset.act) }; });
-  rec('③-1 키핑이 시설로 보낸 업무도 프론트 업무 창에 [프론트가 처리 완료](다른 단추 없음)', dg.fo === '프론트가 처리 완료' && dg.acts.length === 0, JSON.stringify(dg));
+  rec('③-1 키핑이 시설로 보낸 업무도 프론트 업무 창에 [○○ 대신 …](다른 단추 없음)', dg.fo === '시설 대신 해결함' && dg.acts.length === 0, JSON.stringify(dg));
   await page.locator('#dlg [data-fodone]').click(); await page.waitForTimeout(800);
   tk = (await col(page, 'tasks')).find(x => x.id === sd.tHk) || {}; tt = await toastT(page);
   rec('③-2 1번 누름 → 완료 대기(요청한 키핑이 확인) · 한 줄에 "키핑 확인을 기다립니다"', tk.status === '완료 대기' && /완료 보고했습니다/.test(tt) && /키핑 확인을 기다립니다/.test(tt), `${tk.status} · ${tt}`);

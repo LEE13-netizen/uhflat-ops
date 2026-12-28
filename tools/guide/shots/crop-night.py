@@ -17,3 +17,5 @@ for x in('start','end','sos','mine','fail'):open(D+x+'.png','wb').write(open(H+x
 def k(a,b,box):Image.open(D+a+'.png').crop(box).save(D+b+'.png',optimize=True)
 k('파일올리기','파일올리기b',(0,440,840,580));k('적음','적음b',(0,310,840,470));k('직접확인','직접확인b',(0,420,840,640))
 import os;os.remove(D+'sos.png')
+def m(a,b,box):Image.open(N+a+'.png').convert('RGB').crop(box).save(D+b+'.png',optimize=True)
+m('day1','정산탭',(30,488,660,876));m('day3','묻기',(36,770,1020,996));m('papa1','파파',(20,320,776,1090));m('papa2','파파확인',(20,338,776,696))

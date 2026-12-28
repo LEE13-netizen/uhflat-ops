@@ -490,7 +490,7 @@ header .mark[data-home]:focus-visible{outline:3px solid var(--accent);outline-of
   @media(prefers-reduced-motion:reduce){.homefab{transition:none}}
   body.hasfab footer{padding-bottom:calc(var(--homebar) + 16px)}
 }
-#dlg .dlg>.dlghome{position:sticky;top:6px;z-index:3;float:right;margin:0 6px 0 0;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:0;background:var(--fill,var(--soft));color:var(--ink)}
+#dlg .dlg>.dlghome{position:sticky;top:6px;z-index:3;float:right;margin:-12px 6px 0 0;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:0;background:var(--fill,var(--soft));color:var(--ink)}
 #dlg .dlg>.dlghome:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
 
 /* ===== 2026-12-19 디자인 교정 C(커맨드 센터 v7 기준, docs/디자인교정-전수표.md S8 · 6장 · 7장 ④) — 린넨 · 세탁 화면 — 모양만 =====

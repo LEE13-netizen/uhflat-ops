@@ -8,6 +8,6 @@ const st = () => { const w = document.getElementById('gWait'); return { t: Math.
     const p = await c.newPage(); await p.goto(U, { waitUntil: 'commit' }).catch(() => {}); let v; const t0 = Date.now();
     while (Date.now() - t0 < 14000) { v = await p.evaluate(st).catch(e => ({ e: e.message.slice(0, 80) })); if (v.w === (k === '404' ? '1' : '2')) break; await p.waitForTimeout(500); }
     console.log(`[${v.w === (k === '404' ? '1' : '2') ? 'PASS' : 'FAIL'}] F-${k} ${i} — ${Date.now() - t0}ms 요청 ${hit} ${JSON.stringify(v)}`); await c.close(); };
-  for (let i = 1; i <= 4; i++) await one('404', '하나씩'); for (let i = 1; i <= 2; i++) await one('hang', '하나씩');
+  for (let i = 1; i <= 5; i++) await one('404', '하나씩'); for (let i = 1; i <= 5; i++) await one('hang', '하나씩');
   await Promise.all([...Array(7)].flatMap((_, i) => [one('404', '동시'), one('hang', '동시')]));
   await b.close(); process.exit(0); })().catch(e => { console.log('ERR ' + e.message); process.exit(1); });

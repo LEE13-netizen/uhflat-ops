@@ -4932,6 +4932,7 @@ function csMask_(v) { return v.replace(/\+?\d[\d\- ().]{6,}\d/g, function (m) { 
 function csCols_(row) {
   var col = {}, reads = [], c;
   (row || []).forEach(function (x, i) { var v = csS_(x); if (i > 40) return; if (v === '호수') col.room = i; else if (v === '객실구분') col.type = i; else if (v === '청소') col.kind = i; else if (v === '배달' || v === '배달(문앞)' || v === '배달 횟수') col.deliv = i; });
+  if (col.type === undefined) (row || []).some(function (x, i) { if (i > 40 || csS_(x) !== '타입') return false; col.type = i; return true; });   // 2026-12-28: 신관 9/19 · 9/20은 「객실구분」을 「타입」으로 적음. 「객실구분」이 있으면 그 칸만 쓴다
   if (col.room === undefined || col.type === undefined || col.kind === undefined) return { code: 'header' };
   for (c = col.kind + 1; c <= col.kind + 5; c++) { if (CS_NEVER.test(csS_(row[c]))) break; reads.push(c); }
   if (reads.length < 2) return { code: 'header' };   // 메모 · 완료 자리가 비번 · 연락처 칸이면 읽지 않고 멈춤
@@ -4962,7 +4963,7 @@ function csBlank_(v) { return v === '' || v === null || v === undefined; }
 function csSheet_(cols, headRow, dates, body) {
   var ws = {}, mr = CS_HDR - 1, mc = 6, put = function (r, c, x) { ws[stCell_(r, c)] = x; if (r > mr) mr = r; if (c > mc) mc = c; };
   (dates || []).forEach(function (row, r) { (row || []).forEach(function (v, c) { if (typeof v === 'number' && v > 4e4 && v < 6e4) put(r, c, { t: 'n', v: v, z: 'yyyy-mm-dd' }); }); });
-  cols.reads.forEach(function (c) { if (!csBlank_(headRow[c]) && c <= 40) put(CS_HDR - 1, c, csCell_(headRow[c])); });
+  cols.reads.forEach(function (c) { if (!csBlank_(headRow[c]) && c <= 40) put(CS_HDR - 1, c, csCell_(c === cols.col.type ? '객실구분' : headRow[c])); });
   var memo = cols.col.kind + 1, timeval = {};
   body.forEach(function (b) { (b.values || []).forEach(function (row, i) { (row || []).forEach(function (v, j) {
     if (csBlank_(v)) return;

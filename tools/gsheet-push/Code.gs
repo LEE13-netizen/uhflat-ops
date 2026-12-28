@@ -361,6 +361,8 @@ function settleMerge_(r) {
 var CS_VER = 'c3', CS_GAP = 4e3, CS_REST = 61e3, CS_HOURS = [9, 22], CS_FIRST = ['2026-12', '2026-11', '2026-10', '2026-09'], CS_RUN_MS = 4 * 60e3;
 // 대표가 누르는 함수: 지금 이어서 채우기(처음 채우기 + 이번 달). 4분 안에 못 끝내면 다음 시간에 저절로 이어진다
 function cleanSettleNow() { csRun_(true); console.log('청소 정산: ' + (P.getProperty('CS_LAST') || '')); }
+// 대표가 누르는 함수(2026-12-28): 9월을 다시 살펴 아직 못 읽은 날만 읽음(신관 9/19 · 9/20). 다 읽힌 날은 열지 않는다
+function cleanSettle09() { var q = csQueue_(); if (q.indexOf('2026-09') < 0) q.push('2026-09'); P.setProperty('CS_QUEUE', q.join(',')); P.setProperty('CS_QVER', CS_VER); cleanSettleNow(); }
 // 보내지 않고 읽어 보기만: 이번 달 날짜마다 "청소표에서 센 건수 / 정산 탭 건수 · 다른 칸 수"(값 · 이름 · 금액 없음)
 // 편집기의 [실행]은 값을 넣을 수 없어 11월 · 10월 · 9월은 이름이 다른 함수로 누른다
 function cleanDry11() { cleanSettleDry('2026-11'); }

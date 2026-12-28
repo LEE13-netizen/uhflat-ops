@@ -14,6 +14,7 @@ out: OPS 사용가이드 - 04 Room attendant (English)
 + push 86
 Tap [Turn on alerts], then Allow. Your phone rings for new rooms.
 . iPhone: in Safari, use Add to Home Screen first. Then open OPS from that icon.
+. No rooms on your screen? See "You see no rooms" on the last page.
 ## Cleaning a check-out room | big
 + card 82
 At the door, tap [▶ Start].
@@ -72,4 +73,6 @@ Tap [Send again]. Do not refresh first.
 ### Wrong button | mine
 Scroll down to "My recent records". Tap [Undo].
 ### You need help | help
-Tap [Help], then a picture. Your supervisor gets an alert.
+Tap [Help], then a picture. Your team lead gets an alert.
+### You see no rooms | norm
+Others have rooms and you do not? Ask your team lead to link your Korean name on the cleaning sheet. Then close and open the app.

@@ -81,6 +81,6 @@ Everyone gets an alert. Then write where you are.
 Tap [Undo] right away. Later, tap the room number and look for "My recent records".
 ### It did not save | fail
 Tap [Send again]. Do not refresh first.
-. Still not saved? Call your supervisor.
+. Still not saved? Call your team lead.
 ### Work is not finished | left
 [End shift] shows what is left. Choose a reason, then tap [Hand over & end shift].

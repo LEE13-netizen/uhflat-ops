@@ -49,6 +49,9 @@
 .chmsg .meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .chmsg .meta .err{color:var(--hot);font-weight:600}
 .chroom{font-weight:700}
+/* 영어 화면(576): 영어가 위, 한국어 원문은 아래 작게 */
+.chko{margin-top:3px;font-size:12.5px;font-weight:400;line-height:1.45;color:var(--muted)}
+.chtrs{margin-top:2px;font-size:12px;font-weight:400;color:var(--muted)}
 .chtr{margin-top:6px;padding-top:6px;border-top:1px solid var(--hair);font-size:13px;opacity:.85}
 .chact{display:flex;gap:6px;flex-wrap:wrap}
 .chin{display:flex;gap:6px;align-items:flex-end;padding:8px 10px 4px;background:var(--head-glass);border-top:1px solid var(--hair);position:relative}
@@ -184,6 +187,10 @@ body.cc-on #view{grid-area:view;min-width:0}
 .ntcf{border:1px solid var(--line);border-radius:var(--r-card,14px);padding:12px 14px;margin:10px 0}.ntcf h3{margin:0 0 8px}
 .ntcf .f{display:block;margin:6px 0}.ntcf input:not([type=checkbox]),.ntcf textarea,.ntcf select{width:100%;box-sizing:border-box;min-height:40px}
 .ntcper{display:flex;gap:10px;flex-wrap:wrap}.ntcper[hidden]{display:none}
+/* 2026-12-28 결정 580: 로그인 뒤 공지 팝업 — 글만 안에서 내려가고 단추는 늘 보임 */
+.ntcpop{width:min(520px,94vw)}.ntcp0{display:flex;flex-direction:column;max-height:86vh;max-height:86dvh;padding:18px;box-sizing:border-box}.ntcp0 h2{margin:0;outline:0}
+.ntcpl{overflow:auto;min-height:0;overscroll-behavior:contain}.ntch b{overflow-wrap:anywhere;min-width:0}.ntcpe{margin:8px 0 0;color:var(--hot);font-weight:700}
+.ntcpa{display:flex;gap:8px;margin-top:12px}.ntcpa .btn{min-height:48px}.ntcpa .main{flex:1}
 @media (max-width:720px){.ntcdlg button,.ntcdlg select,.ntcdlg input:not([type=checkbox]){min-height:44px}}
 
 /* ---- 커맨드 센터 「자동 기록」 칸(2026-12-19 결정 363 = 가, 대표 원문 "권장안으로"): 업무 흐름 = 사람 글만, 자동 글은 옆 칸(PC) · 위 칸(휴대폰) ---- */

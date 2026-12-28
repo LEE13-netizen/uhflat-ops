@@ -72,6 +72,13 @@ ok(H.overdue(Object.assign({}, cfg, { on: false }), rooms, [], "2026-12-20") ===
 const O2 = H.overdue(cfg, rooms, [D("r1", "2026-12-08"), D("r2", "2026-12-02"), { roomId: "r2", date: "2026-12-08", done: { at: 1 } }, { roomId: "r3", date: "2026-12-09", start: { at: 1 } }], "2026-12-09");
 ok(O2 && O2.map(r => r.id).join() === "r3", "재실 청소 완료(인스펙 없음)도 7일 안이면 빠짐 · 시작만 한 기록은 세지 않음");
 ok(H.daysBack("2026-12-03", 7).join() === "2026-12-03,2026-12-02,2026-12-01,2026-11-30,2026-11-29,2026-11-28,2026-11-27", "읽을 날짜 7일");
+// 결정 580 · 581 필수 항목: 저절로 O가 되는 길 없음
+{ const c = H.norm({ on: true, v: 9, zones: [{ id: "z1", name: "가짜" }], items: [1, 2, 3, 4].map(n => Object.assign({ id: "m" + n, z: "z1", t: "가짜 " + n, to: "hk", when: "all" }, n < 3 ? { must: true } : n === 4 ? { must: "x" } : {})) }), Q = H.itemsFor(c, "out");
+  ok(Q.filter(x => x.must).length === 2 && !("must" in Q[2]) && !("must" in Q[3]), "필수 = must:true만 · 일반에는 칸 없음");
+  let F = H.fill(Q, {}); ok(!F.m1 && !F.m2 && F.m3.q === 1 && H.build(c, "out", Q, F, 1) === null && /필수 2개/.test(H.blockWhy(c, Q, F)) && H.needRow(Q, F).id === "m1", "한 번에 채우기가 필수를 건드리지 않음 · 저장 값 없음");
+  ok(H.build(c, "out", Q, { m1: { a: "ok", q: 1 }, m2: { a: "ok" }, m3: { a: "ok" }, m4: { a: "ok" } }, 1) === null, "필수에 한 번에 채운 표시가 있으면 저장 값 없음");
+  F = H.fill(Q, { m1: { a: "ok" }, m2: { a: "bad" } }); const B = H.build(c, "out", Q, F, 1); ok(B && B.all === 2 && B.bad.length === 1 && B.ok.length === 3 && H.blockWhy(c, Q, F) === "", "필수를 고르면 나머지 일반만 채움(all = 일반 수)");
+  ok(H.forSave(c, c, {}, "2026-12-28").items.filter(x => x.must).length === 2, "저장해도 필수 칸이 남음"); }
 // 이상한 문서
 const N = H.norm({ on: 1, days: 999, items: [{ id: "BAD ID", t: "x" }, { id: "a1", t: "  가짜  " , to: "zz", when: "??", z: "없는구역" }, { id: "a1", t: "겹침" }], zones: "x" });
 ok(N.items.length === 1 && N.items[0].to === "" && N.items[0].when === "all" && N.items[0].z === "" && N.days === 60 && N.zones.length === 0, "이상한 문서도 안전한 모양으로");

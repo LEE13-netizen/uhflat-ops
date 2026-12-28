@@ -180,9 +180,8 @@ table.ct .ctroom{font-family:var(--font-num);font-weight:600;letter-spacing:-.02
 .lnwarn{border:0;background:var(--warn-bg);box-shadow:inset 3px 0 0 var(--warn-line)}
 /* 인스펙(청소 기록 창): 구역 = 흰 카드 · 얇은 선, 열린 구역은 살짝 뜸 · [O] [X] = 고르면 채움 */
 .ipz{border-color:var(--hair);border-radius:14px;background:var(--card)}
-.ipz.open{border-color:var(--line);box-shadow:var(--shadow-1)}
-.ipzh{background:var(--card);font-weight:600}
-.ipz.open .ipzh{border-bottom:1px solid var(--hair)}
+.ipzh{background:var(--fill);font-weight:600}
+.ipall .ipallb{border-radius:14px}
 .ipr{border-top-color:var(--hair)}
 .ipr.ok{background:color-mix(in srgb,var(--ok-line) 8%,var(--card))}
 .ipr.bad{background:color-mix(in srgb,var(--hot-line) 8%,var(--card))}
@@ -484,3 +483,8 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
 .fs .fsne .fs2{min-height:52px;width:100%;margin:0;padding:6px 4px;white-space:normal;line-height:1.25}
 .fs .fsne .lnk{min-height:44px;justify-self:start}
 .fs .fsneh{margin:14px 2px 6px;font-size:15px;font-weight:600;color:var(--muted)}
+
+/* 2026-12-28 결정 574: 배정 0실 「방이 안 보이면」 한 줄(영어 · 한국어) · [맞추기] 카드의 이미 맞춰진 이름 · 같은 이름 계정 둘 */
+.fs .fswait .fsnm{max-width:34em;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.asgap .asgused{margin-top:6px}.asgap .asgused summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}.asgap .asgused p{margin:0 0 6px;overflow-wrap:anywhere}
+.asgap .asgdup{display:block;margin-top:6px;font-weight:600;overflow-wrap:anywhere}

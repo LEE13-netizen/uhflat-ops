@@ -15,19 +15,21 @@
     { k: "co", h: "퇴실 완료" }, { k: "start", h: "청소 시작" }, { k: "cleaned", h: "청소 끝" }, { k: "done", h: "완료(입실 가능)" },
     { k: "asg", h: "담당" }, { k: "doneBy", h: "완료한 사람" },
     { k: "waitMin", h: "퇴실→시작(분)", num: true }, { k: "cleanMin", h: "청소(분)", num: true }, { k: "inspMin", h: "점검(분)", num: true },
-    { k: "dirty", h: "더티룸" }, { k: "vip", h: "VIP" }];
-  function cleanRows(perDate, roomOf) {
-    const R = [];
+    { k: "dirty", h: "더티룸" }, { k: "vip", h: "VIP" }, { k: "src", h: "기록 출처" }];
+  // sheet = 최종 청소표의 완료(579) [{ date, bld, no, kind, asg, id }] — OPS에 끝난 기록이 없는 방만 넣는다. 시각 · 완료한 사람은 청소표에 없어 빈칸
+  function cleanRows(perDate, roomOf, sheet) {
+    const R = [], has = new Set();
     Object.keys(perDate).sort().forEach(date => (perDate[date] || []).forEach(s => {
       if (!s || !(s.done || s.cleaned)) return;
       const id = s.roomId || String(s.id || "").split("__")[1] || "", r = (roomOf && roomOf(id)) || {}, st = s.done || s.cleaned;
-      const at = x => (s[x] && s[x].at) || null;
-      R.push({ date, bld: r.bld || "", no: r.no || id, kind: st.kind || "", rtype: st.rtype || "",
+      const at = x => (s[x] && s[x].at) || null; has.add(date + "|" + id);
+      R.push({ src: "OPS", date, bld: r.bld || "", no: r.no || id, kind: st.kind || "", rtype: st.rtype || "",
         co: hm(at("co")), start: hm(at("start")), cleaned: hm(at("cleaned")), done: hm(at("done")),
         asg: (s.asg && s.asg.name) || "", doneBy: (s.done && s.done.by) || "",
         waitMin: mins(at("co"), at("start")), cleanMin: mins(at("start"), at("cleaned")), inspMin: mins(at("cleaned"), at("done")),
         dirty: (s.done && s.done.dirty === true) || (s.cleaned && s.cleaned.dirty === true) ? "더티룸" : "", vip: s.vip ? "VIP" : "" });
     }));
+    (sheet || []).forEach(x => { if (!has.has(x.date + "|" + x.id)) R.push({ src: "청소표", date: x.date, bld: x.bld, no: x.no, kind: x.kind, rtype: "", co: "", start: "", cleaned: "", done: "", asg: x.asg || "", doneBy: "", waitMin: "", cleanMin: "", inspMin: "", dirty: "", vip: "" }); });
     return R.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.bld + a.no).localeCompare(b.bld + b.no, "ko", { numeric: true })));
   }
 

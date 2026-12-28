@@ -1720,6 +1720,12 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .fsrow.hot{background:#FBE3E4;border-color:#C0262D;border-left-color:#C0262D;color:#000}
 .fsrow.hot .fst.pri,.fsrow.hot .fsst{color:#8C1210}
 .fsrow.hot .fsfm,.fsrow.hot .fsmeta{color:#333}
+/* 2026-12-28 질문 570: 두 줄을 넘는 업무 글 = 단추 아래 카드 전체 폭으로 끝까지(js/app.js fmLong이 .long을 붙임) */
+.fsrow.fm.long .fsi{display:contents}
+.fsrow.fm.long .fsl{grid-column:1;grid-row:1}
+.fsrow.fm.long .fsa{grid-column:2;grid-row:1}
+.fsrow.fm.long :is(.fsst,.fsx,.fsmeta){grid-column:1/-1}
+.fsrow.fm.long .fsx span{display:block;overflow:visible}
 .fsn.none{font-size:18px;letter-spacing:0}
 .fspr{padding:2px 8px;border-radius:999px;background:#C0262D;color:#fff;font-size:13px;font-weight:700}
 .fsst.back{color:var(--hot)}
@@ -2151,8 +2157,7 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .ipc{margin-left:6px;font-size:15px;font-weight:700;color:var(--muted)}
 .ipzs{display:flex;flex-direction:column;gap:6px;margin:8px 0 12px}
 .ipz{border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.ipz.open{border-color:var(--ink)}
-.ipzh{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 12px;border:0;background:var(--soft);color:var(--ink);font:inherit;font-size:16px;cursor:pointer;text-align:left}
+.ipzh{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:36px;margin:0;padding:0 12px;background:var(--soft);color:var(--ink);font:inherit;font-size:15px}
 .ipz.fin .ipzh{color:var(--muted)}
 .ipz.fin .ipzh span{color:var(--ok);font-weight:700}
 .ipzb{display:flex;flex-direction:column}
@@ -2184,7 +2189,9 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .lostbar .lbr>span{flex:1;min-width:180px;overflow-wrap:anywhere}
 .srow .lpl{margin-top:6px}
 .srow .lpl select{min-height:40px;max-width:100%}
-.ipnx{align-self:flex-end;min-height:44px;margin:8px 10px}
+.ipmust{display:inline-block;margin:0 6px 2px 0;padding:1px 7px;border:1.5px solid var(--ink);border-radius:6px;font-size:13px;font-weight:700;line-height:1.4;vertical-align:1px}
+#dlg .ipall .btn.main.ipallb[aria-disabled=true],#dlg .ipall .btn.main.ipallb[aria-disabled=true]:hover{background:var(--soft);color:var(--muted);border:1px dashed var(--muted);box-shadow:none;filter:none}
+.ipall{margin:14px 0 4px}.ipall .ipallb{width:100%;min-height:56px;font-size:18px}.ipall .sub{margin:6px 0 0;text-align:center}   /* 2026-12-28 결정 577: 목록 맨 아래 [전체 · 나머지 이상 없음] */
 .ipwhy{min-height:1.4em}
 .fsip .lnl{font-weight:700}
 .iprs{margin:6px 0 10px;padding-left:20px;font-size:15px;line-height:1.6}

@@ -77,8 +77,8 @@ const login = async P => { await P.evaluate(() => {
     rec(`⑧ ${theme}: 퇴실 방(수건만 기본값 있는 방) 누름 = 시작 1 + [이상 없음] 1 + 기본값 없는 침구 6 + [청소 완료] 1 = 9(바꾸기 전 11)`, pre === 1 && taps === 9, taps);
     // ⑥ 인스펙 단계
     const w2 = await P.evaluate(() => { const d = document.getElementById('dlg'), b = document.getElementById('dlgBody'), sec = b.querySelector('.wksec.wkin'); const st = [...b.querySelectorAll('.wksteps .wkst')];
-      return { open: d.open, end: (b.querySelector('.wkend') || {}).textContent, ln: st[0] ? st[0].className : '', inn: st[1] ? st[1].className : '', secTop: sec ? Math.round(sec.getBoundingClientRect().top - b.getBoundingClientRect().top) : 9999, bh: Math.round(b.clientHeight) }; });
-    rec(`⑥ ${theme}: [청소 완료] 뒤 같은 창 = ② 인스펙 단계(린넨 ✓ · 인스펙 지금) · 인스펙 묶음이 창 위쪽 절반 안(P3)`, w2.open && /체크 끝 · 인스펙 대기/.test(w2.end) && /fin/.test(w2.ln) && /\bon\b/.test(w2.inn) && w2.secTop >= 0 && w2.secTop < w2.bh / 2, JSON.stringify(w2));
+      return { open: d.open, end: (b.querySelector('.ipallb') || {}).textContent, old: !!b.querySelector('.wkend'), ln: st[0] ? st[0].className : '', inn: st[1] ? st[1].className : '', secTop: sec ? Math.round(sec.getBoundingClientRect().top - b.getBoundingClientRect().top) : 9999, bh: Math.round(b.clientHeight) }; });
+    rec(`⑥ ${theme}: [청소 완료] 뒤 같은 창 = ② 인스펙 단계(린넨 ✓ · 인스펙 지금) · 인스펙 묶음이 창 위쪽 절반 안(P3)`, w2.open && /전체 이상 없음/.test(w2.end) && !w2.old && /fin/.test(w2.ln) && /\bon\b/.test(w2.inn) && w2.secTop >= 0 && w2.secTop < w2.bh / 2, JSON.stringify(w2));
     await noDlg(P);
     // ⑦ 재실 방 침구 "해당 없음" 줄
     await P.locator(`[data-fsrow="${S1}"] [data-svc="start"], [data-fsrow="${S1}"] [data-work]`).first().click(); await P.waitForTimeout(700);

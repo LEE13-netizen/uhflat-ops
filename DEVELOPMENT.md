@@ -25,6 +25,7 @@
 | `web/staff.js` | 직원·권한 창, 일반 설정, 감사 로그 |
 | `web/push.js`, `sw.js`, `manifest.webmanifest` | 잠금 화면 알림(웹 푸시, DB 규칙 0035 · 서버 함수 `push-send` · 암호화 `supabase/functions/_shared/webpush.js`). 서비스 워커는 화면 파일을 저장하지 않는다(알림만) |
 | `web/sos.js`, `web/sos.css` | 긴급 알림 띠(대표 결정 485, DB 규칙 0103 `chat_sos`) — 사람 위험 · 화재 글이면 모든 화면 맨 위 빨간 띠 · [확인했습니다] · [상황 끝] · [잘못 울림] · [다시 알리기]. 서버 판정 `private.chat_sos_kind`와 화면 `js/chatparse.js` sos는 `tools/qa/chat-sos-same-test.js`로 맞춘다 |
+| `web/chat-en.js` | 영어 화면의 채팅 글(대표 지시 576) — 저장된 번역 → 사전(흔한 말 · 불출) → 화면에 보이는 글만 서버 함수 `chat-ai` translate. 화면 글은 `js/i18n.js` 한 곳. 시험 `ui-en-chat` |
 | `web/store-supabase.js` | 저장 창구(`OPS.Store`)를 Supabase로 연결 |
 | `web/web.css` | 로그인·직원 창 스타일, 시험 환경 경고 띠 |
 | `supabase/` | DB 규칙(migrations), 서버 함수(functions: login · signup · change-pin · staff-admin · ops-reset) |

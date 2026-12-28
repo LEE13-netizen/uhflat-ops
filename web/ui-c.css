@@ -672,3 +672,6 @@ button.as-wd{cursor:pointer}.as-wd em{font-style:normal}.as-wd i{font-style:norm
   .sp-pend .sp-t td.sp-a{display:flex;gap:8px}
   .sp-pend .sp-t td.sp-a .btn{flex:1;min-height:44px;margin-left:0}
 }
+/* 2026-12-28 [정보 수정]: 청소표에서 아직 계정이 없는 이름 · 두 계정이 같은 이름 */
+.sp-cnf{flex-basis:100%}.sp-cnf>div{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.sp-cnf .btn.sm{min-height:44px;min-width:44px}
+.sp-twin{white-space:normal}

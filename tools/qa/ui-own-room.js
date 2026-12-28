@@ -5,7 +5,7 @@
 //      담당 없는 방 = 2026-12-11 대표 결정 181 = 가: 남의 방처럼 [이 방 내가 할게요] 먼저("담당 없는 방") · 억지로 눌러도 저장 안 됨
 //   ③ [이 방 내가 할게요] 1번 → 담당이 나(계정 id) → 내 방 목록에 들어오고 단계 단추가 나옴 · 확인 문구
 //   ④ 화면 밖에서 남의 방 단계 단추를 눌러도(직접 만든 단추) 저장되지 않고 안내
-//   ⑤ 객실 카드(방 창)도 남의 방은 [이 방 내가 할게요]만 · ⑥ 부서장 「오늘 배정」에 "청소표 이름 중 계정 없는 이름 n개" + [맞추기](이름마다 계정 1번 고르기 = 청소표 이름 저장)
+//   ⑤ 객실 카드(방 창)도 남의 방은 [이 방 내가 할게요]만 · ⑥ 부서장 「오늘 배정」 = "계정과 안 맞는 담당 n실"만(2026-12-28 「계정 없는 이름」 상자는 없앰)
 //   ⑦ 부서장 · ⑧ 하우스맨 · 공용 PIN 계정은 판정 대상 아님(지금대로). 가짜 이름 · 가짜 계정만 쓴다
 //   ⑨ (2026-12-12 결정 200 = 가) 근무 동(본관)이 정해진 키핑은 다른 동(신관) 방 = 보기만: 객실 카드 단추 0개 + 억지로 눌러도 저장 안 됨
 //      · [전체 방 보기]의 줄은 [이 방 내가 할게요] 말고 단추 없음
@@ -107,14 +107,8 @@ const sheetAssign = (page, map) => page.evaluate(async ([D, map]) => {
   await p2.evaluate(() => { const x = document.querySelector('[data-duty="start"][data-dutyb="main"]'); if (x) x.click(); }); await p2.waitForTimeout(800); await noDlg(p2);   // 키핑은 부서장도 근무 동을 먼저 고른다
   await sheetAssign(p2, { [B]: '김없음', [E]: '최두리', [C]: '이름틀림' }); await paint(p2); await noDlg(p2);
   await p2.evaluate(() => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); }); await p2.waitForTimeout(700); await paint(p2);
-  const gap = await p2.evaluate(() => { const e = document.querySelector('.asgap'); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; });
-  rec('⑥ 부서장 「오늘 배정」: "청소표 이름 중 계정 없는 이름 2개"(김없음 · 이름틀림)', /청소표 이름 중 계정 없는 이름 2개/.test(gap) && /김없음/.test(gap) && /이름틀림/.test(gap), gap.slice(0, 100) || '줄 없음');
-  // ⑥-2 · ⑥-3 [맞추기](2026-12-11 대표 지시 "청소표 반영 시 그대로 아이디에 맞게 모두 배정 자동"): 이름마다 계정 고르기 → staff-admin(clean_name) 1번
-  const mt = await p2.evaluate(() => [...document.querySelectorAll('select[data-asgmatch]')].map(x => ({ n: x.dataset.asgmatch, o: [...x.options].map(o => o.textContent).slice(1) })));
-  rec('⑥-2 부서장 [맞추기]: 계정 없는 이름마다 고르기 칸 · 고를 계정 = 오늘 청소표에 없는 키핑 계정(오본관 · 박하나)', mt.length === 2 && mt.every(x => x.o.join() === '오본관,박하나'), JSON.stringify(mt));
-  await p2.selectOption('select[data-asgmatch="김없음"]', 'u-c'); await p2.waitForTimeout(900);
-  const fn = await p2.evaluate(() => window.__fn), gap2 = await p2.evaluate(() => { const e = document.querySelector('.asgap'); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; });
-  rec('⑥-3 "김없음" → 박하나 고르기 1번 = staff-admin update(clean_name) 1번 · 계정 없는 이름 1개로 줄어듦', fn.length === 1 && fn[0][0] === 'staff-admin' && fn[0][1].action === 'update' && fn[0][1].user_id === 'u-c' && fn[0][1].clean_name === '김없음' && /계정 없는 이름 1개/.test(gap2) && !/김없음/.test(gap2), JSON.stringify(fn) + ' | ' + gap2.slice(0, 60));
+  const ae = await p2.evaluate(() => ({ t: ((document.querySelector('.asge') || {}).textContent || '').replace(/\s+/g, ' '), box: document.querySelectorAll('.asgap,[data-asgmatch]').length }));
+  rec('⑥ 부서장: 계정과 안 맞는 담당 2실(김없음 · 이름틀림)은 단추에 숫자로 · 「계정 없는 이름」 상자 없음', /계정과 안 맞는 담당 2실/.test(ae.t) && ae.box === 0, JSON.stringify(ae));
   rec('⑦ 부서장은 판정 대상 아님(단순 화면 아님)', !(await p2.evaluate(() => document.body.classList.contains('fsimple'))), '');
   // ⑧ 하우스맨 · 공용 PIN 계정: 판정 대상 아님(146 = 가 "지금대로") — 같은 남의 방 E의 객실 카드에 청소 단추가 그대로
   const cardOf = async (pg, id) => { await noDlg(pg); await pg.evaluate(id => { document.getElementById('fakeRoom')?.remove(); const x = document.createElement('button'); x.dataset.room = id; x.id = 'fakeRoom'; document.body.appendChild(x); x.click(); }, id); await pg.waitForTimeout(700);

@@ -457,6 +457,8 @@
   Object.assign(EXACT, {"층": "F", "화": "Tue", "목": "Thu", "금": "Fri", "토": "Sat", "관리": "Management", "공통": "Common", "정비": "cleaning", "전까지": "by", "동?": "building?", "대화 ·": "chat ·", "그만": "Stop", "실사": "count", "참고": "note", "확정": "Confirm", "취소합니다.": "will be cancelled.", "을": "", "이 건을": "This item", "건 취소": "cancelled", "다시": "Again", "사진…": "Photo…", "접수": "Received", "호": "", "개": "", "확인함": "Read", "글 보기": "View message", "내리기": "Take down", "· 내림": "· taken down", "· 기간 끝남": "· ended", "이름 없음": "No name", "(공용 계정)": "(shared account)", "시작일": "Start", "끝날": "End", "받는 곳": "For", "제목": "Title", "우리": "My", "공지 칸": "Notices", "같이": "Both", "나": "Me", "공지": "Notices", "알림": "Alerts", "연결 확인": "check the connection", "노쇼": "No-show", "지우기": "Remove", "관리 ·": "Management ·", "프론트 ·": "Front ·", "시설 ·": "Engineering ·", "키핑 ·": "Housekeeping ·", "— 아래 카드": "— card below", "공지 —": "Notice —", "아직": "Not yet", "채팅에서 자동": "from chat", "직접": "by hand", "✓ 이미": "✓ Already:", "청소 안 함": "no cleaning", "방 바꾸기": "Move", "같은 손님입니다": "Same guest", "예약표 성함이 다릅니다": "Name differs on the sheet", "예약표에 적어 주세요": "Add to the booking sheet"});   // 576
   const sorted = PHRASES.slice().sort((a, b) => b[0].length - a[0].length);
   const HAS_KO = /[가-힣]/;
+  // 587 신관 청소표 비번 칸
+  Object.assign(EXACT, { "비번": "Code", "비번 다시 읽기": "Read codes again", "비번을 읽지 못했습니다.": "Could not read the door codes." });
   // 두 글자까지의 한글 낱말은 앞뒤가 한글이 아닐 때만 바꾼다("끝난" → "To난", "미완료" → "미Done", 이름 "정재실" 속의 "재실"을 막음). 정규식 뒤돌아보기는 옛 사파리에서 화면이 멈춰 쓰지 않는다
   const SHORT = /^[가-힣]{1,2}$/;
   function word(t, ko, en) {

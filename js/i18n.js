@@ -236,7 +236,7 @@
     ["✔ 판매 중지 풀기", "✔ Release"], ["판매 중지 풀기", "Release room"],
     ["🚫 판매 중지 중", "🚫 Off sale"], ["판매 중지 풀림", "back on sale"], ["판매 중지", "Off sale"], ["↩ 반려", "↩ Sent back"], ["오늘 입실", "Check-in today"], ["입실 대기", "Awaiting check-in"], ["비번 변경", "Door code change"], ["수리", "Repair"],
     // 시설 조치 상태(2026-12-08, 설계 5-5) — 업무 줄 · 객실 꼬리표 · 입실 예정 객실 하자가 같은 네 이름을 쓴다
-    ["시설 확인 전", "Not checked yet"], ["오늘 조치 가능", "Can fix today"], ["오늘 가능", "Can fix today"], ["조치 불가", "Cannot fix"], ["조치함", "Fixed"], ["오늘 가능 취소", "Undo \"today\""], ["오늘 조치 가능으로 알렸습니다", "marked as can fix today"], ["오늘 조치 가능을 취소했습니다", "\"can fix today\" undone"],
+    ["시설 확인 전", "Not checked yet"], ["오늘 조치 가능", "Can fix today"], ["오늘 가능", "Available today"], ["조치 불가", "Cannot fix"], ["조치함", "Fixed"], ["오늘 가능 취소", "Undo \"today\""], ["오늘 조치 가능으로 알렸습니다", "marked as can fix today"], ["오늘 조치 가능을 취소했습니다", "\"can fix today\" undone"],
     ["'오늘 조치 가능' → 넘김", "\"can fix today\" → carried over"], ["어제 시작", "Started yesterday"], ["어제 '오늘 조치 가능' → 넘김", "Yesterday: \"can fix today\" → carried over"], ["오늘 못 하는 이유를 고르면 저장됩니다.", "Pick why it cannot be done today — it saves right away."],
     ["업무 이력을 받지 못했습니다. 조치 상태와 예정일이 덜 보이고, 기한 초과 숫자가 덜 잡힐 수 있습니다.", "Could not load task history. Fix status and expected dates may be missing, and overdue counts may be low."],
     ["고침", "Fixed"], ["부품 교체", "Part replaced"], ["점검 · 이상 없음", "Checked · no fault"], ["부품 기다림", "Waiting for parts"], ["부품 대기", "Waiting for parts"], ["📅 예정일", "📅 Expected date"], ["예정일 지남", "Past expected date"], ["예정일 모름", "Date unknown"], ["3일 뒤", "In 3 days"], ["1주 뒤", "In 1 week"], ["날짜 고르기", "Pick a date"], ["언제 다시 할 수 있는지 고르면 저장됩니다.", "Pick when work can resume. It saves at once."], ["바뀐 예정일을 고르면 저장됩니다.", "Pick the new date. It saves at once."], ["외부 업체", "Outside contractor"], ["손님 있음", "Guest inside"], ["다음 근무", "Next shift"],
@@ -303,6 +303,32 @@
     ["「기록 없음」은 OPS에 적힌 것이 없다는 뜻입니다. 손님이 안 한다고 했거나 갔는데 못 들어간 방은 여기에 없습니다.", "\"No record\" means nothing was written in OPS. Rooms where the guest declined or staff could not enter are not listed here."], ["7일 · 30일은 호수를 끝까지 적으면 나옵니다.", "For 7 or 30 days, type the full room number."],
     ["룸체인지한 손님 —", "Guest changed rooms —"], ["기록을 이어서 봅니다.", "records shown together."], ["청소 기록 불러오는 중…", "Loading cleaning records…"], ["청소 기록을 읽지 못했습니다", "Could not load cleaning records"], ["이 조건의 기록이 없습니다.", "No records match."],
     ["보내는 중…", "Sending…"], ["지운 글", "Deleted message"], ["나를 부름", "mentions you"], ["내 부서", "My dept"], ["내 동", "My building"],
+    // 2026-12-28 하우스맨 영어 화면(대표 지시 영어 가이드북 — 커맨드 센터 · 청소표 · 인스펙 · 객실 창 · 보내기 · 분실물 · 인수인계 · 배치도)
+    ["청소 진행", "Cleaning progress"], ["퇴실 · 정비 전", "Checked out · not cleaned"], ["시간 지난 청소", "Late cleaning"], ["20분 넘은 업무", "Tasks over 20 min"], ["열린 하자", "Open repairs"], ["누르면 커맨드 센터 「오늘 업무」 — 불출마다 [가는 중] · [완료]", "Opens \"Today's tasks\" in Command center: [On my way] · [Done]"],
+    ["오늘 업무", "Today's tasks"], ["불출 대기", "Deliveries waiting"], ["한 것 예: 바스 타월 대신 페이스 타월 4", "e.g. gave 4 face towels, not bath towels"], ["이유 예: 바스 타월 재고 없음 / no bath towel", "e.g. no bath towels in stock"],
+    ["오늘 퇴실 · 정비 전", "Out today · not cleaned"], ["정비 중", "Cleaning"], ["정비 전", "Not cleaned"], ["타 운영사", "Other operator"], ["EV · 계단", "Lift · stairs"], ["바로 글 쓰기", "Write a message"], ["새 글", "New messages"], ["펼치기", "Open"], ["본관 근무 중", "On duty · Main"], ["신관 근무 중", "On duty · New wing"], ["본관 근무", "Main"], ["신관 근무", "New wing"],
+    ["객실 미완료: 청소 안 된 재실", "Rooms not finished: stay-over not cleaned"], ["퇴실 후 입실 가능 아님", "checked out, not ready"], ["처리할 것", "To do"], ["고객 요청", "Guest request"], ["새로 옴", "New"], ["객실·위치", "Room or place"], ["받을 부서", "Send to"], ["보낼 부서", "Send to"], ["상세 내용", "Details"], ["다른 부서에 맡긴 것", "Sent to other departments"], ["끝난 업무·불출", "Finished work"],
+    ["예: 1203, 로비", "e.g. 1203, lobby"], ["예: 샤워기 누수, 에어컨 안 됨", "e.g. shower leaking, air con not working"], ["카드번호·객실 비밀번호는 자동으로 가려집니다.", "Card numbers and door codes are hidden automatically."], ["적기 — 아래 카드", "Write below"], ["아래 목록 맨 위", "top of the list below"],
+    ["님 담당", ": your rooms"], ["내 방", "My rooms"], ["배정된 방이 없습니다. 하우스맨 · 부서장은 보통 배정이 없습니다 — 동 전체는 [전체]를 누르세요.", "You have no rooms of your own. This is normal for housemen and supervisors. Tap [All] to see the building."],
+    ["동 전체 현황 보기 (날짜·본관/신관·숫자)", "Show the whole building"], ["체크 보기 · 인스펙 ▶", "View checks · Inspect ▶"], ["「내 방」만 보는 중", "Showing my rooms only"], ["실 — 동 전체는 위 [전체]", "rooms — tap [All] for the building"], ["오늘 청소표 아직 안 올림", "Today's sheet is not in yet"], ["오늘 청소할 방이 없습니다.", "No rooms to clean today."],
+    ["시간 없음", "no time"], ["체크 목록 없음", "No checklist"], ["호수 찾기", "Find a room"],
+    ["인스펙 — 룸메이드 체크", "Inspection — attendant's checklist"], ["이상 없음", "No problem"], ["방을 확인한 뒤 [", "Look at the room, then tap ["], ["]를 누릅니다. [다시 청소]를 누르면 담당의 「내 방」에 다시 올라갑니다.", "]. [Clean again] sends the room back to the attendant."], [" 끝나지 않은 시설 업무가 있어 입실 가능은 따로 확인합니다.", " A repair is still open, so \"ready\" is confirmed separately."],
+    ["다시 할 곳(선택)", "What to clean again (optional)"], ["예: 욕실 바닥, 침대 밑", "e.g. bathroom floor, under the bed"], ["손님 이름 · 연락처는 적지 마세요", "Do not write guest names or phone numbers"],
+    ["도어락 비번", "Door code"], ["이 객실로 보내기", "Send a task for this room"], ["손님 요청 → 프론트에 전달", "Guest request → Front desk"], ["키핑 읽음", "Read by Housekeeping"], ["잘못 누르면 화면 아래 \"되돌리기\"를 6초 안에 누르십시오. 목록으로 한꺼번에 처리하려면", "Wrong tap? Press \"Undo\" at the bottom within 6 seconds. To handle many rooms, open"],
+    ["고객 이름은 적지 않습니다.", "Do not write the guest's name."], ["고객 전달 · 폐기로 끝난 것", "Returned or discarded"], ["예: 1512", "e.g. 1512"], ["예: 검정 충전기, 은색 반지", "e.g. black charger, silver ring"], ["예: 1209 또는 충전기", "e.g. 1209 or charger"], ["호수 또는 내용", "Room or word"], ["이 기간에 끝난 기록이 없습니다.", "Nothing finished in this period."],
+    ["다음 근무로 인계", "Passed to the next shift"], ["다음 근무자", "Next shift"], ["기타 업무", "Other tasks"], ["인수인계·마감", "Handovers"], ["이슈 보관함", "Issue archive"], ["진행 중인 것", "Open ones"], ["줄을 누르면 그 업무의 처리 기록 전체(누가·언제·무엇을)가 열립니다.", "Tap a line to see who did what, and when."],
+    ["지금 창고에 있는 수를 적으세요. 처음이라 비어 있습니다.", "Enter how many are in the store room now."], ["지금 창고에 있는 수입니다. 전에 적은 수에서 이어 셌으니 다를 때만 고치세요.", "This is the count in the store room now. Change it only if it is wrong."], ["이불 · 베개는 토퍼 세트에 들어갈 것까지 함께 셉니다.", "Count all duvets and pillows, including those for topper sets."],
+    ["창고에 돌아온 것은 먼저 [회수함]을 누른 뒤 수를 고치세요.", "Tap [Returned] first, then change the count."], ["회수 확인", "Items to collect"], ["창고에 돌아오면 누르세요. 지금 가능한 수로 옮겨 갑니다.", "Tap when the item is back in the store room."],
+    ["오늘 청소표에 담당이 없습니다. 청소표 담당 칸에 이름을 적어 올리거나 부서장에게 요청하십시오.", "No names on today's sheet yet. Ask your supervisor."], ["오늘 청소표에 담당이 없습니다. 청소표 담당 칸에 이름을 적어 올리거나 \"담당 바꾸기\"로 정하십시오.", "No names on today's sheet. Add them on the sheet, or use \"Change assignee\"."],
+    ["지금 할 청소가 없습니다", "Nothing to clean now"], ["프론트가 퇴실 완료를 누르거나 재실 요청이 오면 여기에 뜹니다.", "Rooms show here when Front marks a check-out or a guest asks for service."], ["님 담당 방에", ":"],
+    ["퇴실 확인·시작", "Guest left · Start"], ["손님 나감 확인 → 청소 시작", "Guest has left → Start cleaning"], ["손님이 아직 있음", "Guest still inside"], ["시작 · 끝", "Start · finish"], ["번역 보기", "Show translation"], ["지난 달", "Last month"], ["이번 달", "This month"], ["CSV 내려받기 · 엑셀에서 바로 열림", "Download CSV · opens in Excel"], ["CSV 내려받기", "Download CSV"], ["예: ", "e.g. "],
+    ["손님 정보 · 메모 · 요청 글은 들어가지 않습니다. 기간 안의 하루라도 기록을 받지 못하면 파일을 만들지 않습니다.", "Guest details, memos and requests are not included. No file is made if any day fails to load."],
+  ];
+  // 낱말보다 먼저 통째로 바꾸는 꼴(숫자 · 이름이 끼어 사전 한 줄로 못 적는 것). 2026-12-28: 짧은 낱말이 먼저 바뀌어 "Main 근무" · "Check-out 뒤 +2"처럼 섞이던 원인을 여기서 막는다
+  const PRE = [
+    [/^(\s*)요청 (.+) · (\d\d:\d\d)/, "$1Asked by $2 · $3"], [/^(\s*)시작 (\d\d:\d\d)(?= ·|\s*$)/, "$1Start $2"], [/(^|· )끝 (\d\d:\d\d)/, "$1end $2"], [/(^|· )완료 (\d\d:\d\d)/, "$1done $2"], [/(\d\d:\d\d)\((\d+)분\)/g, "$1 ($2 min)"],
+    [/^(\s*)지금 (프론트|키핑|시설|관리) 다음 할 일/, (m, w, d) => w + "Next for " + { 프론트: "Front", 키핑: "Housekeeping", 시설: "Engineering", 관리: "Management" }[d]], [/· (본관|신관)만/, (m, d) => "· " + (d === "본관" ? "Main" : "New wing") + " only"], [/^(\s*)개 · 문제 없음/, "$1 items · no problems"], [/^(\s*)퇴실 뒤 \+(\d+)/, "$1+$2 after check-out"], [/^(\s*)회수 확인이 (\d+)방 남았습니다\./, "$1$2 rooms still have items to collect."], [/^(\s*)새 글 (\d+\+?)/, "$1New messages $2"], [/(\d{1,2})월 (\d{1,2})일/g, "$1/$2"],
+    [/→ (프론트|키핑|시설|관리) · /, (m, d) => "→ " + { 프론트: "Front", 키핑: "Housekeeping", 시설: "Engineering", 관리: "Management" }[d] + " · "], [/^(\s*)지난 (\d+)일(\s*)$/, "$1Last $2 days$3"], [/^(\s*)(\d+)일(\s*)$/, "$1$2 days$3"]
   ];
   const RULES = [
     [/· 정비(?![가-힣])/g, "· cleaning"], [/^(\s*)적음 · /g, "$1noted · "], [/· (\d+)일(?= [▴▾])/g, "· $1 days"], [/^(\s*)(7|30)일(\s*)$/g, "$1$2 days$3"],
@@ -325,15 +351,26 @@
     [/(\d+)분(?![가-힣])/g, "$1 min"], [/(\d+)초(?![가-힣])/g, "$1 s"]   // 2026-12-09 걸린 시간("4분" · "12초")
   ];
   // 글자 하나짜리 이름표처럼 다른 낱말 속에도 들어가는 것은 칸 전체가 그 글자일 때만 바꾼다
-  const EXACT = { "하루": "1 day", "비품": "Items", "기록 없음": "No record", "적음": "noted", "공유": "Share", "그": "Then", "정상": "OK", "분실": "Lost", "하자": "Repair", "자동": "Auto", "전체 방": "All rooms", "없음": "None", "발견": "Found", "등록": "Register", "보기": "View", "기본": "default", "폐기": "Discard", "저장": "Save", "장": "pcs", "객실 이력": "Room history", "의견": "Feedback", "이슈": "Issue", "청소": "Cleaning", "더 보기": "Show more", "다시 읽기": "Retry", "기록": "Log", "기록이 없습니다.": "No records.", "예정": "Expected", "내일": "Tomorrow", "모레": "In 2 days", "모름": "Unknown", "동": "Building", "호수": "Room", "기타": "Other", "요청": "Request", "방법": "Method", "기한(선택)": "Deadline (optional)", "기타(선택)": "Other (optional)", "메모(선택)": "Memo (optional)", "입실일": "Check-in date", "박수": "Nights", "추가": "Add", "삭제": "Delete", "남기기": "Post", "메뉴": "Menu", "표시 설명": "Legend", "발송": "Sent", "작": "Small", "주간": "Day", "야간": "Night", "날짜": "Date", "유형": "Type", "플랫폼": "Platform", "내용": "Details", "상태": "Status", "증감": "Increase / decrease", "구분": "Category", "심각도": "Severity", "조치": "Action taken", "후속 조치": "Follow-up", "미해결": "Open", "해결": "Resolved", "보류": "On hold", "일반": "Normal", "주의": "Caution", "불필요": "Not needed", "처리 완료": "Done", "처리 중": "In progress", "보고 필요": "Report needed", "컴플레인": "Complaint", "고르기": "Select", "예약 오류": "Booking error", "시설·컴플레인": "Facility / Complaint", "객실 번호": "Room no.", "지금 근무": "Current shift", "야간 기록": "Night log", "소음": "Noise", "문자": "Text", "고치기": "Edit", "적기": "Enter", "연락처": "Phone", "직접": "Manual" };
+  const EXACT = { "대화": "Chat", "나": "Me", "알림": "Alerts", "층": "Floor", "A동": "Wing A", "B동": "Wing B", "복도": "Corridor", "종류": "Type", "점검": "Check", "보내기": "Send", "표": "Table", "판": "Board", "남은": "Left", "실": "rooms", "진행": "Progress", "담당": "Assigned", "막힘": "Blocked", "접수": "Received", "맞춤": "Fit", "개 보기": " items · view", "공지": "Notice", "가+": "A+", "· 항목": "·", "이 글": "This message", "하루": "1 day", "비품": "Items", "기록 없음": "No record", "적음": "noted", "공유": "Share", "그": "Then", "정상": "OK", "분실": "Lost", "하자": "Repair", "자동": "Auto", "전체 방": "All rooms", "없음": "None", "발견": "Found", "등록": "Register", "보기": "View", "기본": "default", "폐기": "Discard", "저장": "Save", "장": "pcs", "객실 이력": "Room history", "의견": "Feedback", "이슈": "Issue", "청소": "Cleaning", "더 보기": "Show more", "다시 읽기": "Retry", "기록": "Log", "기록이 없습니다.": "No records.", "예정": "Expected", "내일": "Tomorrow", "모레": "In 2 days", "모름": "Unknown", "동": "Building", "호수": "Room", "기타": "Other", "요청": "Request", "방법": "Method", "기한(선택)": "Deadline (optional)", "기타(선택)": "Other (optional)", "메모(선택)": "Memo (optional)", "입실일": "Check-in date", "박수": "Nights", "추가": "Add", "삭제": "Delete", "남기기": "Post", "메뉴": "Menu", "표시 설명": "Legend", "발송": "Sent", "작": "Small", "주간": "Day", "야간": "Night", "날짜": "Date", "유형": "Type", "플랫폼": "Platform", "내용": "Details", "상태": "Status", "증감": "Increase / decrease", "구분": "Category", "심각도": "Severity", "조치": "Action taken", "후속 조치": "Follow-up", "미해결": "Open", "해결": "Resolved", "보류": "On hold", "일반": "Normal", "주의": "Caution", "불필요": "Not needed", "처리 완료": "Done", "처리 중": "In progress", "보고 필요": "Report needed", "컴플레인": "Complaint", "고르기": "Select", "예약 오류": "Booking error", "시설·컴플레인": "Facility / Complaint", "객실 번호": "Room no.", "지금 근무": "Current shift", "야간 기록": "Night log", "소음": "Noise", "문자": "Text", "고치기": "Edit", "적기": "Enter", "연락처": "Phone", "직접": "Manual" };
   const sorted = PHRASES.slice().sort((a, b) => b[0].length - a[0].length);
   const HAS_KO = /[가-힣]/;
+  // 두 글자까지의 한글 낱말은 앞뒤가 한글이 아닐 때만 바꾼다("끝난" → "To난", "미완료" → "미Done", 이름 "정재실" 속의 "재실"을 막음). 정규식 뒤돌아보기는 옛 사파리에서 화면이 멈춰 쓰지 않는다
+  const SHORT = /^[가-힣]{1,2}$/;
+  function word(t, ko, en) {
+    let out = "", at = 0, i;
+    while ((i = t.indexOf(ko, at)) >= 0) {
+      const z = i + ko.length, ok = !(i && HAS_KO.test(t[i - 1])) && !(z < t.length && HAS_KO.test(t[z]));
+      out += t.slice(at, i) + (ok ? en : ko); at = z;
+    }
+    return out + t.slice(at);
+  }
   function tr(text) {
     if (!text || !HAS_KO.test(text)) return text;
     const k = text.trim();
     if (EXACT[k]) return text.replace(k, EXACT[k]);
     let t = text;
-    for (const [ko, en] of sorted) if (t.includes(ko)) t = t.split(ko).join(en);
+    for (const [re, to] of PRE) t = t.replace(re, to);
+    for (const [ko, en] of sorted) if (t.includes(ko)) t = SHORT.test(ko) ? word(t, ko, en) : t.split(ko).join(en);
     for (const [re, to] of RULES) t = t.replace(re, to);
     return t;
   }
@@ -349,6 +386,8 @@
     });
     let n; while ((n = tw.nextNode())) { if (n.nodeType === 3) fixText(n); else fixAttrs(n); }
     root.querySelectorAll && root.querySelectorAll("input[placeholder],textarea[placeholder],input[aria-label]").forEach(fixAttrs);
+    // 채팅 글 아래 결과 줄(.chres) — 글 본문은 번역하지 않지만(data-noi18n) 그 안의 결과 줄은 시스템이 쓴 글이라 바꾼다
+    root.querySelectorAll && root.querySelectorAll("[data-noi18n] .chres").forEach(e => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let k; while ((k = w.nextNode())) fixText(k); });
   }
   function fixText(n) {
     const p = n.parentNode;

@@ -123,3 +123,7 @@ window.__naGuard = function (op, c, id, data, staff) {
   if (origRemove) S.remove = async function (c, id) { if ((c === "tpl" || c === "tplVar") && role() !== "MG" && role() !== "MN" && !(window.OPS && window.OPS.Auth && window.OPS.Auth.owner)) deny(c, id, "템플릿 지우기를 " + role() + " 부서(SYSTEM OWNER 아님)가 함"); return origRemove.call(this, c, id); };
   wrapGetter("addOnce", f => async (c, id, d) => { const old = await cur(c, id); if (!old) { const why = check(c, id, null, d); if (why) deny(c, id, why); } return f(c, id, d); });
 })();
+// 시험에서 배치도(board)로 가기: 2026-12-28부터 커맨드 센터가 있으면 메뉴에 「배치도」가 없다. 많은 시험의 이동 도구가 [data-tab="board"]를 찾아 누르고, 없으면 조용히 지나가 엉뚱한 화면을 볼 수 있다
+//   → 시험판에만 보이지 않는 단추를 문서 맨 끝에 둔다(메뉴 #tabs · #rail · #view 안에는 넣지 않으므로 "메뉴에 없음"을 보는 시험은 그대로 맞다)
+addEventListener("DOMContentLoaded", () => { const b = document.createElement("button"); b.hidden = true; b.id = "qaBoard"; b.dataset.tab = "board"; document.body.append(b); });
+window.__qaBoard = () => (document.querySelector('#tabs [data-tab="board"]') || document.querySelector('#view [data-tab="board"]') || document.getElementById("qaBoard")).click();

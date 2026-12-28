@@ -374,7 +374,7 @@ async function boot(b, auth, opt) {
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
       const r1 = await page.evaluate(() => { const r = document.getElementById('rail'), v = x => !!x && getComputedStyle(x).display !== 'none';
         return { on: v(r), main: r ? [...r.querySelectorAll('.rm')].map(x => x.textContent.trim()) : [], cur: r ? (r.querySelector('.rm[aria-current=true]') || {}).textContent : '', sub: r ? r.querySelectorAll('.rs').length : 0, menuBtn: v(document.getElementById('menuBtn')), mark: v(document.querySelector('.top .mark')), clock: v(document.querySelector('.top .clock')), rclock: /\d\d:\d\d/.test((document.getElementById('railT') || {}).textContent || ''), left: Math.round(document.querySelector('main').getBoundingClientRect().left), ov: document.documentElement.scrollWidth - innerWidth }; });
-      await page.click('#rail .rm[data-tab="board"]'); await page.waitForTimeout(400);
+      await page.click('#rail .rm[data-tab="svc"]'); await page.waitForTimeout(400);
       const r2 = await page.evaluate(() => ({ cc: document.body.classList.contains('cc-on'), cur: (document.querySelector('#rail .rm[aria-current=true]') || {}).textContent }));
       await page.click('#rail .rmenu'); await page.waitForTimeout(300);
       const r3 = await page.evaluate(() => ({ drawer: document.body.classList.contains('drawer'), roles: document.querySelectorAll('#roles [data-role]').length, tabs: document.querySelectorAll('#tabs [data-tab]').length }));

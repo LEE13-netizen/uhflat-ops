@@ -34,7 +34,7 @@ async function boot(b, { role = 'fo', auth = FO, w = 1440, h = 900, busy = true,
   await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const x = [...document.querySelectorAll('button')].find(b => /근무 시작$/.test(b.textContent.trim()) && b.offsetParent); if (x) x.click(); }); await page.waitForTimeout(500);
   return { ctx, page, log };
 }
-const goTab = async (page, t) => { await page.evaluate(t => { const d = document.getElementById('dlg'); if (d.open) d.close(); const q = t => document.querySelector(`#tabs [data-tab="${t}"]`) || document.querySelector(`#view [data-tab="${t}"]`); let x = q(t); if (!x) { q('board').click(); x = q(t); } x.click(); scrollTo(0, 0); }, t); await page.waitForTimeout(500); };
+const goTab = async (page, t) => { await page.evaluate(t => { const d = document.getElementById('dlg'); if (d.open) d.close(); const q = t => document.querySelector(`#tabs [data-tab="${t}"]`) || document.querySelector(`#view [data-tab="${t}"]`); if (t === 'board') window.__qaBoard(); else { let x = q(t); if (!x) { (q('board') || q('svc')).click(); x = q(t); } x.click(); } scrollTo(0, 0); }, t); await page.waitForTimeout(500); };
 // 첫 화면(밀지 않고)에 온전히 보이는 객실 칸 · 줄 수와 첫 객실의 자리
 const rooms = page => page.evaluate(() => { const c = [...document.querySelectorAll('#view .fpc:not(.other),#view .ctwrap tbody tr[data-ctrow],#view .fpfl>.fph,.hero button.hr,.hero button.hp')].filter(e => e.offsetParent); let n = 0, y = 1e9;
   c.forEach(e => { const r = e.getBoundingClientRect(), b = e.closest('.opsscroll,.ctwrap,.hrscr,.fpw,#view').getBoundingClientRect(); if (r.width < 2) return; y = Math.min(y, r.top); if (r.top >= 0 && r.bottom <= innerHeight + .5 && r.left >= b.left - 1 && r.right <= b.right + 1) n++; });

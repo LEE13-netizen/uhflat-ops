@@ -1402,6 +1402,15 @@
     const t = $("chatIn"); if (t && matchMedia("(min-width: 900px)").matches) t.focus();
     try { history.pushState({ chat: 1 }, ""); S.pushed = true; } catch (e) {}
   }
+  // 휴대폰 알림을 눌러 그 글로(2026-12-28): 앱이 이미 열려 있으면 창만 앞으로 오고 글은 열리지 않던 것. 아직 안 받은 글이면 받아 온 뒤에 연다. 거르기 · 찾기 때문에 그 글이 가려지지 않게 전체로
+  async function pushOpen(id) {
+    if (!S.ready) { S.wantOpen = id; return; }
+    if (!S.msgs.has(id)) { try { const { data } = await OPS.SB.from("chat_msgs").select(COLS).eq("id", id).maybeSingle(); if (data) put([data]); } catch (e) {} }
+    S.needOnly = false; S.stf = null; S.chip = "all"; S.ctab = "chat"; if (OPS.chatShow) OPS.chatShow();
+    if (S.embed && OPS.centerGo && OPS.centerGo()) { S.focus = id; paint(); return; }
+    open(id);
+  }
+  if ("serviceWorker" in navigator && navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", e => { const q = e.data && e.data.opsPush && new URLSearchParams(String(e.data.u || "")).get("chat"); if (q && /^\d+$/.test(q)) pushOpen(+q); });
   function close(fromPop) {
     if (!S.open || S.embed) return;   // 커맨드 센터에 붙어 있으면 닫지 않음(메뉴로 다른 화면에 가면 detach)
     S.open = false; S.sel = null;

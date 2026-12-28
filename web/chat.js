@@ -443,7 +443,9 @@
   const bldBtns = (m, p, i) => `<span class="chbld">${["main", "annex"].map(b => `<button type="button" class="btn sm" data-chbld="${m.id}${i == null ? "" : "|" + i}|${b}">${BN[b]} ${esc(p.room)}</button>`).join("")}</span>`;
   const ST = { open: "접수", doing: "진행 중", done: "✓ 완료", cancel: "취소", fail: "못 함" };
   // 2026-12-24 책자 만들며 찾음: 하우스맨이 [일부만]으로 끝내도 여기에는 「✓ 완료」로만 보여 프론트가 덜 간 것을 몰랐다 → 일부 완료 · 못 함은 적은 까닭까지. 서버 상태(chat_ref_status)는 그대로
-  const dlvEnd = (col, ref, st) => { const d = col === "deliveries" && (st === "done" || st === "fail") && OPS.dlvDoc ? OPS.dlvDoc(ref) : null; return !d ? null : d.done && d.done.partial ? ["fail", "일부 완료", d.done.note] : d.fail ? ["fail", ST.fail, d.fail.why] : null; };
+  // 2026-12-28 시설이 [완료 보고]만 한 업무도 「✓ 완료」로 보였다 → 요청 부서의 [완료 확인]이 남은 것을 보인다(서버 상태는 그대로 done)
+  const dlvEnd = (col, ref, st) => { const t = col === "tasks" && st === "done" && OPS.taskDoc ? OPS.taskDoc(ref) : null; if (t && t.status === "완료 대기") return ["doing", `완료 보고 — ${OPS.deptName(t.fromDept)} 확인 남음`, ""]; const d = col === "deliveries" && (st === "done" || st === "fail") && OPS.dlvDoc ? OPS.dlvDoc(ref) : null; return !d ? null : d.done && d.done.partial ? ["fail", "일부 완료", d.done.note] : d.fail ? ["fail", ST.fail, d.fail.why] : null; };
+  const refSt = (r, d, m) => { const s = r ? (r.gone ? "cancel" : r.state) : d, c = r && (r.col || m.ref_col); return s === "done" && c === "tasks" && dlvEnd(c, r.ref || m.ref_id, s) ? "doing" : s; };
   const endTxt = (col, ref, st) => { const e = dlvEnd(col, ref, st); return `<b>${esc(e ? e[1] : ST[st] || st)}</b>${e && e[2] ? " — " + esc(e[2]) : ""}`; };
   const endCls = (col, ref, st) => (dlvEnd(col, ref, st) || [st])[0];
   const itemTxt = p => (p.items || []).map(x => { const D = OPS.Desk, it = D && (D.ITEMS.concat(D.TASKS || [])).find(i => i.id === x.id); return (it ? it.ko : x.id) + (x.qty > 1 ? " " + x.qty : ""); }).join(" · ");
@@ -919,7 +921,7 @@
   function docs(col, list) {
     if (!S.on || !S.msgs.size) return;
     const by = new Map((list || []).map(d => [d.id, d])); let n = 0;
-    const put1 = (k, id, ref, idx) => { const d = by.get(ref); if (!d) return; const s = docSt(col, d), o = S.ref.get(k), g = s + "|" + (isO(d.fail) ? d.fail.why : isO(d.done) && d.done.partial ? d.done.note : ""); if (o && !o.gone && o.ref === ref && o.state === s && docSig.get(k) === g) return; docSig.set(k, g); S.ref.set(k, Object.assign({}, o || {}, { id, col, ref, state: s, gone: false }, idx == null ? {} : { idx })); n++; };
+    const put1 = (k, id, ref, idx) => { const d = by.get(ref); if (!d) return; const s = docSt(col, d), o = S.ref.get(k), g = s + "|" + (isO(d.fail) ? d.fail.why : isO(d.done) && d.done.partial ? d.done.note : col === "tasks" ? d.status : ""); if (o && !o.gone && o.ref === ref && o.state === s && docSig.get(k) === g) return; docSig.set(k, g); S.ref.set(k, Object.assign({}, o || {}, { id, col, ref, state: s, gone: false }, idx == null ? {} : { idx })); n++; };
     S.order.slice(-300).forEach(id => { const m = S.msgs.get(id); if (m && m.ref_col === col && m.ref_id) put1(id, id, m.ref_id); });
     [...S.ref].forEach(([k, r]) => { if (typeof k === "string" && r.col === col && r.ref) put1(k, r.id, r.ref, r.idx); });   // 여러 건 글의 건마다(350)
     if (n) { paint(); pinsChanged(); }
@@ -1000,14 +1002,14 @@
   function jobStates(m) {
     if (!m || m.kind !== "user" || m.deleted_at) return [];
     const mp = multiOf(m);
-    if (mp) return (mp.list || []).map((q, i) => { const r = S.ref.get(m.id + ":" + i); return r ? (r.gone ? "cancel" : r.state) : null; }).filter(Boolean);
+    if (mp) return (mp.list || []).map((q, i) => { return refSt(S.ref.get(m.id + ":" + i), null, m); }).filter(Boolean);
     if (!m.ref_id) return [];
-    const r = S.ref.get(m.id); return [r ? (r.gone ? "cancel" : r.state) : "open"];
+    return [refSt(S.ref.get(m.id), "open", m)];
   }
-  // 글에 연결된 업무마다 [같은 기록이면 같은 열쇠, 상태]
+  // 글에 연결된 업무마다 [같은 기록이면 같은 열쇠, 상태] — [완료 보고]만 한 업무는 결과 줄(dlvEnd)과 같게 아직 진행 중으로 센다
   function jobKeys(m) {
     if (!m || m.kind !== "user" || m.deleted_at) return [];
-    const mp = multiOf(m), one = (k, r, d) => { const st = r ? (r.gone ? "cancel" : r.state) : d; return st ? [[r && r.ref ? (r.col || "") + "|" + r.ref : k, st]] : []; };
+    const mp = multiOf(m), one = (k, r, d) => { const st = refSt(r, d, m); return st ? [[r && r.ref ? (r.col || "") + "|" + r.ref : k, st]] : []; };
     if (mp) return (mp.list || []).flatMap((q, i) => one(m.id + ":" + i, S.ref.get(m.id + ":" + i), null));
     return m.ref_id ? one((m.ref_col || "") + "|" + m.ref_id, S.ref.get(m.id), "open") : [];
   }

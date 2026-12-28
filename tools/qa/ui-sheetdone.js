@@ -37,8 +37,8 @@ const jobs = {
     const h = await p.evaluate(() => [...document.querySelectorAll('#rhBox li[data-rhk="clean"]')].map(x => x.innerText.replace(/\s+/g, ' ').trim())); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/hist.png' });
     rec('③ 객실 이력: 이틀치 · 날짜만(시각을 지어내지 않음)', h.length === 2 && h.every(x => /완료 · 청소표/.test(x) && !/\d\d:\d\d/.test(x)) && /가짜담당3/.test(h[0]) && !/가짜담당/.test(h[1]), h.join(' // ')); await shut(p);
     const before = await p.evaluate(() => localStorage.getItem('opsFrame:v1:roomSvc') + localStorage.getItem('opsFrame:v1:roomDays')), s = await svcDay(p, Y), after = await p.evaluate(() => localStorage.getItem('opsFrame:v1:roomSvc') + localStorage.getItem('opsFrame:v1:roomDays'));
-    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/svc.png' });
-    rec('④ 어제 표: 203 「완료 · 청소표」 · 206 메모에 청소 안 함 · 201은 OPS 시각', /완료 · 청소표/.test(s.rows['main-203']) && !/완료 · 청소표/.test(s.rows['main-206'] + s.rows['main-201']) && /메모는 청소 안 함/.test(s.rows['main-206']) && /10:30/.test(s.rows['main-201']), JSON.stringify([s.rows['main-203'], s.rows['main-206'], s.rows['main-201']]));
+    if (process.env.SHOT) { await p.locator('tr[data-ctrow="main-203"]').scrollIntoViewIfNeeded(); await p.screenshot({ path: process.env.SHOT + '/svc.png' }); }
+    rec('④ 어제 표: 203 「완료 · 청소표」 · 206 메모에 청소 안 함 · 201은 OPS 시각', /완료 · 청소표/.test(s.rows['main-203']) && !/요청 입력/.test(s.rows['main-203']) && !/완료 · 청소표/.test(s.rows['main-206'] + s.rows['main-201']) && /메모는 청소 안 함/.test(s.rows['main-206']) && /10:30/.test(s.rows['main-201']), JSON.stringify([s.rows['main-203'], s.rows['main-206'], s.rows['main-201']]));
     rec('④ 저장은 하지 않음 · 안내 한 줄 · 넘침 0', before === after && /다음 날 아침에 들어옵니다/.test(s.card) && s.over <= 0, s.over);
     const c = await p.evaluate(() => window.__calls); rec('읽기: 하루 1번 · 방 1번, 오늘 날짜는 묻지 않음', c.filter(x => x.startsWith(Y + ',' + Y)).length === 1 && c.length <= 3 && c.every(x => x.split(',')[1] < D), c.join(' | '));
     const t = await svcDay(p, D); rec('④ 오늘 표는 전과 같음', !/· 청소표|아침에 들어옵니다/.test(t.card)); rec('화면 오류 없음', !log.length, log.join('/')); await ctx.close();

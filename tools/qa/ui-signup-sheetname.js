@@ -26,7 +26,7 @@ const mount = (page, who, staff, away) => page.evaluate(([who, staff, away]) => 
     return { status: 200, data: { ok: true } };
   };
   const prof = () => staff.filter(x => x.active).concat(away).map(x => ({ user_id: x.user_id, name: x.name, clean_name: x.clean_name, active: true, departments: { code: x.dept_id.slice(2).toUpperCase() } }));
-  window.OPS.SB = { rpc: async () => ({ data: null, error: { message: 'x' } }), from: t => { const q = { select() { return q; }, order() { return Promise.resolve({ data: t === 'departments' ? depts : [] }); }, in() { return Promise.resolve({ data: [] }); }, eq() { return q; }, then(r) { r({ data: t === 'profiles' ? prof() : [] }); } }; return q; } };
+  window.OPS.SB = { rpc: async () => ({ data: null, error: { message: 'x' } }), from: t => { const q = { select() { return q; }, order() { return t === 'departments' && window.__dept ? window.__dept(depts) : Promise.resolve({ data: t === 'departments' ? depts : [] }); }, in() { return Promise.resolve({ data: [] }); }, eq() { return q; }, then(r) { r({ data: t === 'profiles' ? prof() : [] }); } }; return q; } };
   window.OPS.Auth = Object.assign({ kind: 'personal', lock() {} }, who.auth);
   if (!document.querySelector('script[src="web/staff.js"]')) { const sc = document.createElement('script'); sc.src = 'web/staff.js'; document.body.appendChild(sc); }
 }, [who, staff, away]);
@@ -102,6 +102,21 @@ const fit = page => page.evaluate(() => { const b = document.querySelector('#sta
     rec('① OWNER가 신청 부서를 키핑으로 바꾸면 칸이 생김', !!r.groups, r.t);
     await page.locator('#spPend tr[data-pu="p-1"] .sp-pd').selectOption('FO'); await page.waitForTimeout(250); r = await row(page, 'p-1');
     rec('① 키핑 신청을 프론트로 바꾸면 칸이 없어짐', !r.groups, r.t);
+  }
+  { // 2026-12-28 시험 DB 확인에서 찾음: 승인 대기 수를 세며 먼저 받은 목록이 부서 목록보다 빠를 때
+    const page = await boot({}, HEAD); await page.waitForTimeout(700);
+    // 진짜 순서대로: mount → 1.5초 뒤 승인 대기 수를 세며 직원 목록만 먼저 받아 둠 → 창을 엶
+    await page.evaluate(() => { document.querySelectorAll('#staffBtn').forEach(b => b.remove()); window.OPS_STAFF.mount(); }); await page.waitForFunction(() => window.OPS_STAFF.pendingN === 4, null, { timeout: 8000 });
+    const look = () => page.evaluate(() => { const b = document.querySelector('#staffPanel'); return { t: b.innerText.replace(/\s+/g, ' ').slice(0, 200), row: !!b.querySelector('#spPend tr[data-pu]'), ok: !!b.querySelector('[data-sp="approve"]') }; });
+    await page.evaluate(() => { window.__dept = d => new Promise(r => { window.__deptGo = () => r({ data: d }); }); }); await panel(page); let v = await look();
+    rec('⑪ 부서 목록이 오기 전: "불러오는 중"만 — 틀린 직함 안내 · [승인] 없음', /불러오는 중/.test(v.t) && !v.row && !v.ok && !/관리자\(OWNER\)만/.test(v.t), JSON.stringify(v));
+    await page.evaluate(() => window.__deptGo()); await page.waitForTimeout(700); const r = await row(page, 'p-1');
+    rec('⑪ 오면 신청 줄과 「청소표 이름」 칸이 함께 나옴', !!r && !!r.groups && !/관리자\(OWNER\)만/.test(r.t), r && r.t);
+    // 승인 뒤 다시 읽다 부서 목록만 실패해도 승인 결과가 남음
+    await page.evaluate(() => { window.__dept = () => Promise.resolve({ data: null, error: { message: 'x' } }); }); await closeDlg(page); await page.locator('#spPend tr[data-pu="p-2"] .sp-pt').selectOption('룸메이드'); await page.waitForTimeout(200); await approve(page, 'p-2'); const m = await msg(page); v = await look();
+    rec('⑪ 승인 뒤 부서 목록만 못 읽어도 승인 결과 글과 목록이 남음', /승인했습니다/.test(m) && v.row, m);
+    const p2 = await boot({}, HEAD); await p2.waitForTimeout(700); await p2.evaluate(() => { window.__dept = () => Promise.resolve({ data: null, error: { message: 'x' } }); }); await panel(p2); const e = await p2.evaluate(() => document.querySelector('#staffPanel').innerText.replace(/\s+/g, ' '));
+    rec('⑪ 처음부터 못 읽으면 까닭과 할 일을 말함', /부서 목록을 읽지 못했습니다/.test(e) && /다시 열어/.test(e) && !/불러오는 중/.test(e), e.slice(0, 120));
   }
   for (const w of [390, 360]) { // 부서장 · 휴대폰
     const page = await boot({ mobile: true }, HEAD); await page.setViewportSize({ width: w, height: 844 });

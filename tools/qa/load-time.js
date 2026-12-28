@@ -26,7 +26,7 @@ const srv = http2.createSecureServer({ key: fs.readFileSync(T + '/k'), cert: fs.
     r.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip', 'cache-control': 'no-store' }); return r.end(b);
   }
   const f = u.pathname === '/_sb.js' ? path.resolve(process.env.LT_SB) : path.join(SITE, u.pathname.endsWith('/') ? u.pathname + 'index.html' : u.pathname);
-  if (!C[f]) { if ((u.pathname !== '/_sb.js' && !f.startsWith(SITE)) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } let t = fs.readFileSync(f); if (f.endsWith('index.html')) t = String(t).replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase[^"]*/, '/_sb.js').replace(/<link[^>]*fonts\.googleapis[^>]*>/g, ''); const b = zlib.gzipSync(t); C[f] = { b, e: '"' + crypto.createHash('md5').update(b).digest('hex') + '"' }; }
+  if (!C[f]) { if ((u.pathname !== '/_sb.js' && !f.startsWith(SITE)) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } let t = fs.readFileSync(f); if (f.endsWith('index.html')) t = String(t).replace(/web\/vendor\/supabase-js-[^"]*/, '/_sb.js').replace(/<link[^>]*fonts\.googleapis[^>]*>/g, ''); const b = zlib.gzipSync(t); C[f] = { b, e: '"' + crypto.createHash('md5').update(b).digest('hex') + '"' }; }
   const h = { 'cache-control': 'max-age=' + maxAge, etag: C[f].e, 'content-type': MIME[f.split('.').pop()] || 'application/octet-stream', 'content-encoding': 'gzip' };
   hits.push(u.pathname); if (q.headers['if-none-match'] === C[f].e) { delete h['content-encoding']; r.writeHead(304, h); return r.end(); }
   r.writeHead(200, h); r.end(C[f].b);

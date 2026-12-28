@@ -45,7 +45,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
 
   // ---- 2) 새 화면 ----
   const c2 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
-  await libs(c2); await c2.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
+  await libs(c2); await c2.route(/fonts\.(googleapis|gstatic)\.com|web\/vendor\/supabase-js/, r => r.abort());
   const pg = await c2.newPage(); const log = [];
   pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200)));
   pg.on('dialog', d => { log.push('dialog: ' + d.message()); d.dismiss(); });

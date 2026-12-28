@@ -6,7 +6,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
 const STUB = eval(fs.readFileSync(__dirname + '/ui-login-v3.js', 'utf8').match(/const STUB = (`[\s\S]*?`);/)[1]);
 async function gate(b, { up = true, motion = 'no-preference' } = {}) {
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ko-KR', reducedMotion: motion });
-  await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB }));
+  await ctx.route('**/web/vendor/supabase-js-*', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB }));
   await ctx.route('**/auth/v1/health', r => up ? r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }) : r.abort());
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));

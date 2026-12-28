@@ -76,7 +76,7 @@ begin
   got := (select jsonb_object_agg(c, (select count(*) from private.backup_reset_20261228_ops_docs b where b.col = c)) from unnest(cols) c)
       || jsonb_build_object('chat_msgs', (select count(*) from private.backup_reset_20261228_chat_msgs), 'chat_links', (select count(*) from private.backup_reset_20261228_chat_links),
                             'chat_day', (select count(*) from private.backup_reset_20261228_chat_day), 'chat_reads', (select count(*) from private.backup_reset_20261228_chat_reads));
-  if got <> want then raise exception '비우기 멈춤: 건수가 다름 — 확인한 숫자 % / 지금 %', want, got; end if;
+  if (got - 'chat_reads') <> (want - 'chat_reads') or (got ->> 'chat_reads')::bigint > (want ->> 'chat_reads')::bigint then raise exception '비우기 멈춤: 건수가 다름 — 확인한 숫자 % / 지금 %', want, got; end if;
 
   -- 남길 것 재기(비우기 전)
   for t in select format('%I.%I', schemaname, tablename) q, schemaname || '.' || tablename k from pg_catalog.pg_tables

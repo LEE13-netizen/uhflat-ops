@@ -2786,3 +2786,16 @@ dialog#wkDlg::backdrop{background:var(--scrim,rgb(0 0 0/.5))}
 /* 로그인 없는 시험 페이지(이름 칸 · 저장 표시가 머리줄에 있음)에서도 칩 때문에 두 줄이 되지 않게 — 실제 로그인 화면(webhead)은 이 칸들이 없다 */
 @media(min-width:1100px){body:not(.webhead) .top .me{gap:4px}body:not(.webhead) .top .me input{width:4.5em}body:not(.webhead) .top #where{font-size:0}}
 @media(min-width:601px) and (max-width:1279px){.rsv[data-k=stop] .rsx{display:none}}
+
+/* [web] 2026-12-28 질문 570(칸 출력 점검): [글자 크게]는 body를 1.15배로 키우는데 100vw · dvh는 그 배율을 모른다 → 휴대폰에서 모든 창이 화면보다 넓고 높아 닫기 ×가 화면 밖으로 나갔다.
+   창 · 알림 풍선의 최대 크기를 1.15로 나눈다. 넓은 화면(PC)의 창은 자기 폭이 더 작아 그대로 */
+:root[data-size=lg] dialog{max-width:calc(100vw / 1.15)!important;max-height:calc(92dvh / 1.15)!important}
+:root[data-size=lg] :is(.opstoast,.undobar,.cmenu){max-width:calc((100vw - 24px) / 1.15)!important}
+@media(max-width:600px){:root[data-size=lg] .openbar{top:0}}   /* 휴대폰은 머리줄이 붙지 않으므로 미마감 띠는 맨 위(보통 크기와 같게) — 84px 아래에 떠서 뒤 글이 비쳤다 */
+/* 같은 점검: 룸메이드 카드의 단추 칸이 글 길이만큼 넓어져 영어(「Guest inside → Front desk」)와 글자 크게에서 왼쪽 글(청소 종류 · 당일 입실 · 단계)을 덮었다 → 단추 칸을 46%까지만, 긴 단추 글은 두 줄로. 한국어 보통 크기는 그대로 */
+:is(:root[lang=en],:root[data-size=lg]) .fs.fshk .fsrow{grid-template-columns:minmax(0,1fr) minmax(42%,46%)}
+:is(:root[lang=en],:root[data-size=lg]) .fs.fshk .fsi{grid-template-columns:minmax(0,1fr)}:is(:root[lang=en],:root[data-size=lg]) .fs.fshk .fsasg{max-width:100%;box-sizing:border-box;flex-wrap:wrap;row-gap:0}   /* 줄바꿈이 안 되는 단계 이름(「Before check-out」)이 글 칸 전체를 넓혀 단추 밑으로 들어가던 것(Safari 엔진 시험에서 찾음) → 글은 자기 칸 안에서 줄바꿈 */
+@media(max-width:600px){:root[lang=en][data-size=lg] .fs.fshk .fsrow{grid-template-columns:minmax(0,1fr)}}   /* 영어 + 글자 크게: 옆에 둘 자리가 없어 단추를 글 아래로 */
+@media(max-width:600px){:root[lang=en][data-size=lg] .fshk .fsbar button{font-size:12px!important;letter-spacing:-.02em;padding-inline:2px;overflow-wrap:normal}}   /* 「Proble/m」처럼 낱말이 쪼개지지 않게 */
+/* 같은 점검: 단순 화면 머리의 긴 이름(외국인 이름)이 알림 · 언어 단추 밑으로 들어가거나 두세 글자만 보이던 것 → 자리가 모자랄 때만 두 줄(짧은 이름은 그대로 한 줄) */
+.fs .fsh .fsme{white-space:normal;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2}

@@ -57,10 +57,12 @@ const T = {
     rec('③ 객실 창 [들어올 손님 보기] · [나가는 손님 보기]: 두 손님 성함이 각각', /가짜나감/.test(a) && /가짜들어옴/.test(c) && !/가짜나감/.test(c) && /가짜나감/.test(d), [a, c].join(' / ')); await shut(page);
     const e = await win(page, '04'); await side(page, 'in'); const f = await gbox(page);
     rec('③-2 나가는 손님 줄이 없는 방: 안내 글 · 들어올 손님은 이름 그대로', e.includes(NO) && !/가짜들어옴둘/.test(e) && /가짜들어옴둘/.test(f) && !f.includes(NO), [e, f].join(' / ')); await shut(page);
-    // 막 [입실]한 방: 성함 묶음을 다시 읽기 전에는 "없음"이라고 하지 않음
-    await page.evaluate(async ([D, r]) => { window.__g.extra = [{ room: r, name: '가짜방금', k: 'in' }]; const g = window.__guardRole; window.__guardRole = 'FO'; await OPS.Store.set('roomSvc', D + '__' + r, { date: D, roomId: r, ci: { uid: 'u-f', name: '이프론', role: 'FO', at: Date.now() } }); window.__guardRole = g; }, [D, id('08')]); let t1; for (let i = 0; i < 20; i++) { await page.clock.runFor(100); await page.waitForTimeout(50); t1 = await tip(page, '08'); if (/입실 완료/.test(t1.all)) break; }
-    await page.clock.runFor(3000); await page.waitForTimeout(300); const t2 = await page.evaluate(() => document.querySelector('.hrtip').innerText);
-    rec('④ 막 [입실]한 방: "불러오는 중" → 1~2초 뒤 카드를 연 채로 성함이 나옴(전에는 최대 1분)', t1.nn === WAIT && /가짜방금/.test(t2), JSON.stringify([t1, t2]));
+    // 막 [입실]한 방(다른 직원이 다른 기기에서 눌러도): 배치도가 저절로 바뀌고, 다시 읽기 전에 "없음"이라고 한 번도 말하지 않으며, 연 카드에 성함이 저절로 나옴
+    //   카드에 나온 글을 빠짐없이 적어 순서로 본다(느린 기계에서 어느 순간을 보느냐에 기대지 않게 — 2026-12-29 main 점검 실패)
+    await tip(page, '08'); await page.evaluate(() => { const e = document.querySelector('.hrtip'), f = () => { const t = e.innerText.replace(/\s+/g, ' '); if (window.__seen[window.__seen.length - 1] !== t) window.__seen.push(t); }; window.__seen = []; f(); new MutationObserver(f).observe(e, { childList: true, subtree: true, characterData: true }); });
+    await page.evaluate(async ([D, r]) => { window.__g.extra = [{ room: r, name: '가짜방금', k: 'in' }]; const g = window.__guardRole; window.__guardRole = 'FO'; await OPS.Store.set('roomSvc', D + '__' + r, { date: D, roomId: r, ci: { uid: 'u-f', name: '이프론', role: 'FO', at: Date.now() } }); window.__guardRole = g; }, [D, id('08')]);
+    let seen = []; for (let i = 0; i < 60; i++) { await page.clock.runFor(200); await page.waitForTimeout(50); seen = await page.evaluate(() => window.__seen); if (/가짜방금/.test(seen[seen.length - 1])) break; }
+    rec('④ 막 [입실]한 방: 배치도가 저절로 "입실 완료"로 · "성함 없음"이 한 번도 안 나옴 · 연 카드에 성함이 저절로', /입실 대기/.test(seen[0]) && /입실 완료.*가짜방금/.test(seen[seen.length - 1]) && !seen.some(x => x.includes(NO)), JSON.stringify(seen));
     // 끊김: 보이던 성함은 그대로, 없는 방에는 오류 글
     await page.evaluate(() => { window.__g.mode = 'net'; }); await page.clock.runFor(62000); await page.evaluate(() => OPS.Guest.onChange()); await page.clock.runFor(2000); await page.waitForTimeout(300);
     const n1 = await tip(page, '01'), n2 = await tip(page, '02'); rec('④-2 잠깐 끊김: 보이던 성함은 그대로 · 이름 없는 방은 "없음"이 아니라 못 불러왔다는 글', n1.nm === '가짜퇴실' && /불러오지 못했습니다/.test(n2.nn), JSON.stringify([n1, n2]));

@@ -58,7 +58,7 @@
     "같은 숫자만 반복한 PIN은 쓸 수 없습니다": "A PIN of one repeated digit is not allowed", "연속된 숫자(123456 등)는 쓸 수 없습니다": "Sequential digits (such as 123456) are not allowed",
     "처음 로그인 — PIN을 바꿔 주십시오": "First login — please change your PIN", "PIN 변경": "Change PIN", "받은 임시 PIN 6자리": "The 6-digit temporary PIN you received", "지금 PIN 6자리": "Current 6-digit PIN", "새 PIN 6자리": "New 6-digit PIN", "새 PIN 한 번 더": "New PIN again",
     "같은 숫자 반복(000000)·연속 숫자(123456)는 쓸 수 없습니다": "Repeated digits (000000) and sequential digits (123456) are not allowed", "두 번 입력한 PIN이 다릅니다": "The two PINs do not match", "바꾸는 중…": "Changing…", "바꾸지 못했습니다": "Could not change the PIN",
-    "로그아웃": "Log out", "취소": "Cancel", "PIN을 바꿨습니다.": "Your PIN has been changed.",
+    "로그아웃": "Log out", "취소": "Cancel", "PIN을 바꿨습니다.": "Your PIN has been changed.", "PIN은 새 것으로 바뀌었지만 마무리를 저장하지 못했습니다. 새 PIN으로 다시 로그인해 주십시오.": "Your PIN was changed, but the last step was not saved. Please log in again with the new PIN.",
     // 서버(로그인 · 가입 신청 · PIN 변경 함수)가 돌려주는 안내 — 문장이 바뀌면 한글 그대로 보인다
     "이름(아이디) 또는 PIN이 맞지 않습니다.": "Wrong name (login ID) or PIN.",
     "이름은 한글·영문 2~20자로 적어 주십시오. 같은 이름이 있으면 '홍길동2'처럼 숫자를 붙여 주십시오.": "Name must be 2–20 letters (Korean or English). If the name is taken, add a number (e.g. name2).",
@@ -84,6 +84,7 @@
   function tr(v) {
     const t = String(v == null ? "" : v); if (!gEn() || !t) return t;
     if (GT[t]) return GT[t];
+    if (/\.$/.test(t) && GT[t.slice(0, -1)]) return GT[t.slice(0, -1)];   // 서버 문장은 끝에 마침표가 붙는다(같은 숫자 반복 · 연속 숫자 · 인터넷 연결)
     const tail = / \(잠금까지 (\d+)회\)$/.exec(t);   // 로그인 실패 뒤에 붙는 남은 횟수
     if (tail) return tr(t.slice(0, tail.index)) + ` (${tail[1]} more ${tail[1] === "1" ? "try" : "tries"} before lock)`;
     for (const [rx, fn] of GT_RX) { const m = rx.exec(t); if (m) return fn(...m); }
@@ -122,7 +123,7 @@
       if (dept === "MG" && !owner) dept = "MN";              // 관리자(MG) 화면은 프로그램 관리자만
       if (!DEPTS.includes(dept)) dept = "FO";   // 예전 매니지먼트(MN) 계정은 프론트로
       // [web] 부서장(dept_admin) = 자기 부서 직원·권한 관리. 다른 부서 화면은 SYSTEM OWNER만
-      OPS.Auth = { kind: "personal", uid: user.id, login_id: prof.login_id, name: prof.name, title: prof.title, role: prof.role, dept, deptName: prof.departments ? prof.departments.name : dept, owner, head: !owner && prof.role === "dept_admin", lead: !owner && prof.role === "staff" && prof.lead === true, admin: owner || prof.role === "dept_admin", allowed: owner ? DEPTS.slice() : [dept], mustChangePin: prof.must_change_pin, homeB: prof.home_b || "", hbKnown: "home_b" in prof, lock };   // homeB = 0061 담당 동(키핑)
+      OPS.Auth = { kind: "personal", uid: user.id, login_id: prof.login_id, name: prof.name, title: prof.title, role: prof.role, dept, deptName: prof.departments ? prof.departments.name : dept, owner, head: !owner && prof.role === "dept_admin", lead: !owner && prof.role === "staff" && prof.lead === true, admin: owner || prof.role === "dept_admin", allowed: owner ? DEPTS.slice() : [dept], mustChangePin: prof.must_change_pin, homeB: prof.home_b || "", hbKnown: "home_b" in prof, lock, changePin: () => showChangePin(false) };   // homeB = 0061 담당 동(키핑)
       installUserApi(prof);
     } else {
       const m = user.app_metadata || {};

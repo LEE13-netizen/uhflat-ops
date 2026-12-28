@@ -1,14 +1,18 @@
 /* 커맨드 센터 새 배치(web/center-hero.js) — body.heroon일 때만. 이 파일을 빼거나 MODE를 "off"로 하면 지금 화면 그대로.
    바탕 = 검정과 회색의 중간(2026-12-24 대표 원문 "회색쪽과 중간으로 타협 가능"). 바탕을 바꾸려면 --bg 한 줄 */
 :root[data-theme=dark]:has(body.heroon){--bg:#17181A;--card:#1C1D20;--ink:#E9E9EB;--muted:#ADAEB4;--line:#34353A;--hair:#2D2E32;--soft:#26272B;--fill:#222327;--seg-on:#35363B;--rail:#17181A;--head-glass:rgb(23 24 26/.88)}
-body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355);--h-mr:light-dark(#27845A,#5BD091);
+body.heroon{--h-mo:light-dark(#C1363E,#FF8078);
   --h-fl:light-dark(#D9DADD,#121315);--h-is:light-dark(rgb(0 0 0/.28),rgb(0 0 0/.75));--h-sh:light-dark(rgb(0 0 0/.20),rgb(0 0 0/.60));
-  --h-wt:light-dark(#A4A6AC,#74767D);--h-wf:light-dark(#86888F,#35363A);--h-ws:light-dark(#8E9097,#4A4B51);--h-co:light-dark(#CDCED2,#1A1B1E);--h-tx:light-dark(#55565C,#94959C);--h-ed:light-dark(rgb(255 255 255/.9),rgb(255 255 255/.38));
+  --h-wt:light-dark(#A4A6AC,#74767D);--h-wf:light-dark(#86888F,#35363A);--h-ws:light-dark(#8E9097,#4A4B51);--h-co:light-dark(#CDCED2,#1A1B1E);--h-tx:light-dark(#55565C,#94959C);--h-ed:light-dark(rgb(255 255 255/.9),rgb(255 255 255/.38));--h-gl:light-dark(rgb(190 43 36/.28),rgb(255 106 97/.6))}
+/* 방 색(질문 585) — 「같이」(PC · 휴대폰)와 「현황판 크게」(.cq, web/center-v8.css)가 같이 쓰는 한 벌. t = 면 · f = 앞면 · i = 글자. 칸 색 = 방 상태 하나, 열린 업무는 까만 숫자로만 */
+body.heroon,.cq{
   --t-stay:light-dark(#FFFFFF,#484A50);--f-stay:light-dark(#B9BBC1,#2B2C30);--i-stay:light-dark(#1D1D1F,#F0F0F2);
   --t-vac:light-dark(#EDEEF0,#2C2D31);--f-vac:light-dark(#BFC1C6,#1C1D1F);--i-vac:light-dark(#4B4C52,#C4C5CA);
-  --t-job:light-dark(#8FD0C7,#989AA2);--f-job:light-dark(#4F8F87,#55575E);--i-job:light-dark(#0A2F2B,#08080A);
+  --t-ing:light-dark(#F7DD96,#7C5C14);--f-ing:light-dark(#C9A348,#4A370B);--i-ing:light-dark(#3D2B00,#FFF4D6);
+  --t-rdy:light-dark(#BDE5C9,#2B6B46);--f-rdy:light-dark(#7DB18C,#184029);--i-rdy:light-dark(#0B3A1E,#E6FFF0);
   --t-out:light-dark(#F2B5AF,#9C403A);--f-out:light-dark(#C27C75,#5E2522);--i-out:light-dark(#4E0F0C,#FFEFED);
-  --t-hot:light-dark(#BE2B24,#FF6A61);--f-hot:light-dark(#8E1F19,#BF3A33);--h-gl:light-dark(rgb(190 43 36/.28),rgb(255 106 97/.6));--i-hot:light-dark(#FFFFFF,#1C0503)}
+  --t-hot:light-dark(#BE2B24,#FF6A61);--f-hot:light-dark(#8E1F19,#BF3A33);--i-hot:light-dark(#FFFFFF,#1C0503);
+  --nd:var(--warn-line);--nd-c:light-dark(#7A5208,#FFC76B)}   /* 미확인 테두리: 색이 찬 칸 위에서는 진하게(칸과 3:1 이상) */
 @media(min-width:1100px){
   body.heroon .shell.wrap{max-width:none;padding-inline:16px}
   body.heroon .ccwrap.ccwrap{column-gap:16px;row-gap:8px}
@@ -29,7 +33,7 @@ body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355
 .hrhead .chips button[aria-pressed=true]{border-color:var(--line);background:var(--seg-on);color:var(--ink);font-weight:600}
 .hrhead .chips em{font-style:normal;font-weight:700;color:var(--ink);margin-left:3px}
 .hrhead .chips em.hot::before{content:"";display:inline-block;width:7px;height:7px;margin-right:3px;border-radius:2px;background:var(--hot-line)}
-/* 층 단추 붉은 한 줄 = 정비 전 방이 남은 층(방 칸의 붉은 줄과 같은 뜻, 541 보강). 다 정비되면 사라짐 */
+/* 층 단추 붉은 한 줄 = 정비 전 방이 남은 층(연한 빨강 칸과 같은 뜻, 541 보강). 다 정비되면 사라짐 */
 .hrhead .hrfl button,.hpf .hrfl button{position:relative}.hrfl button.fo::after{content:"";position:absolute;left:9px;right:9px;bottom:2px;height:3px;border-radius:2px;background:var(--h-mo)}
 .hrmore{position:absolute;right:8px;z-index:4;margin:0;padding:3px 10px;border:1px solid var(--line);border-radius:9px;background:var(--soft);color:var(--ink);font-size:12.5px;font-weight:600;pointer-events:none}.hrmore[hidden]{display:none}
 .hrscr{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
@@ -42,14 +46,11 @@ body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355
 .hero .fpc.hr.hr.hr{position:absolute;display:block;margin:0;padding:0;min-width:0;min-height:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible;container-type:normal;opacity:1;pointer-events:none;cursor:pointer;text-align:center;--t:var(--t-stay);--f:var(--f-stay);--i:var(--i-stay);color:var(--i)}
 .hero .hrs{position:absolute;inset:0;overflow:visible;pointer-events:none}
 .hero .hrs path{pointer-events:none}.hero .hrs .hr-t,.hero .hrs .hr-f{pointer-events:auto}
-.hero .hr.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac)}.hero .hr.v-job{--t:var(--t-job);--f:var(--f-job);--i:var(--i-job)}.hero .hr.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out)}.hero .hr.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot)}
-.hero .hr.hr.hr.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac)}.hero .hr.hr.hr.v-job{--t:var(--t-job);--f:var(--f-job);--i:var(--i-job)}.hero .hr.hr.hr.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out)}.hero .hr.hr.hr.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot)}
+.hero .hr.hr.hr.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac)}.hero .hr.hr.hr.v-ing{--t:var(--t-ing);--f:var(--f-ing);--i:var(--i-ing)}.hero .hr.hr.hr.v-rdy{--t:var(--t-rdy);--f:var(--f-rdy);--i:var(--i-rdy)}.hero .hr.hr.hr.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out)}.hero .hr.hr.hr.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot)}
 .hero .hr-t{fill:var(--t)}.hero .hr-f{fill:var(--f)}.hero .hr-s{fill:color-mix(in srgb,var(--f) 72%,#000)}
 .hero .hr.v-hot .hrs{filter:drop-shadow(0 0 13px var(--h-gl))}
-.hero .hr-m,.hero .hr-n{fill:none;stroke:none}.hero .hr-m{stroke-width:4;stroke-linecap:round}
-.heroon .hero .hr{--mo:var(--h-mo);--mi:var(--h-mi);--mr:var(--h-mr)}.heroon .hero .hr.v-job{--mo:#8E1F19;--mi:#5C3A02;--mr:#0E4A2A}   /* 밝은 칸(열린 업무) 위에서는 줄을 진하게 — 칸과 3:1 이상 */
-.hero .hr:not(.v-hot,.v-out).s-out .hr-m{stroke:var(--mo)}.hero .hr:not(.v-hot).s-ing .hr-m{stroke:var(--mi)}.hero .hr:not(.v-hot).s-rdy .hr-m{stroke:var(--mr)}
-.hero .hr.need .hr-n{stroke:var(--warn-line);stroke-width:2}
+.hero .hr-n{fill:none;stroke:none}.hero .hr:is(.v-out,.v-ing,.v-rdy,.v-vac),.hp:is(.v-out,.v-ing,.v-rdy,.v-vac){--nd:var(--nd-c)}
+.hero .hr.need .hr-n{stroke:var(--nd);stroke-width:2}
 .hero .hr.mine .hr-t{stroke:var(--ink);stroke-width:2}
 .hero .hr-o{fill:none;stroke:var(--line);stroke-dasharray:3 4}
 .hero .hr:hover .hr-t{filter:brightness(1.1)}
@@ -65,7 +66,8 @@ body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355
 @media(prefers-reduced-motion:reduce){.hero .hr.chg .hr-t{animation:none}}
 .hrfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 16px;min-height:26px;font-size:12px;color:var(--muted)}
 .hrfoot .hrlg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;list-style:none}.hrfoot .hrlg li{display:flex;align-items:center;gap:5px}
-.hrfoot .hrlg i{box-sizing:border-box;width:14px;height:12px;border-radius:2px;background:var(--t-stay)}.hrfoot .i-hot.i-hot{background:var(--t-hot)}.hrfoot .i-out.i-out{border-bottom:3px solid var(--h-mo)}.hrfoot .i-job.i-job{background:var(--t-job)}.hrfoot .i-ing.i-ing{border-bottom:3px solid var(--h-mi)}.hrfoot .i-rdy.i-rdy{border-bottom:3px solid var(--h-mr)}.hrfoot .i-need.i-need{box-shadow:inset 0 0 0 1.5px var(--warn-line)}.hrfoot .i-oth.i-oth{background:none;border:1px dashed var(--h-tx)}
+.hrfoot .hrlg i{box-sizing:border-box;width:14px;height:12px;border-radius:2px;background:var(--t-stay);box-shadow:inset 0 0 0 1px var(--f-stay)}.hrfoot .hrlg .i-hot{background:var(--t-hot);box-shadow:none}.hrfoot .hrlg .i-out{background:var(--t-out);box-shadow:inset 0 0 0 1px var(--f-out)}.hrfoot .hrlg .i-ing{background:var(--t-ing);box-shadow:inset 0 0 0 1px var(--f-ing)}.hrfoot .hrlg .i-rdy{background:var(--t-rdy);box-shadow:inset 0 0 0 1px var(--f-rdy)}.hrfoot .hrlg .i-vac{background:var(--t-vac);box-shadow:inset 0 0 0 1px var(--f-vac)}.hrfoot .hrlg .i-need{box-shadow:inset 0 0 0 1.5px var(--warn-line)}.hrfoot .hrlg .i-oth{background:none;box-shadow:none;border:1px dashed var(--h-tx)}
+:is(.hrlg .i-job,.fpw.ops.cc.cq .cclg .e-job){display:inline-grid;place-items:center;box-sizing:border-box;width:auto;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#0C0C0D;box-shadow:0 0 0 1px rgb(255 255 255/.28);color:#fff;font:700 11px/16px var(--font-ui,inherit)}:is(.hrlg .i-job,.cq .cclg .e-job)::before{content:"2"}   /* 열린 업무 = 칸의 까만 숫자와 같은 모양 */
 .ccseg .herob{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-ctl);background:none;color:var(--ink);font-size:13px;cursor:pointer;white-space:nowrap}
 .ccseg .herob[aria-pressed=true]{background:var(--seg-on);font-weight:600}
 .hrtip{position:absolute;z-index:6;min-width:150px;max-width:260px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);box-shadow:0 12px 32px -8px rgb(0 0 0/.55);font-size:13px;line-height:1.45;pointer-events:none}
@@ -86,16 +88,13 @@ body.heroon{--h-mo:light-dark(#C1363E,#FF8078);--h-mi:light-dark(#A06C1C,#E9B355
 /* 칸 = 윗면(누르는 곳) + 아래로 내린 앞면(그림자). --z = 높이 — 손이 갈수록 높게 */
 .hp{--t:var(--t-stay);--f:var(--f-stay);--i:var(--i-stay);--z:6px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;min-width:0;min-height:46px;margin:2px 2px 10px;padding:3px 6px;border:0;border-radius:7px;background:linear-gradient(160deg,rgb(255 255 255/.10),rgb(0 0 0/.12)) var(--t);color:var(--i);font:inherit;text-align:center;cursor:pointer;
   box-shadow:inset 0 -1px 0 var(--h-ed),0 var(--z) 0 var(--f),0 calc(var(--z) + 5px) 9px var(--h-sh);transform:translateY(calc(6px - var(--z)));touch-action:manipulation}
-.hp.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac);--z:3px}.hp.v-job{--t:var(--t-job);--f:var(--f-job);--i:var(--i-job);--z:8px}.hp.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out)}.hp.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot);--z:10px;box-shadow:inset 0 -1px 0 var(--h-ed),0 var(--z) 0 var(--f),0 2px 16px 2px var(--h-gl)}
+.hp.v-vac{--t:var(--t-vac);--f:var(--f-vac);--i:var(--i-vac);--z:3px}.hp.v-out{--t:var(--t-out);--f:var(--f-out);--i:var(--i-out);--z:8px}.hp.v-ing{--t:var(--t-ing);--f:var(--f-ing);--i:var(--i-ing);--z:8px}.hp.v-rdy{--t:var(--t-rdy);--f:var(--f-rdy);--i:var(--i-rdy);--z:7px}.hp.v-hot{--t:var(--t-hot);--f:var(--f-hot);--i:var(--i-hot);--z:10px;box-shadow:inset 0 -1px 0 var(--h-ed),0 var(--z) 0 var(--f),0 2px 16px 2px var(--h-gl)}
 .hp.v-oth{border:1px dashed var(--line);background:none;box-shadow:none;transform:none;cursor:default}
 .hp :is(.fpn,.fpw2){display:block;max-width:100%;margin:0;color:inherit}
 .hp .fpn{font-size:16px;font-weight:650;line-height:1.15;letter-spacing:-.01em}.hp.v-oth .fpn{font-size:13px;font-weight:400;color:var(--h-tx)}
 .hp .fpw2{font-size:12px;font-weight:500;line-height:1.2;word-break:keep-all;overflow-wrap:anywhere}
 .hp .ccbdg.ccbdg{position:absolute;top:3px;right:3px;min-width:18px;height:18px;margin:0;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#0C0C0D;color:#fff;font-size:12px;line-height:18px;box-shadow:0 0 0 1px rgb(255 255 255/.28)}
-.heroon .hp{--mo:var(--h-mo);--mi:var(--h-mi);--mr:var(--h-mr)}.heroon .hp.v-job{--mo:#8E1F19;--mi:#5C3A02;--mr:#0E4A2A}
-.hp:not(.v-hot):is(.s-out,.s-ing,.s-rdy){padding-bottom:7px}.hp:not(.v-hot):is(.s-out,.s-ing,.s-rdy)::after{content:"";position:absolute;left:8px;right:8px;bottom:3px;height:3px;border-radius:2px;background:var(--m)}
-.hp.s-out{--m:var(--mo)}.hp.s-ing{--m:var(--mi)}.hp.s-rdy{--m:var(--mr)}.hp.v-out::after{display:none}
-.hp.need{outline:2px solid var(--warn-line);outline-offset:-4px}.hp.mine{outline:2px solid var(--ink);outline-offset:-2px}
+.hp.need{outline:2px solid var(--nd);outline-offset:-4px}.hp.mine{outline:2px solid var(--ink);outline-offset:-2px}
 .hp:focus-visible{outline:3px solid var(--ink);outline-offset:1px}.hp:active{filter:brightness(1.12)}
 .hp.chg{animation:hrchg 1s ease-in-out 3}@media(prefers-reduced-motion:reduce){.hp.chg{animation:none}}
 .ph .hrfoot{justify-content:flex-start;margin-top:22px}

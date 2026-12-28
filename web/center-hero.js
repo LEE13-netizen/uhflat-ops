@@ -9,10 +9,9 @@
     "본관": [{ wing: "A동", p: [[273, 486], [383, 486], [383, 366], [491, 366], [491, 321], [655, 321], [655, 286], [802, 286], [802, 408], [828, 408], [828, 236], [1095, 236], [1095, 369], [1107, 369], [1107, 538], [1067, 538], [1067, 680], [273, 680]] }, { wing: "B동", p: [[28, 13], [182, 13], [182, 648], [28, 648]] }],
     "신관": [{ wing: "", p: [[13, 8], [1459, 8], [1459, 399], [13, 399]] }]
   };
-  const OUT_ROOM = "line";   // 퇴실(정비 전) 방: "line" = 회색 방 + 붉은 한 줄(2026-12-24 결정 494 = 가) · "face" = 빨강 면(전 방식)
   // 높이 = 손이 갈수록 높게(긴급이 가장 높음). 색 뜻은 web/center-hero.css
-  const LV = c => /\bother\b/.test(c) ? "oth" : /\bhot\b/.test(c) ? "hot" : OUT_ROOM === "face" && /\bs-out\b/.test(c) ? "out" : /\bjob\b/.test(c) ? "job" : /\bs-(vac|none|ooo)\b/.test(c) ? "vac" : "stay";
-  const H = { hot: 104, job: 72, out: 60, stay: 46, vac: 14 };
+  const LV = c => /\bother\b/.test(c) ? "oth" : /\bhot\b/.test(c) ? "hot" : /\bs-out\b/.test(c) ? "out" : /\bs-ing\b/.test(c) ? "ing" : /\bs-rdy\b/.test(c) ? "rdy" : /\bs-(vac|none|ooo)\b/.test(c) ? "vac" : "stay";   // 칸 색 = 방 상태 하나(질문 585). 열린 업무는 색이 아니라 까만 숫자로만
+  const H = { hot: 104, out: 64, ing: 64, rdy: 56, stay: 46, vac: 14 };
   const n1 = v => v.toFixed(1), path = (pts, close) => "M" + pts.map(p => n1(p[0]) + " " + n1(p[1])).join("L") + (close === false ? "" : "Z");
 
   // 정면 + 약한 원근. 동마다 자기 가운데에서 본다(본관 B동이 기울지 않게)
@@ -60,8 +59,8 @@
     const cls = (html.match(/class="([^"]*)"/) || ["", ""])[1], lv = LV(cls), x = r.x + 4, y = r.y + 4, w = r.w - 8, h = r.h - 17;
     const z = lv === "oth" ? 0 : H[lv], b = box(V, x, y, w, h, 0, z), all = b.top.concat(b.front, b.side), X = all.map(p => p[0]), Y = all.map(p => p[1]), l = Math.min(...X), t = Math.min(...Y), W = Math.max(...X) - l, Hh = Math.max(...Y) - t;
     const mv = o => { const q = {}; for (const k in o) q[k] = o[k].map(p => [p[0] - l, p[1] - t]); return q; }, m = mv(b), c = V.P(x + w / 2, y + h / 2, z), tw = m.top[1][0] - m.top[0][0], th = m.top[3][1] - m.top[0][1];
-    const lo = !V.two && th < 46, lb = !V.two && th < 60, mb = th < 60 ? 4 : 8, mark = [V.P(x + 8, y + h - mb, z), V.P(x + w - 8, y + h - mb, z)].map(p => [p[0] - l, p[1] - t]), ed = tw < 66 ? 1 : 4, inn = [V.P(x + ed, y + ed, z), V.P(x + w - ed, y + ed, z), V.P(x + w - ed, y + h - ed, z), V.P(x + ed, y + h - ed, z)].map(p => [p[0] - l, p[1] - t]);
-    const svg = `<svg class="hrs" viewBox="0 0 ${n1(W)} ${n1(Hh)}" width="${n1(W)}" height="${n1(Hh)}" aria-hidden="true">${lv === "oth" ? `<path class="hr-o" d="${path(m.top)}"/>` : `<path class="hr-s" d="${path(m.side)}"/><path class="hr-f" d="${path(m.front)}"/><path d="${path(m.front)}" fill="url(#hrFr)"/><path class="hr-t" d="${path(m.top)}"/><path d="${path(m.top)}" fill="url(#hrLt)"/><path class="hr-e" d="${path([m.top[3], m.top[2]], false)}"/><path class="hr-m" d="${path(mark, false)}"/><path class="hr-n" d="${path(inn)}"/>`}</svg>`;
+    const lo = !V.two && th < 46, lb = !V.two && th < 60, ed = tw < 66 ? 1 : 4, inn = [V.P(x + ed, y + ed, z), V.P(x + w - ed, y + ed, z), V.P(x + w - ed, y + h - ed, z), V.P(x + ed, y + h - ed, z)].map(p => [p[0] - l, p[1] - t]);
+    const svg = `<svg class="hrs" viewBox="0 0 ${n1(W)} ${n1(Hh)}" width="${n1(W)}" height="${n1(Hh)}" aria-hidden="true">${lv === "oth" ? `<path class="hr-o" d="${path(m.top)}"/>` : `<path class="hr-s" d="${path(m.side)}"/><path class="hr-f" d="${path(m.front)}"/><path d="${path(m.front)}" fill="url(#hrFr)"/><path class="hr-t" d="${path(m.top)}"/><path d="${path(m.top)}" fill="url(#hrLt)"/><path class="hr-e" d="${path([m.top[3], m.top[2]], false)}"/><path class="hr-n" d="${path(inn)}"/>`}</svg>`;
     let bdg = "", ppb = ""; const body = html.replace(/<b class="ccbdg[^>]*>.*?<\/b>/, s => { bdg = s; return ""; }).replace(/<span class="ppb"[^>]*>[\s\S]*?<\/span>/, s => { const X = m.front.map(p => p[0]), Y = m.front.map(p => p[1]); ppb = (tw < 72 ? s.replace(/<i>[\s\S]*?<\/i>/, "") : s).trim().replace("<span ", `<span style="right:auto;bottom:auto;transform:translate(-50%,-100%);left:${n1((Math.min(...X) + Math.max(...X)) / 2)}px;top:${n1(Math.max(...Y) - 1)}px" `); return ""; });   // PAPA 표시(545)는 앞면 아래. 좁은 방은 「P」만(시각은 객실 창 · PAPA 탭)
     // 상태 글자는 자르지 않는다: 칸 크기에 맞는 첫 방법을 고른다 — 한 줄 → 띄어쓰기에서 두 줄 → 호수를 줄이고 두 줄 → 한 줄로 줄임(최소 10px). 폭은 한글 .9 · 그 밖 .55로 어림
     const wd = t => [...t].reduce((a, c) => a + (/[가-힣]/.test(c) ? .9 : c === " " ? .25 : .55), 0), N = tw < 38 ? 12 : tw < 42 ? 12.5 : lo ? 13 : tw < 50 ? 13.5 : tw < 66 ? 15 : 17, n2 = Math.min(N, 14), big = f => Math.min(12, (tw - 5) / f), ok = (n, f, k) => f >= 10 && n * 1.1 + f * (lb ? 1.08 : 1.15) * k <= th - (lb && k > 1 ? 4 : 1);
@@ -70,11 +69,11 @@
     // 그래도 안 들어가는 낮은 칸(신관 16~18호 · 좁은 창)만: "입실 · 정비 전" → "정비 전"(할 일이 남은 뒤쪽 말). 전체 글은 카드 · 읽어 주는 글에 그대로
     const st = ((html.match(/<span class="fpw2">([^<]*)/) || ["", ""])[1]).trim(), tail = st.split(" · ").pop(), full = pick(st), use = full || (tail !== st && pick(tail)) || [Math.min(13, N), 10, ok(13, 10, 2) ? 2 : 1, 0, wd(st)], short = !full && tail !== st;
     const [fn, fs, lines, , one] = use, tight = lines === 1 && one * fs > tw - 5;   // tight = 아주 짧은 방의 긴 글자: 글자 사이를 조금 좁힘
-    const Lh = fn * 1.1 + fs * (lb ? 1.08 : 1.15) * lines, up = lb ? Math.max(0, Math.min((th - Lh) / 2 - 2, (Lh - th) / 2 + 7)) : 0;   // 낮은 칸(창 높이가 낮을 때 16 · 17 · 18호): 상태 글자가 아래 색 줄과 겹치지 않게 그만큼 위로
+    const Lh = fn * 1.1 + fs * (lb ? 1.08 : 1.15) * lines;
     if (bdg) {   // 업무 수: 오른쪽 위. 호수와 옆으로 겹치는 폭이면(숫자가 넓은 글꼴에서 가렸음 — 숫자 한 자 .7로 어림) 호수 위로 올린다
       const top = m.top[1][1], bx = m.top[1][0] - (lb ? 0 : tw < 90 ? 6 : 11), by = top + (lb ? -10 : tw < 66 ? -5 : tw < 90 ? 1 : 12), no = (html.match(/<span class="fpn">([^<]*)/) || ["", ""])[1].trim().length;
-      const hit = bx - 17 < c[0] - l + no * .35 * fn; bdg = bdg.replace("<b ", `<b style="left:${n1(bx)}px;top:${n1(hit ? Math.max(top - 12, Math.min(by, c[1] - t - up - Lh / 2 - 12)) : by)}px" `); }
-    return body.replace(/^<(\w+) ([^>]*)>([\s\S]*)<\/\1>$/, (_, tag, at, inner) => `<${tag} ${at.replace(/class="/, `data-hk="1" class="hr v-${lv} l${lines}${tw < 66 ? " nar" : ""}${tight ? " tight" : ""}${lb ? " lo" : ""} `).replace(/style="[^"]*"/, `style="left:${n1(l)}px;top:${n1(t)}px;width:${n1(W)}px;height:${n1(Hh)}px"`)}>${svg}<span class="hrl" style="left:${n1(c[0] - l)}px;top:${n1(c[1] - t - up)}px;width:${n1(tw - 1)}px;--fs:${n1(fs)}px;--fn:${n1(fn)}px">${short ? inner.replace(st, tail) : tight ? inner.replace(" · ", "·") : inner}</span>${bdg}${ppb}</${tag}>`);
+      const hit = bx - 17 < c[0] - l + no * .35 * fn; bdg = bdg.replace("<b ", `<b style="left:${n1(bx)}px;top:${n1(hit ? Math.max(top - 12, Math.min(by, c[1] - t - Lh / 2 - 12)) : by)}px" `); }
+    return body.replace(/^<(\w+) ([^>]*)>([\s\S]*)<\/\1>$/, (_, tag, at, inner) => `<${tag} ${at.replace(/class="/, `data-hk="1" class="hr v-${lv} l${lines}${tw < 66 ? " nar" : ""}${tight ? " tight" : ""}${lb ? " lo" : ""} `).replace(/style="[^"]*"/, `style="left:${n1(l)}px;top:${n1(t)}px;width:${n1(W)}px;height:${n1(Hh)}px"`)}>${svg}<span class="hrl" style="left:${n1(c[0] - l)}px;top:${n1(c[1] - t)}px;width:${n1(tw - 1)}px;--fs:${n1(fs)}px;--fn:${n1(fn)}px">${short ? inner.replace(st, tail) : tight ? inner.replace(" · ", "·") : inner}</span>${bdg}${ppb}</${tag}>`);
   }
 
   // 방에 마우스를 올리거나 키보드로 고르면 뜨는 작은 카드(결정 493 = 가: 성함은 칸이 아니라 여기). 내용은 app.js가 준다(볼 사람 규칙 그대로)
@@ -156,5 +155,5 @@
     return true;
   }
   // PC 「현황판 크게」: "all" = 모든 층을 높은 층부터 쭉(기존 판을 그대로 씀, 566) · "one" = 「같이」와 같은 한 층. 휴대폰은 늘 새 배치
-  OPS.Hero = { MODE, MAP: "all", OUT_ROOM, MIN_W, paint };
+  OPS.Hero = { MODE, MAP: "all", MIN_W, paint };
 })(typeof window !== "undefined" ? window : globalThis);

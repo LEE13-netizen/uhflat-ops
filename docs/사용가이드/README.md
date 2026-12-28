@@ -50,6 +50,7 @@
 
 - **(2026-12-28 대표 지시, ops tower main 전달 원문)** "그리고 가이드북에 웹어플 바탕하면에 두는 방법도 같이 구현해서 줘" → 모든 책 2쪽(야간 책은 01과 함께 받으므로 뺌, 전체 묶음은 앞에 한 번씩). 원본은 `홈화면.md` · `Home-screen-en.md` 하나이고 책에는 `--- 홈화면` 줄로 끼운다. 고치면 모든 책을 다시 만든다.
 - 그림은 실제 기기 화면이 아니라 단추 모양을 그린 것(`tools/guide/shots/home.js`).
+- 주소는 `tools/guide/build-sheet.js`의 `ADDR` 한 곳(글에는 `{주소}`). 바꾸면 `tools/guide/shots/qr.py`(QR을 만들고 다시 읽어 확인)를 돌린 뒤 모든 책을 다시 만든다.
 - 메뉴 이름 근거(2026-12-28 검색으로 확인, 공식 도움말): 아이폰 support.apple.com/ko-kr/guide/iphone/iphea86e5236 · 맥 사파리 support.apple.com/104996 · 크롬 support.google.com/chrome/answer/9658361 · 엣지 support.microsoft.com 「앱 설치, 관리 또는 제거」 · 아이폰 알림은 홈 화면에 둔 것만 webkit.org/blog/13878.
 - 확인 못 한 것: 실제 휴대폰에서 눌러 보기, 삼성 인터넷의 지금 메뉴 이름(책은 크롬으로 안내).
 

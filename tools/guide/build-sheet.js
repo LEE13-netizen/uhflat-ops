@@ -4,14 +4,16 @@
 //   out: 파일 이름 · # 제목 · ~ 제목 아래 한 줄
 //   @ 그림 | 하는 일 | 한 줄      첫 장(하루) 한 칸 · !! 굵은 말 | 글      첫 장 맨 아래 위험 줄
 //   ---                            새 쪽 · --- 다른책이름 = 그 책(한 쪽짜리)을 새 쪽으로 끼워 넣음(join에서 * 로 묶을 때는 뺌 — 전체 묶음에는 한 번만)
+//   {주소} = OPS 주소(아래 ADDR)
 //   foot: 쪽 아래 이름(# 제목이 없는 책)
 //   ## 제목 [| big]                한 가지 일(big = 큰 제목) · + 그림 폭mm(그 아래 글이 그림 옆에) · 줄 = 동작 하나 · . 작은 글
 //   ### 제목 | 그림                작은 일(두 줄로 나란히) — 그 아래 글
 //   == 제목 / 이름 | 어디          뒤쪽 표
 const fs = require('fs'), path = require('path'), { chromium } = require('playwright');
 const DIR = path.join(__dirname, '../../docs/사용가이드/책자');
+const ADDR = 'https://lee13-netizen.github.io/uhflat-ops/';   // OPS 주소는 여기 한 곳(글의 {주소}). QR 그림은 tools/guide/shots/qr.py가 이 줄을 읽어 만든다 — 바꾸면 qr.py를 다시 돌리고 모든 책을 다시 만든다
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const t = s => esc(s).replace(/\[([^\]]+)\]/g, (_, x) => x.length < 26 ? `<b style="white-space:nowrap">${x}</b>` : `<b>${x}</b>`);
+const t = s => esc(s).replace(/\{주소\}/g, `<b style="white-space:nowrap">${ADDR}</b>`).replace(/\[([^\]]+)\]/g, (_, x) => x.length < 26 ? `<b style="white-space:nowrap">${x}</b>` : `<b>${x}</b>`);
 const css = `@page{size:A4;margin:0}*{box-sizing:border-box}html{-webkit-print-color-adjust:exact}body{margin:0;font-family:Inter,"Noto Sans KR",sans-serif;color:#161616;font-size:12.5pt;line-height:1.45;word-break:keep-all;font-feature-settings:"halt"}
 .pg{width:210mm;height:297mm;padding:15mm 16mm 14mm;position:relative;overflow:hidden;break-after:page}.pg:last-child{break-after:auto}
 img{display:block;border:.4pt solid #CFCFCC;border-radius:2mm}b{font-weight:700}

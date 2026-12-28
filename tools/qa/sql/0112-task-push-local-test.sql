@@ -34,8 +34,8 @@ begin
 
   -- 경우마다: [이름, 누른 사람, 할 일(SQL), 바라는 받을 사람, 바라는 제목]. 받을 사람 '' = 알림 0건
   for r in select * from (values
-    ('프론트 → 키핑 불출(본관): 본관 · 동 빈 근무자만', 'fo', $q$select pg_temp.deliv('t112d1', auth.uid())$q$, 'hk0,hkm', '불출 · 본관 1203', 'deliv', '?deliv=t112d1'),
-    ('신관 불출: 신관 · 동 빈 근무자만, 긴급', 'fo', $q$select pg_temp.deliv('t112d2', auth.uid(), '{"roomId":"annex-1405","b":"annex","urgent":true}')$q$, 'hk0,hka', '긴급 · 불출 · 신관 1405', 'deliv', '?deliv=t112d2'),
+    ('불출(본관) · 하우스맨 없음: 본관 · 동 빈 근무자 전원', 'fo', $q$select pg_temp.deliv('t112d1', auth.uid())$q$, 'hk0,hkm', '불출 · 본관 1203', 'deliv', '?deliv=t112d1'),
+    ('신관 불출 · 하우스맨 없음: 신관 · 동 빈 근무자, 긴급', 'fo', $q$select pg_temp.deliv('t112d2', auth.uid(), '{"roomId":"annex-1405","b":"annex","urgent":true}')$q$, 'hk0,hka', '긴급 · 불출 · 신관 1405', 'deliv', '?deliv=t112d2'),
     ('프론트 → 시설 업무', 'fo', $q$select pg_temp.task('t112t1', 'FO', 'FM')$q$, 'fm', '시설 업무 · 본관 1203', 'task', '?task=t112t1'),
     ('메이드 → 시설(문제 알리기 · 인스펙)', 'hkm', $q$select pg_temp.task('t112t2', 'HK', 'FM', '{"priority":"긴급"}')$q$, 'fm', '긴급 · 시설 업무 · 본관 1203', 'task', '?task=t112t2'),
     ('객실 번호 없는 업무: 직접 친 위치는 안 넣음', 'fo', $q$select pg_temp.task('t112t3', 'FO', 'HK', '{"roomId":"","building":"annex","kind":"clean"}')$q$, 'hk0,hka', '청소 · 신관', 'task', '?task=t112t3'),
@@ -84,6 +84,13 @@ begin
   n := n + 1; delete from private.chat_out; perform pg_temp.who((ids ->> 'fm')::uuid); update public.ops_docs set data = data || '{"updatedAt":5}' where id like 't112b%'; perform pg_temp.who(null);
   delete from public.ops_docs where id like 't112b%' and id <> 't112b1'; select count(*) into k from private.chat_out;
   if k = 0 then out := out || E'\n[PASS] 묶음 고치기 · 지우기: 0건'; else f := f + 1; out := out || E'\n[FAIL] 묶음 고치기 ' || k; end if;
+
+  -- 불출은 나르는 사람 먼저: 본관 하우스맨(직함 앞뒤 공백 포함) · 동 빈 책임자 · 본관 부서장만. 신관 하우스맨 · 룸메이드는 빠짐
+  n := n + 1; delete from private.chat_out; update public.profiles set title = ' 하우스맨 ' where user_id in ((ids ->> 'hkm')::uuid, (ids ->> 'hka')::uuid); update public.profiles set lead = true where user_id = (ids ->> 'hk0')::uuid;
+  insert into public.ops_docs (branch_id, col, id, data) select BR, 'duty', 't112z' || x, jsonb_build_object('uid', ids ->> x, 'personal', true, 'type', 'start', 'dept', 'HK', 'b', 'main', 'date', d, 'at', pg_temp.ms(60)) from unnest(array['headm', 'hkoff']) x;
+  perform pg_temp.who((ids ->> 'fo')::uuid); perform pg_temp.deliv('t112h1', auth.uid()); perform pg_temp.task('t112h2', 'FO', 'HK', '{"kind":"clean"}'); perform pg_temp.who(null);
+  select pg_temp.names(body -> 'uids', ids) into g from private.chat_out where body ->> 'kind' = 'deliv'; select pg_temp.names(body -> 'uids', ids) into s from private.chat_out where body ->> 'kind' = 'task';
+  if g = 'headm,hk0,hkm' and s = 'headm,hk0,hkm,hkoff' then out := out || E'\n[PASS] 불출은 하우스맨 · 부서장 · 책임자만 · 청소 업무는 그 동 전원'; else f := f + 1; out := out || E'\n[FAIL] 나르는 사람 ' || coalesce(g, '-') || ' / ' || coalesce(s, '-'); end if;
 
   -- 근무 중 0명: 부서장(본관 부서장 + 동 빈 부서장). 맡긴 사람 · 동료도 근무 아님: 맡긴 사람
   n := n + 1; delete from public.ops_docs where col = 'duty'; delete from private.chat_out;

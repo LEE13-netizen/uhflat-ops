@@ -1,6 +1,7 @@
 -- 0112 다른 부서에 맡긴 일의 휴대폰 알림 — 대표 결정 572 = 가(2026-12-28, 원문 "권장안으로"): 시험 DB 진행 · PR 합치기 승인, 운영 적용은 합친 뒤 백업하고 적용 직전 대표에게 알림
 -- 새 함수 3개 + ops_docs 트리거 2개만. 표 · 권한 · 기존 함수 · 서버 함수 push-send · 알림 키는 그대로. 보내는 길은 채팅 푸시와 같음(0075 chat_out_put → push-send)
 --   ① 맡김: 업무(tasks) · 불출(deliveries)이 다른 부서로 새로 생김 → 받는 부서의 근무 중 개인 계정(동이 정해진 일은 그 동 · 동이 빈 근무자). 아무도 없으면 그 부서 부서장(동 맞게)
+--      불출은 근무 중인 하우스맨 · 키핑 부서장 · 책임자에게 먼저, 그런 사람이 없으면 근무 중 키핑 전원(채팅 불출 0084는 늘 전원 — 이번에 고치지 않음)
 --      채팅에서 생긴 것은 채팅 푸시(0076 · 0084 · 0088)가 울리므로 뺀다: 업무 = 번호가 chat-로 시작 · 불출 = 화면 폼이 적는 via "form"이 있을 때만
 --      빼는 것: 같은 부서 안의 업무 · 퇴실 때 저절로 생기는 「비번 변경」
 --   ② 못 함 · 일부만(불출) · 조치 불가(업무 「보류」)로 바뀐 순간 → 맡긴 사람이 근무 중이면 그 사람 → 아니면 그 부서 · 그 동의 근무 중 → 아무도 없으면 맡긴 사람. 보통 완료 · 취소는 안 보냄
@@ -38,7 +39,7 @@ revoke execute on function private.task_push_put(text, uuid[], text, text, text,
 
 create or replace function private.task_push()
 returns trigger language plpgsql security definer set search_path = '' as $f$
-declare d jsonb := new.data; me uuid := auth.uid(); is_t boolean := new.col = 'tasks'; fd text; td text; b text; urg boolean; nm text; u uuid[]; asker uuid; w text; ms numeric;
+declare d jsonb := new.data; me uuid := auth.uid(); is_t boolean := new.col = 'tasks'; fd text; td text; b text; urg boolean; nm text; u uuid[]; cr uuid[]; asker uuid; w text; ms numeric;
 begin
   if me is null or coalesce(current_setting('ops.undo_of', true), '') <> '' then return null; end if;
   if is_t and d ->> 'kind' = 'pwchange' then return null; end if;
@@ -56,6 +57,10 @@ begin
     ms := case when is_t then d ->> 'createdAt' else d ->> 'at' end;
     if ms is null or ms < (extract(epoch from now()) - 1800) * 1000 then return null; end if;
     u := array(select x from unnest(private.chat_dept_uids(new.branch_id, td, b, false)) x where x <> me);
+    if not is_t then   -- 불출은 나르는 사람에게 먼저: 하우스맨 · 부서장 · 책임자(룸메이드 화면에는 불출 목록이 없음). 근무 중인 그런 사람이 없으면 근무 중 전원
+      cr := array(select p.user_id from public.profiles p where p.user_id = any(u) and (p.role = 'dept_admin' or p.lead or btrim(coalesce(p.title, '')) = '하우스맨'));
+      if cardinality(cr) > 0 then u := cr; end if;
+    end if;
     if cardinality(u) = 0 then u := array(select x from unnest(private.chat_dept_uids(new.branch_id, td, b, true)) x where x <> me); end if;
     perform private.task_push_put(new.branch_id, u, case when is_t then 'task' else 'deliv' end, new.col, new.id,
       case when urg then '긴급 · ' else '' end || nm || private.task_push_place(d), '새로 맡긴 일이 왔습니다. 눌러서 확인하세요', urg, 'new|' || me || '|' || td || '|' || b);

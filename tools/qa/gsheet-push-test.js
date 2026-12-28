@@ -154,7 +154,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, (opt.st ? fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8') + '\n' : '') + src + '\nreturn { settleYear, settleOn, settleOff, settleUseProd, settleStagingOff, syncSettle, syncSettleNow, settleDry, setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
+  const api = new Function(...names, (opt.st ? fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8') + '\n' : '') + src + '\nreturn { settleYear, settleOn, settleOff, settleUseProd, settleStagingOff, syncSettle, syncSettleNow, settleDry, setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, diagNames, nameMask_, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -484,11 +484,18 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   const sh = memos.map(m => t.memoShape_(m.cm, keep)).join(' | ');
   ok(/「성명」: 가3#/.test(sh) && /「익스피디아」/.test(sh) && /「itinerary」: #4/.test(sh) && FAKE.every(f => !sh.includes(f)), '모양: 남긴 머리글 + 가린 값만, 가짜 이름 · 번호 · 이메일 원문 없음: ' + sh.slice(0, 80));
   const ln = t.memoShape_('a\nb\nc\nd\ne\nf\ng\nh\ni\nj', {}); ok(/…\+2$/.test(ln), '모양은 최대 8줄(나머지는 …+n)'); }
-{ const t = world({ rv: true, rvNote: '익스피디아\n성명 : 홍길동\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111' }); t.setup(); t.props.SYNC_SECRET = t.props.SYNC_SECRET || 'x'; t.now = Date.parse('2026-12-09T03:00:00Z');
+{ const t = world({ rv: true, rvNote: '익스피디아\n이분께 : 홍길동\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111' }); t.setup(); t.props.SYNC_SECRET = t.props.SYNC_SECRET || 'x'; t.now = Date.parse('2026-12-09T03:00:00Z');
   const g0 = t.google.length, l0 = t.log.length; t.diagMemos('2026-12-09');   // 로그는 진단 줄만(setup이 찍는 무작위 비밀값에 010 · 1234가 우연히 섞여 가끔 실패하던 것, 2026-12-16)
   const lg = t.log.slice(l0).join('\n'), wr = t.google.slice(g0).filter(g => g.method !== 'get');
   ok(/메모 진단 2026-12-09: 묵는 칸 1 · 이름 찾음 0 · 못 찾음 1/.test(lg) && /못 찾음 모양 1\) 1건 · 플랫폼 .* · 번호 찾음 1 — /.test(lg), '진단: 그 날 묵는 칸을 세고 이름 못 찾은 메모를 모양으로 묶음');
   ok(['홍길동', '010', '1234', '5678', '4111'].every(f => !lg.includes(f)) && !wr.length && !(t.cp || []).some(x => x.method !== 'get'), '진단: 로그에 값 없음 · 구글 쓰기 0');
   const t2 = world({ rv: true }); t2.setup(); t2.diagMemos('2026-12-09'); ok(/이름 찾음 1 · 못 찾음 0/.test(t2.log.join('\n')) && !t2.log.join('\n').includes('김가짜'), '진단: 이름 찾은 메모는 모양을 남기지 않음'); }
+// 2026-12-29 결정 591: 이름을 못 읽은 방의 메모 모양 — 글자를 모두 가림(머리글 낱말도 남기지 않음) · 읽기만
+{ const note = '익스피디아\n이분께 : 홍길동 José 山田 Zed\n휴대폰 010-1234-5678\nfake@example.com', t = world({ rv: true, rvNote: note }); t.setup(); t.props.SYNC_SECRET = t.props.SYNC_SECRET || 'x'; t.now = Date.parse('2026-12-09T03:00:00Z');
+  ok(t.nameMask_('김가짜 José-É 山田 タナ Ив 12★') === '가가가 AaaaXA 漢漢 カカ жж 99?'.replace('X', '-'), '591 가리기: 한글 가 · 영문 A/a · 숫자 9 · 한자 漢 · 가나 カ · 그 밖 글자 ж · 기호 ?: ' + t.nameMask_('김가짜 José-É 山田 タナ Ив 12★'));
+  const g0 = t.google.length, l0 = t.log.length; t.diagNames('2026-12-09'); const lg = t.log.slice(l0).join('\n'), body = lg.split(' — ').slice(1).join(' '), wr = t.google.slice(g0).filter(g => g.method !== 'get');
+  ok(/이름 진단 2026-12-09 ~ 2026-12-16: 숙박 \d+ · 이름 찾음 0 · 못 찾음 1 · 메모 빈칸 0/.test(lg) && /본관\d+ · /.test(lg) && /가가가 : 가가가 Aaaa 漢漢 Aaa/.test(lg), '591 진단: 못 읽은 방 번호와 줄 모양: ' + lg.slice(0, 300));
+  ok(!/[b-zB-Z0-8]|[가-힣]/.test(body.replace(/가/g, '')) && !/홍길동|José|山田|Zed|010|1234|example/.test(lg) && !wr.length && !(t.cp || []).some(x => x.method !== 'get'), '591 진단: 모양에 원래 글자 · 숫자가 하나도 없음 · 구글 쓰기 0: ' + body.slice(0, 200));
+  const t2 = world({ rv: true }); t2.setup(); const l2 = t2.log.length; t2.diagNames('2026-12-09'); const q = t2.log.slice(l2).join('\n'); ok(/이름 찾음 1 · 못 찾음 0/.test(q) && !/본관\d/.test(q) && !q.includes('김가짜'), '591 진단: 이름을 읽은 방은 남기지 않음'); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

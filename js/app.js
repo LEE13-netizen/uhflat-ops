@@ -6626,8 +6626,17 @@
     const dd = dayDoc(st.rdate), sheet = new Set(); Object.values((dd && dd.assign) || {}).forEach(v => splitNames(v).forEach(n => sheet.add(n)));
     const typed = new Set(); if (st.rdate === OPS.ymd(Date.now())) asgAllRows().filter(x => asgLost(x.id)).forEach(x => splitNames(asgOf(x.id)).forEach(n => typed.add(n)));   // OPS에서 글자로 적은 담당 이름도
     const noAcc = [...new Set([...sheet, ...typed])].filter(n => !acc.some(a => acctHas(a, n))), noSheetA = acc.filter(a => ![...sheet].some(n => acctHas(a, n)));
-    return { noAcc, noSheet: noSheetA.map(a => a.name), noSheetA, sheetN: sheet.size };
+    // [web] 2026-12-28 대표 결정 574: 한 이름을 계정 둘 이상이 쓰면(dup) 두 사람에게 같은 방이 보인다 · used = 「청소표 이름」으로 이미 맞춰져 [맞추기] 목록에 안 나오는 이름과 그 계정
+    const own = [...sheet].map(n => ({ n, who: acc.filter(a => acctHas(a, n)) }));
+    return { noAcc, noSheet: noSheetA.map(a => a.name), noSheetA, sheetN: sheet.size, dup: own.filter(x => x.who.length > 1), used: own.filter(x => x.who.length === 1 && !sameName(x.who[0].name, x.n)) };
   }
+  // [web] 2026-12-28 대표 결정 574 = 가: 가입 승인 줄(web/staff.js)에서 고를 청소표 담당 이름 — 오늘(없으면 가장 최근) 청소표에 적힌 그대로 + 그 이름의 방이 있는 동. 읽기만
+  OPS.sheetNames = () => {
+    const T = OPS.ymd(Date.now()), R = (boardM() || {}).rooms || {}, d = Object.keys(st.days || {}).filter(k => k <= T && Object.values((st.days[k] || {}).assign || {}).some(v => splitNames(v).length)).sort().pop() || "", M = new Map();
+    Object.entries((d && st.days[d].assign) || {}).forEach(([id, v]) => splitNames(v).forEach(n => { const k = normName(n), o = M.get(k) || { n, b: [] }, b = (R[id] || {}).b; if (b && !o.b.includes(b)) o.b.push(b); M.set(k, o); }));
+    return { date: d, today: d === T, names: [...M.values()].sort((a, b) => a.n.localeCompare(b.n)), acc: (st.rosterU || []).filter(u => u.dept === "HK") };
+  };
+  OPS.rosterReload = () => loadRoster();
   function asgNames() {
     const set = new Set, dd = dayDoc(st.rdate);
     Object.values((dd && dd.assign) || {}).forEach(v => splitNames(v).forEach(n => set.add(n)));
@@ -6755,7 +6764,11 @@
   const asgBoardLnk = ` · <button type="button" class="lnk" data-asgopen="1">배정 화면 열기 ›</button>`;   // B5: 위 단추가 [맞추기]로 갈 때도 배정 화면에 갈 수 있게
   function asgGapLine() {
     if (!asgBoss() || st.rdate !== OPS.ymd(Date.now())) return "";
-    const g = asgNameGap(); if (!g || !g.noAcc.length) return "";
+    const g = asgNameGap(); if (!g || !(g.noAcc.length || g.dup.length)) return "";
+    // 결정 574: 같은 이름을 쓰는 계정이 둘(예: 안 쓰는 계정에 남은 이름) → 늘 보이는 한 줄 · 이미 맞춰진 이름은 접어 둠(찾는 이름이 목록에 없을 때)
+    const dup = g.dup.map(x => `<span class="asgdup">⚠ 「<b data-noi18n>${esc(x.n)}</b>」 이름을 계정 ${x.who.length}개가 씁니다(<span data-noi18n>${x.who.map(a => esc(a.name)).join(" · ")}</span>) — 모두에게 같은 방이 보입니다. 안 쓰는 계정은 「직원 관리」 → [정보 수정]에서 청소표 이름을 비워 주세요.</span>`).join("");
+    if (!g.noAcc.length) return `<div class="asgap" id="asgGap" role="status">${dup}</div>`;
+    const used = g.used.length ? `<details class="asgused" data-fold="asgused"${foldOpen("asgused", false) ? " open" : ""}><summary>찾는 이름이 없나요? 이미 다른 계정과 맞춰진 이름 ${g.used.length}개</summary><p data-noi18n>${g.used.map(x => `${esc(x.n)} → ${esc(x.who[0].name)}`).join(" · ")}</p></details>` : "";
     const show = g.noAcc.slice(0, 5).map(esc).join(" · ") + (g.noAcc.length > 5 ? ` 외 ${g.noAcc.length - 5}` : "");
     const head = `<b>청소표 이름 중 계정 없는 이름 ${g.noAcc.length}개</b>${g.noSheet.length ? ` · 오늘 청소표에 없는 키핑 계정 ${g.noSheet.length}개` : ""}`;
     // [web] 2026-12-11 대표 지시(09:15 UTC "룸메이드 배정 청소표 반영 시 그대로 아이디에 맞게 모두 배정 자동으로 되어야해"): 그 자리에서 [맞추기]
@@ -6764,9 +6777,9 @@
     if (asgMatchOk() && g.noSheetA.some(a => a.uid)) {
       const opts = g.noSheetA.filter(a => a.uid).map(a => `<option value="${esc(a.uid)}">${esc(a.name)}${a.clean ? ` (지금 청소표 이름: ${esc(a.clean)})` : ""}</option>`).join("");
       const rows = g.noAcc.map(n => `<label class="asgmatch"><span data-noi18n>${esc(n)}</span> → <select data-asgmatch="${esc(n)}"><option value="">계정 고르기</option>${opts}</select></label>`).join("");
-      return `<div class="asgap" id="asgGap" role="status">${head}${asgBoardLnk}<br>아래에서 이름마다 그 사람의 계정을 고르면 바로 맞춰집니다(다음 청소표부터도 자동). 계정이 없는 사람은 「직원 관리」에서 계정을 만든 뒤 고릅니다.<div class="asgmatchs">${rows}</div></div>`;
+      return `<div class="asgap" id="asgGap" role="status">${head}${asgBoardLnk}<br>아래에서 이름마다 그 사람의 계정을 고르면 바로 맞춰집니다(다음 청소표부터도 자동). 계정이 없는 사람은 「직원 관리」에서 계정을 만든 뒤 고릅니다.<div class="asgmatchs">${rows}</div>${used}${dup}</div>`;
     }
-    return `<p class="asgap" id="asgGap" role="status">${head}${asgBoardLnk}<br><span data-noi18n>${show}</span> — 이 이름의 방은 맞출 때까지 룸메이드 화면에 나오지 않습니다. 맞추기: 「직원 관리」 → 그 직원 [정보 수정] → <b>청소표 이름</b>에 위 이름 그대로 적기</p>`;
+    return `<p class="asgap" id="asgGap" role="status">${head}${asgBoardLnk}<br><span data-noi18n>${show}</span> — 이 이름의 방은 맞출 때까지 룸메이드 화면에 나오지 않습니다. 맞추기: 「직원 관리」 → 그 직원 [정보 수정] → <b>청소표 이름</b>에 위 이름 그대로 적기${dup}</p>`;
   }
   // [맞추기] 저장은 staff-admin을 부를 수 있는 사람만(OWNER · 키핑 부서장). 그 밖(관리자 등)은 지금처럼 안내 글
   const asgMatchOk = () => !!(OPS.Auth && OPS.callFn && OPS.Auth.kind === "personal" && (OPS.Auth.owner || OPS.headOf("HK")));
@@ -10836,6 +10849,8 @@
     return n ? `<button type="button" class="fsm ok ipm" data-inspview="${esc(x.id)}|${esc(st.rdate)}">${inner} · <span>문제 ${n}건</span> ›</button>` : `<span class="fsm ${x.s.done ? "ok" : ""}">${inner}</span>`;
   };
   const chatBar = hk => (OPS.chatBarBtn ? OPS.chatBarBtn(hk) : "");   // [web] 2026-12-23 E2: 아래 단추 줄의 [커맨드 센터](룸메이드) · [업무 대화](시설) — web/chat.js가 붙은 뒤에만
+  // 2026-12-28 결정 574: 배정 0실일 때 한 줄 — 영어 이름으로 가입해 청소표 한글 이름과 다르면 방이 안 보인다. 처음 언어가 한국어라 영어 한 줄을 늘 함께(영어 화면은 i18n 문장 하나)
+  const NAME_EN = "Got rooms today but can't see them? Ask your team leader to match your name on the cleaning sheet.";
   function fsView() {
     if (st.role === "FM") return fmView();
     if (st.fsY && fsReady() && !$("dlg").open && !fsScope().L.length) { st.fsY = ""; st.rdate = st.today; svcSubscribe(); }   // 어제 방을 다 끝냄 → 오늘로
@@ -10870,7 +10885,7 @@
     // [web] 2026-12-21 시험 운영 리허설 R7: 오늘 청소 기록 · 객실 자료를 받기 전에는 "불러오는 중" — 받은 뒤에만 배정 대기 여부를 판단(로그인 직후 몇 초 "배정 대기"로 보이던 것)
     const body = SC.pick ? `<div class="fswait"><i>🏢</i><b>근무 동을 골라 주세요</b><span>고른 동의 방만 보입니다</span></div>`
       : !fsReady() ? `<div class="fswait fsload" role="status" aria-busy="true"><i>⏳</i><b>내 방 불러오는 중</b><span>잠시만 기다려 주세요</span></div>`
-      : !L.length ? `${awayNote}<div class="fswait"><i>⏳</i><b>배정 대기</b><span>${maidMe() ? "부서장 · 하우스맨이 배정하면 여기에 뜹니다" : "부서장 배정 전입니다"}</span>${SC.any && !SC.all && !maidMe() ? `<button type="button" class="fswall" data-fsall="1">전체 방 보기</button>` : ""}</div>`
+      : !L.length ? `${awayNote}<div class="fswait"><i>⏳</i><b>배정 대기</b><span>${maidMe() ? "부서장 · 하우스맨이 배정하면 여기에 뜹니다" : "부서장 배정 전입니다"}</span>${maidMe() ? `<span class="fsnm">배정을 받았는데 방이 안 보이면, 부서장에게 「청소표 이름」을 맞춰 달라고 하세요</span>${en ? "" : `<span class="fsnm" lang="en" data-noi18n>${NAME_EN}</span>`}` : ""}${SC.any && !SC.all && !maidMe() ? `<button type="button" class="fswall" data-fsall="1">전체 방 보기</button>` : ""}</div>`
       : `${awayNote}${allBar}${P.todo.map(x => fsRow(x, twoB, SC.all && !!OPS.Auth)).join("")}${P.wait.map(x => fsRow(x, twoB, SC.all && !!OPS.Auth)).join("")}
         ${P.ne.length ? `<h4 class="fsneh"><span>못 들어간 방</span> <b data-noi18n>${P.ne.length}</b></h4>${P.ne.map(x => fsRow(x, twoB, SC.all && !!OPS.Auth)).join("")}` : ""}
         ${!left && P.done.length ? `<p class="fsall">✔ 모두 끝났습니다</p>` : ""}

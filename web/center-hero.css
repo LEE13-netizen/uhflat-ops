@@ -91,6 +91,7 @@ body.heroon,.fpw.ops,.fpshw{
 .hp .fpn{font-size:16px;font-weight:650;line-height:1.15;letter-spacing:-.01em}.hp.v-oth .fpn{font-size:13px;font-weight:400;color:var(--h-tx)}
 .hp .fpw2{font-size:12px;font-weight:500;line-height:1.2;word-break:keep-all;overflow-wrap:anywhere}
 .hp .ccbdg.ccbdg{position:absolute;top:-5px;right:-5px;min-width:21px;height:21px;margin:0;padding:0 5px;box-sizing:border-box;border-radius:11px;background:#0C0C0D;color:#fff;font-size:14px;line-height:21px;box-shadow:0 0 0 1px rgb(255 255 255/.28)}
+@media(max-width:374px){.hp:has(.ccbdg) .fpn{transform:translateX(-4px)}.hp .ccbdg.ccbdg{right:-6px}}   /* 작은 휴대폰: 두 자리 숫자가 호수 끝을 가리지 않게(기기 글꼴이 넓어도) */
 .hp.mine{outline:2px solid var(--ink);outline-offset:-2px}
 .hp:focus-visible{outline:3px solid var(--ink);outline-offset:1px}.hp:active{filter:brightness(1.12)}
 .hp.chg{animation:hrchg 1s ease-in-out 3}@media(prefers-reduced-motion:reduce){.hp.chg{animation:none}}

@@ -4575,7 +4575,7 @@
   function lnCard(M, bare) {
     const can = lnCan(), has = !!st.lnCfg && lnHasSets(), miss = lnMissing(M), T = lnToday(), TY = lnTypes(M);
     const noType = miss.filter(r => !lnTypeOf(r)), noMap = miss.length - noType.length;
-    const tot = T ? `<p class="lntot">오늘 객실 투입(청소 기록 합계): <b data-noi18n>${esc(lnTxt(T))}</b> · ${T.rooms}실${T.edit ? ` (고침 ${T.edit}실)` : ""}${T.none ? ` · <span class="warnt">미입력 ${T.none}실</span>` : ""}${T.add ? ` · 추가 기입 ${T.add}번` : ""}${OPS.HkLinen ? `<span class="lnrc">${esc(OPS.HkLinen.rcTodayTxt(OPS.HkLinen.rcToday(st.svc)))}</span>` : ""}</p>${lnDevCard()}` : "";   // [web] 2026-12-08 걷음 합계(web/hk-linen.js)
+    const tot = T ? `<p class="lntot">오늘 객실 투입(청소 기록 합계): <b>${esc(lnTxt(T))}</b> · ${T.rooms}실${T.edit ? ` (고침 ${T.edit}실)` : ""}${T.none ? ` · <span class="warnt">미입력 ${T.none}실</span>` : ""}${T.add ? ` · 추가 기입 ${T.add}번` : ""}${OPS.HkLinen ? `<span class="lnrc">${esc(OPS.HkLinen.rcTodayTxt(OPS.HkLinen.rcToday(st.svc)))}</span>` : ""}</p>${lnDevCard()}` : "";   // [web] 2026-12-08 걷음 합계(web/hk-linen.js)
     const warn = !has ? `<p class="lnwarn" role="status">린넨 기준표 없음 — 청소 완료 때 린넨이 자동으로 기록되지 않습니다.${can ? " 아래 인실별 기본 수량을 넣어 주십시오." : " 키핑 부서장이 넣습니다."}</p>`
       : miss.length ? `<p class="lnwarn" role="status">인실 모르는 방 <b>${miss.length}</b>실 — 이 방들은 린넨을 자동으로 기록하지 않습니다.${noMap ? ` 인실을 정하지 않은 타입 ${noMap}실은 아래 표에서 정합니다.` : ""}${noType.length ? ` 타입이 빈 방 ${noType.length}실은 예약표에 타입을 적어 다시 올리면 채워집니다 <span class="hvnos" data-noi18n>(${esc(lnRoomNos(noType))})</span>.` : ""}</p>` : `<p class="okline">모든 객실의 인실을 압니다.</p>`;
     if (bare === "parts") return { tot, warn };
@@ -4610,7 +4610,7 @@
       <h3 class="hvoh">인실별 기본 수량 <small>수건만 · 타입별 표가 없는 타입에 씀</small></h3>
       <form id="lnSetForm" data-keep autocomplete="off"><div class="lntw"><table class="lnt"><thead><tr><th></th>${LN_CAP_ITEMS.map(([, name]) => `<th scope="col">${name}</th>`).join("")}</tr></thead><tbody>${setRows}</tbody></table></div>
         ${can ? `<div class="acts"><button type="submit" class="btn main">기본 수량 저장</button></div><p class="sub hint">쓰지 않는 인실은 비워 둡니다. 퇴실 · 전체 청소는 수건 + 침구, 일반 청소는 수건만 셉니다.</p>` : ""}</form>
-      <h3 class="hvoh">객실 타입별 인실</h3><p class="sub" data-noi18n>${esc(capSum)}</p>${tyBox}
+      <h3 class="hvoh">객실 타입별 인실</h3><p class="sub">${esc(capSum)}</p>${tyBox}
       <div class="msg" id="lnMsg" aria-live="polite">${esc(st.lnMsg || "")}</div></section>`;
   }
   // [web] 2026-12-25 객실별 예외 표: 호수를 넣으면 줄이 생기고, 타입 표와 다른 칸만 적는다. 없는 객실(예약표에서 빠진 방)의 옛 줄도 보인다

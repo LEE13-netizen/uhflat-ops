@@ -2,7 +2,7 @@
 //   ① 룸메이드: 청소표 담당이 "내 청소표 이름"이면 내 방(단계 단추 그대로)
 //   ② 룸메이드: 청소표 담당이 "다른 키핑 계정의 청소표 이름"이면 내 목록에 안 보임(2026-12-21 배정받은 방만)
 //   ③ 어느 계정 이름 · 청소표 이름과도 안 맞으면 내 목록에 안 보임("담당 확인 안 됨" 글자 없앰)
-//   ④ 키핑 부서장 「오늘 배정」의 "계정 없는 이름"에서 청소표 이름으로 맞춘 이름은 빠짐 + 맞추는 방법 한 줄
+//   ④ 키핑 부서장 「오늘 배정」의 "계정과 안 맞는 담당 n실"에서 청소표 이름으로 맞춘 이름은 빠짐
 //   ⑤ 직원 관리: 키핑 직원 [정보 수정]에만 "청소표 이름" 칸, 저장하면 서버 함수에 clean_name을 보냄 · 목록에 "청소표: ○○"
 //   ⑥ 프론트 직원 [정보 수정]에는 칸 없음 · clean_name을 보내지 않음
 //   가짜 이름 · 가짜 계정만 쓴다. 서버 함수 · 계정 표는 시험 안에서 대역으로
@@ -75,9 +75,8 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
   await p2.evaluate(() => { const x = document.querySelector('[data-duty="start"][data-dutyb="main"]'); if (x) x.click(); }); await p2.waitForTimeout(800); await noDlg(p2);
   await sheetAssign(p2, { [A]: '하나B', [B]: 'Duri', [C]: '김없음' }); await paint(p2); await noDlg(p2);
   await p2.evaluate(() => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); }); await p2.waitForTimeout(700); await paint(p2);
-  const gap = await p2.evaluate(() => { const e = document.querySelector('.asgap'); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; });
-  rec('④ 부서장: 청소표 이름으로 맞춘 이름(하나B · Duri)은 "계정 없는 이름"에서 빠짐 → 1개(김없음)', /계정 없는 이름 1개/.test(gap) && /김없음/.test(gap) && !/하나B|Duri/.test(gap), gap.slice(0, 120) || '줄 없음');
-  rec('④ 맞추는 방법 한 줄: 「직원 관리」 → [정보 수정] → 청소표 이름', /직원 관리/.test(gap) && /청소표 이름/.test(gap), '');
+  const ae = await p2.evaluate(() => ((document.querySelector('.asge') || {}).textContent || '').replace(/\s+/g, ' '));
+  rec('④ 부서장: 청소표 이름으로 맞춘 이름(하나B · Duri)은 빠짐 → 계정과 안 맞는 담당 1실(김없음)', /계정과 안 맞는 담당 1실/.test(ae), ae || '줄 없음');
   // ⑤ ⑥ 직원 관리
   const { page: p3, log: log3 } = await open(b, { role: 'mg', time: '2026-12-10T15:00:00+09:00' });
   await mount(p3, { user_id: 'owner1', role: 'super_admin', dept_id: 'd-mg' }, [

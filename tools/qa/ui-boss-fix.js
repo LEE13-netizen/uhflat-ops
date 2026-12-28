@@ -1,5 +1,5 @@
 // 2026-12-23 전체 재검수(대표 결정 467 = 가) B5 · B8 · B9 · B13 · B14 · B15 · B16 · B17 — 부서장 · 하우스맨 · 시설
-//   ① B5 담당 이름이 계정과 안 맞으면 「오늘 배정 완료」가 아님 · 누르면 [맞추기] 칸 · 계정으로 정한 방은 셈 ② B8 인스펙 항목이 비어도 룸메이드는 [입실 가능]을 못 누름 → 부서장 카드에 나옴
+//   ① B5 담당 이름이 계정과 안 맞으면 「오늘 배정 완료」가 아님 · 누르면 배정 화면(2026-12-28 맞추기 상자는 없앰 — 「직원 관리」에서) · 계정으로 정한 방은 셈 ② B8 인스펙 항목이 비어도 룸메이드는 [입실 가능]을 못 누름 → 부서장 카드에 나옴
 //   ③ B13 [다시 청소] = 누름 1번 · 담당 「내 방」 새 내용 · 이력 ④ B9 추가 기입 동시 저장 · 20줄 넘어도 합계 ⑤ B14 다른 수리가 남은 방 [판매 중지 풀기] 경고 ⑥ B16 하우스맨 안내 글 ⑦ B17 「이번 달」 = 한국 시각
 //   이름 · 수량은 지어낸 값. 로컬 저장 — 운영 DB는 보지 않는다
 const { open, chromium, go } = require('./ui-common.js');
@@ -27,11 +27,12 @@ const start = async P => { for (const s of ['[data-duty="start"]', '[data-dutyst
   await P.evaluate(async ([D, all]) => { const a = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[D]; a.assign = {}; all.forEach(k => { a.assign[k] = '없는이름'; }); window.__guardRole = 'MG'; await window.OPS.Store.set('roomDays', D, a); window.__guardRole = ''; }, [D, ids.all]);
   await login(P, HEAD); await go(P, 'svc'); await P.waitForTimeout(700);
   let t = await T(P, '.asge');
-  rec('①-1 담당 이름이 계정과 안 맞음 → "배정 완료"가 아니라 "계정과 안 맞는 담당 n실 — 맞추기"', !/완료/.test(t) && /계정과 안 맞는 담당 \d+실 — 맞추기/.test(t) && await P.locator('.asge.need').count() === 1, t);
+  rec('①-1 담당 이름이 계정과 안 맞음 → "배정 완료"가 아니라 "계정과 안 맞는 담당 n실 — 룸메이드 화면에 안 나옴"', !/완료/.test(t) && /계정과 안 맞는 담당 \d+실 — 룸메이드 화면에 안 나옴/.test(t) && await P.locator('.asge.need').count() === 1, t);
   await P.locator('.asge').first().click(); await P.waitForTimeout(300);
-  rec('①-2 누르면 바로 아래 계정 고르기 칸으로(배정 화면은 그 줄의 [배정 화면 열기])', await P.evaluate(() => !!(document.activeElement && document.activeElement.dataset.asgmatch) && !!document.querySelector('#asgGap [data-asgopen]')), await T(P, '#asgGap'));
-  rec('①-3 B15 안내 글에 "누구나 누를 수 있습니다" 없음', !/누구나/.test(await T(P, '#asgGap')), '');
-  await P.locator('#asgGap select').first().selectOption('u-m'); await P.waitForTimeout(900); t = await T(P, '.asge');
+  rec('①-2 누르면 배정 화면 · 맨 아래에 맞추는 곳(「직원 관리」 → [정보 수정] → 청소표 이름)', await P.locator('#asgBoard').count() === 1 && /「직원 관리」 → 그 직원 \[정보 수정\] → 청소표 이름/.test(await T(P, '.asgb-foot')), await T(P, '.asgb-foot'));
+  await P.locator('[data-asgclose]').click(); await P.waitForTimeout(300);
+  rec('①-3 「청소표 이름 중 계정 없는 이름」 상자 없음(대표 지시 "이칸 아예 없애버려")', await P.locator('#asgGap,.asgap,[data-asgmatch]').count() === 0 && !/계정 없는 이름|계정 고르기/.test(await P.evaluate(() => document.body.innerText)), '');
+  await P.evaluate(() => window.OPS.callFn('staff-admin', { action: 'update', user_id: 'u-m', clean_name: '없는이름' })); await P.evaluate(() => window.OPS.rosterReload()); await paint(P); await P.waitForTimeout(500); t = await T(P, '.asge');
   rec('①-4 이름을 계정에 맞추면 "오늘 배정 완료"', /배정 완료/.test(t), t);
   const none = await P.evaluate(() => { const x = document.createElement('button'); x.dataset.gotab = 'board'; x.dataset.bfset = 'c-insp'; document.getElementById('view').append(x); x.click(); return { t: (document.querySelector('.bfline') || {}).textContent || '', card: !!document.getElementById('inspWait') }; });
   rec('⑧-0 인스펙 대기 방이 없으면(카드가 안 나옴) 예전처럼 배치도 거르기', /인스펙 대기/.test(none.t) && !none.card, JSON.stringify(none));

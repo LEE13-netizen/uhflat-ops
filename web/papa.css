@@ -17,6 +17,7 @@
 .ppb{position:absolute;right:3px;bottom:3px;padding:0 5px;border-radius:7px;border:1px solid currentColor;background:rgb(12 12 13/.72);color:#ECEAE6;font:600 11px/15px var(--font-num);white-space:nowrap;pointer-events:none;z-index:3}.ppb i{font-style:normal}.fpc.job:not(.hr) .ppb{right:auto;left:3px}@container (max-width:72px){.ppb i{display:none}}
 html[data-theme=light] .ppb{background:#fff;color:#1D1D1F}.ppk{display:inline-flex;align-items:center;gap:5px}.ppk .ppb{position:static}
 @media(max-width:600px){.fpc .ppb i,.hp .ppb i{display:none}.hp .ppb{right:auto;bottom:auto;left:5px;top:5px}}
+@media(max-width:600px){.hp.hp:has(.ccbdg):has(.ppb){padding-right:24px}.hp.hp:has(.ccbdg):has(.ppb) .fpn{transform:none}.hp.hp:has(.ccbdg) .ppb,.fpg .fpc.job:not(.hr) .ppb{left:auto;right:3px;top:auto;bottom:3px}}   /* 업무 숫자도 있는 칸: 오른쪽에 숫자(위) · P(아래), 호수와 상태는 그 왼쪽 — 글꼴이 넓어도 안 닿게 */
 .chtabs.t6{display:grid;grid-template-columns:repeat(3,1fr)}.chtabs.t6 button{justify-content:center}.cc-chat .chtabs.t6{display:flex}@media(max-width:600px){.cc-chat .chtabs.t6{display:grid}}
 .arow.ppw::before{background:var(--warn)}.arow.ppx::before{background:var(--muted)}
 .ppg1.off{opacity:.75}.ppx{display:block;flex:0 0 100%;color:var(--muted)}.ppx b{color:var(--ink)}

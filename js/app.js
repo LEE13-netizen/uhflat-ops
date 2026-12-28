@@ -12515,6 +12515,11 @@
       ? ""   // [web] 2026-12-23 E9: 로그인해서 쓰는 화면에 남아 있던 옛 1인 시험판 안내를 뺌
       : "서버에 연결되지 않아 이 브라우저에만 저장됩니다. 다른 기기에서는 보이지 않습니다.";
     const err = e => flash("실시간 동기화 오류: " + (e && e.message || e));
+    // 2026-12-28 불출이 본문에 안 나오는 화면(커맨드 센터 · 청소표 등)은 전체를 다시 그리지 않고 불출 수가 나오는 곳만: 메뉴 · 부서 숫자, 띠, 「오늘 업무」 탭, 열린 객실 창
+    //   전에는 아무것도 고치지 않아 끝난 불출이 숫자에 남았다. 전체 다시 그리기는 휴대폰에서 버벅인다
+    let liteId = 0;
+    const delivLite = () => { if (liteId || st.locked) return; liteId = (window.requestAnimationFrame || (f => setTimeout(f, 16)))(() => { liteId = 0; if (st.locked) return;
+      try { renderHead(); paintOpenBar(); if (OPS.Chat && OPS.Chat.tabs) OPS.Chat.tabs(); if ($("dlg").open && st.openRoomId) openRoom(st.openRoomId, true); } catch (e) { soon(); } }); };
     const chatDocs = (col, list) => { try { if (OPS.Chat && OPS.Chat.docs) OPS.Chat.docs(col, list); } catch (e) {} };   // 채팅 결과 줄도 같은 기록으로 바로(서버에 다시 묻지 않음)
     Store.watch(COL_SNAP, list => { st.snaps = OPS.liveDocs(list); st.snapReady = true; snapTick(); if (st.tab === "ctl" || st.tab === "dash") soon(); }, err);   // [web] 3단계-1 하루 마감 스냅샷
     Store.watch(COL_OOO, list => { const o = {}; list.forEach(x => { if (x.roomId || x.id) o[x.roomId || x.id] = x; }); st.ooo = o; soon(); }, err);   // [web] 3단계-4 판매 중지
@@ -12530,7 +12535,7 @@
     Store.watch(COL.stayIndex, list => { st.stayIdx = list.find(x => x.id === "main") || null; if (st.openRoomId && $("dlg").open) openRoom(st.openRoomId, true); }, err);
     // [web] 불출 = 오늘 것 + 날짜가 지나도 안 끝난 것(어젯밤 요청이 자정에 사라지지 않게). 재고 = 오늘 문서. 분실물은 전체(건수가 적다)
     // "오늘"은 앱을 켠 시각에 고정하지 않는다: 1분마다 날짜를 보고 바뀌면 다시 거른다
-    Store.watch(COL.deliveries, list => { try { incomingDeliv(list); incomingEnd(list); } catch (e) {} st.delivAll = list; dayFilter(); avRefresh(); chatDocs(COL.deliveries, list); soon(); }, err);   // 2026-12-28 어느 화면이든 다시 그림 — 커맨드 센터 · 청소표가 빠져 있어 끝난 불출이 띠 · 메뉴 숫자에 남았다
+    Store.watch(COL.deliveries, list => { try { incomingDeliv(list); incomingEnd(list); } catch (e) {} st.delivAll = list; dayFilter(); avRefresh(); chatDocs(COL.deliveries, list); if (["work", "rooms", "board", "dash", "ctl"].includes(st.tab)) soon(); else delivLite(); }, err);
     Store.watch(COL.linenCfg, list => { st.lnCfg = (list || []).find(x => x.id === LN_DOC) || null; st.inspCfg = (list || []).find(x => x.id === "insp") || null; if (st.tab === "desk" || st.tab === "svc" || fieldSimple()) soon(); }, () => {});   // [web] 2026-12-07 린넨 기준표(없어도 화면은 그대로 — 자동 기록만 안 됨)
     Store.watch(COL.stock, list => { st.stockAll = list; dayFilter(); if (["desk", "svc", "work", "center"].includes(st.tab)) soon(); else avRefresh(); }, err);
     Store.watch(COL_HO, list => { st.handoffs = OPS.liveDocs(list); if (st.tab === "work" || st.tab === "shift") soon(); }, err);

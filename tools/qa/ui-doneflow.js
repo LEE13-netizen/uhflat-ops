@@ -62,6 +62,8 @@ const SHIM = me => `<script src="web/store-supabase.js"></script><script>(functi
 })();</script>`;
 async function client(b, me, mobile) {
   const ctx = await b.newContext(Object.assign(mobile ? Object.assign({}, devices['iPhone 13']) : { viewport: { width: 1440, height: 900 }, deviceScaleFactor: +(process.env.DSF || 1) }, { locale: 'ko-KR', timezoneId: 'Asia/Seoul' }));
+  // 채팅의 30초 읽기는 끈다: 실시간 기록만으로 바뀌는지 보고, 바쁜 컴퓨터에서 그 읽기가 측정 사이에 끼지 않게
+  await ctx.addInitScript(() => { const si = window.setInterval; window.setInterval = (f, ms, ...a) => si(ms === 30000 && /refreshRefs/.test(String(f)) ? () => {} : f, ms, ...a); });
   await ctx.addInitScript(({ light }) => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); } catch (e) {} }, {});
   await ctx.exposeFunction('__srv', srv);
   await ctx.route(u => !String(u).startsWith(ORG), r => r.abort());
@@ -98,7 +100,7 @@ async function main() {
   const M = db.get('property|main').rooms, cnt = {}; Object.values(M).forEach(r => { cnt[r.no] = (cnt[r.no] || 0) + 1; });
   const rooms = Object.entries(M).filter(([, r]) => r.b === 'main' && cnt[r.no] === 1).map(([id, r]) => Object.assign({ id }, r)); let i = 0; const nx = () => { const r = rooms[i++]; return { r, id: '-', no: r.no, rid: r.id }; };
   const end = (p, id, how, w, t) => p.evaluate(async ([id, how, w, t]) => OPS.Desk[how](Object.assign({ id }, await OPS.Store.get('deliveries', id)), w, t), [id, how, w, t || '']);
-  const say = async (x, gap) => { await fo.fill('#chatIn', '본관 ' + x.no + ' 생수 2병'); await fo.click('#chatSend'); for (let n = 0; n < 40 && !(chat.length && chat[chat.length - 1].body.includes(x.no) && chat[chat.length - 1].ref_id); n++) await wait(100); x.id = chat[chat.length - 1].ref_id; await wait(gap || 2300); };   // 연결 뒤 상태를 한 번 읽고 난 다음(그 뒤로는 30초 읽기뿐)부터 본다
+  const say = async (x, gap) => { const c0 = calls.chat_ref_status || 0; await fo.fill('#chatIn', '본관 ' + x.no + ' 생수 2병'); await fo.click('#chatSend'); for (let n = 0; n < 40 && !(chat.length && chat[chat.length - 1].body.includes(x.no) && chat[chat.length - 1].ref_id); n++) await wait(100); x.id = chat[chat.length - 1].ref_id; await wait(gap || 2300); if (!gap) { for (let n = 0; n < 60 && (calls.chat_ref_status || 0) < c0 + 4; n++) await wait(100); await wait(200); } };   // 연결 뒤 상태를 한 번씩 읽고 난 다음부터 본다: 보낸 화면 1번 + 세 화면 1번씩(약 2초 뒤, 바쁘면 늦게 와서 횟수로 확인)
   const SEC = 1500;   // 실시간 0.3초 + 다시 그리기. 30초 읽기와 섞이지 않게 짧게
   rec('⓪ 세 화면이 커맨드 센터 · 채팅에 붙음', (await Promise.all([fo, hk, fm].map(p => p.evaluate(() => document.body.classList.contains('cc-on') && OPS.Chat.state().on)))).every(Boolean));
   // ⓪-2 처음 열 때 쌓여 있던 못 함은 울리지 않는다
@@ -115,6 +117,10 @@ async function main() {
   for (const [how, t, w, chip] of [['fail', '재고 없음', /못 함 · 생수 2 — 재고 없음 → 손님께 다시 안내/, /못 함 — 재고 없음/], ['done', '생수 1개만', /일부만 · 생수 2 — 생수 1개만 → 손님께 다시 안내/, /일부 완료 — 생수 1개만/]]) {
     const x = nx(); await say(x, how === 'fail' ? 1500 : 0); const s0 = await look(fo, x), h0 = await look(hk, x), m0 = await look(fm, x); await end(hk, x.id, how, HK, t); await wait(SEC); const f = await look(fo, x), h = await look(hk, x), m = await look(fm, x);
     rec('② ' + t + ': 프론트 풍선 · 소리 · 채팅 줄', w.test(f.toast) && f.snd !== s0.snd && chip.test(f.chat), [f.toast, f.snd, f.chat]); rec('②-2 누른 키핑 · 시설에는 소리 없음', h.snd === h0.snd && m.snd === m0.snd, [h.snd, m.snd]); }
+  // ②-3 커맨드 센터는 전체를 다시 그리지 않고 숫자만(휴대폰 버벅임) · 「오늘 업무」 탭 숫자도
+  { const x = nx(); await hk.evaluate(() => { const v = document.getElementById('view'); window.__rd = 0; window.__mo = new MutationObserver(L => { if (L.some(m => m.target === v && m.addedNodes.length)) window.__rd++; }); window.__mo.observe(v, { childList: true }); });
+    const n0 = await hk.evaluate(() => document.getElementById('chatTabs').textContent); x.id = await deliv(fo, x.r, { water: 1 }); await wait(SEC); const n1 = await hk.evaluate(() => document.getElementById('chatTabs').textContent), a = await look(hk, x); await end(hk, x.id, 'done', HK); await wait(SEC); const c = await look(hk, x), rd = await hk.evaluate(() => { window.__mo.disconnect(); return window.__rd; });
+    rec('②-3 커맨드 센터: 화면 전체는 다시 안 그리고 띠 · 메뉴 · 「오늘 업무」 숫자만', rd === 0 && /불출 대기 1/.test(a.bar) && !/불출 대기/.test(c.bar) && n0 !== n1 && /오늘 업무\s*1/.test(n1), [rd, n0, n1, a.bar, c.bar]); }
   // ③ 청소표를 보는 중에도 띠 · 숫자
   { await tab(hk, 'svc'); const x = nx(); x.id = await deliv(fo, x.r, { water: 2 }); await wait(SEC); const a = await look(hk, x); await end(hk, x.id, 'done', HK); await wait(SEC); const c = await look(hk, x);
     rec('③ 청소표에서도 불출 숫자가 바로 오르고 내림', /불출 대기 1/.test(a.bar) && /1/.test(a.menu) && !/불출 대기/.test(c.bar), [a.bar, a.menu, c.bar]); await tab(hk, 'center'); }

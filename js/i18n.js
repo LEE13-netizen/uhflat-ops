@@ -119,7 +119,7 @@
     ["📷 사진", "📷 Photo"], [" · 사진 1장", " · 1 photo"], [" · 사진은 올리지 못했습니다", " · photo not uploaded"],
     // 2026-12-09 업무 사진(결정 106 · 0049): 완료 사진 · 분실물 사진
     ["↓ 그림을 누르면 사진과 함께 완료 보고합니다", "↓ Tap a picture to report done with the photo"], ["↓ 완료 단추를 누르면 사진과 함께 저장합니다", "↓ Tap the finish button to save it with the photo"],
-    ["대신 해결함]을 누르면 사진과 함께 저장합니다", "resolved for them] saves it with the photo"], ["키핑이 갖다 드리면 완료로 바뀝니다", "Turns to Done when Housekeeping delivers"], ["키핑 대신 갖다 드림", "I delivered it for Housekeeping"], ["시설 대신 해결함", "Resolved for Facilities"], ["키핑 대신 해결함", "Resolved for Housekeeping"], ["→ 손님께 다시 안내", "→ tell the guest again"], ["↓ [분실물 등록]을 누르면 사진과 함께 저장합니다", "↓ Tap [Register item] to save it with the photo"],
+    ["대신 해결함]을 누르면 사진과 함께 저장합니다", "resolved for them] saves it with the photo"], ["키핑이 갖다 드리면 완료로 바뀝니다", "Turns to Done when Housekeeping delivers"], ["키핑 대신 갖다 드림", "I delivered it for Housekeeping"], ["시설 대신 해결함", "Resolved for Engineering"], ["키핑 대신 해결함", "Resolved for Housekeeping"], ["→ 손님께 다시 안내", "→ tell the guest again"], ["↓ [분실물 등록]을 누르면 사진과 함께 저장합니다", "↓ Tap [Register item] to save it with the photo"],
     [" · 사진 1장 붙임", " · 1 photo attached"], [" · 사진은 3장까지라 붙이지 않았습니다", " · photo not attached (3 at most)"],
     ["사진을 올리지 못했습니다. 완료는 저장했습니다.", "The photo was not uploaded. The completion was saved."], ["사진을 올리지 못했습니다. 분실물은 등록했습니다.", "The photo was not uploaded. The lost item was recorded."],
     ["📷 완료 사진 보기", "📷 View completion photo"], ["📷 사진만", "📷 Photos only"], ["📷 완료 사진은 지워졌습니다", "📷 Completion photo deleted"], ["📷 완료 사진은 1년이 지나 지워졌습니다", "📷 Completion photo deleted after 1 year"],

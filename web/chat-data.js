@@ -14,6 +14,7 @@
   const missing = e => e && (e.code === "PGRST205" || e.code === "PGRST202" || e.code === "42P01" || e.code === "42883" || /Could not find the (table|function)|does not exist/.test(e.message || ""));
   const kerr = (e, d) => { const m = e && e.message; const x = new Error(m && /[가-힣]/.test(m) ? m : d); x.code = e && e.code; x.raw = m || ""; return x; };
   const cid = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const copy = v => Array.isArray(v) ? v.map(copy) : v && Object.getPrototypeOf(v) === Object.prototype ? Object.keys(v).reduce((o, k) => { o[k] = copy(v[k]); return o; }, {}) : v;
   const my = () => { const a = A(); return a ? { name: a.name || "", uid: a.uid || "", role: a.owner ? (a.dept || "FO") : a.dept } : null; };
 
   const D = {
@@ -133,8 +134,17 @@
       const a = A();
       const ctx = { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra,
         stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), stockIds: (D.stockItems || []).map(x => x.id), now: D.hm(opt && opt.at), today: D.ymd(opt && opt.at), replyTo: opt && opt.replyTo || null, noStock: !(D.stockItems || []).length };   // 0092 전(재고 품목 표 없음)이면 재고로 읽지 않음 — 지금과 같음
-      return D.noSup(P.parseMany ? P.parseMany(text, ctx) : P.parse(text, ctx));   // 호수가 둘 이상이면 건마다 나눔(결정 350 = 가) — 하나면 parse와 같음
+      const run = () => D.noSup(P.parseMany ? P.parseMany(text, ctx) : P.parse(text, ctx));   // 호수가 둘 이상이면 건마다 나눔(결정 350 = 가) — 하나면 parse와 같음
+      if (ctx.replyTo) return run();
+      // [web] 2026-12-28 질문 570(휴대폰 버벅임): 채팅을 한 번 그릴 때 글마다 여러 번(80개면 560번) 처음부터 다시 읽던 것 → 같은 글 · 같은 재료면 읽어 둔 결과.
+      //   재료(객실 목록 · 사전 · 재고 품목 · 불출 품목 · 근무 동 · 쓴 시각)가 하나라도 바뀌면 다시 읽는다. 돌려줄 때는 늘 사본(부르는 쪽이 고쳐 써도 다음 결과가 안 바뀜)
+      const C = D.parseC, src = [P, D.rooms, D.extra, D.stockItems, items.length];
+      if (!C.src || src.some((x, i) => x !== C.src[i]) || C.m.size > 3000) { C.src = src; C.m = new Map(); }
+      const key = [ctx.bld, ctx.home, ctx.now, ctx.today, text].join("\u0001");
+      if (!C.m.has(key)) C.m.set(key, run());
+      return copy(C.m.get(key));
     },
+    parseC: { src: null, m: new Map() },
 
     // ---- 보내기 ----
     // 돌려줌 { id, dup, parse(보낸 해석), made?: {col, id} | err?: 이유 }

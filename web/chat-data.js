@@ -260,6 +260,9 @@
     // 해석 결과로 기록 만들기 → 연결. 이미 연결됐으면 그대로
     //   idx = 여러 건 글의 몇 번째 건(결정 350, DB 규칙 0088) — 없으면 한 건 글(지금과 같음)
     half: new Map(),
+    // 채팅에서 만든 시설 업무의 글 = 120자까지(업무 제목 한도와 같음). 예전에는 40자에서 잘려 "저녁 7시 이후에 와 달라"가 시설에 안 갔다(2026-12-28 질문 570 대표 답 "둘 다 고치기").
+    //   비번 · 카드 번호는 자르기 전에 가린다(잘린 조각은 못 알아봄). 넘치면 끝에 … — 전체 글은 채팅에
+    workTitle(body) { const t = String(body || "").replace(/\s+/g, " ").trim(), m = OPS.mask ? OPS.mask(t) : t; return m.length > 120 ? m.slice(0, 119) + "…" : m; },
     async make(msgId, body, pz, idx) {
       const col = REC[pz && pz.kind]; if (!col) return null;
       const me = my(); if (!me || !A() || A().kind !== "personal") throw new Error("개인 계정만 기록을 만듭니다");
@@ -287,7 +290,7 @@
         if (pz.done && made && made.id) { D.half.set(hk, Object.assign({}, made, { todo: true })); await OPS.Desk.done(Object.assign({}, made), me); made.doneNow = true; }   // 이미 한 불출(결정 331 = 가): 누가 · 언제 = 글 쓴 사람 · 지금, 연결 전에 완료 → 키핑 할 일에 안 올라감
       } else if (pz.kind === "defect") {
         if (!OPS.Core) throw new Error("업무 기능을 불러오지 못했습니다");
-        made = await OPS.Core.createTask({ kind: "repair", toDept: "FM", title: String(body || "").replace(/\s+/g, " ").trim().slice(0, 40) || (no + " 하자"), detail: "채팅에서 자동",
+        made = await OPS.Core.createTask({ kind: "repair", toDept: "FM", title: D.workTitle(body) || (no + " 하자"), detail: "채팅에서 자동",
           room: no, building: b, roomId: pz.rid, priority: pz.urgent ? "긴급" : "일반", onceId: "chat-" + msgId + (idx != null ? "-" + idx : "") }, me);
       } else if (pz.kind === "lost") {
         if (!OPS.Desk) throw new Error("분실물 기능을 불러오지 못했습니다");

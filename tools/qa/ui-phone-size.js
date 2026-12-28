@@ -1,7 +1,7 @@
 // 휴대폰 [글자 크게](가+)에서 창 · 붙는 띠 · 채팅 칸이 화면 안에 드는지(2026-12-28 대표 지시, 질문 570 "각 칸들 출력들 잘되어있는지 전체점검")
 //   [글자 크게]는 화면 전체를 1.15배로 키운다. 창 폭 100vw도 같이 커져 390px 휴대폰에서 창이 448px — 닫기 ×가 화면 밖으로 나가고 글 오른쪽이 잘렸다. 미마감 띠는 맨 위가 아니라 84px 아래에 떠 있었다
 //   ① 창(객실 · 업무 · 근무 끝 · 문제 알리기 · 폐기) 좌우 · 닫기 ×가 화면 안 ② 내렸을 때 미마감 띠가 맨 위 ③ 채팅 칸 높이 ≤ 화면 ④ 보통 크기에서는 창 폭 그대로
-//   ⑤~⑩ 룸메이드 카드 · 띠 칩 누르는 자리 · 진행 숫자 · 객실 창 단추 줄 · 가로 화면 숫자 · 배정판 긴 이름(아래 줄마다 설명)
+//   ⑤~⑩ 룸메이드 카드 · 띠 칩 누르는 자리 · 진행 숫자 · 객실 창 단추 줄 · 가로 화면 숫자 · 배정판 긴 이름 · ⑪ 시설 카드 긴 글(아래 줄마다 설명)
 const { chromium } = require('./ui-common.js'), { boot, goTab } = require('./ui-slim.js');
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).slice(0, 300)}`); };
 const dlg = p => p.evaluate(() => { const d = [...document.querySelectorAll('dialog[open]')].pop(); if (!d) return null; const r = d.getBoundingClientRect(), x = d.querySelector('#dlgX,.x'), q = x && x.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), b: Math.round(r.bottom), x: q ? Math.round(q.right) : 0, h: Math.round(r.height), W: innerWidth, H: innerHeight }; });
@@ -68,6 +68,18 @@ const fits = m => !!m && m.l >= -1 && m.r <= m.W + 1 && m.x <= m.W + 1 && m.b <=
         await page.evaluate(() => { const e = document.querySelector('[data-asgopen]'); if (e) e.click(); }); await page.waitForTimeout(500);
         for (const wide of [0, 1]) { if (wide) await page.addStyleTag({ content: '.asgtile span{letter-spacing:.09em!important}' });   // 기기마다 글꼴 폭이 다르다(GitHub 글꼴에서 네 낱말 이름이 세 줄을 넘었다)
         const t = await page.evaluate(nm => { const L = [...document.querySelectorAll('.asgtile span')].filter(e => nm.startsWith(e.textContent.trim().slice(0, 6)) && e.textContent.trim().length > 5); return { n: L.length, cut: L.filter(e => e.scrollHeight > e.clientHeight + 2).length }; }, NAME); rec('⑩ 360 · 배정판 칸에 네 낱말 이름이 다 보임' + (wide ? '(글자가 넓은 기기)' : ''), t.n > 0 && !t.cut, JSON.stringify(t)); } }
+      await ctx.close();
+    }
+    // ⑪ 시설 카드: 두 줄을 넘는 업무 글은 단추 아래 카드 전체 폭으로 끝까지, 짧은 글 카드는 그대로(대표 답 "둘 다 고치기")
+    for (const [W, en] of [[360, 0], [360, 1], [390, 0]]) {
+      b.newContext = o => nc({ ...o, viewport: { width: W, height: 780 }, isMobile: true, hasTouch: true });
+      const { ctx, page, log } = await boot(b, { role: 'fm', auth: { dept: 'FM', role: 'staff', allowed: ['FM'] }, w: W, h: 780 });
+      await page.evaluate(async en => { if (en) OPS.I18n.set('en'); window.__guardRole = 'FO'; const mk = (room, title) => OPS.Core.createTask({ kind: 'repair', title, room, building: 'main', roomId: 'main-' + room, toDept: 'FM', priority: '일반' }, { name: '김직원', uid: '', role: 'FO' });
+        await mk('1108', en ? 'Light' : '전등 교체'); await mk('1206', en ? 'Water leaks from the pipe under the sink and the floor is wet. The guest asked us to come after 7 pm. Bring a towel' : '화장실 세면대 아래 배관에서 물이 조금씩 새서 바닥이 젖어 있고, 손님이 저녁 7시 이후에 방문해 달라고 하셨습니다. 수건으로 막아 두었습니다'); window.__guardRole = ''; }, en); await page.waitForTimeout(700);
+      const see = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#fsView .fsrow.fm')].map(r => { const q = r.getBoundingClientRect(), x = r.querySelector('.fsx'), X = x.getBoundingClientRect(), a = r.querySelector('.fsa').getBoundingClientRect(); return [r.querySelector('.fsn').textContent.trim(), { long: r.classList.contains('long'), cut: Math.max(...[...x.querySelectorAll('span')].map(e => e.scrollHeight - e.clientHeight)), w: Math.round(100 * X.width / q.width), below: X.top >= a.bottom - 1, h: Math.round(q.height), over: document.documentElement.scrollWidth - innerWidth }]; })));
+      const ok = v => v['1206'] && v['1206'].long && v['1206'].cut <= 2 && v['1206'].w >= 85 && v['1206'].below && v['1206'].over <= 1 && !v['1108'].long && !v['1108'].below;
+      const v = await see(); rec(`⑪ 시설 ${W}${en ? ' 영어' : ''} · 긴 글은 단추 아래 끝까지 · 짧은 글 카드는 그대로`, ok(v), JSON.stringify(v));
+      if (W === 390) { await page.setViewportSize({ width: 1000, height: 780 }); await page.waitForTimeout(300); const w1 = await see(); await page.setViewportSize({ width: 390, height: 780 }); await page.waitForTimeout(300); const w2 = await see(); rec('⑪ 화면을 돌리면 다시 맞춤(넓으면 단추 옆 · 좁으면 아래)', ok(w2) && w1['1206'].cut <= 2 && !!w1['1206'].long === w1['1206'].below, JSON.stringify([w1['1206'], w2['1206']])); }
       await ctx.close();
     }
   } catch (e) { rec('시험 실행', false, e.stack); }

@@ -1720,6 +1720,12 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .fsrow.hot{background:#FBE3E4;border-color:#C0262D;border-left-color:#C0262D;color:#000}
 .fsrow.hot .fst.pri,.fsrow.hot .fsst{color:#8C1210}
 .fsrow.hot .fsfm,.fsrow.hot .fsmeta{color:#333}
+/* 2026-12-28 질문 570: 두 줄을 넘는 업무 글 = 단추 아래 카드 전체 폭으로 끝까지(js/app.js fmLong이 .long을 붙임) */
+.fsrow.fm.long .fsi{display:contents}
+.fsrow.fm.long .fsl{grid-column:1;grid-row:1}
+.fsrow.fm.long .fsa{grid-column:2;grid-row:1}
+.fsrow.fm.long :is(.fsst,.fsx,.fsmeta){grid-column:1/-1}
+.fsrow.fm.long .fsx span{display:block;overflow:visible}
 .fsn.none{font-size:18px;letter-spacing:0}
 .fspr{padding:2px 8px;border-radius:999px;background:#C0262D;color:#fff;font-size:13px;font-weight:700}
 .fsst.back{color:var(--hot)}

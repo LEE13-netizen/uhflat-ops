@@ -11358,6 +11358,14 @@
         <div class="fsmeta">${rid && P.inSet.has(rid) ? `<b class="fst pri">오늘 입실</b>` : ""}<span>${esc(ago(t.createdAt))}</span>${carryChip(t.createdAt)}${n >= 2 ? `<b class="fsrp">🔁 30일 ${n}번째</b>` : ""}${ooo ? `<span class="fsfm">🚫 판매 중지 중</span>` : ""}</div></div>
       <div class="fsa">${planBtn ? `<div class="fsg2">${go}${planBtn}</div>` : go}${sub ? `<div class="fsb">${sub}</div>` : ""}</div></div>`;
   }
+  // [web] 2026-12-28 질문 570(대표 답 "둘 다 고치기"): 두 줄을 넘는 업무 글은 잘려서 볼 길이 없었다 → 그 카드만(.long) 글을 단추 아래 카드 전체 폭으로 끝까지. 짧은 글 카드는 그대로.
+  function fmLong() {
+    const L = [...document.querySelectorAll("#fsView .fsrow.fm")]; if (!L.length) return;
+    L.forEach(r => r.classList.remove("long"));   // 좁은 칸 · 두 줄로 되돌려 놓고 한꺼번에 잰다
+    L.filter(r => [...r.querySelectorAll(".fsx span")].some(e => e.scrollHeight > e.clientHeight + 2)).forEach(r => r.classList.add("long"));
+  }
+  { let w0 = innerWidth; addEventListener("resize", () => { if (innerWidth !== w0) { w0 = innerWidth; fmLong(); } }); }   // 주소창이 접히는 높이 변화에는 다시 재지 않음
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", fmLong);   // 글꼴이 늦게 오면 줄 수가 달라진다
   const fmMini = t => `<span class="fsm">${fmBd(t)}<b data-noi18n>${esc(t.room || "—")}</b> ${fmKind(t)[0]} <span>${esc(ago(t.updatedAt || t.createdAt))}</span></span>`;
   function fmView() {
     const me = myName(), P = fmParts(), duty = myDuty(), en = mem.get("lang", "ko") === "en", todo = P.live.concat(P.hold);
@@ -11523,7 +11531,7 @@
     const a = $("alert");
     a.style.display = hot.length ? "block" : "none";
     if (hot.length && fmBandOn()) a.innerHTML = `긴급 <b>${hot.length}</b>건 <button type="button" class="btn sm" data-open="${esc(hot[0].id)}">보기</button>`;   // [web] 2026-12-07 ERR-078: 건수 + 이동만
-    else a.textContent = hot.length ? `긴급 ${hot.length}건: ` + hot.slice(0, 3).map(t => (t.room ? t.room + " " : "") + t.title).join(" / ") + (hot.length > 3 ? " 외" : "") : "";
+    else a.textContent = hot.length ? `긴급 ${hot.length}건: ` + hot.slice(0, 3).map(t => (t.room ? t.room + " " : "") + (t.title.length > 40 ? t.title.slice(0, 40) + "…" : t.title)).join(" / ") + (hot.length > 3 ? " 외" : "") : "";
     try { paintOpenBar(); } catch (e) {}   // [web] 미마감 알림
     try { homePaint(); } catch (e) {}   // 2026-12-19 홈 단추
     const keep = document.activeElement && document.activeElement.closest && document.activeElement.closest("#newForm") || ["fTitle", "fDetail"].some(i => $(i) && $(i).value.trim()) ? captureForm() : null;   // 2026-12-23 A8: 커서가 다른 곳에 있어도 쓰던 글이 있으면 지킨다(보낸 뒤에는 칸을 비우므로 남지 않음)
@@ -11561,6 +11569,7 @@
     restoreInputs(keepD); st.paintRb = st.rb; avRefresh();
     if (keepD) document.querySelectorAll(KEEP_SEL).forEach(f => f.querySelectorAll("input.tpk").forEach(i => { const w = tpkW(i), t = w && w.querySelector(".tpkt"); if (t && t.value) tpkType(t, document.activeElement !== t); else tpkSync(i); }));   // 치던 글자(틀린 값 알림 포함)를 그대로
     if ($("rcForm")) tplPaint();   // [web] 다시 그린 뒤에도 템플릿 미리 보기 유지
+    if (fsOn && st.role === "FM") fmLong();   // 자리를 되돌리기 전에(카드 높이가 바뀜)
     try { anchorRestore(anc); } catch (e) {}
     if (rqFocus && $(rqFocus)) { const i = $(rqFocus); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     if (st.tab === "board" && st.bMode === "plan" && !st.bf) initPlan();

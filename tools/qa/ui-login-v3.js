@@ -9,7 +9,7 @@ return{rpc:async function(n){return n==='ops_login_cfg'?{data:{legacy:true,signu
 async function gate(b, { mobile = false, motion = 'no-preference' } = {}) {
   const ctx = await b.newContext({ ...(mobile ? devices['iPhone 13'] : { viewport: { width: 1440, height: 900 } }), locale: 'ko-KR', reducedMotion: motion });
   const errs = [];
-  await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB }));
+  await ctx.route('**/web/vendor/supabase-js-*', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB }));
   await ctx.route('**/auth/v1/health', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   const page = await ctx.newPage(); page.on('pageerror', e => errs.push(e.message));

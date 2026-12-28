@@ -232,7 +232,7 @@
   const kind = f => f.kd || (f.kd = locked(f) ? "lock" : G.SettleDaily.isSheet(f.bytes) ? "sheet" : is(f.bytes) ? "wings" : "plat");
   const locked = f => { try { return !!G.OPS.Settle.recon.isEncryptedOfficeFile(f.bytes); } catch (e) { return false; } };
   // 비밀번호 걸린 파일(플랫폼 · 예약표 · 윙스): 입력 칸에서만 쓰고 저장 · 기록하지 않는다. 푸는 도구는 필요할 때만 불러온다
-  const TOOL = [["https://cdn.jsdelivr.net/npm/node-forge@1.4.0/dist/forge.min.js", "sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq"], ["../js/office-crypto.js?v=dev", ""]];
+  const TOOL = [["../web/vendor/node-forge-1.4.0.min.js?v=dev", "sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq"], ["../js/office-crypto.js?v=dev", ""]];
   const load = async () => { for (const [src, sri] of TOOL) await new Promise((ok, no) => { if (G.document.querySelector(`script[src="${src}"]`)) return ok(); const s = G.document.createElement("script"); s.src = src; if (sri) { s.integrity = sri; s.crossOrigin = "anonymous"; } s.onload = ok; s.onerror = () => { s.remove(); no(new Error("TOOL")); }; G.document.head.appendChild(s); }); };
   //   푼 뒤 종류는 mix와 같은 kind()가 정하고, 까닭(어느 플랫폼인지 모름 등)은 잠기지 않은 파일과 똑같이 계산이 말한다. files = 지금 올린 파일 목록(제자리에서 고침)
   function askPw(box, files, me, done) {

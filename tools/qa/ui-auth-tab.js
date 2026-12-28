@@ -14,7 +14,7 @@ const USER = { id: UID, aud: 'authenticated', role: 'authenticated', email: 'qa@
 const PROF = { user_id: UID, login_id: 'qa', name: '시험', title: '', role: 'staff', active: true, must_change_pin: false, dept_id: 1, departments: { code: 'FO', name: '프론트' } };
 async function ctxNew(b) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, locale: 'ko-KR' });
-  await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: LIB }));
+  await ctx.route('**/web/vendor/supabase-js-*', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: LIB }));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await ctx.route(/supabase\.co\//, r => { const u = r.request().url(), m = r.request().method();
     const j = (o, s = 200) => r.fulfill({ status: s, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(o) });
@@ -69,7 +69,7 @@ async function login(page) {
     await ctx.close(); }
   { // 8 휴대폰
     const { devices } = require('playwright'); const ctx = await b.newContext({ ...devices['iPhone 13'], locale: 'ko-KR' });
-    await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: LIB }));
+    await ctx.route('**/web/vendor/supabase-js-*', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: LIB }));
     await ctx.route(/supabase\.co\//, r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: /health/.test(r.request().url()) ? '{}' : '[]' }));
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());   // 다른 첫 화면 시험과 같게: 글꼴은 밖에서 받지 않는다(글꼴 서버가 응답 없이 막힌 환경에서 30초 멈춤)
     await ctx.addInitScript(k => localStorage.setItem(k, '{"access_token":"x","refresh_token":"y","expires_at":9999999999,"user":{"id":"u"}}'), 'ops-auth-staging');

@@ -135,7 +135,7 @@ window.supabase={createClient:function(){var u={id:'u-qa',email:'qa@x',app_metad
 from:q,rpc:function(){return q('rpc')},channel:ch,removeChannel:function(){},removeAllChannels:function(){},functions:{invoke:async function(){return{data:null,error:null}}},storage:{from:function(){return q('st')}}}}};})();`;
   const real = async (dept, role, w, lang, size) => {
     const mob = w <= 600, ctx = await b.newContext({ viewport: { width: w, height: 800 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', hasTouch: mob });
-    await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB(dept, role, dept === 'HK' ? 'main' : '') }));
+    await ctx.route('**/web/vendor/supabase-js-*', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB(dept, role, dept === 'HK' ? 'main' : '') }));
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); await ctx.route(/supabase\.co\//, r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"staff":[]}' }));   // 직원 목록 함수도 이 응답을 받음
     await ctx.addInitScript(([l, sz]) => { window.OPS_REL = '8.95'; sessionStorage.setItem('ops-last-staging', String(Date.now())); sessionStorage.setItem('ops.pledge:u-qa', '3'); localStorage.setItem('opsFrameUi:lang', l); if (sz) localStorage.setItem('opsFrameUi:size', sz); ['FO', 'HK', 'FM', 'MG'].forEach(x => localStorage.setItem('opsFrameUi:guided:' + x, '1')); }, [lang, size || '']);
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto(GATE + '?env=staging');

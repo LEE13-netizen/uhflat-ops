@@ -491,3 +491,5 @@ body.cc-full main{padding-top:10px}
   .fpw.cc .ccfl button{flex:1 0 auto;min-width:0;padding-inline:7px}
 }
 .cckpi .chst span::before{flex:none}.cckpi .chst span{display:inline-flex;align-items:center;gap:6px}
+/* 2026-12-28 질문 570(대표 원문 "채팅방에 걸리면 좀 버벅거리거나"): 커맨드 센터에서는 채팅 칸이 화면 안에 끼어 있다 — 손가락으로 쓰는 기기는 칸 끝에서 더 밀면 바깥 화면이 이어서 움직이게(화면 전체를 쓰는 떠 있는 채팅 창은 그대로) */
+@media (max-width:600px),(pointer:coarse){.chatpane.embed :is(.chfeed,.chauto){overscroll-behavior:auto}}

@@ -105,6 +105,7 @@
     stayIndex: "stayIndex",
     stock: "stock",
     linenCfg: "linenCfg",   // [web] 2026-12-07 린넨 기준표(인실별 기본 수량 · 객실 타입별 인실). 저장 = SYSTEM OWNER · 키핑 부서장(DB 규칙 0031)
+    roomPlan: "roomPlan",   // [web] 2026-12-28 객실 구조(도면 자료 · 호수별 침대 배치, web/room-plan.js). 저장 = 도면 SYSTEM OWNER · 배치 키핑 부서장까지(DB 규칙 0112)
     lostFound: "lostFound",
     settings: "settings"
   };

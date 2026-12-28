@@ -18,6 +18,7 @@
     { id: "tpl", name: "템플릿", grp: "커맨드 센터", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-03 고객 응대 템플릿(프론트 전용. 키핑·시설 화면에는 없음)
     { id: "board", name: "배치도", grp: "운영판" },
     { id: "svc", name: "청소표", grp: "운영판" },   // 2026-12-28 대표 지시: 커맨드 센터가 있으면 운영판을 누르면 바로 청소표(배치도는 커맨드 센터에 있음) · 308 = 가: 운영판 안 세 번째 보기(키핑은 첫 보기)
+    { id: "rplan", name: "객실 구조", grp: "운영판", rp: true },   // [web] 2026-12-28 대표 지시: 판매 타입별 호수 → 그 방 하나만 입체 구조 · 호수별 침대 배치(web/room-plan.js). 도면 자료가 있을 때만(없으면 SYSTEM OWNER에게만)
     { id: "rooms", name: "보관함", grp: "보관함" },           // 끝난 기록을 찾고 증빙하는 곳(묶음 「보관함」의 본체)
     { id: "desk", name: "재고", grp: "보관함" },   // [web] 2026-12-21 결정 397 = 가: 「린넨 · 세탁」을 「재고」로 넓힘(린넨 · 세탁은 그 안에 그대로)
       // [web] 2026-12-17 대표 결정(업무 흐름 명확화 3번): 옛 「재고·분실물」 — 분실물은 보관함으로
@@ -85,8 +86,9 @@
   const chatOn = () => !!(OPS.Chat && OPS.Chat.state && OPS.Chat.state().on);   // 업무 채팅 서버(0074)에 붙었을 때만 커맨드 센터 메뉴
   const audOk = () => !!(window.OPS_AUDITLOG && window.OPS_AUDITLOG.can());
   // [web] 2026-12-28 운영판 첫 보기: 커맨드 센터가 있으면 청소표(배치도는 전환 줄 · 메뉴에서만 숨김 — 숫자 · 찾기에서 가는 길과 거르기는 그대로), 없으면(업무 채팅 0074 전 · 끊김) 전처럼 배치도
-  const boardHid = () => ccHome(), opsMain = () => boardHid() ? "svc" : "board", OPS_TABS = ["board", "svc", "ctl"];
-  const tabOk = t => (!t.mg || OPS.isMgr(st.role)) && (!t.roles || t.roles.includes(st.role)) && (!t.chat || chatOn()) && (!t.aud || audOk());   // [web] roles = 그 부서 화면에서만 보이는 메뉴
+  const boardHid = () => ccHome(), opsMain = () => boardHid() ? "svc" : "board", OPS_TABS = ["board", "svc", "ctl", "rplan"];
+  const rpOwn = () => OPS.Auth ? !!OPS.Auth.owner : OPS.isMgr(st.role), rpOk = () => !!OPS.RoomPlan && (OPS.RoomPlan.has() || rpOwn());
+  const tabOk = t => (!t.mg || OPS.isMgr(st.role)) && (!t.roles || t.roles.includes(st.role)) && (!t.chat || chatOn()) && (!t.aud || audOk()) && (!t.rp || rpOk());   // [web] roles = 그 부서 화면에서만 보이는 메뉴
   const fitTab = () => { if (TABS.some(t => t.id === st.tab && !tabOk(t))) st.tab = opsMain(); st.bf = ""; };
   // [web] 2026-12-05 ERR-068: 사람이 새로고침해도(휴대폰에서 실수로 당겨 새로고침 포함) 보던 메뉴 · 날짜 · 동으로 돌아온다.
   //   이 창(브라우저 탭)에만 기억한다 — 새로 열면 지금처럼 부서 첫 화면. 부서가 다르면 쓰지 않고, 날짜는 같은 날에 저장한 것만 되살린다(자정이 지나면 오늘).
@@ -8474,6 +8476,7 @@
       <div class="acts">
         ${!demo ? `<button type="button" class="btn" id="roomNew">이 객실로 보내기</button>` : ""}
         ${tpSee() && !demo ? `<button type="button" class="btn" id="roomTpl">안내 보내기</button>` : ""}
+        ${!demo && !fieldSimple() && OPS.RoomPlan && OPS.RoomPlan.has() ? `<button type="button" class="btn" data-rplan="${esc(id)}">객실 구조</button>` : ""}
         ${(st.role === "FO" || OPS.isMgr(st.role)) && !demo && !pl ? `<p class="resvonly" role="note">${esc(ADD_RESV_NOTE)}</p>` : ""}
       </div>
       ${demo ? "" : pl ? roomActs(id, svx, true) : roomStepper(svx, r, roomActs(id, svx, false))}
@@ -11559,6 +11562,19 @@
     const x = headHtml(); if (t.dataset.h !== x) { t.innerHTML = x; t.dataset.h = x; }
     L.show(h); return true;
   }
+  // [web] 2026-12-28 「객실 구조」: 감사 로그와 같은 방식 — 위쪽 줄만 갈아 끼우고 안은 web/room-plan.js가 그린다(보던 방 · 고치던 가구가 남게). 메뉴에 보일지는 표식 문서 하나만 읽어 정한다
+  const rpCtx = { rooms: () => { const M = boardM(); return M && M !== DEMO ? Object.values(M.rooms) : []; }, owner: rpOwn, can: () => lnCan(), me: () => (OPS.Auth && OPS.Auth.kind === "personal" ? OPS.Auth.name : myName()) || "", bld: () => bName(st.rb !== "all" ? st.rb : workB() || "main"), saveIfSame: (c, id, d, x) => saveIfSame(c, id, d, x), moved: () => { histSync(); renderHead(); } };
+  function rpDraw(on, headHtml) {
+    const L = OPS.RoomPlan, v = $("view"); if (!L) return false;
+    if (st.store && !st.locked) L.probe(() => soon());
+    if (!on) { L.hide(); return false; }
+    let t = v.querySelector(":scope > .rptop"), h = v.querySelector(":scope > .rphost");
+    if (!t || !h) { L.hide(); v.innerHTML = `<div class="rptop"></div><section class="rphost" aria-label="객실 구조"></section>`; t = v.firstChild; h = v.lastChild; }
+    const x = headHtml(); if (t.dataset.h !== x) { t.innerHTML = x; t.dataset.h = x; }
+    L.show(h, rpCtx); return true;
+  }
+  const rpGo = id => { const M = boardM(), r = M && M.rooms[id]; if (!r || !rpOk()) return false; if ($("dlg") && $("dlg").open) $("dlg").close(); st.tab = "rplan"; st.bf = ""; OPS.RoomPlan.open(r.building, r.no); render(); toTop(); return true; };
+  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-rplan]"); if (b) rpGo(b.dataset.rplan); });
   OPS.auditGo = () => { if (!audOk() || fieldSimple() || st.locked) return false; if ($("dlg") && $("dlg").open) $("dlg").close(); if (document.body.classList.contains("drawer")) drawer(false); st.tab = "audit"; st.bf = ""; render(); toTop(); return true; };
   OPS.auditReady = () => { if (st.audBack) { st.audBack = false; if (!navved) { st.tab = "audit"; chatWant = ""; } } render(); };   // 서버에 물어본 뒤 메뉴를 보인다 · 새로고침 전에 보던 화면이면 그 자리로
   OPS.auditMoved = () => histSync();
@@ -11600,20 +11616,21 @@
     // 현황판이 바탕화면. 다른 화면은 위에 "현황판" 돌아가기 줄을 붙인다
     const tabName = (TABS.find(t => t.id === st.tab) || {}).name || "";
     // 운영판 보기 전환(308 = 가): [배치도 | 청소표 | 운영 요약] — 볼 수 있는 것만, 둘 이상일 때
-    //   2026-12-28 대표 지시: [청소표 | 운영 요약] 순서. 숨긴 배치도는 숫자 · 찾기로 들어와 보고 있을 때만 맨 뒤에 보인다(지금 어디인지)
-    const opsL = [["svc", "청소표"], ["ctl", "운영 요약"]], opsV = (!boardHid() ? [["board", "배치도"], ...opsL] : st.tab === "board" ? [...opsL, ["board", "배치도"]] : opsL).filter(([id]) => id === "ctl" ? canCtl() : TABS.some(t => t.id === id && tabOk(t)));
+    //   2026-12-28 대표 지시: [청소표 | 운영 요약 | 객실 구조]. 숨긴 배치도는 숫자 · 찾기로 들어와 보고 있을 때만 맨 뒤에 보인다(지금 어디인지)
+    const opsL = [["svc", "청소표"], ["ctl", "운영 요약"], ["rplan", "객실 구조"]], opsV = (!boardHid() ? [["board", "배치도"], ...opsL] : st.tab === "board" ? [...opsL, ["board", "배치도"]] : opsL).filter(([id]) => id === "ctl" ? canCtl() : TABS.some(t => t.id === id && tabOk(t)));
     const inOps = OPS_TABS.includes(st.tab);
     const viewSw = inOps && opsV.length > 1 ? `<div class="viewsw" role="group" aria-label="운영판 보기">${opsV.map(([id, nm]) => `<button type="button" data-tab="${id}" aria-pressed="${st.tab === id}">${nm}</button>`).join("")}</div>` : "";
     const homeBar = h1 => `<div class="backbar ccback"><button type="button" class="home" data-home="1">${CC_ICO(20)}커맨드 센터</button><h1>${h1}</h1></div>`;   // 2026-12-19 홈 = 커맨드 센터(모든 화면) · h1은 이미 이스케이프한 글
     const back = ccHome() ? (inOps ? `<div class="opsline">${homeBar("운영판")}${viewSw}</div>` : homeBar(st.tab === "work" ? workTitle() : esc(tabName)))
       : inOps && viewSw ? `<div class="opsline">${viewSw}</div>` : st.tab === "board" || st.tab === "ctl" ? "" : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>운영판</button><h1>${st.tab === "work" ? workTitle() : esc(tabName)}</h1></div>`;
     const anc = anchorCapture();
-    const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift" && st.tab !== "audit";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
+    const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift" && st.tab !== "audit" && st.tab !== "rplan";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
     const cc = !fsOn && st.tab === "center" && chatOn();
     ccPaint(cc, bGate);
     const audH = audDraw(!fsOn && st.tab === "audit", () => dropMsgHtml() + resvTop() + back);
+    const rpH = rpDraw(!fsOn && !audH && st.tab === "rplan", () => dropMsgHtml() + resvTop() + back);
     { const i = document.activeElement; st.lineSel = mapLine && i && i.id === "chLineIn" && mapLine.contains(i) ? [i.selectionStart, i.selectionEnd] : null; }
-    if (!audH && !(cc && !bGate && heroOn() && heroTry($("view")))) $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + (st.tab === "svc" && !bGate ? asgEntry() : "") + back + (bGate ? bGateView() : (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([hvBar(), noteBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    if (!audH && !rpH && !(cc && !bGate && heroOn() && heroTry($("view")))) $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + (st.tab === "svc" && !bGate ? asgEntry() : "") + back + (bGate ? bGateView() : (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([hvBar(), noteBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     try { st.syncShown = resvLine() || ""; } catch (e) {}   // 지금 보이는 예약표 경고 줄 — 1분마다 읽은 뒤 달라졌을 때만 다시 그린다(loadSync)
     fitBar(fsOn ? $("view").querySelector(".fsbar") : null);
     ctFit();
@@ -11929,8 +11946,8 @@
   // 2026-12-12 대표 지시(Ops 5기 02:4x UTC "모든 페이지에 뒤로가기 반영되어야해 …"): 단순 화면의 [전체 방 보기](fa)도 한 칸 — 뒤로가기 = 내 방 목록으로
   // 2026-12-12 대표 검수 ⑦(Ops 5기 진행 지시): 「감사 로그」 · 「직원·권한」 패널(web/auditlog.js · web/staff.js의 .sp)도 창처럼 한 칸 — 뒤로가기 = 패널 닫기
   const spOpen = () => document.querySelector("body > .sp:not([hidden])");
-  const histNow = () => ({ t: st.tab, dlg: !!($("dlg") && $("dlg").open), dr: document.body.classList.contains("drawer"), fa: !!(fieldSimple() && (fsAllOn() || fsAllMOn())), sp: !!spOpen(), au: st.tab === "audit" && !!(window.OPS_AUDITLOG && window.OPS_AUDITLOG.sub && window.OPS_AUDITLOG.sub()) });   // au = 감사 로그에서 직원을 고른 모습(뒤로가기 = 직원 목록)
-  const histKey = v => v ? v.t + (v.dlg ? "|d" : "") + (v.dr ? "|m" : "") + (v.fa ? "|a" : "") + (v.sp ? "|p" : "") + (v.au ? "|u" : "") : "";
+  const histNow = () => ({ t: st.tab, dlg: !!($("dlg") && $("dlg").open), dr: document.body.classList.contains("drawer"), fa: !!(fieldSimple() && (fsAllOn() || fsAllMOn())), sp: !!spOpen(), au: st.tab === "audit" && !!(window.OPS_AUDITLOG && window.OPS_AUDITLOG.sub && window.OPS_AUDITLOG.sub()), rp: st.tab === "rplan" && !!(OPS.RoomPlan && OPS.RoomPlan.sub()) });   // au = 감사 로그에서 직원을 고른 모습(뒤로가기 = 직원 목록)
+  const histKey = v => v ? v.t + (v.dlg ? "|d" : "") + (v.dr ? "|m" : "") + (v.fa ? "|a" : "") + (v.sp ? "|p" : "") + (v.au ? "|u" : "") + (v.rp ? "|r" : "") : "";
   const histOv = v => !!(v && (v.dlg || v.dr || v.sp));
   function spClose() { const p = spOpen(); if (!p) return false; const x = p.querySelector('[data-sp="close"], [data-al="close"]'); if (x) x.click(); else p.hidden = true; return true; }
   const histAct = () => { try { return !navigator.userActivation || navigator.userActivation.isActive; } catch (e) { return true; } };
@@ -12008,6 +12025,7 @@
       if (document.body.classList.contains("drawer") && !s.dr) { drawer(false); changed = true; }
       if (s.t !== st.tab && TABS.some(t => t.id === s.t && tabOk(t))) { st.tab = s.t; st.bf = ""; changed = true; render(); toTop(); }   // 볼 수 없는 메뉴가 적힌 칸은 건너뛴다
       if (!s.au && histNow().au) { window.OPS_AUDITLOG.subClose(); changed = true; }
+      if (!s.rp && histNow().rp) { OPS.RoomPlan.subClose(); changed = true; }   // 객실 구조: 방 → 호수 목록
       if (fieldSimple() && !!s.fa !== (fsAllOn() || fsAllMOn())) { if (s.fa) tabMem.set(fsScope().L.length && !fsAllOn() ? "fsAllM" : "fsAll", OPS.ymd(Date.now())); else { tabMem.set("fsAll", ""); tabMem.set("fsAllM", ""); } changed = true; render(); toTop(); }   // [전체 방 보기] 열기 · 닫기
     } finally { HIST.pop = false; }
     HIST.last = histNow(); histPut(false, HIST.last, s.i, s.ov && histOv(HIST.last));

@@ -14,7 +14,7 @@
 document.documentElement.dataset.theme = "dark";
 try { var d = document.documentElement; if (localStorage.getItem("opsFrameUi:theme") === "day") d.dataset.theme = "light"; if (localStorage.getItem("opsFrameUi:size") === "lg") d.dataset.size = "lg"; } catch (e) {}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Bodoni+Moda:opsz,wght@6..96,600..900&display=fallback" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Bodoni+Moda:opsz,wght@6..96,600..900&display=fallback" rel="stylesheet" media="print" onload="this.media='all'"><!-- 2026-12-28 글꼴은 꾸밈(UHC 글자 · 영어 표기)만 — 글꼴 서버가 답하지 않아도 첫 화면을 막지 않게 뒤에서 받아 다 오면 입힌다. 그 전에는 기기 글꼴 -->
 <style>
 /* v0.9 형식 정리 — 방향: 공항·호텔 안내 표지판
    누가: 프론트(20~30대), 외주 키핑(나이 많은 분, 야간 외국인 근무자), 시설. 대부분 서서 휴대폰으로 봄
@@ -815,7 +815,14 @@ body.locked{overflow:hidden}
 <div class="lock" id="lock" role="dialog" aria-modal="true" aria-label="잠금 화면" hidden></div>
 <button type="button" id="homeFab" class="homefab" data-home="1" hidden></button>
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
-<div id="gate" class="gate"><div class="gbox"><div class="glogo">UHC<small>OPERATION SYSTEM · HOTEL INTEGRATED MANAGEMENT</small></div><div class="gmsg">불러오는 중…</div></div></div>
+<div id="gate" class="gate"><div class="gbox"><div class="glogo">UHC<small>OPERATION SYSTEM · HOTEL INTEGRATED MANAGEMENT</small></div><div class="gmsg" id="gWait">불러오는 중…</div></div></div>
+<script>/* 첫 화면 지킴이(2026-12-28): 로그인 화면을 띄우는 파일을 못 받거나 10초가 지나도 안 뜨면 "불러오는 중…"에 멈춰 있지 않고 안내와 [다시 불러오기]를 보인다.
+   이 판(#gWait)은 web/auth.js가 로그인 · 로딩 화면으로 바꾼다 → 아직 남아 있으면 못 뜬 것. 늦게라도 뜨면 안내는 저절로 사라진다. */
+window.OPS_GATEFAIL=function(slow){var w=document.getElementById("gWait");slow=slow===1;if(!w||w.dataset.fail==="1"||(slow&&w.dataset.fail))return;w.dataset.fail=slow?"2":"1";w.setAttribute("role","alert");
+w.innerHTML=(slow?'평소보다 오래 걸립니다':'화면을 불러오지 못했습니다')+'<small style="display:block;margin:6px 0 14px;font-size:14px" lang="en">'+(slow?'This is taking longer than usual.':'The screen could not be loaded. Check the internet connection.')+'</small><button type="button" id="gRetry" style="min-height:48px;padding:0 22px;border:1px solid #77746C;border-radius:10px;background:#ECEAE6;color:#1D1D1F;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer">다시 불러오기 · Reload</button>';
+document.getElementById("gRetry").onclick=function(){location.reload()}};
+addEventListener("error",function(e){var t=e.target;if(t&&t.tagName==="SCRIPT"&&/\/(vendor\/supabase-js-|config\.js|auth\.js)/.test(t.src||""))window.OPS_GATEFAIL()},true);
+setTimeout(function(){window.OPS_GATEFAIL(1)},10000);</script>
 <script>/* 저장된 로그인이 없으면 곧 로그인 화면(우주 공간)이 뜬다 → 처음부터 같은 검은 바탕으로, 흰 화면이 번쩍이지 않게 */try{if(!Object.keys(sessionStorage).some(function(k){return k.indexOf("ops-auth-")===0}))document.getElementById("gate").classList.add("gpre")}catch(e){}</script>
 <script>window.OPS_APP_SCRIPTS=["js/model.js","js/store.js","web/store-supabase.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","settle/bld.js","settle/sheet-mode.js","settle/notes.js","web/settle-notes.js","js/sales.js","web/roommix.js","web/plan-seocho.js","web/center-hero.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/room-stay.js","web/linen-ledger.js","web/laundry.js","web/stock.js","web/hk-insp.js","js/search.js","js/guest.js","web/parcel.js","js/settle/sdb.js","settle/db-recon.js","web/audit.js","web/mine.js","web/invoice.js","js/clean-make-core.js","web/ct-make.js","web/avail.js","js/app.js"];window.OPS_V="dev";   /* 배포 버전(휴대폰 캐시): 저장소에는 표식 "dev"만 둔다. main에 합쳐 배포할 때 GitHub Actions(.github/workflows/deploy.yml → tools/deploy/stamp.sh)가 배포 시각 + 커밋으로 바꾼다(2026-12-08 대표 결정 20 · 22). PR에서 숫자를 손으로 넣지 않는다. 검사: tools/qa/ops-v-check.sh */window.OPS_REL="dev";   /* 화면 버전 번호(2026-12-09 대표 지시): 머리줄에 "v2.07"처럼 보인다. main에 합친 횟수 ÷ 100 — 배포 때 tools/deploy/rel.sh · stamp.sh가 찍는다. 손으로 넣지 않는다 */
 /* 화면 파일 미리 받기(2026-12-27 대표 지시 "새로고침하거나 로딩하면 딜레이 … 최대한 빠르게"): 위 파일들을 한꺼번에 내려받아만 둔다(실행하지 않음).
@@ -823,7 +830,7 @@ body.locked{overflow:hidden}
    저장된 로그인이 있으면 바로, 없으면 로그인 화면이 다 뜬 뒤(web/auth.js) 받는다. 뒤순위(low)라 먼저 필요한 파일을 밀지 않는다. */
 window.OPS_PRELOAD=function(){window.OPS_PRELOAD=function(){};try{window.OPS_APP_SCRIPTS.forEach(function(p){var l=document.createElement("link");l.rel="preload";l.as="script";l.setAttribute("fetchpriority","low");l.href=p+(window.OPS_V?"?v="+window.OPS_V:"");document.head.appendChild(l)})}catch(e){}};
 try{if(Object.keys(sessionStorage).some(function(k){return k.indexOf("ops-auth-")===0}))window.OPS_PRELOAD()}catch(e){}</script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script src="web/vendor/supabase-js-2.45.4.umd.js?v=dev" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script><!-- 2026-12-28 저장소에 둠(npm 원본 그대로, MIT): 밖에서 못 받으면 로그인 화면이 뜨지 않았다 -->
 <script src="web/config.js?v=dev"></script>
 <script src="web/staff.js?v=dev"></script>
 <script src="web/auditlog.js?v=dev"></script>

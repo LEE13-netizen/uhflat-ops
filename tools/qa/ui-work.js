@@ -29,7 +29,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
   }
   window.__guardRole = '';
 }, [D, steps]);
-const dlg = page => page.evaluate(() => { const d = document.getElementById('dlg'), b = d.querySelector('.wkend');
+const dlg = page => page.evaluate(() => { const d = document.getElementById('dlg'), b = d.querySelector('.wkend, .ipallb');
   return { open: d.open, h: T0((d.querySelector('h3') || {}).textContent), secs: [...d.querySelectorAll('.wksec h4')].map(x => T0(x.textContent)), end: b ? T0(b.textContent) : '', dis: b ? b.disabled : null, why: T0((d.querySelector('.wkwhy') || {}).textContent),
     ip: d.querySelectorAll('[data-inspa]').length, ln: d.querySelectorAll('[data-lnc]').length, oldEnd: d.querySelectorAll('[data-inspend], [data-lncok]').length };
   function T0(s) { return String(s || '').replace(/\s+/g, ' ').trim(); } });
@@ -120,7 +120,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   await tap(P, '[data-workend]'); await P.waitForTimeout(900);
   d0 = await svcDoc(P, O1); g = await dlg(P);
   rec('④-2b 청소 기록 창(퇴실 · 청소 단계)에 [더티룸] 1개 · 켜고 [✔ 청소 완료] → cleaned.dirty · 재실 청소 창에는 없음', wd === 1 && wdOn === 'true' && d0 && d0.cleaned && d0.cleaned.dirty === true && stayDirty === 0, `퇴실 ${wd} · ${wdOn} · 재실 ${stayDirty} · ${JSON.stringify(d0 && d0.cleaned && d0.cleaned.dirty)}`);
-  rec('④-2 [✔ 청소 완료] = 청소 끝 + 린넨(청소 끝 도장)만 · 같은 창이 인스펙 단계([✔ 체크 끝 · 인스펙 대기], 2 / 3 — 누른 답 그대로)', d0 && d0.cleaned && d0.cleaned.lnc && !d0.done && !d0.insp && g.open && /체크 끝 · 인스펙 대기/.test(g.end) && /2 \/ 3/.test(g.secs[1]) && g.ln === 0, JSON.stringify(g).slice(0, 200));
+  rec('④-2 [✔ 청소 완료] = 청소 끝 + 린넨(청소 끝 도장)만 · 같은 창이 인스펙 단계([전체 이상 없음] — 결정 577, 2 / 3 — 누른 답 그대로)', d0 && d0.cleaned && d0.cleaned.lnc && !d0.done && !d0.insp && g.open && g.end === '전체 이상 없음' && /2 \/ 3/.test(g.secs[1]) && g.ln === 0, JSON.stringify(g).slice(0, 200));
   await snap(P, 'work-out-insp');
   await ans('ok', '가짜 수건 채움');
   await tap(P, '[data-workend]'); await P.waitForTimeout(900);

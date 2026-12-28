@@ -4814,7 +4814,7 @@
     if (!OPS.HkInsp.itemsFor(c, kind, pre ? "pre" : undefined).length) return null;
     const d = inspDraft(x.id) || { v: c.v, t0: Date.now(), ans: {} };
     Object.keys(d.ans).forEach(k => { delete d.ans[k].busy; });
-    return { id: x.id, date: st.rdate, title: rLabel(x.r), kind, phase: pre ? "pre" : "", v: c.v, t0: d.t0, ans: d.ans, open: "", fmOpen: 0, busy: false };
+    return { id: x.id, date: st.rdate, title: rLabel(x.r), kind, phase: pre ? "pre" : "", v: c.v, t0: d.t0, ans: d.ans, fmOpen: 0, busy: false };
   }
   function inspOpen(id, phase) {
     const x = svcRows().find(y => y.id === id); if (!x || !inspOn()) return false;
@@ -4840,7 +4840,7 @@
   }
   // 점검 중 [취소](또는 X → O): 방금 만든 시설 업무를 「취소」로 바꾸고 그 항목을 안 누른 상태로 되돌린다. 시설이 이미 시작했으면 취소하지 못한다(서버 규칙: 진행 중 → 취소 없음)
   async function inspUndo(itemId) {
-    const D = st.insp, A = D && D.ans[itemId]; if (!A || !A.ref || A.dup || A.busy) return false;
+    const D = st.insp, A = D && D.ans[itemId]; if (!A || !A.ref || A.dup || A.busy || D.busy) return false;
     const t = st.tasks.find(y => y.id === A.ref) || (st.inspMade || {})[A.ref];
     A.busy = true; inspDraw();
     let ok = false;
@@ -4861,21 +4861,19 @@
     // 2026-12-14 청소 기록 화면(재실 · 퇴실 청소 단계): 인스펙 마지막 항목을 누르면 ① 수건 · 린넨으로 옮긴다(2026-12-19 P4로 번호만 바뀜)
     const toLinen = () => { if (st.work && st.insp === D && !was && allDone() && st.lnCnt && OPS.HkLinen.countWhy(st.lnCnt)) workFlash(document.querySelector("#dlgBody .wkln")); };
     const cur = D.ans[itemId] || {}; if (cur.busy) return;
-    const zoneDone = () => { const z = OPS.HkInsp.progress(c, OPS.HkInsp.itemsFor(c, D.kind, D.phase === "pre" ? "pre" : undefined), D.ans).zones.find(v => v.id === x.z); return !!z && z.n === z.total; };
     if (a === "ok") {
       if (cur.a === "bad" && cur.ref && x.to === "fm" && !cur.dup) { if (!(await inspUndo(itemId))) return; }   // X → O: 방금 만든 시설 업무부터 취소
       D.ans[itemId] = { a: "ok" };
-      D.open = zoneDone() ? "" : x.z;
     } else {
       if (cur.a === "bad") return;
-      D.ans[itemId] = { a: "bad" }; D.open = x.z;
-      if (x.to === "fm") { await inspFm(itemId); if (st.insp === D && zoneDone()) { D.open = ""; inspDraw(); } toLinen(); return; }
+      D.ans[itemId] = { a: "bad" };
+      if (x.to === "fm") { await inspFm(itemId); toLinen(); return; }
     }
     inspKeep(D); inspDraw(); toLinen();
   }
   // 분실물 [등록]: 지금의 「👜 분실물 발견」과 같은 기록(객실 · 날짜 · 발견자 자동, 보관 위치 기본값)
   async function inspLost(itemId) {
-    const D = st.insp, A = D && D.ans[itemId], r = D && boardM().rooms[D.id]; if (!A || A.a !== "bad" || A.ref || A.busy || !r) return;
+    const D = st.insp, A = D && D.ans[itemId], r = D && boardM().rooms[D.id]; if (!A || A.a !== "bad" || A.ref || A.busy || D.busy || !r) return;
     const place = OPS.Desk.PLACES.includes(A.place) ? A.place : FS_LOST_PLACE, ph = inspLostPick(D) === itemId ? st.ipPhoto : null;
     A.busy = true; inspDraw();
     try {
@@ -4886,11 +4884,16 @@
     delete A.busy; inspKeep(D); if (st.insp === D) inspDraw();
   }
   // 맨 아래 단추: 시작 전 확인 = 닫기만 · 재실 = 청소 완료 · 퇴실 = 입실 가능(시설 업무가 열려 있으면 인스펙만 저장 — 입실 가능은 부서장이)
-  async function inspEnd() {
+  // [web] 2026-12-28 대표 결정 577 "계획대로 수정": all = 목록 맨 아래 [전체 이상 없음] · [나머지 이상 없음] — 안 누른 항목을 O로 채운 사본(F)으로 저장하고 끝 단추와 같은 처리까지.
+  //   D.ans는 바꾸지 않는다: 저장이 안 되거나 창을 닫으면 안 누른 항목은 빈칸으로, X · 누른 O · 메모는 그대로 남는다
+  const inspStop = (items, F) => { const x = OPS.HkInsp.needRow(items, F); if (!x) return; toast((F[x.id] || {}).busy ? "시설에 알리는 중입니다 — 잠시 뒤 다시 눌러 주세요" : OPS.HkInsp.blockWhy(inspCfg(), items, F), "hot"); workFlash(document.querySelector(`#dlgBody [data-iprow="${CSS.escape(x.id)}"]`)); };
+  async function inspEnd(all) {
     const D = st.insp, c = inspCfg(), H = OPS.HkInsp; if (!D || D.busy) return;
-    if (D.phase === "pre") { if (H.blockWhy(c, H.itemsFor(c, D.kind, "pre"), D.ans)) return; inspKeep(D); st.insp = null; $("dlg").close(); render(); toast("✓ 확인했습니다 — 청소를 마치면 [인스펙 ▶]을 누르세요", "ok"); return; }
-    const items = H.itemsFor(c, D.kind); if (H.blockWhy(c, items, D.ans)) return;
-    const i = H.build(c, D.kind, items, D.ans, D.t0), id = D.id; if (!i) return;
+    const L = H.itemsFor(c, D.kind, D.phase === "pre" ? "pre" : undefined), F = all ? H.fill(L, D.ans) : D.ans;
+    if (all && H.blockWhy(c, L, F)) { inspStop(L, F); return; }
+    if (D.phase === "pre") { if (H.blockWhy(c, L, F)) return; D.ans = F; inspKeep(D); st.insp = null; $("dlg").close(); render(); toast("✓ 확인했습니다 — 청소를 마치면 [인스펙 ▶]을 누르세요", "ok"); return; }
+    if (H.blockWhy(c, L, F)) return;
+    const i = H.build(c, D.kind, L, F, D.t0), id = D.id; if (!i) return;
     const only = D.kind === "only";   // [web] 2026-12-09 PR ③ 청소 없이 인스펙만(「인스펙 안 된 방」): 오늘 청소 기록 문서에 insp 칸만 남긴다(완료 도장 없음)
     if (only && D.date !== st.rdate) { toast("날짜가 바뀌었습니다 — 창을 닫고 「인스펙 안 된 방」을 다시 열어 주세요", "hot"); return; }
     if (D.kind === "out" && !inspFinal()) {   // 결정 217: 룸메이드 = 체크만 저장 → 인스펙 대기(입실 가능은 최종 인스펙 뒤)
@@ -4965,9 +4968,9 @@
     const iw = D && (!out || W.phase === "insp") ? H.blockWhy(c, H.itemsFor(c, D.kind), D.ans) : "";
     if (iw) {
       const P = H.progress(c, H.itemsFor(c, D.kind), D.ans);
-      if (!P.done && P.next) { D.open = P.next; workDraw(); workFlash([...document.querySelectorAll("#dlgBody .ipz.open .ipr")].find(r => !r.classList.contains("ok") && !r.classList.contains("bad"))); return; }
-      const bad = H.itemsFor(c, D.kind).find(x => D.ans[x.id] && D.ans[x.id].a === "bad" && !D.ans[x.id].ref && x.to !== "hk" && !(x.to === "note" && D.ans[x.id].note));
-      if (bad) { D.open = bad.z; workDraw(); workFlash(document.querySelector(`#dlgBody [data-iprow="${CSS.escape(bad.id)}"]`)); }
+      if (!P.done && !H.mustLeft(H.itemsFor(c, D.kind), D.ans).length) { workFlash([...document.querySelectorAll("#dlgBody .ipr")].find(r => !r.classList.contains("ok") && !r.classList.contains("bad"))); return; }
+      const bad = H.needRow(H.itemsFor(c, D.kind), D.ans);
+      if (bad) workFlash(document.querySelector(`#dlgBody [data-iprow="${CSS.escape(bad.id)}"]`));
       return;
     }
     workFlash((st.lnCnt && !st.lnCnt.pick && document.querySelector("#dlgBody .wkln .lnpick")) || document.querySelector("#dlgBody .wkln .lncr.need") || document.querySelector("#dlgBody .wkln .lncr.stp") || document.querySelector("#dlgBody .wkln"));
@@ -4978,11 +4981,15 @@
     const D = st.insp, c = OPS.HkInsp ? inspCfg() : null, out = W.type === "out", ip = out && W.phase === "insp";
     if (D) { D.fmOpen = inspFmOpen(D); const lp = inspLostPick(D); D.lostUi = { id: lp, places: OPS.Desk.PLACES, def: FS_LOST_PLACE, photo: lp ? phPickHtml("ip", "↓ [등록]을 누르면 사진과 함께 기록합니다", "form") : "" }; }
     const P = D ? OPS.HkInsp.progress(c, OPS.HkInsp.itemsFor(c, D.kind), D.ans) : null;
-    const why = workWhy(), whyZ = D && why && P && !P.done && (!out || ip) ? P.zones.find(v => v.n < v.total) : null;   // 인스펙이 남았으면 그 구역 이름도(인스펙 창과 같게)
+    const why = workWhy(), mn = D ? OPS.HkInsp.itemsFor(c, D.kind).filter(v => v.must).length : 0, whyZ = D && why && P && !P.done && (!out || ip) && !OPS.HkInsp.mustLeft(OPS.HkInsp.itemsFor(c, D.kind), D.ans).length ? P.zones.find(v => v.n < v.total) : null;   // 인스펙이 남았으면 그 구역 이름도(인스펙 창과 같게)
     const fin = inspFinal(), end = W.busy ? "저장 중…" : W.fail ? "저장 안 됨 · 다시 보내기" : ip ? (fin ? inspReadyLbl(W.id) : "✔ 체크 끝 · 인스펙 대기") : "✔ 청소 완료";
     const none = t => `<p class="lnwarn" role="status">${t}</p>`;
+    // 결정 577: 인스펙 단계에서 안 누른 항목이 있으면 끝 단추는 목록 맨 아래 [전체 · 나머지 이상 없음] 하나(여기 받침은 남은 수만). 청소 끝 전에는 저장할 수 없어(인스펙 대기 = 청소 끝 뒤의 체크) 안내 한 줄만
+    const allOn = !!(ip && D && P && P.left);
+    if (D) { D.busy = !!W.busy; D.allTo = allOn ? (fin ? inspReadyLbl(W.id).replace("✔ ", "") : "인스펙 대기") : ""; }
     // [web] 2026-12-19 대표 결정 360 = 가(P4): 단계 번호를 실제 순서대로 — ① 수건 · 린넨 → ② 인스펙(예전엔 ② 린넨이 먼저인데 ① 인스펙 묶음이 위였다). 재실도 같은 순서 · 같은 이름
-    const lead = ip ? (fin ? `청소 끝을 저장했습니다. 이제 ② 인스펙을 모두 누르고 [${inspReadyLbl(W.id)}]${openFm(W.id).length ? " → 시설 업무가 끝나면 부서장이 입실 가능" : " 1번이면 끝."}` : "청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 모두 체크하고 [✔ 체크 끝 · 인스펙 대기] → 부서장 · 하우스맨이 확인합니다.")
+    const done1 = mn ? `청소 끝을 저장했습니다. 이제 ② 인스펙에서 「필수」 ${mn}개를 직접 고르고, 나머지는 문제만 X를 누른 뒤, 목록 맨 아래 단추를 누르세요.` : "청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 보며 문제만 X를 누르고, 목록 맨 아래 단추를 누르세요.";
+    const lead = ip ? (fin ? `${done1}${openFm(W.id).length ? " 시설 업무가 끝나면 부서장이 입실 가능" : ""}` : `${done1} 부서장 · 하우스맨이 확인합니다.`)
       : out ? (fin ? `① 수건 · 린넨을 고르고 [✔ 청소 완료] → ② 인스펙을 마치고 [${inspReadyLbl(W.id)}]. 창을 닫아도 누른 것은 남습니다.` : "① 수건 · 린넨을 고르고 [✔ 청소 완료] → ② 인스펙 체크 → [✔ 체크 끝 · 인스펙 대기]. 창을 닫아도 누른 것은 남습니다.")
       : "수건 · 린넨을 고르고 [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.";
     const lead2 = out && !ip && !D && !fin ? "수건 · 린넨을 고르고 [✔ 청소 완료] → 부서장 · 하우스맨이 확인합니다. 창을 닫아도 누른 것은 남습니다." : lead;   // B8   // 2026-12-19 재실 · 전체재실 = 인스펙 없음
@@ -4995,11 +5002,11 @@
       ${out ? `<div class="wksteps" aria-hidden="true">${step("ln", lnNow, lnFin, "① 수건 · 린넨", "")}${step("in", inNow, inFin, "② 인스펙", P ? `${P.n}/${P.total}` : "")}</div>` : ""}
       <p class="sub">${lead2}</p>
       <section class="wksec wkln${lnFin ? " fin" : ""}"><h4>${out ? "① " : ""}수건 · 린넨${!ip && st.lnCnt ? ` <span class="ipc">${lw0 ? "고르기 전" : "✔ 기록할 준비 됨"}</span>` : ""}</h4>${lnSec}</section>
-      ${out ? `<section class="wksec wkin${inFin ? " fin" : ""}"><h4>② 인스펙${P ? ` <span class="ipc" data-noi18n>${P.n} / ${P.total}</span>` : ""}</h4>${D ? OPS.HkInsp.dlg(c, D, rhEn(), true) : none("인스펙 항목이 아직 없습니다. [✔ 청소 완료]까지만 누르면 부서장 · 하우스맨이 방을 확인합니다.")}</section>` : ""}
-      ${D && D.fmOpen && out ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 입실 가능은 부서장이 확인합니다.</p>` : ""}
       ${out && !ip && OPS.HkLinen ? `<p class="sub wkdirty">${OPS.HkLinen.dirtyBtn(W.id, !!(st.dirtyPick || {})[W.id])} <span>아주 더러운 방(더티룸)일 때만 · 청소 정산에 배달 1이 더해집니다</span></p>` : ""}
+      ${out ? `<section class="wksec wkin${inFin ? " fin" : ""}"><h4>② 인스펙${P ? ` <span class="ipc" data-noi18n>${P.n} / ${P.total}</span>` : ""}</h4>${D ? `${!ip && P && P.left ? `<p class="sub hint ipalls">${mn ? `<span>${OPS.HkInsp.mustHint(OPS.HkInsp.itemsFor(c, D.kind))}</span> <span>[✔ 청소 완료]를 누르면 이 목록 맨 아래에 [나머지 이상 없음] 단추가 나옵니다.</span>` : "문제만 X를 누르세요. [✔ 청소 완료]를 누르면 이 목록 맨 아래에 [전체 이상 없음] 단추가 나옵니다."}</p>` : ""}${OPS.HkInsp.dlg(c, D, rhEn(), true)}` : none("인스펙 항목이 아직 없습니다. [✔ 청소 완료]까지만 누르면 부서장 · 하우스맨이 방을 확인합니다.")}</section>` : ""}
+      ${D && D.fmOpen && out ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 입실 가능은 부서장이 확인합니다.</p>` : ""}
       <div class="wkdock">${W.fail ? `<p class="lnwarn wkfail" role="alert"><b>저장 안 됨</b> · <span>고른 것은 그대로 있습니다.</span> <span>${esc(W.fail)}</span></p>` : ""}<p class="sub hint wkwhy" role="status">${why ? esc(why) + (whyZ ? ` — <span data-noi18n>${esc(whyZ.name)}</span>` : "") : W.fail ? "" : "모두 기록했습니다."}</p>
-      <div class="acts dacts wkacts"><button type="button" class="btn main wkend" data-workend="1"${why || W.busy ? " disabled" : ""}>${end}</button></div></div>`;   // 2026-12-19 v3: 끝 단추를 창 아래에 붙여 둔다(끝까지 밀지 않아도 보임) — 이름 · 꺼짐 조건 그대로
+      ${allOn ? "" : `<div class="acts dacts wkacts"><button type="button" class="btn main wkend" data-workend="1"${why || W.busy ? " disabled" : ""}>${end}</button></div>`}</div>`;   // 2026-12-19 v3: 끝 단추를 창 아래에 붙여 둔다(끝까지 밀지 않아도 보임) — 이름 · 꺼짐 조건 그대로
     b.scrollTop = sc;
     if (nk) { const el = b.querySelector(`[data-inspnote="${CSS.escape(nk)}"]`); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } }
     if (st.ipPhoto) phPickShow("ip");
@@ -5008,8 +5015,11 @@
   function workFoot() { const w = document.querySelector("#dlgBody .wkwhy"), bt = document.querySelector("#dlgBody .wkend"), why = workWhy(); if (bt) bt.disabled = !!why || !!(st.work && st.work.busy); if (w) w.textContent = why || (st.work && st.work.fail ? "" : "모두 기록했습니다."); }
   // 창을 닫을 때(× · 바깥): 린넨 센 값은 이 화면 기억에 둔다(인스펙 답은 누를 때마다 이미 기기에 저장됨)
   function workKeep() { const W = st.work; if (!W) return; if (st.lnCnt && st.lnCnt.id === W.id) (st.workLn || (st.workLn = {}))[W.id] = st.lnCnt; if (st.insp) inspKeep(st.insp); st.work = null; soon(); }   // 2026-12-19: 재실은 인스펙 답(기기 저장)이 없어 줄 단추가 [기록 이어 하기 ▶]로 바로 안 바뀌던 것 — 닫으면 다시 그림
-  async function workEnd() {
-    const W = st.work; if (!W || W.busy || workWhy()) return;
+  async function workEnd(all) {
+    const W = st.work; if (!W || W.busy) return;
+    const L0 = all && st.insp ? OPS.HkInsp.itemsFor(inspCfg(), st.insp.kind) : null, F = L0 ? OPS.HkInsp.fill(L0, st.insp.ans) : null;   // 결정 577: 채운 사본(답은 저장될 때까지 그대로)
+    if (all) { if (!F || W.type !== "out" || W.phase !== "insp") return; if (OPS.HkInsp.blockWhy(inspCfg(), L0, F)) { inspStop(L0, F); return; } }
+    else if (workWhy()) return;
     const C0 = st.lnCnt; if (C0) delete C0.fail;
     // 저장이 안 됐으면 고른 값(린넨 · 더티룸 · 인스펙 답)을 그대로 두고 같은 창을 다시 연다(B11). 경고 창에서 [취소]했으면 값만 두고 목록에 있는다("기록 이어 하기 ▶")
     const back = act => { if ((st.svc[W.id] || {})[act]) return false; const f = svcFailOf(W.id, act); lnKeep(W.id, C0); if (st.inspIn) delete st.inspIn[W.id]; render();
@@ -5027,7 +5037,7 @@
       if (inspNeed(svcRows().find(y => y.id === id))) workOpen(id);   // 같은 창에서 인스펙 단계로
       return;
     }
-    const i = D ? H.build(c, D.kind, H.itemsFor(c, D.kind), D.ans, D.t0) : null; if (D && !i) return;
+    const i = D ? H.build(c, D.kind, H.itemsFor(c, D.kind), F || D.ans, D.t0) : null; if (D && !i) return;
     // 퇴실 · 인스펙 단계: 인스펙만 저장(입실 가능은 줄의 [✔ 입실 가능] — 결정 204)
     if (out) {
       if (!i) return;
@@ -5063,9 +5073,9 @@
   // 문제 취소를 누를 수 있는 사람(144 · 결정 35 범위): 점검한 본인 · 키핑 부서장 · OWNER
   const inspCanUndo = i => (OPS.Auth ? !!(OPS.Auth.owner || OPS.headOf("HK") || (st.me && i.uid && i.uid === st.me.id)) : (st.role === "HK" || OPS.isMgr(st.role)));
   function inspView(rid, date) {
-    const doc = inspDoc(rid, date), i = doc && OPS.HkInsp.ofStamp(doc), r = boardM().rooms[rid]; if (!i || !r) return;
+    const doc = inspDoc(rid, date), i = doc && OPS.HkInsp.ofStamp(doc), mk = doc && OPS.HkInsp.ofMaid(doc), r = boardM().rooms[rid]; if (!i || !r) return;
     st.inspV = { rid, date };
-    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>인스펙 결과</h3><p class="fsttl"><b data-noi18n>${esc(rLabel(r))} · ${esc(date.slice(5).replace("-", "/"))}</b></p>${OPS.HkInsp.resultHtml(inspCfg(), i, inspCanUndo(i), nameOf(i.uid, i.by) || i.by || "")}
+    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>인스펙 결과</h3><p class="fsttl"><b data-noi18n>${esc(rLabel(r))} · ${esc(date.slice(5).replace("-", "/"))}</b></p>${OPS.HkInsp.resultHtml(inspCfg(), i, inspCanUndo(i), whoLine(i, { short: true }))}${mk && mk.at <= i.at ? `<p class="sub">룸메이드 체크 · <span data-noi18n>${esc(whoLine(mk, { short: true }))}</span></p>` : ""}
       <div class="acts dacts"><button type="button" class="btn" data-rh="${esc(rid)}" data-rha="1">객실 이력으로</button></div>`;
     if (!$("dlg").open) $("dlg").showModal();
   }
@@ -5137,7 +5147,7 @@
       ${N.length ? `<p class="sub hint">인스펙 항목이 비어 있어 체크 목록이 없는 방은 방을 직접 확인하고 [✔ 입실 가능]을 누르세요. 항목은 SYSTEM OWNER가 넣습니다.</p>${N.map(x => `<div class="srow"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b><span>체크 목록 없음</span></div>
         <div class="sa"><span class="w"><span data-noi18n>${esc(whoLine(x.s.cleaned, { short: true }))}</span></span><button type="button" class="btn sm" data-reask="${esc(x.id)}">다시 청소</button><button type="button" class="btn sm main" data-svc="done" data-id="${esc(x.id)}">✔ 입실 가능</button></div></div>`).join("")}` : ""}
       ${L.length ? `<p class="sub hint">줄을 눌러 체크 목록을 보고 [✔ 인스펙 완료 · 입실 가능]을 누릅니다.</p>` : ""}
-      ${L.map(({ x, m }) => `<div class="srow"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b><span>${esc(H.sumTxt(m))}</span>${H.fast(m) ? `<span class="chip wait">너무 빠름</span>` : ""}</div>
+      ${L.map(({ x, m }) => `<div class="srow"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b><span>${esc(H.sumTxt(m))}</span>${H.fast(m) ? `<span class="chip wait">너무 빠름</span>` : ""}${H.allN(m) ? `<span class="chip">${H.allTxt(m)}</span>` : ""}</div>
         <div class="sa"><span class="w"><span data-noi18n>${esc(whoLine(m, { short: true }))}</span></span><button type="button" class="btn sm main" data-inspfin="${esc(x.id)}">체크 보기 · 인스펙 ▶</button></div></div>`).join("")}</section>`;
   }
   // [web] 2026-12-15 대표 결정 223 = 가: 퇴실 방 [인스펙 완료](키핑 부서장 · 하우스맨 · 책임자 · OWNER)를 누르면 [입실 가능]도 함께(누름 1번 줄임).
@@ -5154,7 +5164,7 @@
     const x = svcRows().find(y => y.id === id), m = x && OPS.HkInsp.waitFor(x.s || {}); if (!x || !m) { toast("인스펙 대기 방이 아닙니다(이미 끝났거나 다시 청소 중)", "hot"); render(); return; }
     st.inspFin = { id, date: st.rdate, busy: false };
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>인스펙 — 룸메이드 체크</h3><p class="fsttl"><b>${esc(rLabel(x.r))} · ${esc(st.rdate.slice(5).replace("-", "/"))}</b></p>
-      ${OPS.HkInsp.resultHtml(inspCfg(), m, false, nameOf(m.uid, m.by))}
+      ${OPS.HkInsp.resultHtml(inspCfg(), m, false, whoLine(m, { short: true }))}
       <p class="sub hint">방을 확인한 뒤 [${inspReadyLbl(id)}]를 누릅니다.${openFm(id).length ? " 끝나지 않은 시설 업무가 있어 입실 가능은 따로 확인합니다." : ""} [다시 청소]를 누르면 담당의 「내 방」에 다시 올라갑니다.</p>
       ${reWhyBox()}
       <div class="acts dacts"><button type="button" class="btn main" data-inspfinok="1">${inspReadyLbl(id)}</button><button type="button" class="btn" data-recl="${esc(id)}">다시 청소</button><button type="button" class="btn" data-rh="${esc(id)}" data-rha="1">객실 이력으로</button></div>`;
@@ -5185,7 +5195,7 @@
     const x = svcRows().find(y => y.id === F.id), m = x && OPS.HkInsp.waitFor(x.s || {}); if (!x || !m || F.date !== st.rdate) { toast("인스펙 대기 방이 아닙니다 — 창을 닫고 다시 열어 주세요", "hot"); return; }
     F.busy = true; if (el) el.disabled = true;
     try {
-      const i = { v: m.v, kind: m.kind, t0: m.t0, n: m.n, ok: m.ok, bad: m.bad };
+      const i = Object.assign({ v: m.v, kind: m.kind, t0: m.t0, n: m.n, ok: m.ok, bad: m.bad }, m.all ? { all: m.all } : {});
       const doc = await OPS.Svc.insp(st.rdate, F.id, st.svc[F.id] || null, actor(), i, "인스펙 완료(룸메이드 체크 확인)");
       st.svc[F.id] = Object.assign({ id: OPS.Svc.sid(st.rdate, F.id) }, doc); st.inspFin = null; $("dlg").close(); render();
     } catch (e) { F.busy = false; if (el) el.disabled = false; toast(e.message || String(e), "hot"); return; }
@@ -5200,7 +5210,7 @@
     L.sort((a, b) => (H.fast(b.i) - H.fast(a.i)) || (H.count(b.i).bad - H.count(a.i).bad) || (b.i.at - a.i.at));
     const parts = [["fm", "시설"], ["hk", "키핑"], ["lost", "분실물"], ["note", "글"]].filter(v => tot[v[0]]).map(v => `${v[1]} ${tot[v[0]]}`).join(" · ");
     const sum = L.length ? `끝 ${L.length}실 · ${tot.bad ? `문제 ${tot.bad}건(${parts})` : "문제 없음"}` : "아직 끝난 인스펙이 없습니다.";
-    const rows = open ? L.map(x => `<div class="srow"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b><span>${inspKindName(x.i.kind)}</span>${H.fast(x.i) ? `<span class="chip wait">너무 빠름</span>` : ""}</div>
+    const rows = open ? L.map(x => `<div class="srow"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b><span>${inspKindName(x.i.kind)}</span>${H.fast(x.i) ? `<span class="chip wait">너무 빠름</span>` : ""}${H.allN(x.i) ? `<span class="chip">${H.allTxt(x.i)}</span>` : ""}</div>
         <div class="sa"><span class="w">${esc(H.sumTxt(x.i))} · <span data-noi18n>${esc(whoLine(x.i, { short: true }))}</span>${inspSec(x.i) ? " · " + inspSec(x.i) : ""}</span><button type="button" class="btn sm" data-inspview="${esc(x.id)}|${esc(st.rdate)}">보기</button></div></div>`).join("") : "";
     let ovH = "";
     if (isT) {
@@ -5237,7 +5247,7 @@
     if (!r || !inspOn() || !inspBoss() || st.rdate !== today || !OPS.HkInsp.itemsFor(c, "only").length) return false;
     const dk = id + "~only", d = inspDraft(dk) || { v: c.v, t0: Date.now(), ans: {} };
     Object.keys(d.ans).forEach(k => { delete d.ans[k].busy; });
-    st.insp = { id, dk, date: today, title: rLabel(r), kind: "only", phase: "", v: c.v, t0: d.t0, ans: d.ans, open: "", fmOpen: 0, busy: false };
+    st.insp = { id, dk, date: today, title: rLabel(r), kind: "only", phase: "", v: c.v, t0: d.t0, ans: d.ans, fmOpen: 0, busy: false };
     st.openId = null; st.openRoomId = null; phClear("ip");
     inspDraw();
     if (!$("dlg").open) $("dlg").showModal();
@@ -5277,10 +5287,10 @@
     const cn = t.closest("[data-inspcancel]"); if (cn && st.inspV) { inspCancel(cn.dataset.inspcancel, cn); return; }
     if (st.insp && t.closest("#dlg")) {
       const an = t.closest("[data-inspa]"); if (an) { const [a, k] = an.dataset.inspa.split("."); inspAns(k, a); return; }
-      const z = t.closest("[data-inspz]"); if (z) { st.insp.open = z.dataset.inspz; inspDraw(); return; }
       const un = t.closest("[data-inspundo]"); if (un) { inspUndo(un.dataset.inspundo); return; }
       const rt = t.closest("[data-inspretry]"); if (rt) { inspFm(rt.dataset.inspretry); return; }
       const lo = t.closest("[data-insplost]"); if (lo) { inspLost(lo.dataset.insplost); return; }
+      if (t.closest("[data-inspall]")) { if (st.work) workEnd(true); else inspEnd(true); return; }   // 결정 577
       if (t.closest("[data-inspend]")) { inspEnd(); return; }
     }
     if (!t.closest("#inspCard") || !inspCan()) return;

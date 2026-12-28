@@ -180,9 +180,8 @@ table.ct .ctroom{font-family:var(--font-num);font-weight:600;letter-spacing:-.02
 .lnwarn{border:0;background:var(--warn-bg);box-shadow:inset 3px 0 0 var(--warn-line)}
 /* 인스펙(청소 기록 창): 구역 = 흰 카드 · 얇은 선, 열린 구역은 살짝 뜸 · [O] [X] = 고르면 채움 */
 .ipz{border-color:var(--hair);border-radius:14px;background:var(--card)}
-.ipz.open{border-color:var(--line);box-shadow:var(--shadow-1)}
-.ipzh{background:var(--card);font-weight:600}
-.ipz.open .ipzh{border-bottom:1px solid var(--hair)}
+.ipzh{background:var(--fill);font-weight:600}
+.ipall .ipallb{border-radius:14px}
 .ipr{border-top-color:var(--hair)}
 .ipr.ok{background:color-mix(in srgb,var(--ok-line) 8%,var(--card))}
 .ipr.bad{background:color-mix(in srgb,var(--hot-line) 8%,var(--card))}

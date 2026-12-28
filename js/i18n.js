@@ -232,6 +232,13 @@
     ["수건 · 린넨을 고르고 [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.", "Choose towels · linen and tap [✔ Done]. What you tapped stays even if you close this."],
     ["일 동안 인스펙 · 청소 기록이 없는 방입니다.", " days: no inspection or cleaning record."], ["일 안에 모든 방을 인스펙 · 청소했습니다.", " days: every room inspected or cleaned."],
     [" 청소가 없는 방은 [인스펙 ▶]으로 인스펙만 합니다. 손님이 있는 방(재실)은 재실 청소를 마치면 목록에서 빠집니다.", " Use [Inspect ▶] for rooms with no cleaning. Occupied rooms (stay-over) drop off the list once their stay-over cleaning is done."],
+    // 2026-12-28 결정 577: 항목을 모두 보이고 문제만 X → 목록 맨 아래 단추 1번
+    ["전체 이상 없음", "All good"], ["나머지 이상 없음", "Rest is good"], ["청소 계속", "keep cleaning"], ["룸메이드 체크 · ", "Attendant check · "], ["시설에 알리는 중입니다 — 잠시 뒤 다시 눌러 주세요", "Still telling maintenance — try again in a moment"],
+    ["청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 보며 문제만 X를 누르고, 목록 맨 아래 단추를 누르세요. 부서장 · 하우스맨이 확인합니다.", "Cleaning finished is saved. Now look at each ② Inspection item, tap X only for problems, then tap the button at the end of the list. The team lead or houseman checks."],
+    ["청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 보며 문제만 X를 누르고, 목록 맨 아래 단추를 누르세요. 시설 업무가 끝나면 부서장이 입실 가능", "Cleaning finished is saved. Now look at each ② Inspection item, tap X only for problems, then tap the button at the end of the list. The team lead releases the room after the repair"],
+    ["청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 보며 문제만 X를 누르고, 목록 맨 아래 단추를 누르세요.", "Cleaning finished is saved. Now look at each ② Inspection item, tap X only for problems, then tap the button at the end of the list."],
+    ["문제만 X를 누르세요. [✔ 청소 완료]를 누르면 이 목록 맨 아래에 [전체 이상 없음] 단추가 나옵니다.", "Tap X only for problems. After [✔ Done], an [All good] button appears at the end of this list."],
+    ["[✔ 청소 완료]를 누르면 이 목록 맨 아래에 [나머지 이상 없음] 단추가 나옵니다.", "After [✔ Done], a [Rest is good] button appears at the end of this list."], ["부서장 · 하우스맨이 확인합니다.", "The team lead or houseman checks."], ["시설 업무가 끝나면 부서장이 입실 가능", "The team lead releases the room after the repair"],
     // 청소 작업 화면(2026-12-12 — js/app.js workDraw): 청소 시작 → 인스펙 · 수건 · 청소 완료 한 화면
     ["① 인스펙 → ② 수건 · 린넨 → [청소 완료]. 창을 닫아도 누른 것은 남습니다.", "① Inspection → ② Towels · linen → [Done]. What you tapped stays even if you close this."], ["인스펙 항목이 아직 없습니다. 키핑 부서장이 「재고」 화면에서 넣으면 여기에 나옵니다.", "No inspection items yet. They appear here once the housekeeping lead adds them in Stock."], ["이 방은 린넨 기본 수량이 없어 기록하지 않습니다. 키핑 부서장이 「재고」 화면 린넨 기준표에서 넣습니다.", "No linen default for this room, so no count. The housekeeping lead adds it in the Stock linen table."],
     ["실제로 센 수를 누릅니다. 회색 \"기본\"은 참고입니다.", "Tap the number you counted. Grey \"default\" is for reference."], ["걷은 것(세탁으로 나감)", "Taken out (to laundry)"], ["넣은 것", "Put in"], ["걷은 수건 · 린넨 수를 모두 누르세요", "Tap all taken-out towel · linen numbers"], ["넣은 수를 모두 누르세요(같으면 [회수와 같음])", "Tap all put-in numbers (or [Same as taken out])"],
@@ -508,6 +515,12 @@
       if (v && HAS_KO.test(v)) { const t = tr(v); if (t !== v) el.setAttribute(a, t); }
     }
   }
+  // 결정 577 · 580 인스펙 한 번에 확인 · 필수 항목 — PRE 맨 앞(낱말보다 먼저). 다른 문구 묶음과 겹치지 않게 따로 둔다
+  PRE.unshift(
+    [/안 누른 항목 (\d+)개를 O로 저장합니다/, "Saves $1 unanswered as O"], [/한 번에 확인 (\d+)개/g, "$1 marked at once"], [/필수 (\d+)개를 먼저 골라 주세요/g, "Answer the $1 must-check item(s) first"], [/「필수」 (\d+)개는 직접 고르고, 나머지는 문제만 X를 누르세요\./, "Answer the $1 \"Must check\" item(s) yourself. For the rest, tap X only for problems."],
+    [/청소 끝을 저장했습니다\. 이제 ② 인스펙에서 「필수」 (\d+)개를 직접 고르고, 나머지는 문제만 X를 누른 뒤, 목록 맨 아래 단추를 누르세요\./, "Cleaning finished is saved. Now in ② Inspection answer the $1 \"Must check\" item(s) yourself, tap X only for problems in the rest, then tap the button at the end of the list."]   // 결정 577
+  );
+  Object.assign(EXACT, { "필수": "Must check" });
   let obs = null;
   function set(lang) {
     const en = lang === "en";

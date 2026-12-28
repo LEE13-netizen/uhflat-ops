@@ -444,6 +444,7 @@
   if (typeof MutationObserver !== "undefined") document.addEventListener("DOMContentLoaded", () => { const b = $("dlgBody"); if (b) new MutationObserver(dlgHome).observe(b, { childList: true }); });
   { const b = document.getElementById("dlgBody"); if (b && typeof MutationObserver !== "undefined") new MutationObserver(dlgHome).observe(b, { childList: true }); }
   document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target && e.target.matches && e.target.matches("div[data-home]")) { e.preventDefault(); homeGo(); } });   // 로고(글자 상자)도 키보드로
+  OPS.chatShow = () => { if ($("dlg") && $("dlg").open) $("dlg").close(); if (!fieldSimple() && ccMode() === "map") mem.set("ccmode", fpPhone() ? "chat" : "both"); };   // 채팅 알림을 눌렀을 때(web/chat.js): 창을 닫고, 「현황판 크게」면 채팅 칸이 보이게
   OPS.centerGo = () => { if (!TABS.some(t => t.id === "center" && tabOk(t)) || fieldSimple()) return false; st.tab = "center"; st.bf = ""; render(); toTop(); return true; };   // 업무 채팅 해석(web/chat-data.js): 두 동 같은 호수는 근무 동 → 소속 동 → 못 정하면 need bld
   // [web] 2026-12-04 ERR-028: 불출 · 분실물 · 업무 보내기의 동 기본값. 근무 건물이 고정된 직원 = 근무 동, 그 밖 = 지금 보고 있는 동(전체를 보는 중이면 빈칸).
   //       fixB: 한 동만 보는 직원의 근무 동(있으면 동 칸을 숨기고 그 동으로 고정)
@@ -5342,7 +5343,7 @@
     const lbl = x => (multiB() ? (x.building || "") + " " : "") + x.no;
       const dup = D.isOpen(d) && D.sameOpen ? D.sameOpen(st.delivAll, d) : [];   // 472: 같은 방에 먼저 온 열린 불출(겹친 물건)
       const stt = D.status(d), age = mins(d.at), slow = D.isOpen(d) && age >= 30;
-      return `<div class="srow ${D.isOpen(d) && hk && !d.go ? "pend" : ""}">
+      return `<div class="srow ${D.isOpen(d) && hk && !d.go ? "pend" : ""}" data-dv="${esc(d.id)}">
         <div class="sh"><b class="sn">${esc(lbl(d))}</b>${D.isOpen(d) ? carryChip(d.at) : ""}<span class="chip ${D_CLS[stt] || ""}">${esc(stt)}</span>${foDChip(d)}${d.urgent ? `<span class="chip warn">긴급</span>` : ""}${d.due ? `<span class="chip k">${esc(d.due)}까지</span>` : ""}<span>${esc(D.line(d))}</span></div>
         <div class="sx">${esc(D.methodName(d.method))}${d.guestIn ? " · 손님 객실 안" : ""}${hk ? ` <span class="w" style="display:inline">/ ${esc(D.line(d, true))} · ${esc(D.methodName(d.method, true))}${d.guestIn ? " · guest in room" : ""}</span>` : ""}</div>
         ${dup.length ? `<div class="sx warnt">같은 방 열린 불출 있음(${esc(dup.map(x => D.line(x)).join(" / "))})${hk ? ` <span class="w" style="display:inline">/ also open for this room: ${esc(dup.map(x => D.line(x, true)).join(" / "))}</span>` : ""}</div>` : ""}
@@ -5699,7 +5700,7 @@
         const r = readRoom("dq");
         const items = {}; D.ITEMS.forEach(i => { items[i.id] = ($("di-" + i.id) || {}).value; });
         const tasks = {}; D.TASKS.forEach(t => { tasks[t.id] = ($("dt-" + t.id) || {}).checked; });
-        const input = Object.assign(r, { items, tasks, other: $("dOther").value, method: $("dMethod").value, due: $("dDue").value, guestIn: $("dIn").checked, urgent: $("dUrg").checked });
+        const input = Object.assign(r, { items, tasks, other: $("dOther").value, method: $("dMethod").value, due: $("dDue").value, guestIn: $("dIn").checked, urgent: $("dUrg").checked, via: "form" });
         const dup = D.openFor(st.deliv, r.roomId);
         if (dup.length && st.dForce !== r.roomId) { st.dForce = r.roomId; throw new Error(`${r.no}호에 아직 안 끝난 요청이 있습니다: ${dup.map(d => D.line(d)).join(" / ")}. 추가 요청이면 한 번 더 눌러 주십시오.`); }
         await D.request(input, a);
@@ -11557,6 +11558,34 @@
     const x = headHtml(); if (t.dataset.h !== x) { t.innerHTML = x; t.dataset.h = x; }
     L.show(h); return true;
   }
+  // ---------- 2026-12-28 결정 572(DB 규칙 0112): 휴대폰 알림을 누르면 그 업무 창(?task=) · 불출 줄(?deliv=)로 ----------
+  //   잠금 · 자료 받는 중이면 풀릴 때까지 기다린다. 방금 생긴 일은 실시간이 조금 늦게 올 수 있어 8초까지 기다린 뒤에만 "찾지 못함"
+  let pushT = 0;
+  const pushDead = "이 알림의 일을 찾지 못했습니다. 지워졌거나 지난 일입니다.";
+  function pushGo(u) {
+    const q = new URLSearchParams(String(u || "")), k = q.get("task") ? "task" : q.get("deliv") ? "deliv" : "", id = k && q.get(k); if (!k || !/^[A-Za-z0-9_.-]{1,100}$/.test(id)) return false;
+    let n = 0; const t0 = Date.now(); clearInterval(pushT);
+    const step = () => {
+      if (Date.now() - t0 > 30 * 60000) { clearInterval(pushT); return; }   // 잠긴 채 오래 두었으면 그만둔다
+      if (st.locked || !st.daysGot || !st.tasksGot || !st.delivGot) return;
+      if (k === "task" ? st.tasks.some(t => t.id === id) : (st.delivAll || []).some(d => d.id === id)) { clearInterval(pushT); try { k === "task" ? pushTask(id) : pushDeliv(id); } catch (e) { flash(e.message || String(e)); } }
+      else if (++n > 26) { clearInterval(pushT); toast(pushDead); }
+    };
+    pushT = setInterval(step, 300); step(); return true;
+  }
+  const pushClear = () => { const d = $("dlg"); if (d && d.open) d.close(); if (document.body.classList.contains("drawer")) drawer(false); if (document.body.classList.contains("cc-full")) ccFullOff(); };
+  function pushTask(id) { pushClear(); st.backRoom = null; openTask(id); }
+  function pushDeliv(id) {
+    const d = st.delivAll.find(x => x.id === id), say = `${(multiB() ? (d.building || "") + " " : "") + d.no}호 불출 · ${OPS.Desk.line(d)} · ${OPS.Desk.status(d)}`;
+    if (fieldSimple()) { toast(say); return; }   // 룸메이드 · 시설 단순 화면에는 불출 목록이 없다
+    pushClear(); st.tab = "work"; st.bf = ""; st.fxList = false; st.filter = "open"; st.hf = "all"; if (multiB() && st.rb !== "all" && st.rb !== d.b) st.rb = "all"; st.laneAll = Object.assign({}, st.laneAll, { "l-new": true, "l-run": true, sent: true });
+    render();
+    const el = document.querySelector(`#view [data-dv="${id}"]`); if (!el) { d.roomId && boardM().rooms[d.roomId] ? openRoom(d.roomId) : toast(say); return; }   // 끝난 불출은 목록에 없음 → 그 방 창(불출 기록)
+    for (let p = el.closest("details"); p; p = p.parentElement && p.parentElement.closest("details")) p.open = true;
+    el.scrollIntoView({ block: "center" }); el.classList.add("findhit"); setTimeout(() => el.classList.remove("findhit"), 2200);
+  }
+  if ("serviceWorker" in navigator && navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.opsPush) pushGo(e.data.u); });   // 앱이 이미 열려 있을 때(sw.js)
+  { const q = new URLSearchParams(location.search); if (pushGo(location.search)) { q.delete("task"); q.delete("deliv"); try { history.replaceState(history.state, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); } catch (e) {} } }
   OPS.auditGo = () => { if (!audOk() || fieldSimple() || st.locked) return false; if ($("dlg") && $("dlg").open) $("dlg").close(); if (document.body.classList.contains("drawer")) drawer(false); st.tab = "audit"; st.bf = ""; render(); toTop(); return true; };
   OPS.auditReady = () => { if (st.audBack) { st.audBack = false; if (!navved) { st.tab = "audit"; chatWant = ""; } } render(); };   // 서버에 물어본 뒤 메뉴를 보인다 · 새로고침 전에 보던 화면이면 그 자리로
   OPS.auditMoved = () => histSync();
@@ -12640,7 +12669,7 @@
     Store.watch(COL.stayIndex, list => { st.stayIdx = list.find(x => x.id === "main") || null; if (st.openRoomId && $("dlg").open) openRoom(st.openRoomId, true); }, err);
     // [web] 불출 = 오늘 것 + 날짜가 지나도 안 끝난 것(어젯밤 요청이 자정에 사라지지 않게). 재고 = 오늘 문서. 분실물은 전체(건수가 적다)
     // "오늘"은 앱을 켠 시각에 고정하지 않는다: 1분마다 날짜를 보고 바뀌면 다시 거른다
-    Store.watch(COL.deliveries, list => { try { incomingDeliv(list); incomingEnd(list); } catch (e) {} st.delivAll = list; dayFilter(); avRefresh(); chatDocs(COL.deliveries, list); if (["work", "rooms", "board", "dash", "ctl"].includes(st.tab)) soon(); else delivLite(); }, err);
+    Store.watch(COL.deliveries, list => { try { incomingDeliv(list); incomingEnd(list); } catch (e) {} st.delivAll = list; st.delivGot = true; dayFilter(); avRefresh(); chatDocs(COL.deliveries, list); if (["work", "rooms", "board", "dash", "ctl"].includes(st.tab)) soon(); else delivLite(); }, err);
     Store.watch(COL.linenCfg, list => { st.lnCfg = (list || []).find(x => x.id === LN_DOC) || null; st.inspCfg = (list || []).find(x => x.id === "insp") || null; if (st.tab === "desk" || st.tab === "svc" || fieldSimple()) soon(); }, () => {});   // [web] 2026-12-07 린넨 기준표(없어도 화면은 그대로 — 자동 기록만 안 됨)
     Store.watch(COL.stock, list => { st.stockAll = list; dayFilter(); if (["desk", "svc", "work", "center"].includes(st.tab)) soon(); else avRefresh(); }, err);
     Store.watch(COL_HO, list => { st.handoffs = OPS.liveDocs(list); if (st.tab === "work" || st.tab === "shift") soon(); }, err);

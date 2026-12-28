@@ -176,7 +176,7 @@
     ["✓ 사진을 지웠습니다 · 기록에 남겼습니다", "✓ Photo deleted · recorded"], ["✓ 사진을 지웠습니다 · 기록은 다음 로그인 때 남깁니다", "✓ Photo deleted · the record will be saved at the next sign-in"],
     ["이미 사진이 있습니다", "A photo is already attached"], ["분실물을 등록했습니다 ·", "item registered ·"],
     ["사진을 붙였습니다", "photo attached"], ["사진은 올리지 못했습니다", "photo not uploaded"], ["✓ 사진을 올렸습니다", "✓ Photo uploaded"], ["사진을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요", "Photo not uploaded. Please try again shortly"],
-    ["사진 파일이 아닙니다", "Not a photo file"], ["사진을 읽지 못했습니다", "Could not read the photo"], ["사진이 너무 큽니다", "The photo is too large"], ["이 업무에는 이미 사진이 있습니다", "This task already has a photo"],
+    ["이 알림의 일을 찾지 못했습니다. 지워졌거나 지난 일입니다.", "Could not find this item. It may be deleted or already in the past."], ["사진 파일이 아닙니다", "Not a photo file"], ["사진을 읽지 못했습니다", "Could not read the photo"], ["사진이 너무 큽니다", "The photo is too large"], ["이 업무에는 이미 사진이 있습니다", "This task already has a photo"],
     ["사진을 불러오지 못했습니다(볼 수 없는 사진이거나 지워졌습니다)", "Could not load the photo (not viewable or deleted)"], ["사진이 없습니다", "No photo"],
     ["사진 지우기", "Delete photo"], ["📷 사진은 지워졌습니다", "📷 Photo deleted"], ["이 사진을 지울까요? 되돌릴 수 없습니다. 지운 것은 업무 이력에 남습니다.", "Delete this photo? This cannot be undone. The deletion is kept in the task history."],
     ["사진을 지우지 못했습니다", "Could not delete the photo"], ["✓ 사진을 지웠습니다 · 업무 이력에 남겼습니다", "✓ Photo deleted · recorded in the task history"], ["✓ 사진을 지웠습니다 · 이력은 다음 로그인 때 남깁니다", "✓ Photo deleted · the history line will be saved at the next sign-in"],

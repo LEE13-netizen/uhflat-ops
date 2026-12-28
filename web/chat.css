@@ -134,12 +134,13 @@ body.cc-on #view{grid-area:view;min-width:0}
 .chres.need{border-left-color:var(--warn-line,#B98536);color:var(--warn,#90672A)}
 .chmsg.me .bub .chres{color:inherit;opacity:.9}
 /* 글 끝 상태 한 낱말 · 사람이 할 일(질문 588): 알아들은 글은 글 + 낱말 하나, 자세히는 글을 누를 때만 */
-.chqr{display:flex;align-items:flex-end;gap:10px}
+.chqr{display:flex;align-items:flex-end;gap:10px}.chqr.b{align-items:center}
 .chqb{flex:1 1 auto;min-width:0}
 .chq{flex:none;max-width:60%;text-align:right;font-size:12.5px;font-weight:500;line-height:1.75;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chq b{font-weight:600;color:var(--muted)}
 .chq small{font-size:12px;color:var(--ink)}.chq small::after{content:" ·";color:var(--muted)}.chq small.w{color:var(--warn)}
 .chq.s-done b{color:var(--ok)}.chq.s-doing b{color:var(--warn)}.chq.s-fail b,.chq.s-cancel b{color:var(--hot)}
+.chqr>.btn{flex:none;align-self:center;min-height:36px}@media(max-width:600px){.chqr>.btn{min-height:44px}}
 .chask{margin-top:6px;display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:var(--warn)}
 .chaskr{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.chaskr>span b{color:var(--ink)}
 .chaskr .chbld,.chaskr .chneeda{display:contents}

@@ -480,7 +480,15 @@
   const noBldBtn = (m, i, no) => { const b = m.uid === me() && personal() && CD() && CD().otherBld ? CD().otherBld(m, i) : ""; return b ? ` <button type="button" class="btn sm" data-chbld="${m.id}${i == null ? "" : "|" + i}|${b}">${BN[b]} ${esc(no)}호로</button>` : ""; };   // 물려받은 · 잘못 쓴 동 → 사람이 1번 눌러야 다른 동에 기록
   const noBldTxt = (b, no) => `${BN[b] || ""}에 ${no}호가 없습니다 — 기록하지 않았습니다. 동이나 호수를 고쳐 다시 보내 주세요`;   // 재검수 D1: 다른 동 방으로 넘기지 않음
   const NOREC = " · 불출은 안 만들어짐(잘못 적었으면 고쳐서 다시 보내기)";
+  // 쓰는 동안 미리 보기(588 뒤 Ops 판단): 「확인 필요」이거나 글에 없는 것을 시스템이 정했을 때만. 글과 똑같이 읽었으면 아무것도 안 보임
   function prevLine(text) {
+    const h = prevFull(text); if (S.all || !/chpv/.test(h.replace(replyHead(), "")) || /class="chpv need"/.test(h)) return h;
+    const D = CD(), rq = replyParseFor(text), p = D.parse(text, { replyTo: rq ? rq.parse : null }) || {}, m = { id: 0, kind: "user", body: text, parse: p, ref_id: "0", at: new Date().toISOString() };
+    const say = p.sup || p.done || (p.kind === "stock" ? !p.ask && p.b && !OPS.ChatParse.textBld(text.toLowerCase(), "") : p.kind === "clean" ? p.pm || (!p.only && !p.from && !p.to) || addOf(m).length
+      : p.kind === "multi" ? addOf(m).length || p.list.some(q => q.kind === "deliv" && (q.nq || []).length) : addOf(m).length);
+    return !say ? replyHead() : p.kind === "deliv" && !p.done && (p.nq || []).length ? h.replace(/<\/span>$/, " · 안 쓴 수는 1로 봄</span>") : h;
+  }
+  function prevFull(text) {
     const D = CD(); const rp = replyHead(); if (!D || !text.trim()) return rp;
     const rq = replyParseFor(text), p = D.parse(text, { replyTo: rq ? rq.parse : null });
     if (p && p.kind === "chat" && p.sup) return rp + `<span class="chpv">→ ${esc(supTxt(p.sup))}</span>`;
@@ -880,6 +888,19 @@
     if (N && !(rows.length && !btnsOf(N))) { const has1 = rows.length === 1 && /<button/.test(rows[0]); if (rows.length && !has1 && !rows.some(x => /<button/.test(x))) rows.length = 0; if (has1) rows[0] = rows[0].replace(/<\/div>$/, btnsOf(N) + "</div>"); else put(N); }   // 같은 까닭이 두 줄이 되지 않게
     return rows;
   }
+  // 그 일을 실제로 끝낼 사람에게만 [완료]를 늘 보임(588 뒤 Ops 판단 — 근거 "뭐 따로 작업이 필요한것만 두고"): 열린 불출 = 그 동 키핑 부서장 · 책임자 · 하우스맨, 열린 시설 업무 = 시설 직원. 누를 수 있는 사람 · 저장은 그대로
+  function myJob(col, ref, rid) {
+    const a = A(); if (!personal() || a.owner || !canDone(col)) return false;
+    if (col === "tasks") { const t = OPS.taskDoc ? OPS.taskDoc(ref) : null; return a.dept === "FM" && (!t || t.toDept === "FM"); }
+    return col === "deliveries" && a.dept === "HK" && !!(a.head || a.lead || String(a.title || "").trim() === "하우스맨") && (!a.homeB || !rid || String(rid).split("-")[0] === a.homeB);
+  }
+  const doneBtn = v => `<button type="button" class="btn sm chdone" data-chdone="${v}">완료</button>`, isOpenR = r => !!r && !r.gone && (r.state === "open" || r.state === "doing");
+  function myDone(m) {   // { one: 글 끝 단추, rows: 여러 건이면 건마다 한 줄 }
+    const mp = multiOf(m);
+    if (mp) return { one: "", rows: mp.list.map((q, i) => { const r = S.ref.get(m.id + ":" + i); return isOpenR(r) && myJob(r.col, r.ref, q.rid) ? `<div class="chaskr"><span><b>${esc(q.room || "")}</b>${itemTxt(q) ? " " + esc(itemTxt(q)) : ""}</span>${doneBtn(m.id + "|" + i)}</div>` : ""; }).filter(Boolean) };
+    const r = m.ref_id && m.parse && KN[m.parse.kind] ? S.ref.get(m.id) : null;
+    return { one: isOpenR(r) && myJob(m.ref_col, m.ref_id, m.parse.rid) ? doneBtn(m.id) : "", rows: [] };
+  }
   const endWho = (col, ref) => {   // 자세히: 누가 언제 끝냈는지
     const d = col === "deliveries" && OPS.dlvDoc ? OPS.dlvDoc(ref) : col === "tasks" && OPS.taskDoc ? OPS.taskDoc(ref) : null; if (!d) return "";
     const x = col === "tasks" ? (d.doneAt ? { at: d.doneAt, by: d.doneBy || d.assignee || "" } : null) : d.cancel || d.fail || d.done || d.go; if (!x || !x.at) return "";
@@ -888,7 +909,8 @@
   function tailOf(m) {   // { st: 글 오른쪽 끝, low: 글 아래 }
     const R = resLine(m), N = needLine(m), det = S.all || S.sel === m.id || S.stkEdit === m.id, rows = askOf(m, R, N), st = !det && rows.some(x => /data-chcput=/.test(x)) ? null : stOf(m), wait = !st && rows.some(x => !x);
     const av = /class="avt w"/.test(R) ? "남은 수 없음" : "", add = st ? addOf(m) : [], w = st || (wait ? ["doing", "확인 필요"] : null);
-    return { st: w ? `<span class="chq s-${w[0]}">${add.map(x => `<small>${esc(x)}</small> `).join("")}${av ? `<small class="w">${av}</small> ` : ""}<b>${esc(w[1])}</b></span>` : "",
+    const dn = det ? { one: "", rows: [] } : myDone(m); rows.push(...dn.rows);
+    return { st: w ? `<span class="chq s-${w[0]}">${add.map(x => `<small>${esc(x)}</small> `).join("")}${av ? `<small class="w">${av}</small> ` : ""}<b>${esc(w[1])}</b></span>${dn.one}` : "",
       low: det ? R + (m.ref_id ? endWho(m.ref_col, m.ref_id) : "") + N : rows.join("") ? `<div class="chask">${rows.join("")}</div>` : "" };
   }
   // 이미 한 불출(결정 331 = 가): 글에 한 일을 쓴 말이 있으면(서버는 done 칸을 남기지 않음 → 이 기기에서 같은 규칙으로 다시 읽음)
@@ -1199,7 +1221,7 @@
     const jc = lab ? ` job k-${lab[0]}${j ? (j.late ? " s-late" : j.open ? " s-open" : j.done ? " s-done" : "") : ""}` : "";
     return `<div class="chmsg${mine ? " me" : ""}${sel ? " sel" : ""}${jc}" data-cid="${m.id}">
       ${whoHtml(m, mine ? "" : ment)}
-      <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0"><div class="chqr"><div class="chqb">${E ? bubEn(m, E) : bodyHtml(m)}</div>${q.st}</div>${photosHtml(m)}${tr && tr !== m.body ? (S.embed ? `<details class="chtr"${S.trOpen.has(m.id) ? " open" : ""}><summary data-chtr="${m.id}">번역 보기</summary><div>${esc(tr)}</div></details>` : `<div class="chtr">${esc(tr)}</div>`) : ""}${q.low}</div>
+      <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0"><div class="chqr${/chdone/.test(q.st) ? " b" : ""}"><div class="chqb">${E ? bubEn(m, E) : bodyHtml(m)}</div>${q.st}</div>${photosHtml(m)}${tr && tr !== m.body ? (S.embed ? `<details class="chtr"${S.trOpen.has(m.id) ? " open" : ""}><summary data-chtr="${m.id}">번역 보기</summary><div>${esc(tr)}</div></details>` : `<div class="chtr">${esc(tr)}</div>`) : ""}${q.low}</div>
       ${mine && S.phFail.has(m.id) ? `<span class="meta"><span class="err">사진 ${S.phFail.get(m.id).filter(Boolean).length}장을 올리지 못했습니다</span> <button type="button" class="btn sm" data-chphre="${m.id}">못 올린 사진 다시 올리기</button></span>` : ""}
       <span class="meta">${pinned ? `<span class="chpin" title="${esc((S.pins.get(m.id).by_name || "") + " 님이 고정")}">${NT() ? "공지" : "중요"}</span> ` : ntcOf(m.id) ? `<span class="chpin" title="공지로 올린 글">공지</span> ` : ""}${hm(m.at)}</span>
       ${sel && NT() && (canDel || canNtc() || (canPin() && S.pins.has(m.id))) ? `<div class="chact">${canPin() && !S.pinOff && S.pins.has(m.id) ? `<button type="button" class="btn sm" data-chpin="${m.id}|0">공지에서 내리기</button>` : canNtc() && !ntcOf(m.id) && m.kind === "user" ? `<button type="button" class="btn sm" data-chntc="${m.id}">공지로 올리기</button>` : ""}${canDel ? `<button type="button" class="btn sm" data-chdel="${m.id}">이 글 지우기</button>` : ""}</div>`

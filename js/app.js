@@ -9155,7 +9155,7 @@
     const fresh = now.filter(t => !was.has(t.id) && t.fromDept === st.role && t.toDept !== st.role && !bNeedPick() && (!bScoped() || inBT(t, scopeB())));
     if (!fresh.length) return;
     const t = fresh[0];
-    toast(`${OPS.deptName(t.toDept)} 완료 보고: ${t.room ? t.room + " " : ""}${t.title} → [완료 확인]을 눌러 주세요${fresh.length > 1 ? ` (외 ${fresh.length - 1}건)` : ""}`, "hot"); buzz();
+    toast(`${OPS.deptName(t.toDept)} 완료 보고: ${t.room && !String(t.title).includes(t.room) ? t.room + " " : ""}${t.title} → [완료 확인]을 눌러 주세요${fresh.length > 1 ? ` (외 ${fresh.length - 1}건)` : ""}`, "hot"); buzz();
   }
   // [web] 2026-12-09 새 분실물(대표 지시 "분실물 등록도 룸메이드가 바로바로 넘길 수 있게"): 다른 부서가 등록한 분실물이 오면 프론트에 알림 · 소리 · 진동.
   //   맨 위 「새 분실물」 줄은 프론트가 [받았음]을 누를 때까지 남는다(처음 불러온 것은 소리 없이 줄만)

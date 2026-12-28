@@ -1,0 +1,1 @@
+curl -s -o /dev/null 127.0.0.1:8772/local.html || { cd /tmp/claude-0/s/845683449104/scratchpad/w/site8 && setsid nohup python3 -m http.server 8772 --bind 127.0.0.1 >/dev/null 2>&1 </dev/null & sleep 1; }

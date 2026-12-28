@@ -11,7 +11,7 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
 const DIR = path.join(__dirname, '../../docs/사용가이드/책자');
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const t = s => esc(s).replace(/\[([^\]]+)\]/g, (_, x) => x.length < 26 ? `<b style="white-space:nowrap">${x}</b>` : `<b>${x}</b>`);
-const css = `@page{size:A4;margin:0}*{box-sizing:border-box}html{-webkit-print-color-adjust:exact}body{margin:0;font-family:Inter,"Noto Sans KR",sans-serif;color:#161616;font-size:12.5pt;line-height:1.45;word-break:keep-all}
+const css = `@page{size:A4;margin:0}*{box-sizing:border-box}html{-webkit-print-color-adjust:exact}body{margin:0;font-family:Inter,"Noto Sans KR",sans-serif;color:#161616;font-size:12.5pt;line-height:1.45;word-break:keep-all;font-feature-settings:"halt"}
 .pg{width:210mm;height:297mm;padding:15mm 16mm 14mm;position:relative;overflow:hidden;break-after:page}.pg:last-child{break-after:auto}
 img{display:block;border:.4pt solid #CFCFCC;border-radius:2mm}b{font-weight:700}
 h1{font-size:40pt;line-height:1;letter-spacing:-.035em;margin:0}.sub{font-size:13pt;color:#555;margin:2.5mm 0 4mm}

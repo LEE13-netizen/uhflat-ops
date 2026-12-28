@@ -16,7 +16,7 @@ async function gate(b, { vib = 'rec', must = false, login = 403 } = {}) {
     else Object.defineProperty(navigator, 'vibrate', { configurable: true, value: function (x) { window.__vib.push(x); if (v === 'throw') throw new Error('blocked'); return true; } });
   }, vib);
   const errs = [];
-  await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: stub(must) }));
+  await ctx.route('**/web/vendor/supabase-js-*', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: stub(must) }));
   await ctx.route('**/auth/v1/health', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await ctx.route('**/functions/v1/login', r => r.fulfill(login === 200 ? { status: 200, contentType: 'application/json', body: JSON.stringify({ access_token: 'a', refresh_token: 'r' }) } : { status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'PIN이 맞지 않습니다' }) }));

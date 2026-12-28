@@ -1,6 +1,7 @@
 /* [web] 2026-12-09 인스펙(룸메이드 청소 인스펙션) — 설계: docs/객실점검-인스펙션-설계메모.md
    근거(CLAUDE.md 2026-12-09): 136 = 나(매 청소 전 항목을 하나씩) · 137 = 나(정기 점검 없음) · 140 = 가(화면만 먼저, DB 변경 없음)
      · 141 = 가(재실 때 못 보는 항목 = 기준표 「퇴실만」) · 142 = 가(인스펙 안 된 방 7일) · 145 = 가(이름 「인스펙」 — 143을 바꿈) · 144(문제 취소 시간 제한 없음)
+   2026-12-28 대표 결정 577(136을 이만큼 바꿈): 항목은 모두 펼쳐 보이고 문제만 X → 목록 맨 아래 [전체 이상 없음] / [나머지 이상 없음] 1번이 안 누른 항목을 O로 채워 저장. 처음부터 O로 채워 두지 않는다
    이 파일 = 새 기능만(app.js 안쪽 값은 인자로 받는다). DOM · 저장을 만지지 않는 계산 + 그리기(HTML 글자)뿐이다.
    저장 자리(모두 이미 있는 모음 — 0039 감사 기록 등록됨)
      · 항목 기준표 = linenCfg 모음의 문서 "insp"(저장 = OWNER + 키핑 부서장, 서버 규칙 0031이 모음 전체를 막는다)
@@ -142,6 +143,8 @@
     const n = items.filter(x => A[x.id] && A[x.id].a).length, next = zs.find(z => z.n < z.total);
     return { n, total: items.length, left: items.length - n, done: items.length > 0 && n === items.length, zones: zs, next: next ? next.id : "" };
   }
+  // 결정 577: 안 누른 항목만 O로 채운 사본. X · 사람이 누른 O는 그대로. 받은 답(ans)은 건드리지 않는다 — 저장이 안 되면 안 누른 항목은 빈칸으로 남아야 한다. q = 한 번에 채운 표시
+  function fill(items, ans) { const A = Object.assign({}, ans || {}); items.forEach(x => { if (!A[x.id] || !A[x.id].a) A[x.id] = { a: "ok", q: 1 }; }); return A; }
   // 도장에 남길 값. 다 누르지 않았으면 null. 항목은 id로만(글은 기준표에)
   function build(cfg, kind, items, ans, t0) {
     const A = ans || {};
@@ -157,7 +160,8 @@
       if (a.x && a.x.at) b.x = { at: +a.x.at, uid: String(a.x.uid || ""), by: str(a.x.by, 40) };
       bad.push(b);
     });
-    return { v: cfg.v, kind, t0: +t0 > 0 ? +t0 : 0, n: items.length, ok, bad };
+    const all = items.filter(x => A[x.id].a === "ok" && A[x.id].q).length;   // 결정 577: 한 번에 O로 채운 개수(0이면 칸을 만들지 않는다)
+    return Object.assign({ v: cfg.v, kind, t0: +t0 > 0 ? +t0 : 0, n: items.length, ok, bad }, all ? { all } : {});
   }
   // 도장 읽기(모르는 모양이면 null)
   function ofStamp(s) {
@@ -179,7 +183,9 @@
   // 걸린 시간(ms). 시작 시각을 모르면 null
   const took = i => (i && i.t0 > 0 && i.at > i.t0 ? i.at - i.t0 : null);
   // 너무 빠른 인스펙(막지 않고 부서장에게 보이기만 한다)
-  const fast = i => { const t = took(i); return t != null && i.n >= FAST_MIN && t / i.n < FAST_MS; };
+  //   한 번에 채운 기록(all)은 여기서 보지 않는다 — 「한 번에 확인 n개」 표시가 대신한다(결정 577)
+  const allN = i => Math.max(0, parseInt(i && i.all, 10) || 0);
+  const fast = i => { const t = took(i); return !allN(i) && t != null && i.n >= FAST_MIN && t / i.n < FAST_MS; };
   // 문제 하나 취소(144 — 시간 제한 없음). 지우지 않고 취소 표시를 붙인 새 insp를 돌려준다. 없거나 이미 취소면 null
   function cancelBad(i, itemId, who) {
     if (!i || !Array.isArray(i.bad)) return null;
@@ -219,12 +225,20 @@
     const note = bad.filter(x => x.to === "note" && !str(A[x.id].note, NOTE_MAX)).length; if (note) return "특이 사항 글을 적어 주세요";
     return "";
   }
-  // 인스펙 창. D = { title(방 이름), kind, phase("pre" = 청소 시작 때 묻는 것만), ans, open(펼친 구역), fmOpen(끝나지 않은 시설 업무 수), busy }
+  // 저장을 막는 문제 항목(시설에 못 알림 · 분실물 등록 전 · 글 없음) 가운데 첫 번째 — 그 줄로 데려갈 때 쓴다
+  const needRow = (items, ans) => items.find(x => { const a = (ans || {})[x.id]; return a && a.a === "bad" && !a.ref && x.to !== "hk" && !(x.to === "note" && str(a.note, NOTE_MAX)); }) || null;
+  // 결정 577: 목록 맨 아래 단추. 안 누른 항목이 있을 때만(다 눌렀으면 예전 끝 단추). to = 누르면 어디까지 되는지
+  function allBtn(items, P, A, to, busy) {
+    if (!P.left) return "";
+    const some = items.some(x => A[x.id] && A[x.id].a === "bad");
+    return `<div class="ipall"><button type="button" class="btn main ipallb" data-inspall="1"${busy ? " disabled" : ""}>${busy ? "저장 중…" : some ? "나머지 이상 없음" : "전체 이상 없음"}</button><p class="sub hint"><span>안 누른 항목 ${P.left}개를 O로 저장합니다</span> → <span>${esc(to)}</span></p></div>`;
+  }
+  // 인스펙 창. D = { title(방 이름), kind, phase("pre" = 청소 시작 때 묻는 것만), ans, allTo(목록 아래 단추를 누르면 되는 곳 — 작업 화면에서만, ""이면 단추 없음), fmOpen(끝나지 않은 시설 업무 수), busy }
+  //   결정 577: 구역은 접지 않고 모두 펼친다(이름은 머리글) — 항목을 지나야 맨 아래 단추가 나온다
   //   en = 영어 화면이면 항목의 영어 글(있을 때만)
   // embed = 청소 작업 화면 안(2026-12-12): 제목 · 닫기 · 맨 아래 단추 없이 구역 칸만(끝내기는 작업 화면의 [청소 완료] 하나)
   function dlg(cfg, D, en, embed) {
     const pre = D.phase === "pre", items = itemsFor(cfg, D.kind, pre ? "pre" : undefined), A = D.ans || {}, P = progress(cfg, items, A);
-    const openZ = D.open && P.zones.some(z => z.id === D.open) ? D.open : P.next || (P.zones[0] || {}).id || "";
     const row = x => {
       const a = A[x.id] || {}, L = btnTxt(x), t = en && x.en ? x.en : x.t;
       let tail = "";
@@ -242,18 +256,20 @@
       return `<div class="ipr${a.a ? " " + a.a : ""}" data-iprow="${esc(x.id)}"><div class="ipx"><span class="ipq" data-noi18n>${esc(t)}</span>${x.sub ? `<small data-noi18n>${esc(x.sub)}</small>` : ""}</div>
         <div class="ipb"><button type="button" class="ipo" data-inspa="ok.${esc(x.id)}" aria-pressed="${a.a === "ok"}"${lock ? " disabled" : ""}>${L[0]}</button><button type="button" class="ipxb" data-inspa="bad.${esc(x.id)}" aria-pressed="${a.a === "bad"}"${a.busy ? " disabled" : ""}>${L[1]}</button></div>${tail ? `<div class="ipl">${tail}</div>` : ""}</div>`;
     };
-    const zones = P.zones.map(z => { const L = items.filter(x => x.z === z.id), fin = z.n === z.total, op = z.id === openZ;
-      return `<section class="ipz${fin ? " fin" : ""}${op ? " open" : ""}"><button type="button" class="ipzh" data-inspz="${esc(z.id)}" aria-expanded="${op}"><b data-noi18n>${esc(z.name)}</b><span data-noi18n>${fin ? "✔ " : ""}${z.n}/${z.total}</span></button>${op ? `<div class="ipzb">${L.map(row).join("")}${fin && P.next ? `<button type="button" class="btn sm ipnx" data-inspz="${esc(P.next)}">다음 구역 ▶</button>` : ""}</div>` : ""}</section>`; }).join("");
+    const zones = P.zones.map(z => { const L = items.filter(x => x.z === z.id), fin = z.n === z.total;
+      return `<section class="ipz${fin ? " fin" : ""}"><h5 class="ipzh"><b data-noi18n>${esc(z.name)}</b><span data-noi18n>${fin ? "✔ " : ""}${z.n}/${z.total}</span></h5><div class="ipzb">${L.map(row).join("")}</div></section>`; }).join("");
     const why = blockWhy(cfg, items, A), whyZ = !P.done && P.zones.find(v => v.n < v.total);
     const end = pre ? "확인 · 청소 계속" : D.kind === "only" ? "✔ 인스펙 끝" : D.kind === "stay" ? "✔ 청소 완료" : D.fmOpen ? "✔ 인스펙 끝" : "✔ 입실 가능";
     const note = pre ? "" : D.kind === "out" && D.fmOpen ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 인스펙만 저장됩니다. 입실 가능은 부서장이 확인합니다.</p>` : "";
-    if (embed) return `${cfg.guide ? `<p class="sub" data-noi18n>${esc(cfg.guide)}</p>` : ""}<div class="ipzs">${zones}</div>`;
+    if (embed) return `${cfg.guide ? `<p class="sub" data-noi18n>${esc(cfg.guide)}</p>` : ""}<div class="ipzs">${zones}</div>${D.allTo ? allBtn(items, P, A, D.allTo, D.busy) : ""}`;
+    const allB = allBtn(items, P, A, pre ? "청소 계속" : end.replace("✔ ", ""), D.busy);
     return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>${pre ? "청소 시작 전 확인" : "인스펙"} <span class="ipc" data-noi18n>${P.n} / ${P.total}</span></h3>
       <p class="fsttl"><b data-noi18n>${esc(D.title)}</b></p>${cfg.guide && !pre ? `<p class="sub" data-noi18n>${esc(cfg.guide)}</p>` : ""}
       <div class="ipzs">${zones}</div>${note}
-      <div class="acts dacts"><button type="button" class="btn main ipend" data-inspend="1"${why || D.busy ? " disabled" : ""}>${D.busy ? "저장 중…" : end}</button></div>
+      ${allB || `<div class="acts dacts"><button type="button" class="btn main ipend" data-inspend="1"${why || D.busy ? " disabled" : ""}>${D.busy ? "저장 중…" : end}</button></div>`}
       <p class="sub hint ipwhy" role="status">${why ? esc(why) + (whyZ ? ` — <span data-noi18n>${esc(whyZ.name)}</span>` : "") : pre ? "나머지 항목은 청소를 마친 뒤 [인스펙 ▶]에서 확인합니다." : "모두 확인했습니다."}</p>`;
   }
+  const allTxt = i => (allN(i) ? `한 번에 확인 ${allN(i)}개` : "");   // 부서장에게 보이는 표시(결정 577)
   // 줄에 붙이는 진행 글("인스펙 12/33 · 이어 하기") — 누른 답이 있을 때만
   function rowTxt(cfg, kind, ans) { const items = itemsFor(cfg, kind), P = progress(cfg, items, ans); return P.n ? `인스펙 ${P.n}/${P.total} · 이어 하기` : ""; }
   // 점검 결과 보기(객실 기록 줄 [보기]): 문제 항목 글 + 가는 곳 + 취소 표시. canUndo = 문제 취소를 누를 수 있는 사람(144: 본인 · 키핑 부서장 · OWNER)
@@ -263,7 +279,7 @@
       return `<li class="${b.x ? "ipcan" : ""}"><b>${esc(TO_NAME[b.to] || "")}</b> <span data-noi18n>${esc(x ? x.t : "(지운 항목)")}</span>${b.note ? ` — <span data-noi18n>${esc(b.note)}</span>` : ""}${b.x ? ` <span class="w" style="display:inline">취소 · <span data-noi18n>${esc(b.x.by || "")}</span></span>` : canUndo && b.to !== "lost" ? ` <button type="button" class="lnk" data-inspcancel="${esc(b.i)}">문제 취소</button>` : ""}</li>`; }).join("");
     // 2026-12-12 ②(c): 이상 없음(✓) 항목도 하나씩 — 접어 둠(문제 항목이 먼저 보이게)
     const okL = (i.ok || []).map(id => T.get(id)).filter(Boolean), okH = okL.length ? `<details class="ipok"><summary>✓ 이상 없음 <span data-noi18n>${okL.length}</span>개 보기</summary><ul>${okL.map(x => `<li>✓ <span data-noi18n>${esc(x.t)}</span></li>`).join("")}</ul></details>` : "";
-    return `<p class="sub"><span data-noi18n>${esc(who || "")}</span> · 항목 <span data-noi18n>${i.n}</span>개 · ${esc(sumTxt(i))}${t != null ? ` · ${t < 9e4 ? `<span data-noi18n>${Math.max(1, Math.round(t / 1000))}</span>초` : `<span data-noi18n>${Math.round(t / 6e4)}</span>분`}` : ""}${fast(i) ? ` · <span class="warnt">너무 빠른 인스펙</span>` : ""}</p>${rows ? `<ol class="iprs">${rows}</ol>` : ""}${okH}`;
+    return `<p class="sub"><span data-noi18n>${esc(who || "")}</span> · 항목 <span data-noi18n>${i.n}</span>개 · ${esc(sumTxt(i))}${t != null ? ` · ${t < 9e4 ? `<span data-noi18n>${Math.max(1, Math.round(t / 1000))}</span>초` : `<span data-noi18n>${Math.round(t / 6e4)}</span>분`}` : ""}${fast(i) ? ` · <span class="warnt">너무 빠른 인스펙</span>` : ""}${allN(i) ? ` · <b class="ipalln">${allTxt(i)}</b>` : ""}</p>${rows ? `<ol class="iprs">${rows}</ol>` : ""}${okH}`;
   }
 
   // ---------- 기준표 카드(재고 화면 — 린넨 기준표 아래) ----------
@@ -291,7 +307,7 @@
         <td><label class="ipck"><input type="checkbox" data-inspf="off.${esc(x.id)}"${x.off ? " checked" : ""}> 안 씀</label></td></tr>`; }).join("");
     const table = c.items.length ? `<div class="lntw"><table class="lnt ipt"><thead><tr><th scope="col">항목 · 여기부터 구역</th><th scope="col">문제일 때 가는 곳</th><th scope="col">언제</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
     return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>
-      <p class="sub hint">룸메이드가 청소를 마칠 때 이 항목을 하나씩 O · X로 확인합니다. X를 누른 시설 항목은 바로 시설 업무가 됩니다. 고치는 사람: SYSTEM OWNER</p>
+      <p class="sub hint">룸메이드가 청소를 마칠 때 이 항목을 보고 문제만 X로 고릅니다. X를 누른 시설 항목은 바로 시설 업무가 됩니다. 고치는 사람: SYSTEM OWNER</p>
       ${state}${dirty ? `<p class="lnwarn" role="status">검토 전 — [항목 저장]을 눌러야 적용됩니다.${ck.ok ? "" : " " + esc(ck.why) + "."}</p>` : ""}
       ${table}
       <label class="f"><span>체크리스트 붙여 넣기(한 줄 = 한 항목)</span><textarea id="inspPaste" rows="3" autocomplete="off" placeholder="엑셀의 점검 내역 칸을 복사해 붙여 넣습니다"></textarea></label>
@@ -323,5 +339,5 @@
 
   OPS.HkInsp = { DOC, DAYS, TO, TO_NAME, WHEN, WHEN_NAME, CATS, ZONES, KINDS, MAX_ITEMS, NOTE_MAX,
     norm, check, ready, guess, parsePaste, addItems, zoneFrom, itemsFor, progress, build, ofStamp, count, sumTxt, took, fast, cancelBad, overdue, daysBack, esc,
-    doneFor, ofMaid, waitFor, btnTxt, blockWhy, dlg, rowTxt, resultHtml, cfgCard, setField, forSave };
+    fill, needRow, allN, allTxt, doneFor, ofMaid, waitFor, btnTxt, blockWhy, dlg, rowTxt, resultHtml, cfgCard, setField, forSave };
 })(typeof window !== "undefined" ? window : globalThis);

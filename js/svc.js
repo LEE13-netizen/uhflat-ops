@@ -287,7 +287,8 @@
       return o;
     });
     if (!ok.length && !bad.length) return null;
-    return { v: Math.max(0, parseInt(i.v, 10) || 0), kind: i.kind, t0: +i.t0 > 0 ? +i.t0 : 0, n: ok.length + bad.length, ok, bad };
+    const all = Math.min(ok.length, Math.max(0, parseInt(i.all, 10) || 0));   // 2026-12-28 결정 577: [전체 · 나머지 이상 없음]으로 한 번에 O로 채운 개수(선택 칸 — 없으면 하나씩 누른 기록)
+    return Object.assign({ v: Math.max(0, parseInt(i.v, 10) || 0), kind: i.kind, t0: +i.t0 > 0 ? +i.t0 : 0, n: ok.length + bad.length, ok, bad }, all ? { all } : {});
   };
   const inspSnap = (o, actor) => { const i = inspClean(o && o.insp); return i ? { insp: by(actor, i) } : {}; };
   const inspLog = o => { const i = inspClean(o && o.insp); if (!i) return ""; const n = i.bad.filter(b => !b.x).length; return " · 인스펙" + (n ? `(문제 ${n}건)` : ""); };

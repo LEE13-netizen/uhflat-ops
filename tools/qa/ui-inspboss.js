@@ -96,8 +96,8 @@ const allOk = async page => { for (let g = 0; g < 12; g++) { const b = page.loca
 
   // ④ 청소 없이 인스펙만
   await page.locator(`#dlg [data-insponly="${X1}"]`).click(); await page.waitForTimeout(350);
-  let dl = await page.evaluate(() => { const d = document.getElementById('dlg'), e = d.querySelector('.ipend'); return { h: (d.querySelector('h3') || {}).textContent.replace(/\s+/g, ' ').trim(), cnt: (d.querySelector('.ipc') || {}).textContent.trim(), end: e ? e.textContent.trim() : '', dis: e ? e.disabled : null, ttl: (d.querySelector('.fsttl') || {}).textContent || '' }; });
-  rec('④-1 [인스펙 ▶] = 인스펙 창(5항목 — 퇴실만 항목 포함) · 끝 단추 [✔ 인스펙 끝] · 처음엔 꺼짐', /인스펙/.test(dl.h) && /0 \/ 5/.test(dl.cnt) && dl.end === '✔ 인스펙 끝' && dl.dis === true && dl.ttl.includes(no(X1)), JSON.stringify(dl));
+  let dl = await page.evaluate(() => { const d = document.getElementById('dlg'), e = d.querySelector('.ipend, .ipallb'); return { h: (d.querySelector('h3') || {}).textContent.replace(/\s+/g, ' ').trim(), cnt: (d.querySelector('.ipc') || {}).textContent.trim(), end: e ? e.textContent.trim() : '', dis: e ? e.disabled : null, ttl: (d.querySelector('.fsttl') || {}).textContent || '' }; });
+  rec('④-1 [인스펙 ▶] = 인스펙 창(5항목 — 퇴실만 항목 포함) · 처음엔 [전체 이상 없음](결정 577), 다 누르면 [✔ 인스펙 끝]', /인스펙/.test(dl.h) && /0 \/ 5/.test(dl.cnt) && dl.end === '전체 이상 없음' && dl.dis === false && dl.ttl.includes(no(X1)), JSON.stringify(dl));
   await allOk(page);
   await tap(page, '#dlg [data-inspend]'); await page.waitForTimeout(500);
   let doc = await svcDoc(page, X1), tt = await toastT(page);

@@ -230,6 +230,12 @@
     ["수건 · 린넨을 고르고 [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.", "Choose towels · linen and tap [✔ Done]. What you tapped stays even if you close this."],
     ["일 동안 인스펙 · 청소 기록이 없는 방입니다.", " days: no inspection or cleaning record."], ["일 안에 모든 방을 인스펙 · 청소했습니다.", " days: every room inspected or cleaned."],
     [" 청소가 없는 방은 [인스펙 ▶]으로 인스펙만 합니다. 손님이 있는 방(재실)은 재실 청소를 마치면 목록에서 빠집니다.", " Use [Inspect ▶] for rooms with no cleaning. Occupied rooms (stay-over) drop off the list once their stay-over cleaning is done."],
+    // 2026-12-28 결정 577: 항목을 모두 보이고 문제만 X → 목록 맨 아래 단추 1번
+    ["전체 이상 없음", "All good"], ["나머지 이상 없음", "Rest is good"], ["청소 계속", "keep cleaning"], ["룸메이드 체크 · ", "Attendant check · "], ["시설에 알리는 중입니다 — 잠시 뒤 다시 눌러 주세요", "Still telling maintenance — try again in a moment"],
+    ["청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 보며 문제만 X를 누르고, 목록 맨 아래 단추를 누르세요. 부서장 · 하우스맨이 확인합니다.", "Cleaning finished is saved. Now look at each ② Inspection item, tap X only for problems, then tap the button at the end of the list. The team lead or houseman checks."],
+    ["청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 보며 문제만 X를 누르고, 목록 맨 아래 단추를 누르세요. 시설 업무가 끝나면 부서장이 입실 가능", "Cleaning finished is saved. Now look at each ② Inspection item, tap X only for problems, then tap the button at the end of the list. The team lead releases the room after the repair"],
+    ["청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 보며 문제만 X를 누르고, 목록 맨 아래 단추를 누르세요.", "Cleaning finished is saved. Now look at each ② Inspection item, tap X only for problems, then tap the button at the end of the list."],
+    ["문제만 X를 누르세요. [✔ 청소 완료]를 누르면 이 목록 맨 아래에 [전체 이상 없음] 단추가 나옵니다.", "Tap X only for problems. After [✔ Done], an [All good] button appears at the end of this list."],
     // 청소 작업 화면(2026-12-12 — js/app.js workDraw): 청소 시작 → 인스펙 · 수건 · 청소 완료 한 화면
     ["① 인스펙 → ② 수건 · 린넨 → [청소 완료]. 창을 닫아도 누른 것은 남습니다.", "① Inspection → ② Towels · linen → [Done]. What you tapped stays even if you close this."], ["인스펙 항목이 아직 없습니다. 키핑 부서장이 「재고」 화면에서 넣으면 여기에 나옵니다.", "No inspection items yet. They appear here once the housekeeping lead adds them in Stock."], ["이 방은 린넨 기본 수량이 없어 기록하지 않습니다. 키핑 부서장이 「재고」 화면 린넨 기준표에서 넣습니다.", "No linen default for this room, so no count. The housekeeping lead adds it in the Stock linen table."],
     ["실제로 센 수를 누릅니다. 회색 \"기본\"은 참고입니다.", "Tap the number you counted. Grey \"default\" is for reference."], ["걷은 것(세탁으로 나감)", "Taken out (to laundry)"], ["넣은 것", "Put in"], ["걷은 수건 · 린넨 수를 모두 누르세요", "Tap all taken-out towel · linen numbers"], ["넣은 수를 모두 누르세요(같으면 [회수와 같음])", "Tap all put-in numbers (or [Same as taken out])"],
@@ -372,6 +378,7 @@
   ];
   // 낱말보다 먼저 통째로 바꾸는 꼴(숫자 · 이름이 끼어 사전 한 줄로 못 적는 것). 2026-12-28: 짧은 낱말이 먼저 바뀌어 "Main 근무" · "Check-out 뒤 +2"처럼 섞이던 원인을 여기서 막는다
   const PRE = [
+    [/안 누른 항목 (\d+)개를 O로 저장합니다/, "Saves $1 unanswered as O"], [/한 번에 확인 (\d+)개/g, "$1 marked at once"],   // 결정 577
     [/지금 (\d+)개뿐입니다\./, "only $1 now."], [/ (\d+)개를 보내면 오늘(?=\s*$)/, ": after sending $1, left today"], [/^(\s*)(\d+)개(?=\s*$)/, "$1$2"], [/^ 남습니다\.$/, "."], [/퇴실 뒤 (\d+)개가 돌아올 예정입니다\./, "$1 should come back after check-out."], [/ 외 (\d+)곳/, " + $1 more"], [/^외 (\d+)$/, "+ $1 more"], [/\((\d+)개 넘음\)/, "($1 over)"], [/· 안 적음 (\d+)품목/, "· $1 items not entered"], [/(폐기|오염|분실|타지점 불출) (\d+)장/g, (m, k, n) => ({ 폐기: "Discarded", 오염: "Soiled", 분실: "Lost", "타지점 불출": "Sent out" })[k] + " " + n],
     [/^(\s*)예정 · /, "$1Expected · "], [/^(\s*)오늘 입실 (\d+)실 중 (\d+)실 준비 완료/, "$1$3 of $2 arrivals ready"], [/^(\s*)흐린 칸 = 「(.+)」[이가] 아닌 방 · /, "$1Gray boxes = other than 「$2」 · "], [/(\d+)분째/g, "$1 min"], [/(본관·신관|신관·본관) 전체/, "both buildings"],
     [/(\d)동 남음/, "$1 bldg left"], [/\((\d)동\)/, "($1 bldg)"], [/^(\s*)시설 · 이슈(?=\s*$)/, "$1Engineering · Issues"], [/· P2 주의 (\d+) · P3 일반 (\d+)/, "· P2 caution $1 · P3 normal $2"], [/· 접수(?=\s*$)/, "· received"],

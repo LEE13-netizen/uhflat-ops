@@ -34,7 +34,8 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
   window.__guardRole = '';
 }, [D, steps]);
 // 인스펙 창 읽기
-const dlgOf = page => page.evaluate(() => { const d = document.getElementById('dlg'), b = d.querySelector('.ipend, .wkend');
+const dlgOf = page => page.evaluate(() => { const d = document.getElementById('dlg'), b = d.querySelector('.ipend, .wkend, .ipallb');   // 2026-12-28 결정 577: 안 누른 항목이 있으면 끝 단추 대신 목록 맨 아래 [전체 · 나머지 이상 없음]
+ 
   return { open: d.open, h: (d.querySelector('h3') || {}).textContent || '', cnt: (d.querySelector('.wksec.wkin h4 .ipc') || d.querySelector('.ipc') || {}).textContent || '', end: b ? b.textContent.trim() : '', dis: b ? b.disabled : null, why: (d.querySelector('.ipwhy, .wkwhy') || {}).textContent || '',
     zones: [...d.querySelectorAll('.ipz')].map(z => ({ name: z.querySelector('.ipzh b').textContent, n: z.querySelector('.ipzh span').textContent.trim(), open: z.classList.contains('open') })),
     rows: [...d.querySelectorAll('.ipr')].map(r => ({ id: r.dataset.iprow, t: r.querySelector('.ipq').textContent, btn: [...r.querySelectorAll('.ipb button')].map(x => x.textContent.trim()).join('/'), st: r.classList.contains('ok') ? 'ok' : r.classList.contains('bad') ? 'bad' : '', tail: ((r.querySelector('.ipl') || {}).textContent || '').replace(/\s+/g, ' ').trim() })) }; });
@@ -140,7 +141,7 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   // 인스펙 동작은 퇴실 방 O4의 「청소 기록」 창(청소 단계 — 답을 미리 눌러 둘 수 있음)
   await tap(P, `[data-fsrow="${O4}"] .fsgo`); await P.waitForTimeout(600);
   g = await dlgOf(P);
-  const hts = await P.evaluate(() => [...document.querySelectorAll('#dlg .ipb button, #dlg .ipzh, #dlg .wkend')].map(x => Math.round(x.getBoundingClientRect().height)));
+  const hts = await P.evaluate(() => [...document.querySelectorAll('#dlg .ipb button, #dlg .wkend')].map(x => Math.round(x.getBoundingClientRect().height)));
   rec('④-4 휴대폰: 단추 높이 44px 이상 · 가로 넘침 없음', g.open && Math.min(...hts) >= 44 && !(await P.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `가장 낮은 단추 ${Math.min(...hts)}px`);
   const openZ = t => P.evaluate(sel => { if (document.querySelector(sel)) return; const z = [...document.querySelectorAll('#dlg .ipzh')].find(h => h.getAttribute('aria-expanded') !== 'true'); if (z) z.click(); }, A('ok', t));
   await openZ('가짜 현관 신발장 확인'); await P.waitForTimeout(200);
@@ -199,7 +200,7 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   await tap(P, `[data-work="${O1}"]`); await P.waitForTimeout(300);
   await tap(P, '[data-workend]'); await P.waitForTimeout(900);
   d0 = await svcDoc(P, O1); g = await dlgOf(P);
-  rec('⑤-6 [✔ 청소 완료] → 청소 끝만 저장(인스펙 · 입실 가능 없음) · 같은 창이 인스펙 단계로 "1 / 6" · [✔ 체크 끝 · 인스펙 대기] 꺼짐(결정 217)', d0 && d0.cleaned && !d0.done && !d0.insp && g.open && T(g.cnt) === '1 / 6' && /체크 끝 · 인스펙 대기/.test(g.end) && g.dis === true, `${T(g.cnt)} · ${g.end}`);
+  rec('⑤-6 [✔ 청소 완료] → 청소 끝만 저장(인스펙 · 입실 가능 없음) · 같은 창이 인스펙 단계로 "1 / 6" · 문제 1개라 [나머지 이상 없음](결정 577)', d0 && d0.cleaned && !d0.done && !d0.insp && g.open && T(g.cnt) === '1 / 6' && g.end === '나머지 이상 없음' && g.dis === false, `${T(g.cnt)} · ${g.end}`);
   for (const t of ['가짜 현관 신발장 확인', '가짜 전등 켜짐', '가짜 수건 채움', '가짜 침대 밑 확인']) { await P.evaluate(sel => { if (!document.querySelector(sel)) { const z = [...document.querySelectorAll('#dlg .ipzh')].find(h => h.getAttribute('aria-expanded') !== 'true' && !/✔/.test(h.textContent)); if (z) z.click(); } }, A('ok', t)); await P.waitForTimeout(200); await tap(P, A('ok', t)); }
   await P.evaluate(sel => { if (!document.querySelector(sel)) { const z = [...document.querySelectorAll('#dlg .ipzh')].find(h => !/✔/.test(h.textContent)); if (z) z.click(); } }, A('bad', '가짜 기타 특이 사항')); await P.waitForTimeout(200);
   await tap(P, A('bad', '가짜 기타 특이 사항'));
@@ -318,7 +319,7 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   rec('⑧-A3 부서장이 나에게 배정 → 내 목록에 들어오고 [인스펙 ▶]이 나옴', dO && dO.asg && dO.asg.to === 'u-c' && ro && ro.insp === 1 && !ro.acts.includes('takeover'), ro ? `asg=${dO && dO.asg && dO.asg.to} · 인스펙 단추 ${ro.insp} · ${ro.acts}` : '줄 없음');
   await tap(ow.page, `[data-fsrow="${O3}"] [data-insp], [data-fsrow="${O3}"] [data-work]`); await ow.page.waitForTimeout(500);
   const opO = await dlgOf(ow.page).catch(() => ({ open: false }));
-  rec('⑧-A4 내 방이 된 뒤 [인스펙 ▶] → 청소 기록 창의 인스펙 단계가 열림', opO.open && /청소 기록|인스펙/.test(opO.h) && /인스펙 (완료|대기)/.test(opO.end) && opO.rows.length > 0, `${opO.h} · 항목 ${opO.rows ? opO.rows.length : 0}`);
+  rec('⑧-A4 내 방이 된 뒤 [인스펙 ▶] → 청소 기록 창의 인스펙 단계가 열림', opO.open && /청소 기록|인스펙/.test(opO.h) && /인스펙 (완료|대기)|이상 없음/.test(opO.end) && opO.rows.length > 0, `${opO.h} · 항목 ${opO.rows ? opO.rows.length : 0}`);
   await closeDlg(ow.page);
   const violO = await ow.page.evaluate(() => (window.__guardViol || []).length);
   rec('⑧-A5 남의 방 시험 중 서버 규칙 흉내가 거절한 것 0건 · 화면 오류 없음', violO === 0 && errs(ow.log).length === 0, `거절 ${violO}건 · 오류 ${errs(ow.log).slice(0, 2).join(' / ') || '0건'}`);

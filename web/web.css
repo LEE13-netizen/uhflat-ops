@@ -2151,8 +2151,7 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .ipc{margin-left:6px;font-size:15px;font-weight:700;color:var(--muted)}
 .ipzs{display:flex;flex-direction:column;gap:6px;margin:8px 0 12px}
 .ipz{border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.ipz.open{border-color:var(--ink)}
-.ipzh{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 12px;border:0;background:var(--soft);color:var(--ink);font:inherit;font-size:16px;cursor:pointer;text-align:left}
+.ipzh{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:36px;margin:0;padding:0 12px;background:var(--soft);color:var(--ink);font:inherit;font-size:15px}
 .ipz.fin .ipzh{color:var(--muted)}
 .ipz.fin .ipzh span{color:var(--ok);font-weight:700}
 .ipzb{display:flex;flex-direction:column}
@@ -2184,7 +2183,7 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .lostbar .lbr>span{flex:1;min-width:180px;overflow-wrap:anywhere}
 .srow .lpl{margin-top:6px}
 .srow .lpl select{min-height:40px;max-width:100%}
-.ipnx{align-self:flex-end;min-height:44px;margin:8px 10px}
+.ipall{margin:14px 0 4px}.ipall .ipallb{width:100%;min-height:56px;font-size:18px}.ipall .sub{margin:6px 0 0;text-align:center}   /* 2026-12-28 결정 577: 목록 맨 아래 [전체 · 나머지 이상 없음] */
 .ipwhy{min-height:1.4em}
 .fsip .lnl{font-weight:700}
 .iprs{margin:6px 0 10px;padding-left:20px;font-size:15px;line-height:1.6}

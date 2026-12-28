@@ -1,4 +1,4 @@
--- 0112 다른 부서에 맡긴 일의 휴대폰 알림 — 대표 결정 572 = 가(2026-12-28, 원문 "권장안으로"): 시험 DB 진행 · PR 합치기 승인, 운영 적용은 합친 뒤 백업하고 적용 직전 대표에게 알림
+-- 0113 다른 부서에 맡긴 일의 휴대폰 알림 — 대표 결정 572 = 가(2026-12-28, 원문 "권장안으로"): 시험 DB 진행 · PR 합치기 승인, 운영 적용은 합친 뒤 백업하고 적용 직전 대표에게 알림
 -- 새 함수 3개 + ops_docs 트리거 2개만. 표 · 권한 · 기존 함수 · 서버 함수 push-send · 알림 키는 그대로. 보내는 길은 채팅 푸시와 같음(0075 chat_out_put → push-send)
 --   ① 맡김: 업무(tasks) · 불출(deliveries)이 다른 부서로 새로 생김 → 받는 부서의 근무 중 개인 계정(동이 정해진 일은 그 동 · 동이 빈 근무자). 아무도 없으면 그 부서 부서장(동 맞게)
 --      불출은 근무 중인 하우스맨 · 키핑 부서장 · 책임자에게 먼저, 그런 사람이 없으면 근무 중 키핑 전원(채팅 불출 0084는 늘 전원 — 이번에 고치지 않음)
@@ -9,7 +9,8 @@
 --   울리지 않는 것: 누른 사람 · 비활성 · 공용 PIN 계정 · 되돌리기(audit_undo) · 로그인 없는 저장(서버) · 만든 지 30분 넘은 기록 · 같은 일 10분 안 두 번째
 --   한꺼번에 많이 저장하면(같은 사람 → 같은 곳, 2분 안) 3건까지 따로, 그다음은 "여러 건" 1번만. 긴급은 10건까지 따로
 --   알림에서 무엇이 틀려도 업무 저장은 된다(오류를 삼킴)
--- 되돌리기: supabase/rollback/0112_task_push.down.sql. 시험: tools/qa/sql/0112-task-push-local-test.sql. 여러 번 돌려도 같음
+-- 되돌리기: supabase/rollback/0113_task_push.down.sql. 시험: tools/qa/sql/0113-task-push-local-test.sql. 여러 번 돌려도 같음
+-- 번호: 0112로 만들었다가 0113으로 바꿈(2026-12-28). 시험 DB에는 0112_task_push · 0112_task_push_v2 이름으로 적용됨(함수 내용은 경고 글의 번호만 다름)
 
 create or replace function private.task_push_place(d jsonb)
 returns text language sql immutable set search_path = '' as $f$
@@ -80,7 +81,7 @@ begin
     w || ' · ' || nm || private.task_push_place(d), '맡긴 일의 답이 왔습니다. 눌러서 확인하세요', urg, 'end|' || me || '|' || coalesce(asker::text, fd || '|' || b));
   return null;
 exception when others then
-  raise warning '0112 알림을 만들지 못함(저장은 됨): %', sqlstate;
+  raise warning '0113 알림을 만들지 못함(저장은 됨): %', sqlstate;
   return null;
 end $f$;
 revoke execute on function private.task_push() from public, anon, authenticated, service_role;

@@ -1,4 +1,4 @@
--- 0112 맡긴 일 휴대폰 알림(대표 결정 572 = 가) — 로컬: bash tools/qa/sql/0112-task-push-local.sh. 시험 DB에서도 그대로 돌릴 수 있다. 운영 DB에서는 돌리지 않는다.
+-- 0113 맡긴 일 휴대폰 알림(대표 결정 572 = 가) — 로컬: bash tools/qa/sql/0113-task-push-local.sh. 시험 DB에서도 그대로 돌릴 수 있다. 운영 DB에서는 돌리지 않는다.
 -- 가짜 계정(t112.*) · 가짜 객실. 보낼 줄(private.chat_out)까지만 본다. 끝에서 일부러 오류를 내어 모두 되돌리므로 알림도 나가지 않는다.
 create or replace function pg_temp.who(u uuid, meta jsonb default null) returns void language plpgsql as $w$
 begin

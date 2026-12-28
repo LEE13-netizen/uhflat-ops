@@ -1,4 +1,4 @@
-// 휴대폰 알림을 누르면 그 일이 열림(대표 결정 572, DB 규칙 0112): ?task= 업무 창 · ?deliv= 불출 줄 · 앱이 이미 열려 있을 때(서비스 워커가 보내는 opsPush) · 채팅 글
+// 휴대폰 알림을 누르면 그 일이 열림(대표 결정 572, DB 규칙 0113): ?task= 업무 창 · ?deliv= 불출 줄 · 앱이 이미 열려 있을 때(서비스 워커가 보내는 opsPush) · 채팅 글
 //   불출 폼만 via "form"을 적음(채팅에서 생긴 불출은 적지 않음 — 두 번 울리지 않게). 가짜 서버는 ui-doneflow와 같은 것. 실제 휴대폰 알림은 여기서 확인하지 못함
 const { client, tab, shut, deliv, task, doc, wait, rec, R, FO, HK, FM, db, chat, chromium } = require('./ui-doneflow.js');
 const tap = (p, u) => p.evaluate(u => { navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { opsPush: 1, l: 0, u } })); }, u);

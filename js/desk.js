@@ -92,7 +92,7 @@
       items, tasks, other, method: METHODS.some(m => m.id === input.method) ? input.method : "hang",
       guestIn: !!input.guestIn, urgent: !!input.urgent, due,
       at: Date.now(), by: actor.name || "", uid: actor.uid || "", role: actor.role,
-      ...(input.via === "form" ? { via: "form" } : {})   // 2026-12-28 결정 572(DB 규칙 0112): 「다른 부서에 맡기기」로 올린 것 → 서버가 키핑 휴대폰에 알림. 채팅에서 생긴 불출은 적지 않는다(채팅 알림이 따로 울림)
+      ...(input.via === "form" ? { via: "form" } : {})   // 2026-12-28 결정 572(DB 규칙 0113): 「다른 부서에 맡기기」로 올린 것 → 서버가 키핑 휴대폰에 알림. 채팅에서 생긴 불출은 적지 않는다(채팅 알림이 따로 울림)
     };
     const id = await S().add(C().deliveries, doc);
     return Object.assign({ id }, doc);

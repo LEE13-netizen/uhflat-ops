@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 0112 로컬 시험. 로컬 PostgreSQL에 pg_cron · pg_net 자리만 만드는 가짜 확장을 넣어 0045 · 0100 등이 끝까지 올라가게 한 뒤 시험 SQL을 돌린다(시험 · 운영 DB 연결 없음)
+# 0113 로컬 시험. 로컬 PostgreSQL에 pg_cron · pg_net 자리만 만드는 가짜 확장을 넣어 0045 · 0100 등이 끝까지 올라가게 한 뒤 시험 SQL을 돌린다(시험 · 운영 DB 연결 없음)
 set -eu; cd "$(dirname "$0")/../../.."
 E=$(ls -d /usr/share/postgresql/*/extension | tail -1)
 printf "default_version = '1.0'\nrelocatable = false\nschema = pg_catalog\n" > "$E/pg_cron.control"
@@ -10,4 +10,4 @@ create function cron.unschedule(a text) returns boolean language sql as $$ delet
 create function cron.unschedule(a bigint) returns boolean language sql as $$ delete from cron.job where jobid = a; select true $$;
 SQL
 printf "default_version = '1.0'\nrelocatable = true\n" > "$E/pg_net.control"; echo "select 1;" > "$E/pg_net--1.0.sql"
-bash tools/qa/sql/local-pg.sh tools/qa/sql/0112-task-push-local-test.sql 2>&1 | grep -v -i "wal_level"
+bash tools/qa/sql/local-pg.sh tools/qa/sql/0113-task-push-local-test.sql 2>&1 | grep -v -i "wal_level"

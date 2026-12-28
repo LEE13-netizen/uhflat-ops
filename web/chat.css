@@ -49,6 +49,9 @@
 .chmsg .meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .chmsg .meta .err{color:var(--hot);font-weight:600}
 .chroom{font-weight:700}
+/* 영어 화면(576): 영어가 위, 한국어 원문은 아래 작게 */
+.chko{margin-top:3px;font-size:12.5px;font-weight:400;line-height:1.45;color:var(--muted)}
+.chtrs{margin-top:2px;font-size:12px;font-weight:400;color:var(--muted)}
 .chtr{margin-top:6px;padding-top:6px;border-top:1px solid var(--hair);font-size:13px;opacity:.85}
 .chact{display:flex;gap:6px;flex-wrap:wrap}
 .chin{display:flex;gap:6px;align-items:flex-end;padding:8px 10px 4px;background:var(--head-glass);border-top:1px solid var(--hair);position:relative}

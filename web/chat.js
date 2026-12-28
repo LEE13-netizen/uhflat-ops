@@ -411,9 +411,12 @@
 
   // ---- 그리기 --------------------------------------------------------------
   const nearEnd = () => { const f = $("chatFeed"); return !f || f.scrollHeight - f.scrollTop - f.clientHeight < 80; };
-  function bodyHtml(m) {
+  // 영어 화면(대표 지시 576): 옮긴 글이 있으면 그것, 없으면 "" — 한국어 화면 · web/chat-en.js가 없으면 늘 ""
+  const EN = () => { const E = OPS.ChatEn; return E && E.on() ? E : null; };
+  const enOf = m => { const E = EN(); return E ? E.of(m) : ""; };
+  function bodyHtml(m, en) {
     // 호수 칩: 서버가 객실 목록으로 확인한 호수만 굵게(글 자체는 그대로)
-    let h = esc(m.body);
+    let h = esc(en || m.body);
     (m.rooms || []).forEach(r => { const no = String(r).split("-").slice(1).join("-"); if (no) h = h.replace(new RegExp("(^|[^0-9])(" + no.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(?![0-9])", "g"), '$1<b class="chroom">$2</b>'); });
     return h.replace(/\n/g, "<br>");
   }
@@ -594,7 +597,7 @@
         return `<li>${esc("→ " + cleanTxt(q))}${c ? ` · <b>${c.mine ? (c.done ? "✓ 청소 끝" : "✓ 청소표에 넣음") + esc(savedTxt(c.reply)) : c.other ? "청소표에서 다른 값으로 바뀜" : "아직 청소표에 없음"}</b>` : ""}</li>`;
       }
       if (!KN[q.kind] && !q.need) return `<li>${head.replace("확인 ·", "대화 ·")} · 기록 없이 둠</li>`;
-      { const lt = !KN[q.kind] && CD() && CD().leftTxt ? CD().leftTxt(m, i) : ""; if (lt) return `<li class="need">${i + 1}. ${esc(roomTxt(q) || q.room || "")} · <b>이 부분은 기록 안 됨: ${esc(lt)}</b>${cxlBtn(m, i) || mine || isHead() ? cxlBtn(m, i) || leftBtns(m, i, q.rid) : " — 글 쓴 사람이 고르면 기록합니다"}</li>`; }
+      { const lt = !KN[q.kind] && CD() && CD().leftTxt ? CD().leftTxt(m, i) : ""; if (lt) return `<li class="need">${i + 1}. ${esc(roomTxt(q) || q.room || "")} · <b>이 부분은 기록 안 됨: <span data-noi18n data-orig>${esc(lt)}</span></b>${cxlBtn(m, i) || mine || isHead() ? cxlBtn(m, i) || leftBtns(m, i, q.rid) : " — 글 쓴 사람이 고르면 기록합니다"}</li>`; }
       if (!KN[q.kind]) return `<li class="need">${head} · ${esc(NEED[q.need] || "무슨 일인지 못 알아봄 — 확인 필요")}</li>`;
       if (q.need) { const w = qtyWarn(q, m.body, i), ask = w && qtyAsk(m, q, i); if (ask) return `<li class="need">${head} · ${ask}</li>`; return `<li class="need">${head}${!w && itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${esc(w ? w + norec(q) : q.need === "check" ? "기록 안 만듦 — 이 건만 따로 적어 다시 보내 주세요" : NEED[q.need] || "확인 필요")}</li>`; }
       const r = S.ref.get(m.id + ":" + i);
@@ -876,7 +879,7 @@
     if (!personal() || m.ref_id || m.deleted_at || m.kind !== "user" || multiOf(m)) return "";
     { const nb = m.parse_src !== "edit" && CD() && CD().noBld ? CD().noBld(m, null) : ""; if (nb) { const g = CD().parse(m.body, { at: m.at }) || {}; return `<div class="chneed"><span>${g.urgent ? "긴급 · " : ""}확인 필요 · ${esc(noBldTxt(nb, g.room))}</span>${noBldBtn(m, null, g.room)}</div>`; } }
     // 규칙이 못 알아본 글(재검수): AI 답을 기다리지 않고 바로 보임 — AI가 읽으면 결과 줄로 바뀌고, AI가 멈춰도 사라지지 않음
-    { const lt = m.parse_src !== "edit" && !(Date.now() - Date.parse(m.at) > 12 * 3600e3) && CD() && CD().leftTxt ? CD().leftTxt(m, null) : ""; if (lt) { const g = CD().parse(m.body, { at: m.at }) || {}; return `<div class="chneed"><span>확인 필요 · 이 부분은 기록 안 됨: ${esc(lt)}</span>${cxlBtn(m, null) || m.uid === me() || isHead() ? cxlBtn(m, null) || leftBtns(m, null, (m.parse && m.parse.rid) || g.rid || ((m.rooms || []).length === 1 ? m.rooms[0] : "")) : ""}</div>`; } }
+    { const lt = m.parse_src !== "edit" && !(Date.now() - Date.parse(m.at) > 12 * 3600e3) && CD() && CD().leftTxt ? CD().leftTxt(m, null) : ""; if (lt) { const g = CD().parse(m.body, { at: m.at }) || {}; return `<div class="chneed"><span>확인 필요 · 이 부분은 기록 안 됨: <span data-noi18n data-orig>${esc(lt)}</span></span>${cxlBtn(m, null) || m.uid === me() || isHead() ? cxlBtn(m, null) || leftBtns(m, null, (m.parse && m.parse.rid) || g.rid || ((m.rooms || []).length === 1 ? m.rooms[0] : "")) : ""}</div>`; } }
     // AI 답이 3분 넘게 없는 글(호수 있음): AI가 멈춰도 사라지지 않게 — AI가 "모르겠음"이라 한 글과 같은 단추
     const age = Date.now() - Date.parse(m.at), slow = !m.parse && !m.parse_src && (m.rooms || []).length && String(m.body || "").trim() && age > 3 * 60e3 && age < 12 * 3600e3 && !(CD() && CD().doneSay && CD().doneSay(m.body));
     const n = S.need.get(m.id) || (slow ? { id: m.id, why: "slow" } : null); if (!n) return "";   // 여러 건 글은 결과 줄에서 건마다
@@ -971,14 +974,14 @@
   function pinLabel(m) {
     const p = m.parse, k = p && KN[p.kind];
     if (k && p.rid) return k + " " + roomTxt(p).trim() + (itemTxt(p) ? " · " + itemTxt(p) : "");
-    return String(m.body || "").replace(/\s+/g, " ").trim();
+    return String(enOf(m) || m.body || "").replace(/\s+/g, " ").trim();
   }
   // 띠(app.js)가 읽는 모양: [{id, label, b, at(ms), by, title}] — 끝난 것 · 내린 것 · 지운 글은 뺌
   function pinList() {
     const out = [];
     S.pins.forEach((p, id) => {
       const m = pinMsgOf(id); if (!m || pinEnded(m)) return;
-      out.push({ id, label: pinLabel(m).slice(0, 24), b: m.bld === "main" || m.bld === "annex" ? m.bld : "", at: new Date(p.at).getTime() || 0, by: p.by_name || "", title: String(m.body || "").slice(0, 120) });
+      out.push({ id, label: pinLabel(m).slice(0, 24), b: m.bld === "main" || m.bld === "annex" ? m.bld : "", at: new Date(p.at).getTime() || 0, by: p.by_name || "", title: String(enOf(m) || m.body || "").slice(0, 120) });
     });
     return out.sort((a, b) => b.at - a.at);
   }
@@ -1086,19 +1089,25 @@
     const c = cleanOf(m); if (c && c.room) return c.room;
     return (m.parse && m.parse.room) || "";
   }
+  const autoTxt = b => { const E = EN(), a = E && E.auto(b); return a ? esc(a.h) + `<span data-orig>${esc(a.r)}</span>` : esc(b); };   // 자동 글: 머리말만 영어, 이름 · 제목은 그대로
+  // 영어 화면의 글 칸: 영어가 위(큰 글씨), 한국어 원문은 아래 작게. 아직 옮긴 것이 없으면 원문 + 작은 상태 한 줄
+  function bubEn(m, E) {
+    const en = E.of(m), nt = en ? "" : E.note(m);
+    return en ? `<div class="chen">${bodyHtml(m, en)}</div><div class="chko" lang="ko" data-orig>${esc(m.body).replace(/\n/g, "<br>")}</div>` : `<div${/[가-힣]/.test(m.body || "") ? ' lang="ko"' : ""} data-orig>${bodyHtml(m)}</div>${nt ? `<div class="chtrs">${nt}</div>` : ""}`;
+  }
   function msgHtml(m) {
     const mine = m.uid && m.uid === me();
-    if (m.kind === "auto") return `<div class="chsys" data-cid="${m.id}"><span class="t">${hm(m.at)}</span>${labHtml(m)}<span data-noi18n>${esc(m.body)}</span></div>`;
+    if (m.kind === "auto") return `<div class="chsys" data-cid="${m.id}"><span class="t">${hm(m.at)}</span>${labHtml(m)}<span data-noi18n>${autoTxt(m.body)}</span></div>`;
     if (m.deleted_at) return `<div class="chmsg${mine ? " me" : ""} del" data-cid="${m.id}"><span class="who" data-noi18n>${esc(m.name || "")}</span><div class="bub">지운 글</div><span class="meta">${hm(m.at)}</span></div>`;
     const canDel = personal() && (canDelAny() || (mine && m.kind === "user" && Date.now() - new Date(m.at).getTime() < DEL_MS));
-    const tr = m.tr && (document.documentElement.lang === "en" ? m.tr.en : m.tr.ko);
+    const E = EN(), tr = !E && m.tr && (document.documentElement.lang === "en" ? m.tr.en : m.tr.ko);
     const sel = S.sel === m.id, pinned = S.pins.has(m.id) && !pinEnded(m);
     const ment = (m.mention_uids || []).includes(me()) ? ' <span class="chat-me">나를 부름</span>' : "";
     const lab = S.embed && labOf(m), j = lab && jobOf(m), rm = lab && roomOf(m);   // 커맨드 센터: 업무 글 = 카드(종류 색 띠 · 호수 크게 · 상태 테두리)
     const jc = lab ? ` job k-${lab[0]}${j ? (j.late ? " s-late" : j.open ? " s-open" : j.done ? " s-done" : "") : ""}` : "";
     return `<div class="chmsg${mine ? " me" : ""}${sel ? " sel" : ""}${jc}" data-cid="${m.id}">
       ${labHtml(m)}${rm ? `<b class="chrm" data-noi18n>${esc(rm)}</b>` : ""}${whoHtml(m, mine ? "" : ment)}
-      <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${bodyHtml(m)}${photosHtml(m)}${tr && tr !== m.body ? (S.embed ? `<details class="chtr"${S.trOpen.has(m.id) ? " open" : ""}><summary data-chtr="${m.id}">번역 보기</summary><div>${esc(tr)}</div></details>` : `<div class="chtr">${esc(tr)}</div>`) : ""}${resLine(m)}${needLine(m)}</div>
+      <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${E ? bubEn(m, E) : bodyHtml(m)}${photosHtml(m)}${tr && tr !== m.body ? (S.embed ? `<details class="chtr"${S.trOpen.has(m.id) ? " open" : ""}><summary data-chtr="${m.id}">번역 보기</summary><div>${esc(tr)}</div></details>` : `<div class="chtr">${esc(tr)}</div>`) : ""}${resLine(m)}${needLine(m)}</div>
       ${mine && S.phFail.has(m.id) ? `<span class="meta"><span class="err">사진 ${S.phFail.get(m.id).filter(Boolean).length}장을 올리지 못했습니다</span> <button type="button" class="btn sm" data-chphre="${m.id}">못 올린 사진 다시 올리기</button></span>` : ""}
       <span class="meta">${pinned ? `<span class="chpin" title="${esc((S.pins.get(m.id).by_name || "") + " 님이 고정")}">${NT() ? "공지" : "중요"}</span> ` : ntcOf(m.id) ? `<span class="chpin" title="공지로 올린 글">공지</span> ` : ""}${hm(m.at)}</span>
       ${sel && NT() && (canDel || canNtc() || (canPin() && S.pins.has(m.id))) ? `<div class="chact">${canPin() && !S.pinOff && S.pins.has(m.id) ? `<button type="button" class="btn sm" data-chpin="${m.id}|0">공지에서 내리기</button>` : canNtc() && !ntcOf(m.id) && m.kind === "user" ? `<button type="button" class="btn sm" data-chntc="${m.id}">공지로 올리기</button>` : ""}${canDel ? `<button type="button" class="btn sm" data-chdel="${m.id}">이 글 지우기</button>` : ""}</div>`
@@ -1110,7 +1119,7 @@
     const st = p.err ? `<span class="err">아직 안 보내짐 · ${esc(p.err)}</span> <button type="button" class="btn sm" data-chre="${esc(p.k)}">다시 보내기</button>`
       : `<span class="wait">아직 안 보내짐 · ${p.back ? "다시 보내는 중…" : "보내는 중…"}</span>`;
     const phn = p.ph && !(p.att && p.att.length) ? `<span class="wait"> · 사진 ${p.ph}장은 다시 골라야 합니다</span>` : "";
-    return `<div class="chmsg me pend${p.err ? " fail" : ""}" data-pk="${esc(p.k)}"><span class="meta">${st}${phn}</span><div class="bub" data-noi18n>${esc(p.body).replace(/\n/g, "<br>")}${p.att && p.att.length ? `<div class="chphs${p.att.length > 1 ? " grid" : ""}">${p.att.slice(0, p.att.length > PH_FOLD ? PH_FOLD - 1 : PH_FOLD).map((a, i) => `<span class="chph"><img src="${esc(a.url)}" alt="보내는 사진 ${i + 1}"></span>`).join("")}${p.att.length > PH_FOLD ? `<span class="chph more">+${p.att.length - PH_FOLD + 1}</span>` : ""}</div>` : ""}</div></div>`;
+    return `<div class="chmsg me pend${p.err ? " fail" : ""}" data-pk="${esc(p.k)}"><span class="meta">${st}${phn}</span><div class="bub" data-noi18n data-orig>${esc(p.body).replace(/\n/g, "<br>")}${p.att && p.att.length ? `<div class="chphs${p.att.length > 1 ? " grid" : ""}">${p.att.slice(0, p.att.length > PH_FOLD ? PH_FOLD - 1 : PH_FOLD).map((a, i) => `<span class="chph"><img src="${esc(a.url)}" alt="보내는 사진 ${i + 1}"></span>`).join("")}${p.att.length > PH_FOLD ? `<span class="chph more">+${p.att.length - PH_FOLD + 1}</span>` : ""}</div>` : ""}</div></div>`;
   }
   // 돌려줌 = 조각 목록(조각 하나 = #chatFeed 바로 아래 칸 하나). patchFeed가 바뀐 칸만 갈아 끼운다
   function feedParts() {
@@ -1162,6 +1171,17 @@
     f.insertBefore(mk(N.slice(a, N.length - z)), end);
     return false;
   }
+  // ---- 영어 화면(576): 지금 화면에 보이는 글 중 번역이 없는 것만 모아 부른다(web/chat-en.js) — 그리기 · 스크롤이 멎은 뒤 한 번. 한국어 화면은 바로 끝남
+  let enT = 0;
+  const enSoon = () => { if (!EN() || enT) return; enT = setTimeout(() => { enT = 0; enLook(); }, 350); };
+  function enLook() {
+    const E = EN(), L = []; if (!E || document.hidden) return;
+    const f = S.open && $("chatFeed"), q = f && f.offsetParent ? f.querySelectorAll(".chtrs") : [];
+    if (q.length) { const b = f.getBoundingClientRect(), top = Math.max(0, b.top), bot = Math.min(innerHeight, b.bottom);
+      q.forEach(e => { const c = e.closest(".chmsg"), r = c.getBoundingClientRect(); if (r.bottom > top && r.top < bot) { const m = S.msgs.get(+c.dataset.cid); if (m) L.push(m); } }); }
+    if (lineHost()) { const m = lineTop().m; if (m && E.need(m)) L.push(m); }
+    if (L.length) E.ask(L.reverse(), got => { if (S.open) paint(); else lineSoon(); if (got.length) enSoon(); });
+  }
   // ---- 「자동 기록」 칸(결정 363 = 가) — 단추를 누르면 생긴 자동 글(청소 시작 · 입실 · 불출 완료 …)만, 새것 위. 글 · 서버는 그대로(보이는 자리만)
   const auDef = () => false;   // 2026-12-19 결정 365 = 가: PC도 처음 닫힘 — [자동 기록 n] 1번으로 열고, 연 · 닫은 상태는 이 기기에 기억
   const auOn = () => { if (S.auOn == null) { let v = ""; try { v = localStorage.getItem(KEY_AUTO) || ""; } catch (e) {} S.auOn = v ? v === "on" : auDef(); } return S.auOn; };
@@ -1171,7 +1191,7 @@
     const L = autoList().reverse(); let out = "", lastDay = "";
     L.slice(0, 300).forEach(m => {
       const d = dayKey(m.at); if (d !== lastDay) { out += `<div class="chday">${dayName(d)}</div>`; lastDay = d; }
-      out += `<div class="chsys chau" data-cid="${m.id}"><span class="t">${hm(m.at)}</span><span data-noi18n>${esc(String(m.body || "").replace(/^▶\s*/, ""))}</span></div>`;
+      out += `<div class="chsys chau" data-cid="${m.id}"><span class="t">${hm(m.at)}</span><span data-noi18n>${autoTxt(m.body).replace(/^▶\s*/, "")}</span></div>`;
     });
     return out || `<p class="chempty">아직 자동 기록이 없습니다. 청소 시작 · 입실 · 불출 완료 같은 단추를 누르면 여기에 쌓입니다.</p>`;
   }
@@ -1213,10 +1233,11 @@
     $("chatMsg").textContent = S.msg || ""; $("chatMsg").hidden = !S.msg;
     if (S.embed && S.focus != null) { const fm = S.msgs.get(+S.focus); if (fm && fm.kind === "auto") S.auOn = true; }   // 다른 화면에서 자동 글로 오면 칸을 열고 그 줄로(기억은 안 바꿈)
     const whole = patchFeed(f);
+    enSoon();
     paintAuto();
     if (S.focus != null && S.embed) { const el = $("chatAuto") && $("chatAuto").querySelector(`[data-cid="${S.focus}"]`); if (el) { el.classList.add("hit"); el.scrollIntoView({ block: "center" }); S.focus = null; return; } }
     if (S.focus != null) { const el = f.querySelector(`[data-cid="${S.focus}"]`); if (el) { el.classList.add("hit"); el.scrollIntoView({ block: "center" }); S.focus = null; return; } }
-    if (atEnd) { if (f.scrollHeight - f.clientHeight - f.scrollTop > 1) f.scrollTop = f.scrollHeight; }
+    if (atEnd) { const end = () => { if (f.scrollHeight - f.clientHeight - f.scrollTop > 1) f.scrollTop = f.scrollHeight; }; end(); if (EN()) Promise.resolve().then(end); }   // 영어 화면은 화면 사전이 글을 바꾼 뒤 길이가 달라져 한 번 더
     else if (stick === "old") f.scrollTop = f.scrollHeight - prevH + prevTop;
     else if (whole) f.scrollTop = prevTop;   // 바뀐 칸만 갈았으면 자리를 다시 쓰지 않는다(쓰면 아이폰에서 미끄러지던 화면이 멈춤)
   }
@@ -1255,7 +1276,7 @@
       <div id="chatInBox">${inputHtml()}</div>`;
     document.body.appendChild(p); if (OPS.Avail) OPS.Avail.refresh();
     const f = $("chatFeed");
-    f.addEventListener("scroll", () => { if (nearEnd()) markRead(); if (f.scrollTop < 40 && S.more && !S.busyOld) loadOlder().then(() => paint("old")); }, { passive: true });
+    f.addEventListener("scroll", () => { enSoon(); if (nearEnd()) markRead(); if (f.scrollTop < 40 && S.more && !S.busyOld) loadOlder().then(() => paint("old")); }, { passive: true });
   }
   function open(focusId) {
     if (!S.ready) { S.wantOpen = focusId == null ? true : focusId; return; }
@@ -1308,7 +1329,7 @@
   function linePaint() {
     const h = lineHost(), t = h && h.querySelector(".chlt"); if (!t) return;
     const { m, need } = lineTop(), rm = m && (roomOf(m) || String((m.rooms || [])[0] || "").split("-")[1] || "");
-    const H = `${ICON}<b class="chln${S.unread ? " on" : ""}">새 글 ${S.unread > 99 ? "99+" : S.unread}</b>${need ? `<em class="chlk">${m.parse && m.parse.urgent ? "긴급 · " : ""}확인 필요 ${need}</em>` : ""}${m ? `<span class="chlb" data-noi18n>${rm && !String(m.body).includes(rm) ? `<b>${esc(rm)}</b> ` : ""}${esc(m.body)}</span><small>${hm(m.at)}</small>` : ""}`;
+    const H = `${ICON}<b class="chln${S.unread ? " on" : ""}">새 글 ${S.unread > 99 ? "99+" : S.unread}</b>${need ? `<em class="chlk">${m.parse && m.parse.urgent ? "긴급 · " : ""}확인 필요 ${need}</em>` : ""}${m ? `<span class="chlb" data-noi18n${enOf(m) ? "" : " data-orig"}>${rm && !String(m.body).includes(rm) ? `<b>${esc(rm)}</b> ` : ""}${esc(enOf(m) || m.body)}</span><small>${hm(m.at)}</small>` : ""}`;
     if (t._h !== H) t.innerHTML = t._h = H; t.dataset.chlgo = m ? m.id : "";
     lineTip();
   }
@@ -1329,7 +1350,7 @@
       const i = $("chLineIn"); if (i) i.value = S.lineTxt || "";
       refreshRefs(); refreshNeed();
     }
-    linePaint();
+    linePaint(); enSoon();
   }
   function lineSend() { const i = $("chLineIn"); if (!i || !i.value.trim()) return; const v = i.value; i.value = S.lineTxt = ""; S.msg = ""; S.lineMsg = null; send(v, null, true); i.focus(); lineTip(); }
   document.addEventListener("input", e => { if (e.target.id === "chLineIn") { S.lineTxt = e.target.value; lineTip(); } });

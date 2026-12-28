@@ -10888,7 +10888,7 @@
     { const ids = news.map(x => x.id), seen = st.fsNewsSeen; st.fsNewsSeen = new Set(ids); if (seen && ids.some(id => !seen.has(id)) && !st.locked) buzz("new"); }   // 2026-12-07 새 내용 카드가 새로 생기면 소리 · 진동(설계 7-4)
     const left = P.todo.concat(P.wait, P.ne.filter(OPS.Svc.hkTodo)).filter(x => !oooOf(x.id)).length;   // 판매 중지(수리 중) 객실은 남은 방에 세지 않는다(직원이 할 수 없는 방)
     const head = `<div class="fsh"><div class="fswho"><b class="fsme" data-noi18n>${esc(me || "")}</b>${wb ? `<span class="fssub"><span class="fswb">${esc(wb)}</span></span>` : ""}</div>${fsVer()}<span class="fssp"></span>
-        ${Snd.can ? `<button type="button" class="fshb snd" data-fssnd="1" data-noi18n aria-pressed="${Snd.on()}" aria-label="${Snd.on() ? "알림 소리 켜짐. 누르면 끔" : "알림 소리 꺼짐. 누르면 켬"}">${Snd.on() ? "🔔" : "🔕"}</button>` : ""}
+        ${Snd.can ? `<button type="button" class="fshb snd" data-fssnd="1" aria-pressed="${Snd.on()}" aria-label="${Snd.on() ? "알림 소리 켜짐. 누르면 끔" : "알림 소리 꺼짐. 누르면 켬"}">${Snd.on() ? "🔔" : "🔕"}</button>` : ""}
         <button type="button" class="fshb" data-fslang="1" data-noi18n aria-label="English / 한국어">${en ? "한국어" : "EN"}</button>${duty ? `<button type="button" class="fshb end" data-duty="end">⏻ 근무 끝</button>` : ""}</div>
       ${!duty && dutyMe() && dutyReady() ? `<div class="nowl fsnow" role="status"><span class="nowl-n"><b>지금 할 일 ▶</b> <span>근무 시작을 누르세요</span></span><span class="nowl-w">다음: 부서장이 방을 주면 「내 방」에 나옵니다</span></div>` : ""}
       ${(duty && !SC.pick) || !(dutyMe() || duty) || (!duty && !dutyReady()) ? "" : `<div class="fsduty">${bPickBtns()}</div>${multiB() && !hkAutoB() ? bPickNote() : ""}`}${hbAsk() ? hbAskMsg() : ""}`;
@@ -11397,7 +11397,7 @@
     const me = myName(), P = fmParts(), duty = myDuty(), en = mem.get("lang", "ko") === "en", todo = P.live.concat(P.hold);
     const news = todo.filter(t => Core.needsAck(t, "FM"));
     const head = `<div class="fsh"><b class="fsme" data-noi18n>${esc(me || "")}</b>${fsVer()}<span class="fssp"></span>
-        ${Snd.can ? `<button type="button" class="fshb snd" data-fssnd="1" data-noi18n aria-pressed="${Snd.on()}" aria-label="${Snd.on() ? "알림 소리 켜짐. 누르면 끔" : "알림 소리 꺼짐. 누르면 켬"}">${Snd.on() ? "🔔" : "🔕"}</button>` : ""}
+        ${Snd.can ? `<button type="button" class="fshb snd" data-fssnd="1" aria-pressed="${Snd.on()}" aria-label="${Snd.on() ? "알림 소리 켜짐. 누르면 끔" : "알림 소리 꺼짐. 누르면 켬"}">${Snd.on() ? "🔔" : "🔕"}</button>` : ""}
         <button type="button" class="fshb" data-fslang="1" data-noi18n aria-label="English / 한국어">${en ? "한국어" : "EN"}</button>${duty ? `<button type="button" class="fshb end" data-duty="end">⏻ 근무 끝</button>` : ""}</div>
       ${duty || !dutyMe() || !dutyReady() ? "" : `<div class="fsduty">${dutyStartBtns()}</div>`}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 업무 <b>${news.length}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";

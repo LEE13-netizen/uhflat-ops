@@ -30,6 +30,7 @@ for f in $FILES; do
     na/*|js/naudit.js) addglob 'ui-na.*' ui-night ui-nlog; add base;;
     web/hk-linen.js|web/linen-ledger.js|web/laundry.js) addglob 'ui-linen.*' ui-laundry ui-settle-hk ui-hk-stock-width;;
     web/hk-insp.js) addglob 'ui-insp.*' ui-vip; add base;;
+    web/chat-en.js) add ui-en-chat ui-chat ui-center;;
     web/avail.js|web/avail.css) add ui-avail ui-center ui-chat ui-work base;;
     web/csv.js|web/csv-sets.js) add ui-csv-sets ui-linen-csv;;
     js/guest.js) addglob 'ui-guest.*' 'ui-stay.*' ui-resvsync ui-board-ci;;

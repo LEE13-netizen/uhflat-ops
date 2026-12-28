@@ -244,7 +244,7 @@ table.ct{--s-today:#FFFF00;--s-out:#CFE2F3;--s-stay:#F7CAAC;--s-full:#00FFFF}
 table.ct tr.ck-out td.ctsh{background:var(--s-today);color:#000}
 table.ct tr.ck-lite td.ctsh{background:var(--s-stay);color:#000}
 table.ct tr.ck-full td.ctsh{background:var(--s-full);color:#000}
-table.ct td.ctsh .ctroom{color:#000}
+table.ct tr:is(.ck-out,.ck-lite,.ck-full) td.ctsh .ctroom{color:#000}
 table.ct td.ctsh .ctty{border-color:rgb(0 0 0/.35);color:#000;background:transparent}
 table.ct td.ctday{font-size:12px;font-weight:700;white-space:nowrap}
 table.ct tr.ck-out td.ctkc:not(.past){background:var(--s-out)}
@@ -488,3 +488,16 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
 .fs .fswait .fsnm{max-width:34em;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 .asgap .asgused{margin-top:6px}.asgap .asgused summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}.asgap .asgused p{margin:0 0 6px;overflow-wrap:anywhere}
 .asgap .asgdup{display:block;margin-top:6px;font-weight:600;overflow-wrap:anywhere}
+
+/* ===== 2026-12-28 대표 결정 587: 신관 청소표 비번 칸(js/app.js ctPw) — PC = 호수 다음 칸, 휴대폰 = 호수 단추 안 둘째 줄(누르는 칸은 하나) ===== */
+.ctpw{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:600;font-size:15px;color:inherit;white-space:nowrap}
+.ctpw.no{font-weight:400;font-size:12px}
+.ctpwb{min-height:44px;min-width:44px;margin:0;padding:0;text-align:left;color:inherit;text-decoration:none}
+.ctpwerr{margin:6px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+@media(max-width:600px){
+  table.ct.haspw thead tr,table.ct.haspw tr[data-ctrow]{grid-template-columns:minmax(5.9em,auto) 4.4em auto minmax(0,1fr)}
+  table.ct.haspw .ctroom{display:inline-flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;line-height:1.15;margin:0;padding:4px 0;text-align:left}
+  .ctroom .ctpw{font-size:14px;letter-spacing:0;white-space:normal;overflow-wrap:anywhere;max-width:9em}
+  .ctroom .ctpw.no{font-size:12px}
+}
+@media print{.ctpwc,.ctpw{display:none!important}}   /* 종이에는 비번을 남기지 않음 */

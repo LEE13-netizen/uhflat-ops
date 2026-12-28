@@ -8,11 +8,12 @@ out: OPS 사용가이드 - 05-E Houseman (English)
 @ say | Something is broken | Write the building, room and problem in Command center.
 @ end | Go home | Tap [End shift].
 !! Danger? | Call 119 first. Then tap [Emergency] in Command center.
+--- Home-screen-en
 ---
 ## Your first day
 + push 86
 Menu, [Lock-screen alerts], [Turn on alerts], then Allow.
-. iPhone: in Safari, use Add to Home Screen first. Then open OPS from that icon.
+. iPhone: do "Put OPS on your phone or computer" first.
 ## A guest needs something | big
 + tab 100
 In Command center, open [Today's tasks].

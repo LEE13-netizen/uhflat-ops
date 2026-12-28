@@ -9,11 +9,12 @@ out: OPS 사용가이드 - 04 Room attendant (English)
 @ bar | Something is wrong | Tap [Problem], [Linen issue] or [Help].
 @ end | Go home | "Left" shows 0? Tap [End shift].
 !! Danger? | Call 119 first. Then tap [Emergency] in Command center.
+--- Home-screen-en
 ---
 ## Your first day
 + push 86
 Tap [Turn on alerts], then Allow. Your phone rings for new rooms.
-. iPhone: in Safari, use Add to Home Screen first. Then open OPS from that icon.
+. iPhone: do "Put OPS on your phone or computer" first.
 . No rooms on your screen? See "You see no rooms" on the last page.
 ## Cleaning a check-out room | big
 + card 82

@@ -1027,7 +1027,8 @@
     if (S.ctab === "ntc") { const L = ntcList() || []; return `<p class="chntcw"><button type="button" class="btn sm" data-ntcopen="1">공지 쓰기 · 지난 공지</button></p>` + (L.length ? `<ul class="chntc">${L.map(n => `<li><button type="button" class="chntci${n.unread ? " un" : ""}" data-ntcopen="${esc(String(n.id))}"><span class="to">${esc(n.scopeName || "")}</span><span class="tt" data-noi18n>${esc(n.title || "")}</span><span class="mt">${n.unread ? "확인 전" : "확인함 ✓"}${n.by ? " · " + esc(n.by) : ""}</span></button></li>`).join("")}</ul>` : `<p class="chempty">공지가 없습니다.</p>`); }
     return "";
   }
-  function paintTabs() {
+  function paintTabs() { const ct = CT(); return ct && ct.once ? ct.once(paintTabsNow) : paintTabsNow(); }
+  function paintTabsNow() {
     const tb = $("chatTabs"), tp = $("chatTabP"), P = $("chatPane"); if (!tb || !tp || !P) return;
     const on = !!S.embed && !!(CT() || ntcList());
     tb.hidden = !on; placeAuto(); if (!on) { S.ctab = "chat"; tp.hidden = true; P.classList.remove("tab-x"); return; }

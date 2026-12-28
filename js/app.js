@@ -17,7 +17,7 @@
     { id: "work", name: "처리 대기", grp: "커맨드 센터" },          // 부서 사이 업무 요청(이슈·고객 요청·수리·불출)의 처리 현황
     { id: "tpl", name: "템플릿", grp: "커맨드 센터", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-03 고객 응대 템플릿(프론트 전용. 키핑·시설 화면에는 없음)
     { id: "board", name: "배치도", grp: "운영판" },
-    { id: "svc", name: "청소표", grp: "운영판" },   // 308 = 가: 운영판 안 세 번째 보기(키핑은 첫 보기)
+    { id: "svc", name: "청소표", grp: "운영판" },   // 2026-12-28 대표 지시: 커맨드 센터가 있으면 운영판을 누르면 바로 청소표(배치도는 커맨드 센터에 있음) · 308 = 가: 운영판 안 세 번째 보기(키핑은 첫 보기)
     { id: "rooms", name: "보관함", grp: "보관함" },           // 끝난 기록을 찾고 증빙하는 곳(묶음 「보관함」의 본체)
     { id: "desk", name: "재고", grp: "보관함" },   // [web] 2026-12-21 결정 397 = 가: 「린넨 · 세탁」을 「재고」로 넓힘(린넨 · 세탁은 그 안에 그대로)
       // [web] 2026-12-17 대표 결정(업무 흐름 명확화 3번): 옛 「재고·분실물」 — 분실물은 보관함으로
@@ -84,8 +84,10 @@
   const HOME = { HK: "svc", FM: "work", MG: "ctl", MN: "ctl" }, homeTab = r => chatOn() && ["FO", "HK", "FM"].includes(r) ? "center" : HOME[r] || "board";   // 295 = 가: 프론트 · 키핑(부서장 · 하우스맨) · 시설 첫 화면 = 커맨드 센터(채팅이 있을 때), 관리 · OWNER = 운영 요약(320)
   const chatOn = () => !!(OPS.Chat && OPS.Chat.state && OPS.Chat.state().on);   // 업무 채팅 서버(0074)에 붙었을 때만 커맨드 센터 메뉴
   const audOk = () => !!(window.OPS_AUDITLOG && window.OPS_AUDITLOG.can());
+  // [web] 2026-12-28 운영판 첫 보기: 커맨드 센터가 있으면 청소표(배치도는 전환 줄 · 메뉴에서만 숨김 — 숫자 · 찾기에서 가는 길과 거르기는 그대로), 없으면(업무 채팅 0074 전 · 끊김) 전처럼 배치도
+  const boardHid = () => ccHome(), opsMain = () => boardHid() ? "svc" : "board", OPS_TABS = ["board", "svc", "ctl"];
   const tabOk = t => (!t.mg || OPS.isMgr(st.role)) && (!t.roles || t.roles.includes(st.role)) && (!t.chat || chatOn()) && (!t.aud || audOk());   // [web] roles = 그 부서 화면에서만 보이는 메뉴
-  const fitTab = () => { if (TABS.some(t => t.id === st.tab && !tabOk(t))) st.tab = "board"; st.bf = ""; };
+  const fitTab = () => { if (TABS.some(t => t.id === st.tab && !tabOk(t))) st.tab = opsMain(); st.bf = ""; };
   // [web] 2026-12-05 ERR-068: 사람이 새로고침해도(휴대폰에서 실수로 당겨 새로고침 포함) 보던 메뉴 · 날짜 · 동으로 돌아온다.
   //   이 창(브라우저 탭)에만 기억한다 — 새로 열면 지금처럼 부서 첫 화면. 부서가 다르면 쓰지 않고, 날짜는 같은 날에 저장한 것만 되살린다(자정이 지나면 오늘).
   const VIEW_KEY = "ops.view";
@@ -221,8 +223,8 @@
     // 쓰는 메뉴와 아직 준비 중인 메뉴(교대·체크리스트)를 나눠 그린다
     const tabBtn = t => { const n = badge(t.id); return `<button type="button" role="tab" data-tab="${t.id}" aria-selected="${t.id === st.tab}">${t.id === "center" ? CC_ICO(18) : ""}${esc(t.id === "work" && !n ? t.name + " 없음" : t.name)}${n ? `<span class="tbadge">${n}</span>` : ""}${t.later ? `<span class="later">${esc(t.later)}</span>` : ""}</button>`; };
     const acctOk = !!document.querySelector('.wgo[data-tab="settings"]');   // 웹 로그인 머리줄(web/header.js)의 「내 계정 → 설정」이 있을 때만 메뉴에서 뺀다(로그인 없는 1인 시험판은 메뉴에 남김)
-    const shown = TABS.filter(t => !t.hidden && !(t.acct && acctOk) && tabOk(t));
-    let g0 = ""; const curTab = st.tab === "ctl" ? "board" : st.tab;
+    const shown = TABS.filter(t => !t.hidden && !(t.acct && acctOk) && tabOk(t) && !(t.id === "board" && boardHid()));
+    let g0 = ""; const curTab = st.tab === "ctl" || (st.tab === "board" && boardHid()) ? opsMain() : st.tab;
     $("tabs").innerHTML = shown.filter(t => !t.later).map(t => { const h = t.grp && t.grp !== g0 ? `<p class="tgrp">${esc(t.grp)}</p>` : ""; g0 = t.grp || g0; return h + tabBtn(t).replace(`aria-selected="${t.id === st.tab}"`, `aria-selected="${t.id === curTab}"`); }).join("");
     { const sg = document.querySelector(".wgo[data-tab=\"settings\"]"), n = badge("settings"); if (sg) { let e = sg.querySelector(".tbadge"); if (n && !e) { e = document.createElement("span"); e.className = "tbadge"; sg.appendChild(e); } if (e) { e.textContent = n || ""; e.hidden = !n; } } }   // 설정이 메뉴에서 빠져도(311) 가입 승인 대기 숫자는 내 계정 → 설정 단추에
     if ($("laterTabs")) $("laterTabs").innerHTML = shown.filter(t => t.later).map(tabBtn).join("");
@@ -243,7 +245,7 @@
     const on = !!(shown && shown.length) && !st.locked && !fieldSimple() && !document.body.classList.contains("gated");
     if (!rl) { if (!on) return; rl = document.createElement("nav"); rl.id = "rail"; rl.className = "rail"; rl.setAttribute("aria-label", "메인 메뉴"); document.body.insertBefore(rl, document.body.firstChild); }
     rl.hidden = !on; document.body.classList.toggle("hasrail", on);
-    document.body.classList.toggle("railwide", on && curTab === "svc");   // 청소 · 재실 표: 1100~1439px에서는 줄을 접고 머리줄 그대로(CSS)
+    document.body.classList.toggle("railwide", on && st.tab === "svc");   // 청소 · 재실 표: 1100~1439px에서는 줄을 접고 머리줄 그대로(CSS)
     if (!on) { fbPlace(); return; }
     const live = shown.filter(t => !t.later), grps = [];
     live.forEach(t => { const g = t.grp || t.name; let G = grps.find(x => x.g === g); if (!G) grps.push(G = { g, tabs: [] }); G.tabs.push(t); });
@@ -253,7 +255,7 @@
     const nb = n => (n ? `<span class="tbadge${same ? " same" : ""}">${n}</span>` : "");
     const items = grps.map(G => {
       const main = G.tabs[0], sel = G === cur, n = G.tabs.reduce((a, t) => a + badge(t.id), 0);
-      const subT = G.tabs.slice(1).filter(t => t.id !== "svc" || main.id !== "board");   // 결정 473: 「청소표」는 화면 위 [배치도 | 청소표 | 운영 요약]에 늘 같이 보여 줄에서는 뺌(이 작은 메뉴는 운영판 안에서만 보이던 것 — 다른 화면에서 가는 길 · 누름 수 그대로, 서랍 메뉴에는 있음)
+      const subT = G.tabs.slice(1).filter(t => !OPS_TABS.includes(t.id));   // 결정 473: 「청소표」는 화면 위 [배치도 | 청소표 | 운영 요약]에 늘 같이 보여 줄에서는 뺌(이 작은 메뉴는 운영판 안에서만 보이던 것 — 다른 화면에서 가는 길 · 누름 수 그대로, 서랍 메뉴에는 있음)
       const sub = sel && subT.length ? `<div class="rsub" role="group" aria-label="${esc(G.g)}">${subT.map(t => `<button type="button" class="rit rs" data-tab="${t.id}" aria-current="${t.id === curTab ? "page" : "false"}">${esc(t.id === "work" && !badge(t.id) ? t.name + " 없음" : t.name)}${nb(badge(t.id))}</button>`).join("")}</div>` : "";
       return `<button type="button" class="rit rm" data-tab="${main.id}" aria-current="${sel ? "true" : "false"}">${ico(G.g)}<span>${esc(G.g)}</span>${sel ? "" : nb(n)}</button>${sub}`;
     }).join("");
@@ -11601,8 +11603,9 @@
     // 현황판이 바탕화면. 다른 화면은 위에 "현황판" 돌아가기 줄을 붙인다
     const tabName = (TABS.find(t => t.id === st.tab) || {}).name || "";
     // 운영판 보기 전환(308 = 가): [배치도 | 청소표 | 운영 요약] — 볼 수 있는 것만, 둘 이상일 때
-    const opsV = [["board", "배치도"], ["svc", "청소표"], ["ctl", "운영 요약"]].filter(([id]) => id === "ctl" ? canCtl() : TABS.some(t => t.id === id && tabOk(t)));
-    const inOps = st.tab === "board" || st.tab === "ctl" || st.tab === "svc";
+    //   2026-12-28 대표 지시: [청소표 | 운영 요약] 순서. 숨긴 배치도는 숫자 · 찾기로 들어와 보고 있을 때만 맨 뒤에 보인다(지금 어디인지)
+    const opsL = [["svc", "청소표"], ["ctl", "운영 요약"]], opsV = (!boardHid() ? [["board", "배치도"], ...opsL] : st.tab === "board" ? [...opsL, ["board", "배치도"]] : opsL).filter(([id]) => id === "ctl" ? canCtl() : TABS.some(t => t.id === id && tabOk(t)));
+    const inOps = OPS_TABS.includes(st.tab);
     const viewSw = inOps && opsV.length > 1 ? `<div class="viewsw" role="group" aria-label="운영판 보기">${opsV.map(([id, nm]) => `<button type="button" data-tab="${id}" aria-pressed="${st.tab === id}">${nm}</button>`).join("")}</div>` : "";
     const homeBar = h1 => `<div class="backbar ccback"><button type="button" class="home" data-home="1">${CC_ICO(20)}커맨드 센터</button><h1>${h1}</h1></div>`;   // 2026-12-19 홈 = 커맨드 센터(모든 화면) · h1은 이미 이스케이프한 글
     const back = ccHome() ? (inOps ? `<div class="opsline">${homeBar("운영판")}${viewSw}</div>` : homeBar(st.tab === "work" ? workTitle() : esc(tabName)))

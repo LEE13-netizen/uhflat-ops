@@ -89,7 +89,7 @@ async function boot(b, auth, opt) {
       const tabs = await page.evaluate(() => [...document.querySelectorAll('#tabs [data-tab]')].map(x => x.dataset.tab).filter(t => t !== 'center').concat(['ctl']));
       const miss = [], HOMEB = '#view .backbar.ccback .home[data-home], #rail .rm[data-tab="center"]';
       for (const t of tabs) {
-        await page.evaluate(t => { const x = document.querySelector(`#tabs [data-tab="${t}"]`) || document.querySelector(`#view [data-tab="${t}"]`); if (x) x.click(); else { OPS.homeGo(); document.querySelector('#view [data-tab="board"], #tabs [data-tab="board"]').click(); document.querySelector(`#view [data-tab="${t}"]`).click(); } }, t); await page.waitForTimeout(250); await shut(page);
+        await page.evaluate(t => { const x = document.querySelector(`#tabs [data-tab="${t}"]`) || document.querySelector(`#view [data-tab="${t}"]`); if (x) x.click(); else { OPS.homeGo(); window.__qaBoard(); document.querySelector(`#view [data-tab="${t}"]`).click(); } }, t); await page.waitForTimeout(250); await shut(page);
         const h = await page.evaluate(sel => { const x = [...document.querySelectorAll(sel)].filter(e => e.offsetParent); return x.length !== 1 ? 'n' + x.length : Math.round(x[0].getBoundingClientRect().height); }, HOMEB);   // 결정 473: 왼쪽 메뉴 줄이 보이면 그 단추, 없으면 제목 앞 단추 — 늘 하나
         if (!(h >= 44)) { miss.push(t + ':' + h); continue; }
         if (SH && t === 'rooms') await page.screenshot({ path: SH + '/pc-rooms.png' });
@@ -100,7 +100,7 @@ async function boot(b, auth, opt) {
       await page.evaluate(() => document.querySelector('#tabs [data-tab="rooms"]').click()); await page.waitForTimeout(250); await page.click('header .mark[data-home]:visible, #rail .rlg:visible');   /* 2026-12-19 결정 367: PC는 왼쪽 메뉴 줄 맨 위 UHC */ await page.waitForTimeout(250);
       rec('③ 머리줄 UHC 로고 = 커맨드 센터', await onC(page), '');
       // 띄운 창: 배치도에서 객실을 눌러 창 → × 옆 홈 → 창 닫고 커맨드 센터
-      await page.evaluate(() => document.querySelector('#tabs [data-tab="board"]').click()); await page.waitForTimeout(400); await shut(page);
+      await page.evaluate(() => window.__qaBoard()); await page.waitForTimeout(400); await shut(page);
       await page.evaluate(() => { const x = document.querySelector('#view [data-room]'); x && x.click(); }); await page.waitForTimeout(400);
       await page.evaluate(() => Promise.all(document.getElementById('dlg').getAnimations().map(a => a.finished.catch(() => {}))));   // 창이 커지는 움직임(.985배에서 시작)이 끝난 뒤 잰다 — 바쁜 컴퓨터에서 44가 43으로 재어졌다
       const d = await page.evaluate(() => { const g = document.getElementById('dlg'), h = g.querySelector('.dlg > .dlghome'), x = g.querySelector('.dlg > .x'); if (!h || !x) return { open: g.open, h: !!h };
@@ -131,7 +131,7 @@ async function boot(b, auth, opt) {
     { const { ctx, page } = await boot(b, { dept: 'FO' }, { missing: true });
       await shut(page); await page.evaluate(() => document.querySelector('#tabs [data-tab="rooms"]').click()); await page.waitForTimeout(300);
       const x = await page.evaluate(() => ({ old: !!document.querySelector('#view .backbar .home[data-tab="board"]'), cc: !!document.querySelector('#view .ccback'), fab: document.getElementById('homeFab').hidden }));
-      await page.evaluate(() => document.querySelector('#tabs [data-tab="board"]').click()); await page.waitForTimeout(300); await page.evaluate(() => { const r = document.querySelector('#view [data-room]'); r && r.click(); }); await page.waitForTimeout(300);
+      await page.evaluate(() => window.__qaBoard()); await page.waitForTimeout(300); await page.evaluate(() => { const r = document.querySelector('#view [data-room]'); r && r.click(); }); await page.waitForTimeout(300);
       x.dlgHome = await page.evaluate(() => !!document.querySelector('#dlg .dlghome'));
       rec('④ 0074 전: 지금 그대로(돌아가기 줄 「운영판」 · 둥근 단추 · 창 홈 없음)', x.old && !x.cc && x.fab && !x.dlgHome, JSON.stringify(x)); await ctx.close(); }
     { const { ctx, page } = await boot(b, { dept: 'HK', role: 'staff' }, { mobile: true });

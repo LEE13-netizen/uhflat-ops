@@ -1,6 +1,6 @@
 -- 시험 운영 전 기록 비우기(대표 결정 568) ① 실행 직전 건수 — 읽기만. 나온 expect를 1-reset.sql의 expect에 그대로 넣는다
--- 비울 것 = 2026-12-28 00:00(KST) 전에 만들어지고 그 뒤에 아무도 손대지 않은 것. 고르는 식은 1-reset.sql과 글자까지 같다
-with recursive cut as (select timestamptz '2026-12-28 00:00+09' c, extract(epoch from timestamptz '2026-12-28 00:00+09') * 1000 ms),
+-- 비울 것 = 2026-12-29 00:00(KST) 전에 만들어지고 그 뒤에 아무도 손대지 않은 것. 고르는 식은 1-reset.sql과 글자까지 같다
+with recursive cut as (select timestamptz '2026-12-29 00:00+09' c, extract(epoch from timestamptz '2026-12-29 00:00+09') * 1000 ms),
 doc as (select o.col, o.id, o.data, o.updated_at,
                case o.col when 'tasks' then (o.data ->> 'createdAt')::numeric when 'roomSvc' then null else (o.data ->> 'at')::numeric end at
           from public.ops_docs o where o.col in ('roomSvc', 'tasks', 'taskEvents', 'deliveries', 'duty')),
@@ -8,9 +8,9 @@ d as (select id, coalesce(data ->> 'type', '') ty, at, data ->> 'cancelOf' cof,
              case when coalesce(data ->> 'uid', '') <> '' and data ->> 'personal' = 'true' then 'u:' || (data ->> 'uid')
                   else 'n:' || coalesce(data ->> 'dept', '') || ':' || lower(regexp_replace(coalesce(data ->> 'name', ''), '\s', '', 'g')) end k
         from doc where col = 'duty'),
-seed as (   -- 0시 뒤에 생겼거나 고쳐진 것 · 시각을 모르는 것 · 28일 객실 · 0시에 근무 중이던 시작
+seed as (   -- 0시 뒤에 생겼거나 고쳐진 것 · 시각을 모르는 것 · 29일 객실 · 0시에 근무 중이던 시작
   select 'd:' || col || '/' || id n from doc, cut where updated_at is null or updated_at >= c or (col <> 'roomSvc' and (at is null or at >= ms))
-     or (col = 'roomSvc' and coalesce(data ->> 'date', '9999') >= '2026-12-28')
+     or (col = 'roomSvc' and coalesce(data ->> 'date', '9999') >= '2026-12-29')
   union select 'd:duty/' || s.id from d s, cut where s.ty = 'start' and s.at < ms and not exists (select 1 from d x where x.cof = s.id)
      and not exists (select 1 from d e where e.k = s.k and e.ty in ('start', 'end') and e.at > s.at and e.at < ms and not exists (select 1 from d x where x.cof = e.id))
      and (s.at > ms - 14 * 3600000 or (select e.ty from d e where e.k = s.k and e.ty in ('start', 'end') and e.at >= ms and not exists (select 1 from d x where x.cof = e.id) order by e.at limit 1) = 'end')

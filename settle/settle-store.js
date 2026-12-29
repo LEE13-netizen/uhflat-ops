@@ -143,7 +143,12 @@
         if (error) throw korErr(error); return data || { rows: [], n: 0 };
       },
       // [web] 2026-12-18 결정 270 · DB 규칙 0072: 구글 예약표에서 온 정산 줄(달 · 동마다 1묶음)과 대조 열쇠. 개인 계정 · 정산 결과 등급만(273 = 가)
-      async sheetRead(ym) {
+      //   want(결정 592 · DB 규칙 0114): 받을 조각 ["base"] = 금액 쪽 · ["memo"] = 메모 낱말 묶음 · ["base", "memo"]. 돌려주는 모양은 예전과 같고(payload에 받은 칸만) base_fp가 붙는다.
+      //   규칙 적용 전 서버(함수 없음)면 예전 읽기로 한 번에 — 그때는 payload에 메모까지 다 들어 있다
+      async sheetRead(ym, want) {
+        const R = await sb.rpc("settle_sheet_parts", { p_ym: ym, p_want: want || ["base", "memo"] });
+        if (!R.error) return (R.data || []).map(r => ({ bld: r.bld, payload: Object.assign({}, r.base, r.memo), synced_at: r.synced_at, changed_at: r.changed_at, src_modified: r.src_modified, fp: r.fp, base_fp: r.base_fp }));
+        if (R.error.code !== "PGRST202" && R.error.code !== "42883") throw korErr(R.error);
         const { data, error } = await sb.rpc("settle_sheet_read", { p_ym: ym });
         if (error) throw korErr(error); return data || [];
       },
@@ -232,7 +237,12 @@
       },
       // 시험판: 가짜 정산 줄(시험이 opsSettleLocal:sheetSync에 { salt, months: { "YYYY-MM": [{bld, payload, synced_at, changed_at, fp}] } }로 넣음). 없으면 빈 목록
       async cleanRead(ym) { if (!me.result && !me.hkHead) deny("권한 없음"); try { return (JSON.parse(localStorage.getItem("opsSettleLocal:cleanDrive") || "null") || {})[ym] || null; } catch (e) { return null; } },
-      async sheetRead(ym) { if (!me.result) deny("권한 없음"); let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null"); } catch (e) { o = null; } return ((o && o.months) || {})[ym] || []; },
+      //   want(0114): 서버처럼 받을 조각만 — 메모를 달라고 하지 않으면 memo · tk · rmap이 빠진다. base_fp = 이 칸의 지문(시험 자료에 fp가 있을 때)
+      async sheetRead(ym, want) {
+        if (!me.result) deny("권한 없음"); let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null"); } catch (e) { o = null; }
+        const M = ["memo", "tk", "rmap"], w = want || ["base", "memo"]; (window.__sheetReads = window.__sheetReads || []).push(ym + ":" + w.join("+"));
+        return (((o && o.months) || {})[ym] || []).map(r => Object.assign({}, r, { base_fp: r.base_fp || r.fp || "", payload: Object.fromEntries(Object.entries(r.payload || {}).filter(([k]) => w.includes(M.includes(k) ? "memo" : "base"))) }));
+      },
       async sheetSalt() { if (!me.result) deny("권한 없음"); let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null"); } catch (e) { o = null; } return (o && o.salt) || ""; },
       async sheetState() { let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null"); } catch (e) { o = null; } return (o && o.state) || null; },
       async note(act, p) { const d = load(); (d.notes = d.notes || []).push({ act, p, at: new Date().toISOString() }); save(d); }

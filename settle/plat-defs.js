@@ -30,7 +30,7 @@
 
   // ---- 에어비앤비 지급 내역 → 예약 한 건에 한 줄 ----
   const norm = v => String(v == null ? "" : v).replace(/^\uFEFF/, "").replace(/\s+/g, " ").trim(), low = v => norm(v).toLowerCase().replace(/\s/g, "");
-  const COL = { kind: ["유형", "종류", "type"], code: ["확인코드", "예약코드", "confirmationcode"], from: ["시작일", "체크인", "startdate"], to: ["종료일", "체크아웃", "enddate"], nights: ["숙박일수", "박수", "박", "nights"], guest: ["게스트", "guest"], amt: ["금액", "amount"], cur: ["통화", "통화단위", "currency"] };
+  const COL = { kind: ["유형", "종류", "type"], code: ["확인코드", "예약코드", "confirmationcode"], from: ["시작일", "체크인", "startdate"], to: ["종료일", "체크아웃", "enddate"], nights: ["숙박일수", "박수", "박", "nights"], guest: ["게스트", "guest"], amt: ["금액", "amount"], room: ["숙소", "listing"], cur: ["통화", "통화단위", "currency"] };
   const full = v => norm(v) !== "";
   // 표(칸 배열) — CSV는 글자 그대로(날짜를 엑셀이 멋대로 바꾸지 않게), 엑셀은 화면에 보이는 값이 아니라 원래 값
   function table(bytes) {
@@ -45,6 +45,8 @@
     if (at.kind >= 0 && at.code >= 0 && at.from >= 0 && at.amt >= 0) return { r, at }; } return null; };
   const isAirbnb = bytes => { const T = table(bytes); return !!(T && headOf(T)); };
   const iso = v => { if (typeof v === "string") { const m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(v); if (m) v = `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`; } const d = E.excelSerialToDate(v); return d ? d.toISOString().slice(0, 10) : norm(v); };
+  // 「숙소」 이름에서 동을 가리는 낱말만 남긴다(무작위 시험 597 ②: 이 칸을 버려 「동 다름」을 못 찾았음). 본관 · 신관이 함께 적혀 있거나 없으면 모름 — 짐작하지 않음
+  const bldWord = v => { const a = /신관|annex/i.test(v), m = /본관|메인\s*빌딩|main\s*building/i.test(v); return a === m ? "" : a ? "신관" : "본관"; };
   // → { bytes(엔진에 넣을 표), src: 새 표 줄 → 원래 줄 번호, got: 예약 줄 수, odd: [{ row, why }] 예약도 지급도 아닌 줄(조정 등) }
   function airbnb(bytes) {
     const T = table(bytes), H = T && headOf(T); if (!H) return null;
@@ -55,10 +57,10 @@
       if (!/^(예약|숙박|reservation|booking)$/i.test(kind)) { odd.push({ row: r + 1, why: `모르는 종류 「${kind.slice(0, 20) || "빈칸"}」 — 예약 금액에 넣지 않았습니다. 그 예약의 금액이 맞는지 확인해 주세요` }); continue; }
       got++;
       const code = norm(v("code")).toUpperCase(), a = typeof v("amt") === "number" ? v("amt") : /^-?[\d,]+(\.\d+)?$/.test(norm(v("amt"))) ? Number(norm(v("amt")).replace(/,/g, "")) : v("amt");
-      const e = { code, guest: norm(v("guest")), from: iso(v("from")), to: c.to < 0 ? "" : iso(v("to")), nights: v("nights"), cur: norm(v("cur")), amt: a, row: r + 1 }, k = code + "|" + e.from, o = code && by.get(k);
+      const e = { code, guest: norm(v("guest")), from: iso(v("from")), to: c.to < 0 ? "" : iso(v("to")), nights: v("nights"), room: bldWord(norm(v("room"))), cur: norm(v("cur")), amt: a, row: r + 1 }, k = code + "|" + e.from, o = code && by.get(k);
       if (o && typeof o.amt === "number" && typeof a === "number" && o.cur === e.cur) o.amt += a; else { rows.push(e); if (code) by.set(k, e); }
     }
-    const ws = G.XLSX.utils.aoa_to_sheet([["확인 코드", "게스트", "시작일", "종료일", "숙박 일수", "순입금(예약별)", "통화"]].concat(rows.map(e => [e.code || null, e.guest, e.from, e.to || null, full(e.nights) ? e.nights : null, full(e.amt) ? e.amt : null, e.cur || "KRW"])));
+    const ws = G.XLSX.utils.aoa_to_sheet([["확인 코드", "게스트", "시작일", "종료일", "숙박 일수", "순입금(예약별)", "통화", "숙소"]].concat(rows.map(e => [e.code || null, e.guest, e.from, e.to || null, full(e.nights) ? e.nights : null, full(e.amt) ? e.amt : null, e.cur || "KRW", e.room || null])));
     const wb = G.XLSX.utils.book_new(); G.XLSX.utils.book_append_sheet(wb, ws, "예약");
     return { bytes: new Uint8Array(G.XLSX.write(wb, { type: "array", bookType: "xlsx" })), src: [H.r + 1].concat(rows.map(e => e.row)), got, merged: got - rows.length, odd };
   }

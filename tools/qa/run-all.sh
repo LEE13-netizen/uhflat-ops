@@ -141,6 +141,8 @@ node "$QA/settle-notes-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"
 node "$QA/settle-edge-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-27 숙박이 예약표 자료 없는 달에 걸친 예약 = 대조 못 함
 node "$QA/settle-linkpay-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-27 대표 답 544 링크페이 = 직접 확인
 node "$QA/settle-month-cross-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-24 달을 넘기는 예약
+node "$QA/settle-fix597-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-29 무작위 시험 597에서 찾은 놓침 두 가지
+node "$QA/settle-fuzz-short.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|^   지어낸|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 2026-12-29 대표 결정 601: 무작위 시험 짧은 판 — 새 문제가 나오면 실패
 node "$QA/settle-verdict-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 T_BASE=$((SECONDS-T_BASE))
 fi

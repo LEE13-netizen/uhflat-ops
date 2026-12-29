@@ -59,11 +59,13 @@ const D = '2026-12-02';
   { // ERR-007: 되돌리기 — 그 동작이 바꾼 칸만 되돌리고, 그사이 다른 기기가 바꾼 다른 칸은 남긴다 / 같은 칸을 바꿨으면 되돌리지 않는다
     const { ctx, page, log } = await open(b, { role: 'mg', time: D + 'T10:00:00+09:00' });
     await go(page, 'svc'); await page.waitForTimeout(400);
-    // 퇴실 전(퇴실 완료 버튼이 있는) 객실 중 청소 단계 메뉴가 있는 것
-    const ids = await page.evaluate(() => { const m = new Set([...document.querySelectorAll('[data-stagemenu]')].map(e => e.dataset.stagemenu)); return [...new Set([...document.querySelectorAll('[data-svc="co"]')].map(e => e.dataset.id))].filter(id => m.has(id)); });
+    // 퇴실 전(퇴실 완료 버튼이 있는) 객실 중 [⋯]가 있는 것 — 청소 단계 메뉴는 그 안(2026-12-29 대표 지시 603)
+    const ids = await page.evaluate(() => { const m = new Set([...document.querySelectorAll('#view [data-svc="edit"]')].map(e => e.dataset.id)); return [...new Set([...document.querySelectorAll('[data-svc="co"]')].map(e => e.dataset.id))].filter(id => m.has(id)); });
     const pickPre = async () => { for (const id of ids) { const d = (await col(page, 'roomSvc'))[D + '__' + id]; if (!d || !d.co) return id; } return null; };
     const stage = async id => {
       const m = page.locator(`[data-stagemenu="${id}"]`).first();
+      if (!(await m.count())) { await page.locator(`#view [data-svc="edit"][data-id="${id}"]`).first().click(); await page.waitForTimeout(250); }
+      if (!(await m.count())) return false;
       await m.scrollIntoViewIfNeeded(); await page.waitForTimeout(250);   // 메뉴는 화면이 밀리면 닫힌다 → 먼저 보이게 한 뒤 누른다
       await m.click(); await page.waitForTimeout(250);
       const it = page.locator('.cmenu [data-cm="hkco"]'); if (!(await it.count())) return false;

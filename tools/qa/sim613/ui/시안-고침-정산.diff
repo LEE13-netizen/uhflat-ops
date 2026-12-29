@@ -1,0 +1,82 @@
+--- a/settle/issues.js
++++ b/settle/issues.js
+@@ -37,22 +37,25 @@
+   // 줄별 묶음: 열쇠 → [특이사항]
+   function byKey(rows) { const m = new Map(); (rows || []).forEach(x => { const k = keyOf(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; }
+   // 다시 그리기 전후로 열어 둔 [특이사항] 양식 · 적던 글 · 펼친 근거를 지킨다(#774 검토 ②) — 같은 결과(tok)일 때만 되살림
++  const pend = {};   // 결과가 새로 계산되는 동안 줄이 없어진 양식(예약마다)
+   function snap(el, tok) {
+     const forms = [], open = [];
+     if (el) el.querySelectorAll("li[data-i]").forEach(li => {
+       const i = li.dataset.i, f = li.querySelector("form");
+-      if (f) forms.push({ i, v: [...f.querySelectorAll("textarea")].map(t => t.value) });
++      if (f) forms.push({ i, t: li.dataset.rk || "", v: [...f.querySelectorAll("textarea")].map(t => t.value) });
+       li.querySelectorAll("details").forEach((d, k) => { if (d.open) open.push(i + ":" + k); });
+     });
+     return { tok, forms, open };
+   }
+   function restore(el, S, tok) {
+-    if (!el || !S || S.tok !== tok) return;
++    if (!el || !S) return;
++    S.forms.forEach(x => { if (x.t) pend[x.t] = x.v; });
++    if (S.tok !== tok || Object.keys(pend).length) { S.forms = S.forms.filter(x => !x.t).concat(Object.keys(pend).map(t => ({ t, v: pend[t] }))); S.forms.forEach(x => { const m = x.t ? [...el.querySelectorAll("li[data-rk]")].filter(l => l.dataset.rk === x.t) : []; x.i = m.length === 1 ? m[0].dataset.i : x.t ? "" : x.i; }); if (S.tok !== tok) S.open = []; }   // 결과가 바뀌면 번호가 아니라 예약으로 찾음
+     S.open.forEach(x => { const [i, k] = x.split(":"); const li = el.querySelector(`li[data-i="${i}"]`), d = li && li.querySelectorAll("details")[+k]; if (d) d.open = true; });
+     S.forms.forEach(({ i, v }) => {
+       const li = el.querySelector(`li[data-i="${i}"]`), b = li && li.querySelector("button[data-issue]"); if (!b) return;
+       if (!li.querySelector("form")) b.click();   // 양식을 여는 처리는 누르는 즉시(기다림 없음) 끝난다
+-      const ts = li.querySelectorAll("form textarea"); v.forEach((x, k) => { if (ts[k]) ts[k].value = x; });
++      const ts = li.querySelectorAll("form textarea"); v.forEach((x, k) => { if (ts[k]) ts[k].value = x; }); if (li.dataset.rk) delete pend[li.dataset.rk];
+     });
+   }
+   // 오류 줄 + [다시 불러오기](자동으로 다시 부르지 않음 — #774 검토 ①)
+--- a/settle/dayview.js
++++ b/settle/dayview.js
+@@ -25,7 +25,7 @@
+       ["날짜", p.date, p.date, ""], ["객실", p.roomText || "—", p.roomText || "—", ""], ["예약번호 뒤 4자리", A.last4(p.resNo), A.last4(p.resNo), ""],
+       ["금액", won(p.sheetAmount), won(p.platformAmount), p.diff ? signWon(p.diff) : ""], ["판정", p.status, "", ""]].concat(w3 ? WG.evRows(p, o.wg) : []).map(x => (w3 ? x.concat(["", ""]).slice(0, 5) : x)),
+       o.src + " · " + (p.channel || "채널 없음") + " 파일 · 까닭: " + G.SettleDaily.maskLong(p.reason));
+-    return `<li data-i="${id}" class="pl-sub${p.soft ? " soft" : ""}">
++    return `<li data-i="${id}" data-rk="${esc([p.date, p.roomText, p.resNo ? A.last4(p.resNo) : "", p.channel].join("|"))}" class="pl-sub${p.soft ? " soft" : ""}">
+         <div class="av-row"><span class="c c1">└ ${esc(p.date.slice(5).replace("-", "/"))} · ${esc(p.roomText || "—")}</span><span class="c c2">${esc(kindOf(p)[0])}</span><span class="c c3">${esc(A.last4(p.resNo))}</span>
+           <span class="c why">${p.sheetAmount == null && p.platformAmount == null && w3 ? "" : `예약표 ${won(p.sheetAmount)} ↔ 파일 ${won(p.platformAmount)}`}${w3}</span><span class="c r">${p.diff == null ? '<span class="q">—</span>' : p.diff ? `<span class="x">${signWon(p.diff)}</span>` : "0"}</span><span class="c fix">고칠 곳 <b>${esc(p.fix || kindOf(p)[1])}</b></span></div>
+         ${o.notes || ""}
+@@ -47,7 +47,7 @@
+     li.appendChild(f);
+     f.querySelector("[data-x]").onclick = () => f.remove();
+     f.onsubmit = async ev => {
+-      ev.preventDefault();
++      ev.preventDefault(); if (f.dataset.busy) return; f.dataset.busy = "1";
+       const S = await G.SettleStore.ready(), out = $("is" + id);
+       out.className = "saving"; out.textContent = "저장 중…";
+       try {
+@@ -56,7 +56,7 @@
+         f.remove();   // 저장한 양식은 닫고(다시 그릴 때 되살리지 않음), 다른 줄에 열어 둔 양식은 그대로
+         onSaved(Object.assign({ id: got && got.id, created_at: new Date().toISOString(), created_by: S.mode === "server" ? (me && me.uid) : "local", status: "미처리" }, row));
+         const o2 = $("is" + id); if (o2) { o2.className = "saved"; o2.textContent = "✓ 특이사항 저장됨 — " + okText; }
+-      } catch (err) { out.className = "failed"; out.textContent = "! " + err.message + " — 고친 뒤 [저장]을 다시 누르세요"; }
++      } catch (err) { delete f.dataset.busy; out.className = "failed"; out.textContent = "! " + err.message + " — 고친 뒤 [저장]을 다시 누르세요"; }
+     };
+   }
+   G.SettleDayView = { kindOf, gap, probLi, issueOf, openForm };
+--- a/settle/month.html
++++ b/settle/month.html
+@@ -590,7 +590,7 @@
+       ["예약번호 뒤 4자리", A.last4(p.resNo), A.last4(p.resNo), ""], ["객실", roomTxt(p.rooms) || "—", "", ""], ["체크인 ~ 체크아웃", (p.checkin || "—") + (p.checkout ? " ~ " + p.checkout : ""), "", ""],
+       [+r.M.slice(5) + "월 몫 금액", p.wings && !p.sheet && !p.plat ? "—" : won(p.sheet), p.wings && !p.sheet && !p.plat ? "—" : won(p.plat), p.diff ? signWon(p.diff) : ""], ["판정", p.label + (p.boundary ? " · 월 경계" : ""), "", ""]].concat(w3 ? SettleWings.evRows(p, r.wings) : []).map(x => (w3 ? x.concat(["", ""]).slice(0, 5) : x)),
+       "예약표 " + src + " · " + (p.ch || "채널 없음") + " 파일" + (p.why ? " · 까닭: " + p.why : ""));
+-    return `<li data-i="${id}" class="pl-sub${p.soft ? " soft" : ""}">
++    return `<li data-i="${id}" data-rk="${esc([p.date, p.roomText, p.resNo ? A.last4(p.resNo) : "", p.channel].join("|"))}" class="pl-sub${p.soft ? " soft" : ""}">
+         <div class="av-row"><span class="c c1">└ ${esc((p.checkin || "—").slice(5).replace("-", "/"))} · ${esc(roomTxt(p.rooms) || "—")}</span><span class="c c2">${esc(kindOf(p)[0])}${p.boundary ? " · 월 경계" : ""}</span><span class="c c3">${esc(A.last4(p.resNo))}</span>
+           <span class="c why">${p.wings && !p.sheet && !p.plat && w3 ? "" : `예약표 ${won(p.sheet)} ↔ 파일 ${won(p.plat)}`}${w3}</span><span class="c r">${p.diff ? `<span class="x">${signWon(p.diff)}</span>` : "0"}</span><span class="c fix">고칠 곳 <b>${esc(p.fix || kindOf(p)[1])}</b></span></div>
+         ${issOf(p).map(x => I.line(x, st.iss.names, st.me, { kind: true, where: false })).join("")}
+--- a/web/sos.js
++++ b/web/sos.js
+@@ -70,7 +70,7 @@
+   async function act(fn, args, ok) {
+     if (S.busy) return; S.busy = 1; S.msg = "";
+     try { await rpc(fn, args); S.msg = ok; } catch (e) { S.msg = (e && /[가-힣]/.test(e.message || "") ? e.message : "처리하지 못했습니다. 다시 눌러 주세요."); }
+-    S.busy = 0; await load();
++    S.busy = 0; paint(); await load();
+   }
+   document.addEventListener("click", e => {
+     const t = e.target.closest("#sosbar button"); if (!t) return;

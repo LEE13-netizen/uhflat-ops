@@ -4,7 +4,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const NM = process.env.SIM_NM || '/tmp/claude-0/s/577859236258/scratchpad/npm/node_modules';
 const { Pool, Client } = require(NM + '/pg'), WS = require(NM + '/ws');
-const ROOT = path.resolve(__dirname, '../../../..');
+const ROOT = process.env.SIM_ROOT || path.resolve(__dirname, '../../../..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const id = s => '"' + String(s).replace(/"/g, '""') + '"';

@@ -1,0 +1,120 @@
+--- a/js/app.js
++++ b/js/app.js
+@@ -336,7 +336,7 @@
+     if (btn) btn.disabled = true;
+     try {
+       const ph = st.openId === id && $("dlg").open ? st.fsPhoto : null;   // [web] 2026-12-09 완료 사진(결정 106)
+-      const n = await Core.foFinish(t, actor()), dn = OPS.deptName(t.toDept);
++      await cmtFirst(t); const n = await Core.foFinish(t, actor()), dn = OPS.deptName(t.toDept);
+       const okMsg = `✓ ${t.room ? t.room + "호 " : ""}${t.title} — 프론트 처리로 ${n.status === "완료" ? "완료했습니다" : `완료 보고했습니다. ${OPS.deptName(t.fromDept)} 확인을 기다립니다`}. ${dn} 화면에 「프론트 처리」로 보입니다.`;
+       toast(okMsg, "ok");
+       if (ph) { const r = await phAttachW("t", id, ph, (t.room ? t.room + " " : "") + t.title); phClear(); if (st.openId === id && $("dlg").open) openTask(id, true); toast(okMsg + phSaid(r), r === false ? "" : "ok"); }
+@@ -8528,7 +8528,8 @@
+   window.OPS_ROOMS = { name: mineRoom, blds: () => ((boardM() || {}).buildings || []).map(x => ({ id: x.id, name: x.name })) };
+   const mineHtml = (f, title) => { const X = window.OPS_MINE; if (!X) return ""; X.roomName = mineRoom; return X.slot(f, title); };
+   function mineSlot(el, f, title) { const h = mineHtml(f, title); if (el && h) el.insertAdjacentHTML("beforeend", h); }
+-  function openRoom(id, refresh) {
++  function openRoom(id, refresh) { return refresh ? keepTyped(() => openRoomNow(id, refresh)) : openRoomNow(id, refresh); }
++  function openRoomNow(id, refresh) {
+     const M = boardM(); if (!M || !M.rooms[id]) return;
+     const demo = M === DEMO;
+     const r = M.rooms[id], s = roomState(id, st.rdate);
+@@ -9828,7 +9829,7 @@
+       const b = hvToB(), toAt = nextShiftStart(), onD = !!myDuty();
+       await Store.add(COL_HV, Object.assign({ dept: r, date: OPS.ymd(Date.now()), at: Date.now(), shiftStart: shiftStart(), by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, memo, why, leftTotal: tot, left: L.map(x => Object.assign({ label: x.label, n: x.n }, x.nos && x.nos.length ? { nos: x.nos } : {})), other: P.other.map(x => Object.assign({ label: x.label, n: x.n }, x.key ? { key: x.key } : {}, x.nos && x.nos.length ? { nos: x.nos } : {})), basis: P.basis, toAt, rule: 3 }, b ? { b } : {}));   // rule 2 = 내 몫만 셈(ERR-037) · rule 3 = 받는 사람(동 b · 다음 근무 toAt) + 받음 표시(2026-12-07 인수인계 정리)
+       if (onD) await dutyEndMine();   // 인수인계를 남기면 근무 끝도 함께
+-      if ($("dlg").open && $("dlgBody").querySelector("#hvForm")) $("dlg").close();
++      hvDraft = null; if ($("dlg").open && $("dlgBody").querySelector("#hvForm")) $("dlg").close();
+       flash(`인수인계를 남겼습니다${tot ? ` (남긴 일 ${tot}건)` : ""}${onD ? " · 근무 끝" : ""}. 받는 사람: ${hvToText(r, b, toAt)} — 받으면 인수인계 기록에 "받음"으로 보입니다.`);
+     } catch (e) { flash("인수인계 실패: " + eWhy(e)); }
+     render();
+@@ -9952,7 +9953,10 @@
+       <p class="sub hint">누가 받는지는 미리 정해지지 않습니다. 다음 근무에서 근무 시작을 누른 사람이 받고, 받으면 인수인계 기록에 이름이 남습니다.</p>
+       <p class="sub hint">인수인계 기록은 고치거나 지울 수 없습니다. 남은 일은 그대로 다음 근무자에게 넘어갑니다.</p>`;
+     $("dlg").showModal();
++    if (hvDraft && hvDraft.k === hvWho()) { Object.keys(hvDraft.v).forEach(i => { if ($(i)) $(i).value = hvDraft.v[i]; }); hvLeftPaint(); }
+   }
++  let hvDraft = null; const hvWho = () => st.role + "|" + actor().uid + "|" + actor().by;
++  document.addEventListener("input", e => { const f = e.target.closest && e.target.closest("#hvForm"); if (f) { hvDraft = { k: hvWho(), v: {} }; f.querySelectorAll("textarea").forEach(t => { hvDraft.v[t.id] = t.value; }); } });
+   document.addEventListener("click", e => {
+     const t = e.target.closest ? e.target : null; if (!t) return;
+     if (t.closest("[data-hvsend]")) { hvSendOpen(); return; }
+@@ -11885,7 +11889,33 @@
+   const slidKey = e => { const box = e.closest(slidIn), c = e.id ? "#" + CSS.escape(e.id) : e.tagName + [...e.classList].filter(x => !/^(on|open|sel|hot)$/.test(x)).map(x => "." + CSS.escape(x)).join(""); return { box: box.id, c, n: [...box.querySelectorAll(c)].indexOf(e), x: e.scrollLeft, y: e.scrollTop }; };
+   const slidNow = () => { const v = [st.tab, st.bMode, st.role, st.rb, st.rdate, st.ak].join("|"), same = v === slid.v, L = []; slid.v = v; if (same) slid.forEach(e => { if (e.isConnected) L.push(slidKey(e)); }); slid.clear(); return L; };
+   const slidBack = L => L.forEach(k => { const b = $(k.box), e = b && k.n >= 0 && b.querySelectorAll(k.c)[k.n]; if (!e) return; if (k.x && !e.scrollLeft) e.scrollLeft = k.x; if (k.y && !e.scrollTop) e.scrollTop = k.y; slid.add(e); });
+-  function render() { return boardOnce(renderNow); }
++  // [시안] 쓰는 중인 칸 지키기 — 화면 · 창을 다시 그려도 치던 글 · 커서를 되살리고, 한글을 조합하는 동안은 그리기를 미룬다
++  const TYPED = "textarea, input:not([type]), input[type=text], input[type=search], input[type=tel], input[type=number]";
++  let imeOn = false, imeAt = 0, imeT = 0; const sent = new WeakSet();
++  document.addEventListener("compositionstart", e => { imeOn = !!e.target.closest("#view, #dlgBody, #chatTabP"); imeAt = Date.now(); }, true);
++  document.addEventListener("compositionupdate", () => { imeAt = Date.now(); }, true);
++  document.addEventListener("compositionend", () => { imeOn = false; }, true);
++  document.addEventListener("submit", e => e.target.querySelectorAll(TYPED).forEach(i => sent.add(i)), true);   // 보낸 칸은 되살리지 않는다
++  document.addEventListener("input", e => sent.delete(e.target), true);
++  const typedBox = () => [["view", $("view"), st.tab], ["dlg", $("dlg").open ? $("dlgBody") : null, st.openId || st.openRoomId || ""], ["tab", $("chatTabP"), ""]];
++  const typedList = R => { const n = {}; return [...R.querySelectorAll(TYPED)].map(i => { const c = i.id ? "#" + i.id : i.className + "|" + (i.name || i.placeholder); n[c] = (n[c] || 0) + 1; return [c + "|" + n[c], i]; }); };
++  function typedKeep() {
++    const a = document.activeElement, o = {};
++    typedBox().forEach(([w, R, at]) => { if (R) typedList(R).forEach(([k, i]) => { const f = a === i; if ((f || i.value !== i.defaultValue) && !sent.has(i)) o[w + at + k] = { i, v: i.value, d: i.defaultValue, f, s: f && i.type !== "number" ? [i.selectionStart, i.selectionEnd] : null }; }); });
++    return o;
++  }
++  function typedBack(o) {
++    if (Object.keys(o).length) typedBox().forEach(([w, R, at]) => { if (R) typedList(R).forEach(([k, i]) => {
++      const x = o[w + at + k]; if (!x || x.i === i || i.readOnly || i.disabled) return;
++      if (i.value !== x.v && i.defaultValue === x.d && i.value === i.defaultValue) i.value = x.v;   // 저장된 값이 그사이 바뀌었으면 새 값을 보인다
++      if (x.f && i.value === x.v) { if (document.activeElement !== i) i.focus({ preventScroll: true }); if (x.s) i.setSelectionRange(x.s[0], x.s[1]); }
++    }); });
++  }
++  const keepTyped = OPS.keepTyped = f => { const o = typedKeep(), r = f(); typedBack(o); return r; };
++  function render() {
++    if (imeOn && Date.now() - imeAt < 900) { if (!imeT) imeT = setTimeout(() => { imeT = 0; render(); }, 300); return; }
++    return keepTyped(() => boardOnce(renderNow));
++  }
+   function renderNow() {
+     const slidL = slidNow();
+     rbFix();
+@@ -12202,6 +12232,11 @@
+   });
+ 
+   // ---------- 동작 ----------
++  // 업무 창 글 칸에 쓴 것이 있으면 상태를 바꾸기 전에 먼저 남긴다
++  async function cmtFirst(t) {
++    const i = st.openId === t.id && $("dlg").open ? $("cmtText") : null, v = i ? i.value.trim() : ""; if (!v) return;
++    await Core.comment(t, v, actor()); if ($("cmtText") && $("cmtText").value.trim() === v) $("cmtText").value = "";
++  }
+   async function doMove(id, to, btn) {
+     const t = st.tasks.find(x => x.id === id);
+     if (!t) return;
+@@ -12215,7 +12250,7 @@
+     if (btn) btn.disabled = true;
+     const ph = (to === "완료 대기" || to === "완료") && t.status === "진행 중" && st.openId === id && $("dlg").open ? st.fsPhoto : null;   // [web] 2026-12-09 완료 사진: 업무 창에서 고른 사진만(카드의 빠른 단추는 사진 없이)
+     try {
+-      await Core.move(t, to, actor());
++      await cmtFirst(t); await Core.move(t, to, actor());
+       // [web] 2026-12-21 리허설 R10: 제목 앞에 호수가 또 있으면 한 번만("813호 813 물·배관" → "813호 물·배관") · 저장 뒤 다음 할 일 한 줄(원칙 6)
+       const tTitle = t.room && String(t.title || "").replace(/^\s+/, "").startsWith(String(t.room)) ? String(t.title).replace(/^\s+/, "").slice(String(t.room).length).replace(/^\s*호?\s*[·:-]?\s*/, "") || t.title : t.title;
+       const nextTxt = { "진행 중": "끝나면 [완료 보고]", "완료 대기": `${OPS.deptName(t.fromDept) || "요청 부서"}가 [완료 확인]하면 끝납니다`, "완료": "끝났습니다", "보류": "다시 할 때 [시작]" }[to] || "";
+--- a/web/chat.js
++++ b/web/chat.js
+@@ -998,6 +998,11 @@
+     try {
+       if (k === "none") await D.edit(+id, { kind: "none" });
+       else {
++        const R = m.rooms || [], no2 = R.length === 2 && R[0].split("-")[1] === R[1].split("-")[1] ? R[0].split("-")[1] : "";
++        if (k !== "make" && no2) {   // [시안] 두 동에 같은 호수: 짐작하지 않고 결과 줄 [본관 | 신관]으로
++          await D.edit(+id, { kind: k, room: no2, need: "bld", items: [] }); const w = await D.one(+id); if (w) put([w]);
++          S.need.delete(+id); S.msg = "어느 동인지 골라 주세요"; paint(); return;
++        }
+         const rid = (m.rooms || [])[0] || (m.parse && m.parse.rid) || "";
+         const pz = k === "make" ? Object.assign({}, m.parse) : { kind: k, rid, room: String(rid).split("-").slice(1).join("-"), items: [] };
+         if (k === "make" && pz.need === "check") { delete pz.need; await D.edit(+id, pz); }   // 사람이 「이대로」 확인 = 확인 필요 표시를 걷음(B4)
+@@ -1147,7 +1152,7 @@
+     if (S.ctab === "ntc") { const L = ntcList() || []; return `<p class="chntcw"><button type="button" class="btn sm" data-ntcopen="1">공지 쓰기 · 지난 공지</button></p>` + (L.length ? `<ul class="chntc">${L.map(n => `<li><button type="button" class="chntci${n.unread ? " un" : ""}" data-ntcopen="${esc(String(n.id))}"><span class="to">${esc(n.scopeName || "")}</span><span class="tt" data-noi18n>${esc(n.title || "")}</span><span class="mt">${n.unread ? "확인 전" : "확인함 ✓"}${n.by ? " · " + esc(n.by) : ""}</span></button></li>`).join("")}</ul>` : `<p class="chempty">공지가 없습니다.</p>`); }
+     return "";
+   }
+-  function paintTabs() { const ct = CT(); return ct && ct.once ? ct.once(paintTabsNow) : paintTabsNow(); }
++  function paintTabs() { const ct = CT(), f = () => (ct && ct.once ? ct.once(paintTabsNow) : paintTabsNow()); return OPS.keepTyped ? OPS.keepTyped(f) : f(); }
+   function paintTabsNow() {
+     const tb = $("chatTabs"), tp = $("chatTabP"), P = $("chatPane"); if (!tb || !tp || !P) return;
+     const on = !!S.embed && !!(CT() || ntcList());

@@ -7,7 +7,7 @@ fs.mkdirSync(SHOT, { recursive: true }); const LIB = fs.readFileSync(path.join(_
   const names = (process.argv[2] || '').split(',').filter(Boolean), n = +(process.argv[3] || 2), list = names.length ? names : Object.keys(CASES);
   const adm = new Client({ host: pgdir, port: pgport, user: 'postgres', database: 'postgres' }); await adm.connect(); const b = await chromium.launch(); let k = 0;
   for (const name of list) for (let i = 1; i <= n; i++) {
-    const T0 = Date.parse(CASES[name].time || '2026-12-31T10:00:00+09:00'); setClock(pgdir, T0); await adm.query('drop database if exists rp with (force)'); await adm.query('create database rp template ops_seed');
+    const T0 = Date.parse(CASES[name].time || '2026-12-31T10:00:00+09:00'); setClock(pgdir, T0); await adm.query('drop database if exists rp with (force)'); await adm.query('create database rp template ' + (CASES[name].tpl || 'ops_seed'));
     const srv = await start({ port, db: 'rp', pgdir, pgport }); W.USERS.forEach(u => srv.users.set(u.id, u)); const pages = [];
     const H = { srv, W, SHOT, name, i, T0, sleep: ms => new Promise(r => setTimeout(r, ms)), q: async (s, p) => (await srv.pool.query(s, p)).rows, docs: async c => (await srv.pool.query('select id, data from ops_docs where col=$1 order by id', [c])).rows,
       as: (key, f) => { const u = W.USERS.find(x => x.key === key); return srv.tx({ sub: u.id, role: 'authenticated', email: u.email }, f); },

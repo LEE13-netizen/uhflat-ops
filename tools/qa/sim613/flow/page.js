@@ -14,6 +14,12 @@ const src = f => SRC[f] || (SRC[f] = (() => {
     rep('const isReady = s =>', 'const oldStay = s => !!(s && s.done && !s.cleaned && !(s.co && s.done.at >= s.co.at)); const cut = s => oldStay(s) ? Object.assign({}, s, { done: null, start: s.start && s.start.at > s.done.at ? s.start : null }) : s; const arch = s => oldStay(s) ? { stayDone: s.done, done: null, start: null } : {};\n  const isReady = s =>');
     rep('s: s.ext ? Object.assign({}, s, { ext: null }) : s };', 's: cut(s.ext ? Object.assign({}, s, { ext: null }) : s) };');
     rep('write(date, id, cur, { co: by(actor) }, actor, "퇴실 완료"', 'write(date, id, cur, Object.assign({ co: by(actor) }, arch(cur)), actor, "퇴실 완료"'); }
+  if (f === 'js/svc.js' && process.env.FIX3) { // 결함 3 고칠 방법 시험(메모리에서만): A = 끝났으면 거절, B = 끝난 기록을 was로 옮기고 받음, C = 청소 X · 무응답은 끝난 기록을 그대로 두고, 요청만 B
+    const F = process.env.FIX3, n0 = s.split(', done: null }, actor').length - 1; if (n0 < 4) throw new Error('고칠 자리 수 ' + n0);
+    const L = s.split('\n').map(l => { if (!l.includes('done: null }, actor') || !l.includes('reply: by(actor')) return l; const no = /type: "(refuse|none)"/.test(l); const i = l.lastIndexOf(')' + (l.trimEnd().endsWith(';') ? ';' : ','));
+      const ex = F === 'A' ? '{ done: null }' : '{ done: (cur && cur.done) || null }'; l = l.slice(0, i) + ', ' + ex + l.slice(i);
+      return F === 'A' ? l.replace(', done: null }, actor', ' , ...a3(cur) }, actor') : F === 'C' && no ? l.replace(', done: null }, actor', ' }, actor') : l.replace(', done: null }, actor', ' , ...b3(cur) }, actor'); });
+    s = L.join('\n').replace('  const REQ_KINDS = ', '  const a3 = c => { if (c && c.done) throw new Error("이미 끝난 방입니다"); return { done: null }; }; const b3 = c => c && c.done ? { done: null, start: null, was: Object.assign({}, c.was || {}, { done: c.done }, c.start ? { start: c.start } : {}) } : { done: null };\n  const REQ_KINDS = '); }
   if (process.env.MUT) { const m = require('./mut.js')[+process.env.MUT]; if (m[1] === f) { if (!s.includes(m[2])) throw new Error('심을 자리 못 찾음: ' + m[0]); s = s.replace(m[2], m[3]); } }
   if (f === 'js/app.js') { s = s.replace('function renderNow() {', 'function renderNow() { if (window.__quiet) return;'); const i = s.lastIndexOf('}'); s = s.slice(0, i) + `\nwindow.__A = { get OPSs(){ return OPS.Svc.status; }, get Svc(){ return OPS.Svc; }, ${EXPORT.map(n => `get ${n}(){ return typeof ${n} === "undefined" ? undefined : ${n}; }`).join(',')} };\n}` + s.slice(i + 1); }
   return new vm.Script(s, { filename: f });

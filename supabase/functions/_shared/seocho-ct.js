@@ -129,9 +129,28 @@ const PLAT_W = "아고다|agoda|부킹닷컴|부킹|booking\\.?com|booking|익�
 const HD_STAFF = new RegExp("^(?:" + PLAT_W + ")(?:닷컴|\\.com)?\\s*[-–—]\\s*[가-힣A-Za-z]{1,12}(?:\\s*(?:님|매니저))?$", "i"), HD_ONLY = new RegExp("^(?:" + PLAT_W + ")(?:닷컴|\\.com)?(?:\\s*[\\/·:]?\\s*[가-힣]{2,4})?$", "i"), HD_ANY = new RegExp("(?:" + PLAT_W + ")", "i");
 const latKey = v => nameKey(String(v).replace(/[^\x00-\x7f]/g, ch => { const x = ch.normalize("NFD")[0]; return /[a-z]/i.test(x) ? x : /\p{L}/u.test(ch) ? "x" : ""; }));   // 악센트 · đ · ø 글자도 한 글자로 셈
 const enBad = v => NB_PH.test(v) || v.split(/[^\p{L}]+/u).some(x => NB_EN.test(x));
+// 2026-12-29 대표 지적("성함 오류"): 메모에 적힌 우리 호텔 이름은 손님 이름이 아니다(앞 글자 빠짐 · 띄어쓰기 · 대소문자 · 한글 표기 포함). 한글 「서초」만으로는 막지 않음(서초○ = 사람 이름일 수 있음)
+const houseName = v => { v = String(v || ""); return /seocho|플랫|플렛|더\s*서초/i.test(v) || /^[\s"'(\[]*(?:u\W{0,2})?h\W{0,2}flat(?![a-z])/i.test(v); };
+// 이름표 First/Last name(앞에 Customer · Guest · Traveler 등이 붙은 것 포함). 붙은 것은 한 줄에 둘이 있어도 나눠 읽는다
+const FL_PRE = "(?:(?:lead|main|primary)\\s+)?(?:customer|guest|travell?er|passenger)(?:['’]?s)?\\s*", FL_CUT = new RegExp("(?=(?<![a-z])(?<!(?:lead|main|primary)\\s+)" + FL_PRE + "(?:first|given|last|family|sur)\\s*name)", "i");
+const FL_LB = new RegExp("^[\\s\\-•·*▶]*(" + FL_PRE + ")?(?:(first|given)|last|family|sur)\\s*name(?![a-z])\\s*(?:\\([^)]{0,30}\\))?[\\s:：=|–—-]*(.*)$", "i");
+const flVal = v => { v = String(v || "").replace(/\s+/g, " ").trim(); return v && v.length <= 40 && /^[\p{L}\p{M}'’ .-]+$/u.test(v) && !/(?<![a-z])name(?![a-z])/i.test(v) && !houseName(v) && !HD_ANY.test(v) && !NM_STOP.test(v.replace(/\s/g, "")) && !v.split(/[^\p{L}]+/u).some(x => NM_STOP.test(x) || NB_EN.test(x)) ? v : ""; };
+// First/Last 이름표가 짝으로 있으면 다른 후보보다 먼저. 꼴: 두 줄 · 콜론 · 빈칸 · 탭 · 이름표 두 개 뒤에 값 두 개
+function nameFL(L) {
+let f = "", l = "", sf = 0, sl = 0, pre = 0, q = [];
+const put = (first, v) => { v = flVal(v); if (first) f = f || v; else l = l || v; };
+for (const t of L.flatMap(x => x.split(FL_CUT)).flatMap(x => x.split("\t")).map(x => x.trim()).filter(Boolean)) {
+const m = FL_LB.exec(t);
+if (!m) { if (q.length) put(q.shift(), t); continue; }
+if (m[1]) pre = 1; if (m[2]) sf = 1; else sl = 1;
+if (m[3]) { q = []; put(!!m[2], m[3]); } else q.push(!!m[2]);
+}
+return (f && l) || ((f || l) && pre && sf && sl) ? (f + " " + l).trim() : "";
+}
 // 한 줄이 사람 이름인가 → 이름 또는 "". o.lb = 이름표가 붙은 값, o.first = 머리줄 · 번호 바로 다음 줄, o.strict = 담당 없는 머리줄(더 좁게), o.air = 에어비앤비(이름 한 낱말만 보여 주는 곳)
 function personOf(v, o) {
 v = String(v || "").trim();
+if (houseName(v)) return "";
 v = v.replace(/\s*[(（[]?\s*(?:외\s*)?\d{1,2}\s*(?:인|명|pax|people|persons?|guests?|adults?)\s*[)）\]]?$/i, "").trim();   // "… 2명" · "… 외 1명" · "… (2 guests)"
 let tel = 0;
 const t = v.replace(/[\s\/,|]*(?:\(?\+?\d[\d\s().-]{7,}\d)$/, ""); if (t !== v) { if (PH_LB.test(t)) return ""; v = t.trim(); tel = 1; }   // "이름 010-0000-0000"
@@ -196,8 +215,9 @@ const L = noCard(String(cm).normalize("NFC").replace(/[\u200b-\u200f\u202a-\u202
 const PH = memoPhones(L), dg = v => String(v || "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
 const keep = (v, bare) => { const d = dg(v); if (!d || (/^\d+$/.test(d) && samePh(d, PH)) || (bare && PH_CC.test(d))) return ""; return v; };   // bare = 이름표 없는 숫자
 const next = i => { let j = i + 1; while (j < L.length && !L[j]) j++; return L[j] || ""; };
-const nm = v => { v = String(v || "").split(/[,;]/)[0].replace(/\s+/g, " ").trim(); return v && v.length <= 60 && !/\d{4}/.test(v) ? v : ""; };
+const nm = v => { v = String(v || "").split(/[,;]/)[0].replace(/\s+/g, " ").trim(); return v && v.length <= 60 && !/\d{4}/.test(v) && !houseName(v) ? v : ""; };
 let first = "", last = "";
+out.name = nm(nameFL(L));
 L.forEach((l, i) => {
 if (!l) return;
 if (!out.name && NAME_LB.test(l.replace(/\s*[:：]$/, ""))) out.name = nm(next(i));
@@ -207,6 +227,7 @@ const tb = l.split("\t").map(x => x.trim()).filter(Boolean);
 if (tb.length > 1) tb.forEach((t, j) => {
 if (j + 1 >= tb.length) return;
 if (!out.name && /^(guest\s*name\(?s?\)?|lead\s*guest|투숙객\s*이름|예약자\s*명)$/i.test(t)) out.name = nm(tb[j + 1]);
+if (FL_LB.test(tb[j + 1])) return;   // 값 자리에 다른 이름표
 if (/^customer\s*first\s*name$/i.test(t)) first = tb[j + 1];
 if (/^customer\s*last\s*name$/i.test(t)) last = tb[j + 1];
 if (!out.resNo && /^(예약\s*번호|booking\s*(number|no\.?|id)|reservation\s*(number|no\.?|id)|confirmation\s*(number|no\.?))$/i.test(t)) out.resNo = tb[j + 1].replace(/\s+/g, "").slice(0, 40);
@@ -1135,6 +1156,8 @@ readStays: readStays,
 generate: generate,
 learnFromCleanSheet: learnFromCleanSheet,
 guestOf: guestOf,
+houseName: houseName,
+nameLabel: t => FL_LB.test(t) || NAME_LB.test(t) || NAME_LB2.test(t),
 otaOn: otaOn,
 contactOf: contactOf,
 resNoKnown: resNoKnown,

@@ -496,6 +496,7 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   const g0 = t.google.length, l0 = t.log.length; t.diagNames('2026-12-09'); const lg = t.log.slice(l0).join('\n'), body = lg.split(' — ').slice(1).join(' '), wr = t.google.slice(g0).filter(g => g.method !== 'get');
   ok(/이름 진단 2026-12-09 ~ 2026-12-16: 숙박 \d+ · 이름 찾음 0 · 못 찾음 1 · 메모 빈칸 0/.test(lg) && /본관\d+ · /.test(lg) && /가가가 : 가가가 Aaaa 漢漢 Aaa/.test(lg), '591 진단: 못 읽은 방 번호와 줄 모양: ' + lg.slice(0, 300));
   ok(!/[b-zB-Z0-8]|[가-힣]/.test(body.replace(/가/g, '')) && !/홍길동|José|山田|Zed|010|1234|example/.test(lg) && !wr.length && !(t.cp || []).some(x => x.method !== 'get'), '591 진단: 모양에 원래 글자 · 숫자가 하나도 없음 · 구글 쓰기 0: ' + body.slice(0, 200));
-  const t2 = world({ rv: true }); t2.setup(); const l2 = t2.log.length; t2.diagNames('2026-12-09'); const q = t2.log.slice(l2).join('\n'); ok(/이름 찾음 1 · 못 찾음 0/.test(q) && !/본관\d/.test(q) && !q.includes('김가짜'), '591 진단: 이름을 읽은 방은 남기지 않음'); }
+  const t2 = world({ rv: true }); t2.setup(); const l2 = t2.log.length; t2.diagNames('2026-12-09'); const q = t2.log.slice(l2).join('\n'); ok(/이름 찾음 1 · 못 찾음 0/.test(q) && !/본관\d/.test(q) && !q.includes('김가짜'), '591 진단: 이름을 읽은 방은 남기지 않음');
+  const t3 = world({ rv: true, rvNote: '익스피디아\nUH FLAT THE SEOCHO\nGuest: 2 adults\n12345678901234' }); t3.setup(); const l3 = t3.log.length; t3.diagNames('2026-12-09'); const w = t3.log.slice(l3).join('\n'); ok(/우리 호텔 이름이 있는 방 1 .*본관\d+ 못 읽음/.test(w) && w.includes('[호텔 이름]') && w.includes('[이름표]') && !/SEOCHO|adults|1234/.test(w), '진단: 호텔 이름이 든 방과 그 줄 자리: ' + w.slice(0, 400)); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

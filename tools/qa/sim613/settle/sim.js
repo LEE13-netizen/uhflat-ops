@@ -133,6 +133,8 @@ const EN = Object.keys(ERR).filter(e => !/날짜 이상|번호 빈칸|금액 빈
 const year = seed => { const r = rng(seed ^ 0x2027), M = seed % 2 ? '2026-12' : '2027-01', e = seed % 3 === 0 ? [r.pick(EN)] : [], c = gen(seed, { M, n: r.int(4, 9), kinds: ['one', 'one', 'multi', 'cross', 'cross', 'rates', 'prev', 'prev', 'rooms', 'move', 'parts', 'rebook', 'refund'], errs: e, direct: 0, nonplat: 0, noAnchor: seed % 7 === 0 }), how = ['새해에만', '둘 다 똑같이', '앞 해에 옛 금액', '새 파일 비어 있음', '새 파일에 일부만'][Math.floor(seed / 2) % 5];
   c.mut = [M + ' ' + how + (e.length ? ' · ' + e[0] : '')]; const E = c.bk.filter(b => b.err.length);
   const s1 = sheetOf(bookOf(c), c.months); let s2; try { s2 = twoFiles(c, how); } catch (x) { note('두 파일 합치기가 멈춤: ' + x.message.slice(0, 60), seed, x.stack.slice(0, 300)); return; }
+  // 자료가 작아 새해 파일의 밤 수가 앞 해 파일의 95%에 못 미치면 일부러 앞 해 것을 쓴다(yrNew_) — 옛 금액 묶음에서는 견줄 수 없음
+  if (how === '앞 해에 옛 금액' && /(본관|신관) 앞 해\((?!0\/0)/.test(s2.note || '')) return cnt('해 넘김: 밤 수가 적어 앞 해 파일을 씀(정한 규칙)', how);
   const f = filesOf(c, 'fast'), a = both(c, f, s1), b = both(c, f, s2); if (/예약표 자료 없음/.test((b.r.J || {}).why + (b.m.J || {}).why)) cnt('해 넘김: 그 동 · 그 달에 유상 칸이 하나도 없어 「자료 없음」(판정은 확인 대기 쪽)', how); else cmp('예약표 두 파일 ≠ 한 파일(' + how + ')', a, b, seed, c); inv(c, b, seed);
   // 1/1 하루 파일 · 12월 파일만 · 1월 파일만
   const D = [['1/1 하루 파일', t => t.ci === '2027-01-01'], ['12/31 하루 파일', t => t.ci === '2026-12-31'], ['12월 체크인만', t => t.ci.slice(0, 7) === '2026-12'], ['1월 체크인만', t => t.ci.slice(0, 7) === '2027-01']];

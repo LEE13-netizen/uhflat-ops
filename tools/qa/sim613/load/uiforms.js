@@ -1,6 +1,6 @@
 // 실제 화면의 폼을 사람처럼: 적고 [보내기] → 고장 → 안내를 보고 몇 초 뒤 다시 [보내기]. DB에 몇 건인지
 const W = require('./world.js'), start = require('./server.js'), { open } = require('./page.js'), { chromium } = require('playwright'), setClock = require('./clock.js'), fs = require('fs');
-const pgdir = process.env.SIM_PG, pgport = +process.env.SIM_PGPORT, PORT = 9695;
+const pgdir = process.env.SIM_PG, pgport = +process.env.SIM_PGPORT, PORT = +(process.env.PORT0 || 9695);
 (async () => { setClock(pgdir, Date.parse(W.TODAY + 'T10:00:00+09:00')); const srv = await start({ port: PORT, db: process.argv[2], pgdir, pgport }); W.USERS.forEach(u => srv.users.set(u.id, u)); const b = await chromium.launch(), OUT = [], wait = ms => new Promise(r => setTimeout(r, ms));
   const n1 = async s => (await srv.pool.query(s)).rows[0].n; let no = 1200;
   const FORMS = { dForm: { col: 'deliveries', fill: async (p, r) => { await p.evaluate(r => { const s = (i, v) => { const e = document.getElementById(i); if (e) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } }; s('dqB', 'main'); s('dqNo', r); s('di-water', '2'); }, r); }, q: r => `select count(*)::int n from ops_docs where col='deliveries' and data->>'no'='${r}'` },
@@ -13,4 +13,4 @@ const pgdir = process.env.SIM_PG, pgport = +process.env.SIM_PGPORT, PORT = 9695;
       const sub = async () => { await F.fill(p, r); await p.evaluate(f => document.getElementById(f).requestSubmit(), f); }; let seen = 0, hit = false; srv.hook = (m, x, body) => { if (m === 'GET' || !/ops_docs/.test(x) || !new RegExp('"col":"(' + F.col + (F.col === 'tasks' ? '|taskEvents' : '') + ')"').test(body) || hit) return null; if (++seen !== k) return null; hit = true; return mode; };
       await sub(); await wait(gap); srv.hook = null; const msg = async () => (await p.evaluate(() => window.__msg.splice(0))).join(' | ').slice(0, 260); o.첫안내 = await msg(); o.첫뒤건수 = await n1(F.q(r)); if (/못|오류|끊/.test(o.첫안내)) { await sub(); await wait(1800); const w = await p.$('dialog[open], #warnDlg[open]'); o.둘째안내 = await msg(); if (w) o.경고창 = (await w.innerText()).replace(/\s+/g, ' ').slice(0, 120); } o.끝건수 = await n1(F.q(r)); o.V = o.끝건수 > 1 ? '두 번 저장' : o.끝건수 === 1 ? '1건' : '없음'; } catch (e) { o.V = '시험 오류 ' + e.message.slice(0, 140); srv.hook = null; }
     OUT.push(o); console.log(JSON.stringify(o)); await P.ctx.close(); }
-  fs.writeFileSync(process.env.SC + '/uiforms.json', JSON.stringify(OUT, null, 1)); process.exit(0); })().catch(e => { console.error(e); process.exit(1); });
+  fs.writeFileSync(process.env.SC + '/uiforms-' + PORT + '.json', JSON.stringify(OUT, null, 1)); process.exit(0); })().catch(e => { console.error(e); process.exit(1); });

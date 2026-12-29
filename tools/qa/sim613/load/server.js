@@ -4,7 +4,7 @@
 const zlib = require('zlib'), http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const NM = process.env.SIM_NM || '/tmp/claude-0/s/577859236258/scratchpad/npm/node_modules';
 const { Pool, Client } = require(NM + '/pg'), WS = require(NM + '/ws');
-const ROOT = path.resolve(__dirname, '../../../..');
+const ROOT = process.env.SIM_ROOT || path.resolve(__dirname, '../../../..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const id = s => '"' + String(s).replace(/"/g, '""') + '"';
@@ -156,7 +156,8 @@ module.exports = async function start({ port, db, pgdir, pgport, rnd = Math.rand
     }
     // 정해 둔 저장 하나에 고장 넣기(faults.js): cut = 서버에 닿기 전 끊김 · 502 = 닿기 전 거절 · slow = 5초 늦음 · drop = 저장됐는데 답이 끊김 · 502after = 저장됐는데 502 · hang = 저장됐는데 답이 안 옴
     const hk = srv.hook && /^\/rest/.test(p) ? srv.hook(req.method, p.slice(9), body, c, u.search) : null; if (hk) srv.faulted = (srv.faulted || 0) + 1;
-    if (hk === 'cut') return req.socket.destroy(); if (hk === '502') return out(502, '<html>502 Bad Gateway</html>', { 'content-type': 'text/html' }); if (hk === '401') return out(401, { code: 'PGRST301', message: 'JWT expired' }); if (hk === 'slow') await new Promise(r => setTimeout(r, 5000));
+    if (hk === 'cut') return req.socket.destroy(); if (hk === '502') return out(502, '<html>502 Bad Gateway</html>', { 'content-type': 'text/html' }); if (hk === '401') return out(401, { code: 'PGRST301', message: 'JWT expired' }); if (hk === 'perm') return out(403, { code: '42501', message: 'new row violates row-level security policy for table "ops_docs"' }); if (hk === 'clash') { const x = JSON.parse(body), y = Array.isArray(x) ? x[0] : x; await pool.query(`insert into ops_docs (branch_id, col, id, data) select branch_id, $1, $2, '{"clash":1,"by":"다른 직원"}' from ops_docs limit 1`, [y.col, y.id]); srv.clash = y; }
+    if (hk === 'slow') await new Promise(r => setTimeout(r, 5000));
     const done = (s, b, h, w) => { if (hk === 'drop') return req.socket.destroy(); if (hk === '502after') return out(502, '<html>502 Bad Gateway</html>', { 'content-type': 'text/html' }); if (hk === 'hang') { (srv.hung = srv.hung || []).push(req.socket); return; } if (w) srv.writes.push({ at: Date.now(), m: req.method, p: p.replace('/rest/v1/', ''), q: u.search, body: body.slice(0, 1500), uid: c.sub }); if (w && F.drop && rnd() < F.drop) { srv.faulted = (srv.faulted || 0) + 1; return req.socket.destroy(); } out(s, b, h); };
     try {
       if (p.startsWith('/auth/v1/')) {

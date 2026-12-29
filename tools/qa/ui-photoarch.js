@@ -40,6 +40,7 @@ function seedDocs() {
 const FILES = {}; [['t/tdone001-1', 3], ['t/topen001-1', 0], ['t/thk00001-1', 20], ['t/tother01-1', 2], ['l/lphoto0001', 4]].forEach(([n, d]) => { FILES[`${BR}/${n}.jpg`] = { bucket: 'work-photos', created_at: new Date(NOW - d * DAY).toISOString() }; });
 FILES[`${BR}/tfault01.jpg`] = { bucket: 'fault-photos', created_at: new Date(NOW - 5 * DAY).toISOString() };
 const seedIn = async page => { await page.evaluate(docs => { for (const c in docs) { const cur = JSON.parse(localStorage.getItem('opsFrame:v1:' + c) || '{}'); localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(Object.assign(cur, docs[c]))); } }, seedDocs()); await page.reload(); await page.waitForTimeout(900); };
+const zc = page => page.evaluate(() => { const v = window.OPS.PhotoView, on = v.on(); v.close(); return on; });   // 2026-12-29(605): [사진 보기]는 전체 화면 보기로 바로 열린다 → 열렸는지 보고 닫는다
 const closeDlg = async page => { await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); await page.waitForTimeout(150); };
 // 로그인 흉내 + 저장 칸 대역(ui-workphoto와 같은 방식)
 const login = async (page, o) => { await page.evaluate(([o, FILES]) => {
@@ -78,10 +79,10 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     rec('①-4 [📷 사진만]을 누르면 사진 붙은 줄만(3줄) · 눌린 칩 표시', !!h && h.rows.length === 3 && h.chips.includes('📷 사진만 3*') && h.rows.every(r => r.btn.length || r.span), h ? h.rows.map(r => r.t.slice(0, 26)).join(' / ') : '');
     rec('② 지운 사진(장갑 · 완료 사진 2) · 1년 지난 사진(오래된 수리) · 옛 기록의 "사진 있음"(모자) · 사진 없는 업무는 「📷 사진만」에 없음', !!h && !h.rows.some(r => /지운 사진 장갑|오래된 수리|옛 기록 모자|사진 없는 수리/.test(r.t)), h ? `줄 ${h.rows.length}` : '');
     const c0 = (await calls(page)).length;
-    await page.locator('#rhBox [data-phview="t:tdone001-1"]').click(); await page.waitForTimeout(500);
+    await page.locator('#rhBox [data-phview="t:tdone001-1"]').click(); await page.waitForTimeout(500); const z1 = await zc(page);
     let cs = (await calls(page)).slice(c0); h = await hist(page);
-    rec('①-5 [📷 완료 사진 보기] → 그 줄 아래에 사진이 열림(work-photos "지점/t/업무 id-1.jpg") · 창은 그대로', cs.length === 1 && cs[0].bucket === 'work-photos' && cs[0].path === `${BR}/t/tdone001-1.jpg` && h.rows.find(r => /세면대 물샘/.test(r.t)).img === 1 && h.chips.includes('📷 사진만 3*'), JSON.stringify(cs));
-    await page.locator('#rhBox [data-phview="l:lphoto0001"]').click(); await page.waitForTimeout(500);
+    rec('①-5 [📷 완료 사진 보기] → 전체 화면 보기 + 그 줄 아래에 사진(work-photos "지점/t/업무 id-1.jpg") · 창은 그대로', z1 && cs.length === 1 && cs[0].bucket === 'work-photos' && cs[0].path === `${BR}/t/tdone001-1.jpg` && h.rows.find(r => /세면대 물샘/.test(r.t)).img === 1 && h.chips.includes('📷 사진만 3*'), JSON.stringify(cs));
+    await page.locator('#rhBox [data-phview="l:lphoto0001"]').click(); await page.waitForTimeout(500); await zc(page);
     cs = (await calls(page)).slice(c0 + 1); h = await hist(page);
     rec('①-6 분실물 [📷 사진 보기] → 그 줄 아래에 열림(work-photos "지점/l/분실물 id.jpg")', cs.length === 1 && cs[0].path === `${BR}/l/lphoto0001.jpg` && h.rows.find(r => /파란 우산/.test(r.t)).img === 1, JSON.stringify(cs));
     await closeDlg(page);
@@ -113,9 +114,9 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     // ---- ④ 줄 안의 [사진 보기] · 줄 누르기
     const c1 = (await calls(page)).length;
     await page.locator('#view .arow button[data-phview="t:topen001-1"]').click(); await page.waitForTimeout(600);
-    let d = await page.evaluate(() => { const B = document.getElementById('dlgBody'); return { open: document.getElementById('dlg').open, h3: (B.querySelector('h3') || {}).innerText || '', img: B.querySelectorAll('.phimg img').length, txt: B.innerText.replace(/\s+/g, ' ').slice(0, 80), acts: B.querySelectorAll('[data-act]').length }; });
+    let d = await page.evaluate(() => { const Z = document.getElementById('phZoom'); return { open: !!Z && Z.open, dlg: document.getElementById('dlg').open, txt: Z ? Z.innerText.replace(/\s+/g, ' ').slice(0, 80) : '' }; }); await zc(page);
     cs = (await calls(page)).slice(c1);
-    rec('④-1 줄 안의 [📷 사진 보기] → 사진 창만 열림(업무 창 아님) · 호수 · 제목 표시 · 내려받기 1번', d.open && /사진/.test(d.h3) && d.img === 1 && /옷장 문 수리/.test(d.txt) && d.acts === 0 && cs.length === 1 && cs[0].path === `${BR}/t/topen001-1.jpg`, JSON.stringify(d));
+    rec('④-1 줄 안의 [📷 사진 보기] → 전체 화면 사진 보기만 열림(업무 창 아님) · 호수 · 제목 표시 · 내려받기 1번', d.open && !d.dlg && /옷장 문 수리/.test(d.txt) && cs.length === 1 && cs[0].path === `${BR}/t/topen001-1.jpg`, JSON.stringify(d));
     await closeDlg(page);
     await page.locator('#view .arow', { hasText: '세면대 물샘' }).locator('.at').click(); await page.waitForTimeout(600);
     d = await page.evaluate(() => document.getElementById('dlgBody').innerText.replace(/\s+/g, ' ').slice(0, 300));
@@ -139,7 +140,7 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     await go(page, 'rooms'); await closeDlg(page); await page.locator('#view [data-ak="photo"]').click(); await page.waitForTimeout(300); const a = await arch(page), fr = a.rows.find(r => /창문 잠금 고장/.test(r.t));
     rec('⑤-2 시설 부서장: 고장 신고 사진 줄에 [📷 사진 보기](0038 범위)', !!fr && fr.btn === 'tfault01' && !fr.span, fr ? fr.t : `줄 없음 · ${a.rows.length}줄`);
     if (fr) { const c0 = (await calls(page)).length; await page.locator('#view .arow button[data-phview="tfault01"]').click(); await page.waitForTimeout(600); const cs = (await calls(page)).slice(c0);
-      rec('⑤-3 누르면 fault-photos에서 읽어 사진 창이 열림', cs.length === 1 && cs[0].bucket === 'fault-photos' && (await page.locator('#dlg .phimg img').count()) === 1, JSON.stringify(cs)); }
+      rec('⑤-3 누르면 fault-photos에서 읽어 사진 보기가 열림', cs.length === 1 && cs[0].bucket === 'fault-photos' && await zc(page), JSON.stringify(cs)); }
     errs.push(...log.filter(x => /pageerror/.test(x))); await ctx.close(); }
 
   // ================= 키핑 일반 직원(휴대폰 · 단순 화면) =================
@@ -155,7 +156,7 @@ const openRoom = async page => { await page.evaluate(id => { const c = document.
     rec('⑥-1 키핑 일반 직원(올린 사람 아님): 이력 창에서 분실물 사진 · 완료 사진 [보기]가 보임(결정 111) · 고장 신고 사진은 "있음"만', !!has && !!h && h.ro === '1' && !!lr && lr.btn.join() === 'l:lphoto0001' && !!dr && dr.btn.join() === 't:tdone001-1' && !!fr && fr.span && !fr.btn.length, h ? `${lr && lr.btn} · ${dr && dr.btn} · ${fr && fr.t.slice(0, 40)}` : `방 번호 단추 ${has}`);
     const chip = h && h.chips.find(c => /사진만/.test(c));
     rec('⑥-2 「📷 사진만 4」(진행 중 업무의 완료 사진 포함 — 이력만 있는 창은 열린 업무도 한 줄기에)', chip === '📷 사진만 4', h ? h.chips.join(' | ') : '');
-    if (h) { await page.locator('#rhBox [data-rhf="ph"]').click(); await page.waitForTimeout(250); const c0 = (await calls(page)).length; await page.locator('#rhBox [data-phview="l:lphoto0001"]').click(); await page.waitForTimeout(500);
+    if (h) { await page.locator('#rhBox [data-rhf="ph"]').click(); await page.waitForTimeout(250); const c0 = (await calls(page)).length; await page.locator('#rhBox [data-phview="l:lphoto0001"]').click(); await page.waitForTimeout(500); await zc(page);
       const cs = (await calls(page)).slice(c0); h = await hist(page);
       const m = await page.evaluate(() => { const B = document.getElementById('dlgBody'); return { small: [...B.querySelectorAll('button')].filter(x => x.offsetParent && x.getBoundingClientRect().height < 44).map(x => x.textContent.trim().slice(0, 14)), over: document.documentElement.scrollWidth - innerWidth, imgW: Math.round((B.querySelector('.phimg img') || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width), w: innerWidth }; });
       rec('⑥-3 [📷 사진만] → 분실물 사진 보기: 그 줄 아래에 열림 · 줄을 눌러 업무 창을 열지 않음', h.rows.length === 4 && cs.length === 1 && cs[0].path === `${BR}/l/lphoto0001.jpg` && h.rows.find(r => /파란 우산/.test(r.t)).img === 1 && h.ro === '1', JSON.stringify(cs));

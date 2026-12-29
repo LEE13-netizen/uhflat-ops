@@ -59,7 +59,7 @@
     if (!r.ok) throw new Error("사진을 불러오지 못했습니다. 이미 찾아갔거나 지워진 사진입니다.");
     return r.blob();
   }
-  const dropPhoto = id => { const x = P.ph[id]; if (x && x.url) URL.revokeObjectURL(x.url); delete P.ph[id]; };
+  const dropPhoto = id => { const x = P.ph[id]; if (x && x.v) x.v.close(); if (x && x.url) URL.revokeObjectURL(x.url); delete P.ph[id]; };   // 지워질 사진은 크게 보기도 닫는다
 
   // ---- 받기: 한 칸(호수 · 이름 · 전화) ----
   // 친 글자가 호수면 그 방들, 아니면 손님 목록에서 찾기. 목록에 없어도 그대로 저장된다(511 = 가)
@@ -126,10 +126,12 @@
   const link = (id, p) => run("l" + id, async () => { const r = await call("parcel_link", { p_id: id, p }); put(r); P.linkId = ""; say(p.unlink ? "손님 연결을 풀었습니다." : `${nm(r)} 손님과 이었습니다.`, "ok"); });
   async function show(id) {
     if (P.ph[id]) { dropPhoto(id); return changed(); }
-    P.ph[id] = { busy: true }; changed();
-    try { const b = await fetchPhoto(await call("parcel_photo", { p_id: id })); if (P.ph[id]) P.ph[id] = { url: URL.createObjectURL(b) }; } catch (e) { if (P.ph[id]) P.ph[id] = { err: e.message }; }
+    const x = P.ph[id] = { busy: true }; zoom(id); changed();
+    try { const b = await fetchPhoto(await call("parcel_photo", { p_id: id })); if (P.ph[id] === x) { x.busy = false; x.url = URL.createObjectURL(b); x.v.refresh(); } } catch (e) { if (P.ph[id] === x) { x.v.close(); P.ph[id] = { err: e.message }; } }
     changed();
   }
+  // 전체 화면으로 확대해 보기 = 공통 사진 보기(web/photo-view.js, 대표 결정 605). 닫으면 줄 안의 사진은 그대로
+  function zoom(id) { const x = P.ph[id], r = P.held.find(y => y.id === id); if (x) x.v = OPS.PhotoView.open({ title: r ? `<span data-noi18n>${esc(nm(r))}</span> <span>택배</span>` : "", src: () => (P.ph[id] === x && x.url) || "" }); }
   const reshoot = (id, blobOrFile, isBlob) => run("p" + id, async () => { const b = isBlob ? blobOrFile : await H.shrink(blobOrFile); P.bad[id] = b; await upload(id, b); delete P.bad[id]; dropPhoto(id); say("사진을 올렸습니다.", "ok"); });
 
   // ---- 그리기 ----
@@ -175,7 +177,7 @@
     return `<div class="pcit"><p><span data-noi18n>${esc(r.place)}</span> · ${when(r.at)} 받음 · <span data-noi18n>${esc(r.by || "")}</span>${who && at(r) ? ` · <span data-noi18n>${esc(who)}</span>` : ""}</p>
       ${r.maybe ? `<p class="pcmaybe">${r.maybe.room ? esc(room(r.maybe.room)) + "호 " : ""}${md(r.maybe.ci)} 입실 예약과 이름이 같습니다 ${btn("maybe", r.id, "이 손님 맞음", "sm")}</p>` : ""}
       ${P.bad[r.id] ? `<p class="pcmsg hot">사진을 아직 못 올렸습니다 ${btn("again", r.id, "사진 다시 올리기", "sm", own)}</p>` : ""}
-      ${p ? p.busy ? `<p class="w">사진 불러오는 중…</p>` : p.err ? `<p class="pcmsg hot">${esc(p.err)}</p>` : `<img class="pcph" src="${p.url}" alt="송장 사진">` : ""}
+      ${p ? p.busy ? `<p class="w">사진 불러오는 중…</p>` : p.err ? `<p class="pcmsg hot">${esc(p.err)}</p>` : `<button type="button" class="phz1" data-pc="zoom" data-v="${esc(r.id)}" aria-label="사진 크게 보기"><img class="pcph" src="${p.url}" alt="송장 사진"></button>` : ""}
       <div class="pca">${r.photo === "ok" ? btn("show", r.id, p ? "송장 닫기" : "송장 보기", "sm") : r.photo === "gone" ? `<span class="w">사진 지워짐</span>` : `<span class="w">사진 없음</span>`}
         <button type="button" class="btn sm" data-pc="more" data-v="${esc(r.id)}" aria-expanded="${P.more.has(r.id)}">더 보기</button>${solo ? "" : btn("end", r.id, "이것만 찾아감", "sm", P.act.has("e" + r.id))}</div>
       ${P.more.has(r.id) ? `<div class="pcmore"><label class="btn sm">송장 ${r.photo === "ok" ? "다시 찍기" : "찍기"}<input type="file" accept="image/*" capture="environment" data-pcfile="${esc(r.id)}"></label>${btn("ret", r.id, "반송", "sm")}${btn("dis", r.id, "폐기", "sm")}${r.guest ? btn("lk", r.id, "다른 손님 것임", "sm") : ""}
@@ -224,7 +226,7 @@
     else if (a === "k") { P.pick.k = v; P.id = ""; say(""); paint(); } else if (a === "place") { P.place = v; P.placeSet = true; P.id = ""; paint(); } else if (a === "save") save(null);
     else if (a === "end") end(v.split(","), "taken");
     else if (a === "ret" || a === "dis") end([v], a === "ret" ? "returned" : "disposed");
-    else if (a === "undo") undo([v]); else if (a === "undoall") undo(P.undo.slice()); else if (a === "show") show(v);
+    else if (a === "undo") undo([v]); else if (a === "undoall") undo(P.undo.slice()); else if (a === "show") show(v); else if (a === "zoom") zoom(v);
     else if (a === "more") { P.more.has(v) ? P.more.delete(v) : P.more.add(v); if (!P.more.has(v)) P.linkId = ""; changed(); }
     else if (a === "maybe") { const r = P.held.find(x => x.id === v); if (r && r.maybe) link(v, { gid: r.maybe.gid }); }
     else if (a === "lk") { P.linkId = P.linkId === v ? "" : v; changed(); }

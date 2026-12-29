@@ -11194,16 +11194,20 @@
   }
   // 열어 둔 사진은 창을 다시 그려도(다른 직원의 일 · 연동 줄이 바뀜) 그대로: 다시 그리기 전에 떼어 두었다가 같은 자리에 붙인다. 그 자리가 없어졌으면(지워짐 · 1년) 붙이지 않는다
   const phHold = on => { const L = on ? [...$("dlgBody").querySelectorAll(".phimg[id]")].filter(x => x.firstElementChild).map(x => [x.id, [...x.childNodes]]) : []; return () => L.forEach(([id, n]) => { const x = $(id); if (x) x.replaceChildren(...n); }); };
+  // 사진 보기 = 공통 사진 보기(web/photo-view.js, 대표 결정 605): 누르면 바로 전체 화면으로 열리고 거기서 확대한다. 사진 자리(#phImg-…)가 있는 창이면 닫은 뒤에도 그 자리에 남아, 다시 받지 않고 또 연다
+  const phTtl = id => {
+    const K = phKey(id), t = K.k === "l" || K.k === "d" ? null : K.k === "t" ? st.tasks.find(x => x.id === K.id.replace(/-\d$/, "")) : fmT(id), L = K.k === "l" ? st.lost.find(x => x.id === K.id) : null;
+    const D = K.k === "d" && st.lg ? (st.lg.rows || []).find(x => String(x.id) === K.id) : null, LL = OPS.LinenLedger;
+    return D && LL ? `${D.room ? `<b data-noi18n>${esc(D.room)}</b> ` : ""}<span>${LL.FN[LL.flowOf(D)]}</span> <span>${esc(LL.itemName(D.item))}</span> <b data-noi18n>${D.qty}</b><span>장</span>` : t ? `${t.room ? `<b data-noi18n>${esc(t.room)}</b> ` : ""}<span data-noi18n>${esc(t.title)}</span>` : L ? `<b data-noi18n>${esc(L.no)}</b> <span>분실물</span> <span data-noi18n>${esc(L.item)}</span>` : "";
+  };
+  const phZoom1 = u => `<button type="button" class="phz1" data-phzoom="1" aria-label="사진 크게 보기"><img src="${u}" alt="사진"></button>`;
   async function phView(id, b) {
-    const box = $("phImg-" + id); if (b) b.disabled = true;
-    try {
-      const blob = await phGet(id), u = URL.createObjectURL(blob);
-      if (box) { const x = $("phImg-" + id); if (x) x.innerHTML = `<img src="${u}" alt="사진">`; }
-      else { const K = phKey(id), t = K.k === "l" || K.k === "d" ? null : K.k === "t" ? st.tasks.find(x => x.id === K.id.replace(/-\d$/, "")) : fmT(id), L = K.k === "l" ? st.lost.find(x => x.id === K.id) : null;
-        const D = K.k === "d" && st.lg ? (st.lg.rows || []).find(x => String(x.id) === K.id) : null, LL = OPS.LinenLedger;
-        const ttl = D && LL ? `<p class="fsttl">${D.room ? `<b data-noi18n>${esc(D.room)}</b> ` : ""}<span>${LL.FN[LL.flowOf(D)]}</span> <span>${esc(LL.itemName(D.item))}</span> <b data-noi18n>${D.qty}</b><span>장</span></p>` : t ? `<p class="fsttl">${t.room ? `<b data-noi18n>${esc(t.room)}</b> ` : ""}<span data-noi18n>${esc(t.title)}</span></p>` : L ? `<p class="fsttl"><b data-noi18n>${esc(L.no)}</b> <span>분실물</span> <span data-noi18n>${esc(L.item)}</span></p>` : "";
-        $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>📷 사진</h3>${ttl}<div class="phimg"><img src="${u}" alt="사진"></div>`; st.openId = null; st.openRoomId = null; if (!$("dlg").open) $("dlg").showModal(); }
-    } catch (e) { toast(e && e.message || String(e), "hot"); }
+    const box = () => $("phImg-" + id), was = box() && box().querySelector("img"), ttl = phTtl(id);
+    if (was) { OPS.PhotoView.open({ title: ttl, src: () => was.src }); return; }
+    let u = "", keep = false; const v = OPS.PhotoView.open({ title: ttl, src: () => u, onclose: () => { if (u && !keep) { URL.revokeObjectURL(u); u = ""; } } });
+    if (b) b.disabled = true;
+    try { const blob = await phGet(id), x = box(); if (!x && !v.on()) return; u = URL.createObjectURL(blob); if (x) { keep = true; x.innerHTML = phZoom1(u); } v.refresh(); }
+    catch (e) { v.close(); toast(e && e.message || String(e), "hot"); }
     finally { if (b && b.isConnected) b.disabled = false; }
   }
   // 지운 것을 업무 이력에 남기기("사진 삭제"). 이력 저장에 실패해도 파일 삭제는 끝난 것이므로, 못 남긴 것은 이 기기에 적어 두고 다음 로그인 때 다시 남긴다
@@ -11346,10 +11350,11 @@
     setTimeout(tryIt, 300);
   })();
   document.addEventListener("click", async e => {
-    const t = e.target.closest && e.target.closest("[data-phdrop], [data-phview], [data-phretry], [data-phdel]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-phdrop], [data-phview], [data-phzoom], [data-phretry], [data-phdel]"); if (!t) return;
     if (t.dataset.phdel) { phDelete(t.dataset.phdel, t); return; }
     if (t.dataset.phdrop) { const sl = PH_SLOT[t.dataset.phdrop] ? t.dataset.phdrop : "fs"; phClear(sl); phPickShow(sl); return; }
     if (t.dataset.phview) { phView(t.dataset.phview, t); return; }
+    if (t.dataset.phzoom) { const im = t.querySelector("img"), bx = t.closest("[id^=phImg-]"); if (im) OPS.PhotoView.open({ title: bx ? phTtl(bx.id.slice(6)) : "", src: () => im.src }); return; }
     if (t.dataset.phretry === "0") { st.phRetry = null; render(); return; }
     const r = st.phRetry; if (!r) return; t.disabled = true;
     const ok = (await (r.kind ? phAttachW(r.kind, r.id, r.blob, r.label) : phAttach(r.id, r.blob, r.label))) === true; render(); if (st.openId && $("dlg").open) openTask(st.openId, true); toast(ok ? "✓ 사진을 올렸습니다" : "사진을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요", ok ? "ok" : "hot");
@@ -12089,7 +12094,7 @@
     try { history.forward(); } catch (e) { HIST.skip = 0; HIST.dirty = false; }
   }
   function histSync() {
-    if (!HIST.on || st.locked) return;
+    if (!HIST.on || st.locked || (OPS.PhotoView && OPS.PhotoView.on())) return;   // 사진 보기가 열려 있는 동안의 기록 칸은 web/photo-view.js 것
     let cur = null; try { cur = history.state; } catch (e) { return; }
     const v = histNow(), k = histKey(v);
     if (!HIST.ready) { if (!(histMine(cur) && cur.guard)) histPut(false, { guard: true }, 0); HIST.last = v; return; }
@@ -12352,7 +12357,7 @@
     if (pf) { st.pFloor[st.pb] = pf.dataset.pf; render(); return; }
     const zb = e.target.closest("[data-zoom]");
     if (zb) { const pv = $("pv"); if (zb.dataset.zoom === "fit") { st.zoom = fitZoom(pv); applyZoom(); } else zoomAt(zb.dataset.zoom === "in" ? 1.3 : 1 / 1.3, pv.clientWidth / 2, pv.clientHeight / 2); return; }
-    if (e.target.closest(".arow [data-phview]")) return;   // 보관함 「📷 사진」 줄 안의 [사진 보기] = 사진만 연다(줄의 업무 · 객실 창은 열지 않는다 — 사진 창은 phView가 연다)
+    if (e.target.closest(".arow [data-phview], .arow [data-phzoom]")) return;   // 보관함 「📷 사진」 줄 안의 [사진 보기] = 사진만 연다(줄의 업무 · 객실 창은 열지 않는다 — 사진 창은 phView가 연다)
     const rm = e.target.closest("[data-room]");
     if (rm && rm.closest("#pv") && st.drag && st.drag.moved > 8) { st.drag = null; return; }
     if (rm) { st.backRoom = null; st.noteEdit = null; openRoom(rm.dataset.room); return; }

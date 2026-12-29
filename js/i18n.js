@@ -536,6 +536,8 @@
   Object.assign(EXACT, { "성함 없음 — 예약표 메모 확인": "No name — check the note in the reservation sheet", "성함 불러오는 중…": "Loading name…", "성함을 불러오지 못했습니다. 잠시 뒤 다시 읽습니다.": "Could not load the name. Trying again shortly.", "예약자 정보를 불러오지 못했습니다. 잠시 뒤 다시 열어 주십시오.": "Could not load guest details. Please open it again shortly." });   // 591
   Object.assign(EXACT, { "서버 답이 늦어 성함을 불러오지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and the name did not load. Trying again automatically.", "서버 답이 늦어 예약자 정보를 불러오지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and guest details did not load. Trying again automatically.", "서버 답이 늦어 도어락 비번을 읽지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and the door code did not load. Trying again automatically." });   // 598
   Object.assign(EXACT, { "필수": "Must check" });
+  Object.assign(EXACT, { "확대": "Zoom in", "축소": "Zoom out", "사진 크게 보기": "Photo, full size" });   // 605 공통 사진 보기(web/photo-view.js)
+  PRE.unshift([/처음 크기로\((\d+)%\)/, "Reset size ($1%)"]);
   Object.assign(EXACT, { "바뀜": "Changed", "넣기 전": "Not in list" });   // 588 글 끝 상태 한 낱말
   let obs = null;
   function set(lang) {

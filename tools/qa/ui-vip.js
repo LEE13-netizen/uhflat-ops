@@ -58,7 +58,9 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   const fbar2 = (await p.locator('#openbar').innerText().catch(() => '')).replace(/\s+/g, ' ');
   await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(350); await p.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500);
   const foRow = (await p.locator(`#sv-out .srow, #ctCard tbody[data-ctroom="${turn}"]`, { hasText: turn.split('-')[1] }).first().innerText()).replace(/\s+/g, ' ');
-  rec('프론트에 입실 가능 알림', /입실 가능 확인/.test(foRow) && /VIP 준비 안 됨 1/.test(fbar2), `줄 "${foRow.slice(0, 70)}" · 알림 "${fbar2.slice(0, 50)}"`);
+  // 603: 줄의 단추 글자는 「확인」, 이름표가 「○○호 입실 가능 확인」 — 그 방 줄에 실제로 보이는 단추로 본다
+  const ackBtn = await p.locator(`[data-svc="foack"][data-id="${turn}"]`).filter({ visible: true }).evaluateAll(a => a.map(b => (b.getAttribute('aria-label') || '') + ' ' + b.innerText));
+  rec('프론트에 입실 가능 알림', /입실 가능/.test(foRow) && ackBtn.some(t => /입실 가능 확인/.test(t)) && /VIP 준비 안 됨 1/.test(fbar2), `줄 "${foRow.slice(0, 70)}" · 알림 "${fbar2.slice(0, 50)}"`);
   // 5) 내일 미리 지정 가능, 내일 인스펙은 막힘
   await p.locator('[data-rdate="2026-12-03"]').first().click(); await p.waitForTimeout(300);
   // 12/3 당일 입실 객실(합성 예약 패턴에는 퇴·입이 없을 수 있어 입실 → 아무 본관 객실 순으로)

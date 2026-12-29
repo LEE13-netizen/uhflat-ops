@@ -46,7 +46,9 @@ const act = (page, a, n) => page.evaluate(([a, i]) => { const e = document.query
 // 한 방에 붙은 단추 · 칸 목록(이름 · 동작, 호수는 지움) — 보통 재실 방(1010)과 견준다
 const keys = (page, sel, n) => page.evaluate(([sel, i, no]) => { const E = [...document.querySelectorAll(sel)].flatMap(r => [...r.querySelectorAll('button, input, select, a')]); return [...new Set(E.filter(e => e.offsetParent).map(e => [e.dataset.svc || Object.keys(e.dataset).filter(k => !/^(id|room|k|sv|rl|pw)$/.test(k)).sort().join('+') || e.id || e.className, e.textContent, e.placeholder || ''].join('|').split(i).join('#').split(no).join('#').replace(/\d{1,2}:\d\d/g, 't').replace(/\s+/g, ' ').trim()))].sort(); }, [sel, id(n), F + n]);
 // 다른 것은 [연장 취소]와, 예약이 둘인 방의 [오늘 들어올 손님 보기](gside)뿐
-const same = (e, o) => { const x = e.filter(k => !o.includes(k)), m = o.filter(k => !e.includes(k)); return { ok: !m.length && x.every(k => /^(unext|gside)\|/.test(k)), extra: x, miss: m, n: o.length }; };
+const same = (e, o) => { const x = e.filter(k => !o.includes(k)), m = o.filter(k => !e.includes(k)); return { ok: !m.length && x.every(k => /^(unext|edit|gside)\|/.test(k)), extra: x, miss: m, n: o.length }; };
+// [⋯]를 열어 그 안의 [연장 취소] 단추 이름을 읽고 닫는다
+const more = async (page, n) => { await act(page, 'edit', n); await page.waitForTimeout(120); const t = await page.evaluate(i => { const e = document.querySelector(`#view tr.ctmedr [data-svc="unext"][data-id="${i}"]`); return e ? e.textContent.trim() : ''; }, id(n)); await act(page, 'close', n); await page.waitForTimeout(120); return t; };
 const CT = n => `#view tbody[data-ctroom="${id(n)}"]`;
 const doc = (page, n) => page.evaluate(k => OPS.Store.get('roomSvc', k), D + '__' + id(n));
 const warnTxt = page => page.evaluate(() => { const d = [...document.querySelectorAll('dialog[open]')].find(x => x.id !== 'dlg'); return d ? d.innerText.replace(/\s+/g, ' ') : ''; });
@@ -66,10 +68,11 @@ const press = async (page, n) => { await act(page, 'edit', n); await page.waitFo
       const p8 = await press(page, '08'); await page.evaluate(() => { const d = [...document.querySelectorAll('dialog[open]')].find(x => x.id !== 'dlg'); if (d) [...d.querySelectorAll('button')].find(x => /취소|닫기/.test(x.textContent)).click(); }); await page.waitForTimeout(200);
       rec('②-2 묻는 창에서 [취소]하면 그대로 퇴실', /들어올 예약/.test(p8.w) && !((await doc(page, '08')) || {}).ext && /퇴실/.test(await rowOf(page, '08')), p8.w);
       await svcGo(page); const A = {}; for (const n in ROOMS) A[n] = await rowOf(page, n);
+      const X = {}; for (const n of ['01', '02', '03', '04', '05', '06', '07', '09']) X[n] = await more(page, n);   // 603: [연장 취소]는 [⋯] 안
       const kind = { '01': /재실/, '02': /재실/, '03': /전체/, '04': /재실/, '05': /재실/, '06': /재실/, '07': /전체/ };
-      rec('① 연장한 방은 사라지지 않고 재실 줄로 · 종류 = 청소표(없거나 객실청소면 재실) · 「연장」 꼬리표 · [연장 취소]', Object.keys(kind).every(n => kind[n].test(A[n]) && /연장/.test(A[n]) && /연장 취소/.test(A[n]) && !/퇴실|당일|다름/.test(A[n])), JSON.stringify(A));
+      rec('① 연장한 방은 사라지지 않고 재실 줄로 · 종류 = 청소표(없거나 객실청소면 재실) · 「연장」 꼬리표 · [연장 취소]', Object.keys(kind).every(n => kind[n].test(A[n]) && /연장/.test(A[n]) && X[n] === '연장 취소' && !/퇴실|당일|다름/.test(A[n])), JSON.stringify(A));
       rec('①-2 요청 입력 전이어도 표에 남고 다음 할 일 = [요청 입력](보통 재실 방과 같음)', /요청 입력/.test(A['01']) && !/퇴실 전|기다림/.test(A['01']), A['01']);
-      rec('⑥ 퇴실 완료 기록이 있는 방은 그 기록이 먼저(퇴실 청소 줄, 사라지지 않음)', /퇴실 완료/.test(A['09']) && /청소 시작/.test(A['09']) && !/연장 취소/.test(A['09']), A['09']);
+      rec('⑥ 퇴실 완료 기록이 있는 방은 그 기록이 먼저(퇴실 청소 줄, 사라지지 않음)', /퇴실 완료/.test(A['09']) && /청소 시작/.test(A['09']) && !/연장 취소/.test(X['09']), A['09']);
       if (SHOT) await page.locator('#ctCard').screenshot({ path: SHOT + '/ct-after.png' });
       const lg = (await doc(page, '01')).log[0].act; rec('기록 글은 "연장("으로 시작(채팅 자동 글 규칙 0075)', /^연장\(/.test(lg) && !/청소 없음/.test(lg), lg);
       await floor(page); const k1 = await kpi(page), C = {}; for (const n of ['01', '03', '05', '06', '08', '09']) C[n] = await cell(page, n);
@@ -86,10 +89,13 @@ const press = async (page, n) => { await act(page, 'edit', n); await page.waitFo
       rec('④-3 프론트: 표 · 객실 창의 단추 목록 = 보통 재실 방 + [연장 취소](요청 없음 · 있음)', Object.values(Q).every(q => q.ok && q.n > 3) && Object.values(Q).every(q => q.extra.length === 1), JSON.stringify(Q));
       rec('④-4 연장 전에 넣은 레이트 · 우선은 재실 줄에 남지 않음 · 요청 시간 · [청소 시작]은 그대로', /11:00~13:00/.test(r3) && /청소 시작/.test(r3) && !/14:00|15:30|레이트|우선/.test(r3) && /청소 시작/.test(r10), r3);
       const r2 = await rowOf(page, '02'); rec('③ 손님이 청소를 원하지 않아 [청소 X]여도 표에 남음', /청소 X/.test(r2) && /연장/.test(r2), r2);
-      for (const n of ['01', '05']) { await act(page, 'unext', n); await page.waitForTimeout(300); } const u1 = await rowOf(page, '01'), u5 = await rowOf(page, '05');
+      for (const n of ['01', '05']) { await act(page, 'edit', n); await page.waitForTimeout(120); await act(page, 'unext', n); await page.waitForTimeout(300); } const u1 = await rowOf(page, '01'), u5 = await rowOf(page, '05');
       rec('① [연장 취소] 1번 → 원래 퇴실 줄 그대로', [['01', u1], ['05', u5]].every(([n, t]) => /퇴실/.test(t) && !/연장 취소/.test(t) && t === B0[n]), [B0['01'], u1, B0['05'], u5].join(' / '));
       await page.evaluate(async ([D, i]) => { const g = window.__guardRole; window.__guardRole = 'HK'; const s = await OPS.Store.get('roomSvc', D + '__' + i); await OPS.Svc.done(D, i, s, { name: '시험메이드', uid: 'u-h', role: 'HK' }, 0, 0, { kind: '전체재실', rtype: '' }); window.__guardRole = g; }, [D, id('03')]); await page.waitForTimeout(400);
       const w3 = await win(page, '03'); await act(page, 'unext', '03'); await page.waitForTimeout(300); const d3 = await doc(page, '03'); rec('⑤ 재실 청소를 완료한 뒤 [연장 취소]는 막음(입실 가능으로 읽히지 않게)', !!d3.ext && !!d3.done, JSON.stringify(w3.box));
+      // 604: 메이드가 카드의 [취소]로 완료를 되돌리면(같은 저장 함수) 프론트의 [연장 취소]가 풀린다
+      const bk = await page.evaluate(async ([D, i]) => { const g = window.__guardRole; window.__guardRole = 'HK'; try { const s = await OPS.Store.get('roomSvc', D + '__' + i), me = { name: '시험메이드', uid: 'u-h', role: 'HK' }, b = OPS.Svc.backOf({ id: i, type: 'stay', s }, me, false); if (!b || b.stop) return 'stop ' + JSON.stringify(b); await OPS.Svc.back(D, i, s, me, b); return ''; } catch (e) { return e.message; } finally { window.__guardRole = g; } }, [D, id('03')]); await page.waitForTimeout(400);
+      const d4 = await doc(page, '03'); await act(page, 'unext', '03'); await page.waitForTimeout(300); const d5 = await doc(page, '03'); rec('⑤-2 메이드가 완료를 [취소]하면 프론트의 [연장 취소]가 됨', !bk && !!d4.ext && !d4.done && !d5.ext && !d5.done, bk || JSON.stringify([!!d4.ext, !!d4.done, !!d5.ext]));
       rec('⑧ 화면 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ')); await ctx.close(); }
     { const { ctx, page, log } = await start(b, { role: 'hk', auth: { dept: 'HK', role: 'staff', allowed: ['HK'], name: '시험메이드', bld: 'main' }, w: 390, h: 844, me: '시험메이드' });
       const card = n => page.evaluate(i => { const e = document.querySelector(`.fslist [data-fsrow="${i}"]`); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }, id(n));

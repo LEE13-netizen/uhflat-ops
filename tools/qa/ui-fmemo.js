@@ -147,7 +147,8 @@ const openReq = async (p, id) => { await rw(p, id); };   // 2026-12-20: 고정 �
     rec('B3 시작 전 규칙의 방: 규칙(요일 · 시작일)은 그대로 두고 메모만 저장 · 아직 적용 전이라고 알려 줌', /12\/10부터/.test(what4) && e8.mode === 'days' && JSON.stringify(e8.days) === '[1]' && e8.from === '2026-12-10' && e8.memo === '시작 전 메모' && /적용되지 않는 기간/.test(await toastOf(fo)), `${what4.replace(/\s+/g, ' ').slice(0, 70)} · ${await toastOf(fo)}`);
     await fo.evaluate(() => { const d = document.getElementById('dlg'); if (d.open) d.close(); });
     if (outs[0]) {
-      const oc = fo.locator(`#ctCard tbody[data-ctroom="${outs[0]}"] button.chip[data-ctmemo]`);   // 2026-12-12 통일 2단계: 프론트 퇴실 줄 = 청소표 표 줄 · 2026-12-20 378: 누르면 ✎ 창
+      await fo.locator(`#ctCard tbody[data-ctroom="${outs[0]}"] .ctmb`).click(); await fo.waitForTimeout(300);   // 603: [⋯] → [고정 규칙 보기]
+      const oc = fo.locator(`#ctCard tbody[data-ctroom="${outs[0]}"] .ctedb button[data-ctmemo]`);   // 2026-12-12 통일 2단계: 프론트 퇴실 줄 = 청소표 표 줄 · 2026-12-20 378: 누르면 ✎ 창
       const n = await oc.count(); if (n) { await oc.click(); await fo.waitForTimeout(400); }
       rec('B4 퇴실 줄의 "고정 규칙 있음"을 누르면 청소표 ✎ 창(해제하는 자리)이 열림', n === 1 && (await fo.locator(`#ctCard tbody[data-ctroom="${outs[0]}"] .ctmedr .crule`).innerText()).includes('퇴실 방 메모'), '');
       await fo.evaluate(() => document.getElementById('dlg').close());

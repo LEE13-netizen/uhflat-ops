@@ -2,7 +2,9 @@
 const L = require('./lib.js'), Wd = require('./world.js'), P = require('../db/pg.js'), { rng, add, C, RM, CT, gs, diff } = L;
 const NY = '2027-01-01', FN = y => '01. ' + y + ' [가짜] 예약표', iso = ms => new Date(ms).toISOString(), at = s => Date.parse(s + '+09:00');
 const [, , SV, S0, N, VERB] = process.argv; const log = (...a) => VERB && console.log(...a);
-const parse = (W, rooms, y, T, from) => JSON.parse(JSON.stringify(gs.resvParse_(Wd.render(W, rooms, y, from && add(T, -45) < from ? from : add(T, -45), add(T, 91), { from, gapCols: +process.env.GAP || 0 }), T, 7, true)));
+const LO = -(+process.env.WIN || 45);   // WIN=75: 읽는 앞 날짜를 넓힌 후보(서버 PLAN.win)
+if (process.env.WIN) L.C.PLAN.win[0] = LO;
+const parse = (W, rooms, y, T, from) => JSON.parse(JSON.stringify(gs.resvParse_(Wd.render(W, rooms, y, from && add(T, LO) < from ? from : add(T, LO), add(T, 91), { from, gapCols: +process.env.GAP || 0 }), T, 7, true)));
 async function sync(c, X, now, stepErr) {
   await P.svc(c); const T = C.kstDate(now); const files = X.files(), pick = C.pickFile(files, now); if (!pick.ok) return { st: 'pick ' + pick.code };
   const st = (await c.query("select file_id,file_modified,hold_at from public.sync_state where source='resv'")).rows[0]; const two = pick.parts.length > 1, tag = two ? pick.tag2 : pick.tag;

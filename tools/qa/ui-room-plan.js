@@ -12,9 +12,11 @@ const room = (over = {}) => Object.assign({ fp: box(0, 0, 4000, 7000), in: box(1
   f: [['tall', 3300, 3600, 3880, 4800, 'E'], ['wc', 700, 4920, 'N']], m: [['sofa', 140, 2900, 990, 4500, 'W'], ['ct', 1500, 3300, 2000, 3900]], beds: { T1: [['Q', 120, 500, 'W']], T2: [['S', 120, 300, 'W'], ['TS', 120, 1600, 'W', 1]] }, at: [2600, 5400] }, over);
 const line = (n, t) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(i + 1).padStart(2, '0'), [t, [i * 4000, 0, (i + 1) * 4000, 7000], i % 2 ? 'x' : '']]));
 const wing = (b, name, t) => ({ b, name, fl: [2, 18], turn: 0, rooms: line(24, t), except: {}, halls: [[0, 7000, 96000, 8500]], core: [], wells: [], open: [] });
-const sale = { codes: { T1: ['시험 더블', { Q: 1 }], T2: ['시험 트윈', { S: 1, TS: 1 }] }, ops: [['Test Double', 'T1'], ['Test Twin', 'T2']], only: { 1405: 'T2' } };
+// 도면 자료의 이름(지은이름…)과 코드(T1 …)는 어디에도 보이면 안 된다(607) — 보이는 이름은 예약표 글자(TYPES)에서만
+const sale = { codes: { T1: ['지은이름 하나', { Q: 1 }], T2: ['지은이름 둘', { S: 1, TS: 1 }], T3: ['지은이름 셋', { S: 1 }] }, ops: [['Test Double', 'T1'], ['Test Twin', 'T2'], ['Sample', 'T3']], only: { 1405: 'T2', 705: 'T2' } };
 const PLAN = { v: 1, unit: 'mm', src: { '본관': '지어낸 도면', '신관': '지어낸 도면' }, types: { '시A': room(), '시B': room({ area: 31 }) }, wings: { '본관 시험동': wing('본관', '시험동', '시A'), '신관': wing('신관', '', '시B') }, sale: { kinds: { Q: '퀸', S: '싱글', TQ: '퀸 토퍼', TS: '싱글 토퍼' }, '본관': sale, '신관': sale } };
-const TYPES = { 'main-705': 'Test Double', 'main-1203': 'Test Double', 'main-1101': 'Test Twin', 'annex-1405': 'Test Double', 'annex-1406': 'Test Double' };
+const SH = (k, ko, en, n = 2) => `${k} type. ${ko} (${n}인실)\n[Test Building] ${en}`;
+const TYPES = { 'main-1203': SH('9A', '가짜 하나', 'Test Double'), 'main-705': SH('9A', '가짜 하나', 'Test Double'), 'main-1101': SH('9B-1', '가짜 둘', 'Test Twin', 3), 'main-804': SH('9B', '가짜 셋', 'Sample Suite'), 'main-805': SH('9A', '가짜 넷', 'Sample Suite (Barrier Free)'), 'annex-1405': '[Test Wings] \nTest Double\n2인', 'annex-1406': '[Test Wings] \nTest Double\n2인', 'annex-1407': '시험 Sample 글' };
 const three = () => { const f = path.join(S, 'node_modules/three/build/three.min.js'); if (!fs.existsSync(f)) { try { require('child_process').execSync('npm i three@0.149.0 --silent --no-audit --no-fund', { cwd: S, stdio: 'ignore', timeout: 120000 }); } catch (e) {} } return fs.existsSync(f) ? f : ''; };
 const JS3 = three();
 async function boot(b, { role = 'fo', auth, chat = true, data = true, mobile = false, dark = false } = {}) {
@@ -50,14 +52,20 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x) && !/GPU|WebGL|
       await tab(page, 'svc'); rec('① 청소표로 돌아오면 배치도 칸은 사라짐', !/배치도/.test(await sw(page)), await sw(page));
       await tab(page, 'rplan'); await page.waitForTimeout(500);
       const L = await page.evaluate(() => [...document.querySelectorAll('.rpty')].map(x => x.querySelector('h3').innerText.replace(/\s+/g, ' ') + ' → ' + [...x.querySelectorAll('[data-rpno] b')].map(y => y.textContent).join()).join(' / '));
-      rec('③ 타입별 호수 목록(본관)', /시험 더블 T1, 퀸 1 ?2실 → 705,1203/.test(L) && /시험 트윈 T2, 싱글 1 \+ 싱글 토퍼 1 ?1실 → 1101/.test(L), L);
+      rec('③ 타입별 호수 목록(본관) = 예약표 이름 · 시트의 타입 글자 순서(9A → 9B → 9B-1 → Barrier Free)', L.replace(/ ?(\d+실)/g, ' $1') === '9A type · Test Double 2실 → 1203,705 / 9B type · Sample Suite 싱글 1 1실 → 804 / 9B-1 type · Test Twin 싱글 1 + 싱글 토퍼 1 1실 → 1101 / 9A type · Sample Suite (Barrier Free) 싱글 1 1실 → 805', L);
+      const sub = await page.evaluate(() => [...document.querySelector('.rpty').querySelectorAll('h4')].map(x => x.innerText.replace(/\s+/g, ' ')).join(' / ')); rec('607 같은 이름은 하나 · 그 아래 침대 구성으로 구분', sub.replace(/ ?(\d+실)/g, ' $1') === '퀸 1 1실 / 싱글 1 + 싱글 토퍼 1 1실', sub);
+      const raw = () => page.evaluate(() => document.querySelector('.rphost').outerHTML.replace(/<svg[\s\S]*?<\/svg>/g, x => (x.match(/aria-label="[^"]*"|>[^<]+</g) || []).join(' ')));
+      const made = h => (h.match(/지은이름|\bT[123]\b|시[AB]|(^|[\s>",])[A-Z가-힣] 구조|타입, 전용/g) || []).join();
+      rec('607 지은 이름 · 코드 · 구조 글자 0(목록, 읽어 주는 글 포함)', made(await raw()) === '', made(await raw()) || '0');
+      await page.evaluate(() => { document.querySelector('[data-rpb="신관"]').click(); }); const A = await page.evaluate(() => [...document.querySelectorAll('.rpty h3 span')].map(x => x.textContent).join(' / ')); rec('607 신관 = 영어 이름만 · 모르는 꼴은 시트 글 그대로 한 줄', A === 'Test Double / 시험 Sample 글', A); await page.evaluate(() => { document.querySelector('[data-rpb="본관"]').click(); });
       if (JS3) {
         await page.click('[data-rpno="1203"]'); await ready(page);
         rec('③ 호수 → 방 하나만', await page.evaluate(() => { const i = OPS.RoomPlan.S; return i.no === '1203' && document.querySelectorAll('#rpGl canvas').length === 1 && !document.querySelector('.rplist').offsetParent; }), await txt(page, '#rpT') + ' · ' + (await txt(page, '#rpCard')).slice(0, 80));
+        rec('607 방 카드 · 그림에도 지은 이름 · 코드 · 구조 0 · 판매 타입 = 예약표 이름', made(await raw()) === '' && /판매 타입 9A type · Test Double 침대 퀸 1/.test(await txt(page, '#rpCard')), made(await raw()) || (await txt(page, '#rpCard')).slice(0, 90));
         rec('④ 프론트 부서장에게는 고치기 단추 없음', await page.locator('[data-rp="edit"]').count() === 0, '고치기 0');
         await page.click('[data-rp="next"]'); await page.waitForTimeout(300); const n1 = await txt(page, '#rpT');
         await page.fill('#rpQ', '1405'); await page.press('#rpQ', 'Enter'); await page.waitForTimeout(400); const n2 = await txt(page, '#rpT'), c2 = await txt(page, '#rpCard');
-        rec('③ 다음 호수 · 다른 건물 호수 찾기 · 같은 타입 이름이라도 예외 방은 다른 침대', /^1101호/.test(n1) && /^1405호 신관/.test(n2) && /시험 트윈 \(T2\)/.test(c2), n1 + ' · ' + n2 + ' · ' + c2.slice(0, 60));
+        rec('③ 다음 호수 · 다른 건물 호수 찾기 · 같은 타입 이름이라도 예외 방은 다른 침대', /^705호/.test(n1) && /^1405호 신관/.test(n2) && /판매 타입 Test Double 침대 싱글 1 \+ 싱글 토퍼 1/.test(c2), n1 + ' · ' + n2 + ' · ' + c2.slice(0, 60));
         await page.goBack(); await page.waitForTimeout(500); rec('③ 뒤로가기 = 호수 목록', await page.evaluate(() => OPS.RoomPlan.S.no === '' && !!document.querySelector('.rplist').offsetParent), '목록');
         await page.evaluate(() => document.querySelector('[data-rpno="1405"], [data-rpno]').click()); await page.waitForTimeout(500); await tab(page, 'svc');
         rec('⑤ 화면을 떠나면 그림이 사라짐', await page.evaluate(() => !document.querySelector('#rpGl canvas') && !document.querySelector('.rphost')), '캔버스 0');
@@ -68,6 +76,9 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x) && !/GPU|WebGL|
         const m1 = await page.evaluate(() => document.getElementById('rpMsg').hidden); await page.evaluate(() => { const c = document.querySelector('#rpGl canvas'); (c.getContext('webgl2') || c.getContext('webgl')).getExtension('WEBGL_lose_context').loseContext(); }); await page.waitForTimeout(400);
         const m2 = await txt(page, '#rpMsg'); await page.click('[data-rp="back"]'); await page.waitForTimeout(200); await page.click('[data-rpno="1203"]'); await ready(page).catch(() => {}); const m3 = await page.evaluate(() => [document.getElementById('rpMsg').hidden, document.querySelectorAll('#rpGl canvas').length]);
         rec('⑤ 나갔다 와도 보던 방 · 거짓 알림 없음 · 그래픽이 멈추면 알리고 다시 열면 그려짐', still === '705' && m1 && /그래픽 메모리/.test(m2) && m3[0] && m3[1] === 1, JSON.stringify([still, m1, m2, m3]));
+      // 예약표의 타입 글이 바뀌면(연동) 이름이 저절로 따라간다 — 방 카드도, 목록도
+      await page.evaluate(async () => { const p = await OPS.Store.get('property', 'main'); p.rooms['main-1203'].sheetType = '9C type. 가짜 새 (2인실)\n[Test Building] New Test Double'; await OPS.Store.set('property', 'main', p); }); await page.waitForTimeout(1200); await page.evaluate(() => dispatchEvent(new Event('ops-chat-on'))); await page.waitForTimeout(600);
+      const nw = await txt(page, '#rpCard'); await page.click('[data-rp="back"]'); await page.waitForTimeout(300); const nl = await txt(page, '#rpList'); rec('607 시트 글이 바뀌면 따라감(카드 · 목록)', /9C type · New Test Double/.test(nw) && /9C type · New Test Double/.test(nl) && /9A type · Test Double 싱글 1/.test(nl), nw.slice(0, 80));
       } else console.log('[NOTE] three.js를 받지 못해 입체 그림 확인은 건너뜀');
       rec('화면 오류 없음(프론트)', errs(log).length === 0, errs(log).slice(0, 2).join(' / ') || '0건'); await ctx.close(); }
     if (JS3) { const { ctx, page, log } = await boot(b, { role: 'hk', auth: { dept: 'HK', head: true, name: '시험키핑장', homeB: 'main' } });
@@ -83,9 +94,10 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x) && !/GPU|WebGL|
       const D = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:roomPlan'))), X = D['main-1101'];
       rec('④ 저장 = 그 호수에만 · 침대 방향이 바뀜 · 누가 · 언제', !!X && X.beds[0][3] !== 'W' && X.code === 'T2' && X.by === '시험키핑장' && !!X.at && Object.keys(D).sort().join() === 'main,main-1101,on', JSON.stringify(X && X.beds));
       rec('④ 저장 뒤 이 호수 배치', /이 호수 배치/.test(await txt(page, '#rpCard')) && !/확인이 필요/.test(await txt(page, '#rpCard')), (await txt(page, '#rpCard')).slice(0, 90));
-      await page.click('[data-rp="back"]'); await page.waitForTimeout(200); rec('④ 목록에 저장 표시 1', await page.evaluate(() => [...document.querySelectorAll('[data-rpno].ok')].map(x => x.dataset.rpno).join()) === '1101' && /배치 저장 1 \/ 5실/.test(await txt(page, '#rpFt')), await txt(page, '#rpFt'));
-      const kr = () => page.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.rphost'), 4), o = []; while (w.nextNode()) { const p = w.currentNode.parentElement; if (/[가-힣]/.test(w.currentNode.data) && p.getClientRects().length) o.push(w.currentNode.data.trim()); } return o.filter(x => !/^시험|지어낸|시험동/.test(x)); });
+      await page.click('[data-rp="back"]'); await page.waitForTimeout(200); rec('④ 목록에 저장 표시 1', await page.evaluate(() => [...document.querySelectorAll('[data-rpno].ok')].map(x => x.dataset.rpno).join()) === '1101' && /배치 저장 1 \/ 8실/.test(await txt(page, '#rpFt')), await txt(page, '#rpFt'));
+      const kr = () => page.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.rphost'), 4), o = []; while (w.nextNode()) { const p = w.currentNode.parentElement; if (/[가-힣]/.test(w.currentNode.data) && p.getClientRects().length) o.push(w.currentNode.data.trim()); } return o.filter(x => !/지어낸|시험동/.test(x)); });
       await page.evaluate(() => { document.getElementById('langBtn').click(); }); await page.waitForTimeout(700); const k1 = await kr(); await page.click('[data-rpno="1101"]'); await ready(page); await page.waitForTimeout(400); const k2 = await kr(); await page.click('[data-rp="edit"]'); await page.waitForTimeout(400); const k3 = await kr();
+      await page.click('[data-rp="cancel"]'); await page.waitForTimeout(300);const en2 = await txt(page, '#rpCard'); rec('607 영어 화면도 같은 이름', /9B-1 type · Test Twin/.test(en2), en2.slice(0, 80));
       rec('영어 화면: 목록 · 방 · 고치기에 한국어 0(지어낸 이름 빼고)', !k1.length && !k2.length && !k3.length, JSON.stringify([k1, k2, k3]));
       rec('화면 오류 없음(키핑)', errs(log).length === 0, errs(log).slice(0, 2).join(' / ') || '0건'); await ctx.close(); }
     { const { ctx, page } = await boot(b, { auth: { dept: 'FO' }, data: false }); await tab(page, 'svc'); rec('③ 자료가 없으면 직원에게는 안 보임', !/객실 구조/.test(await sw(page)) && await page.locator('#tabs [data-tab="rplan"]').count() === 0, await sw(page)); await ctx.close(); }

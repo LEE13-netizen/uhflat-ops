@@ -3,6 +3,7 @@
      on             = 자료가 있다는 작은 표식 { v, at, n } — 이것만 먼저 읽어 메뉴를 보일지 정한다
      main           = 도면 자료(타입 · 라인 배치 · 판매 타입별 침대). 도면이라 공개 저장소에 넣지 않는다. 올리는 사람 = SYSTEM OWNER
      main-101 …     = 그 호수의 배치 { type, code, beds, m, at, by }. 고치는 사람 = SYSTEM OWNER · 키핑 부서장(린넨 기준표와 같은 사람), 보는 사람 = 같은 지점 직원 모두
+   보이는 타입 이름은 예약표 글자에서만 만든다(2026-12-29 대표 지시 607, nameOf 한 곳) — 도면 자료의 이름 · 코드(sale.codes)는 침대 구성을 찾는 열쇠로만 쓰고 화면에 내지 않는다. 도면의 구조 글자(A · C 구조 같은 분양 이름)도 보이지 않는다(같은 날 대표 지시).
    판매 타입은 여기 적지 않고 객실 기준(property main)의 타입 이름에서 읽는다(원칙 4 — 한 곳 관리). 손님 정보 · 객실 상태 · 타 운영사 표시는 다루지 않는다.
    앱이 다시 그려도(1분 시계 · 다른 직원의 저장) 보던 방 · 고치던 가구가 남게, 자기 칸(.rphost) 안만 스스로 그린다. 화면을 떠나면 그래픽 메모리를 비운다. */
 (function (G) {
@@ -31,13 +32,23 @@
   const P = () => OPS.PlanReal, key = r => r.b + "-" + r.no;
   // 우리 객실: 객실 기준의 타입 이름을 판매 타입 코드로. 숨긴 행(창고 등) · 모르는 타입은 목록에서 뺀다
   const codeOf = r => { const s = S.data && S.data.sale[r.building], n = r.sheetType || r.type; if (!s || !n) return null; if (s.only[r.no]) return s.only[r.no]; const h = s.ops.find(o => String(n).includes(o[0])); return h ? h[1] : null; };
+  // 예약표 타입 글 → 보이는 이름. 본관 "9A type. 이름 (2인실) [건물] Sample Suite" → "9A type · Sample Suite", 신관 "[건물] Sample Suite 2인" → "Sample Suite". 번역 · 새 이름 없음, 모르는 꼴은 글 그대로 한 줄
+  function nameOf(raw) {
+    const t = String(raw == null ? "" : raw).replace(/\s+/g, " ").trim(), m = /^(.*?)\[[^\]]*\]\s*(.+)$/.exec(t); if (!m) return { n: t, k: "" };
+    const k = /^(\d*[A-Z](?:-\d+)?)\s*type\b/i.exec(m[1].trim()), e = m[2].replace(/\s*\(?\d+\s*인실?\)?$/, "").trim(), bf = /\([^)]*barrier[^)]*\)/i.exec(t);
+    if ((m[1].trim() && !k) || !/^[A-Z0-9]/i.test(e) || /[가-힣]/.test(e)) return { n: t, k: "" };
+    return { n: (k ? k[1] + " type · " : "") + e + (bf && !/barrier/i.test(e) ? " " + bf[0] : ""), k: k ? k[1].toUpperCase() : "", bf: !!bf };
+  }
+  const nameAt = (b, no) => { const r = ctx.rooms().find(x => x.building === b && String(x.no) === no && !x.hid); return r ? nameOf(r.sheetType || r.type).n : ""; };
   const wingOf = (b, no) => Object.keys(S.data.wings).find(w => { const W = S.data.wings[w], f = +no.slice(0, -2); return W.b === b && W.rooms[no.slice(-2)] && f >= W.fl[0] && f <= W.fl[1]; });
   const blds = () => [...new Set(Object.values(S.data.wings).map(w => w.b))];
-  function rooms(b) { const C = Object.keys(S.data.sale[b].codes); return ctx.rooms().filter(r => r.building === b && !r.hid && wingOf(b, String(r.no))).map(r => ({ id: key(r), b: r.b, no: String(r.no), code: codeOf(r) })).filter(r => r.code).sort((x, y) => C.indexOf(x.code) - C.indexOf(y.code) || x.no - y.no); }
+  function rooms(b) { const C = Object.keys(S.data.sale[b].codes), L = ctx.rooms().filter(r => r.building === b && !r.hid && wingOf(b, String(r.no))).map(r => ({ id: key(r), b: r.b, no: String(r.no), code: codeOf(r), t: nameOf(r.sheetType || r.type) })).filter(r => r.code), first = {};
+    L.forEach(r => { r.name = r.t.n; r.ci = C.indexOf(r.code); first[r.name] = Math.min(first[r.name] == null ? 1e9 : first[r.name], r.ci); });
+    // 순서 = 시트의 타입 글자(1A → 1B → 1B-1 …, Barrier Free는 맨 뒤). 글자가 없는 건물은 도면 자료의 순서
+    const abc = L.some(r => r.t.k); return L.sort((x, y) => (abc ? !!x.t.bf - !!y.t.bf : 0) || (x.t.k < y.t.k ? -1 : x.t.k > y.t.k ? 1 : 0) || first[x.name] - first[y.name] || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0) || x.ci - y.ci || x.no - y.no); }
   const lost = b => ctx.rooms().filter(r => r.building === b && !r.hid && (!codeOf(r) || !wingOf(b, String(r.no)))).length;
   const typeOf = (b, no) => { const r = ctx.rooms().find(x => x.building === b && String(x.no) === no && !x.hid); return r ? codeOf(r) : null; };
   const over = (b, no) => { const r = ctx.rooms().find(x => x.building === b && String(x.no) === no); return (r && S.rows.get(key(r))) || null; };
-  const structOf = (b, no) => { const w = S.data.wings[wingOf(b, no)]; return (w.except[no] || w.rooms[no.slice(-2)][0]).slice(1); };
   const bedsTxt = (b, c) => Object.entries(S.data.sale[b].codes[c][1]).map(([k, n]) => S.data.sale.kinds[k] + " " + n).join(" + ");
 
   /* ---------- 그리기 ---------- */
@@ -73,8 +84,10 @@
     e.innerHTML = S.no ? `<span><i class="rptp"></i>바닥 토퍼</span> <span><i class="rptq"></i>자리 확인이 필요한 침대</span> <span>${esc(S.b)} 치수: ${esc(S.data.src[S.b])}. 소파 · 식탁 · TV와 가구 색은 예시입니다.</span>`
       : `<span>호수별 배치 저장 <b>${n}</b> / ${all.length}실</span> <span><i class="rpdot"></i>배치를 저장한 방</span>${no ? ` <span>타입을 알 수 없어 목록에 없는 방 ${no}실</span>` : ""}${ctx.owner() ? ` <label class="lnk rpup">도면 자료 바꾸기<input type="file" id="rpFile" accept="application/json,.json"></label>` : ""}`; }
   function list() {
-    const C = S.data.sale[S.b].codes, R = rooms(S.b);
-    $("rpList").innerHTML = Object.keys(C).map(c => { const L = R.filter(r => r.code === c); return L.length ? `<section class="card rpty"><h3>${esc(C[c][0])} <small>${esc(c)}, ${esc(bedsTxt(S.b, c))}</small><em>${L.length}실</em></h3><div class="rpno">${L.map(r => `<button type="button" data-rpno="${esc(r.no)}" class="${S.rows.has(r.id) ? "ok " : ""}${S.last[S.b] === r.no ? "last" : ""}" aria-label="${esc(r.no)}호, ${esc(structOf(S.b, r.no))} 구조${S.rows.has(r.id) ? ", 배치 저장함" : ""}"><b>${esc(r.no)}</b><span>${esc(structOf(S.b, r.no))} 구조</span></button>`).join("")}</div></section>` : ""; }).join("") || `<p class="sub">이 건물에는 보여 줄 객실이 없습니다. 객실 기준(예약표 연동)의 타입을 확인해 주세요.</p>`;
+    const by = new Map(); rooms(S.b).forEach(r => { const g = by.get(r.name) || by.set(r.name, new Map()).get(r.name), k = bedsTxt(S.b, r.code); g.has(k) ? g.get(k).push(r) : g.set(k, [r]); });   // 이름 → 침대 구성 → 호수
+    const grid = L => `<div class="rpno">${L.map(r => `<button type="button" data-rpno="${esc(r.no)}" class="${S.rows.has(r.id) ? "ok " : ""}${S.last[S.b] === r.no ? "last" : ""}" aria-label="${esc(r.no)}호${S.rows.has(r.id) ? ", 배치 저장함" : ""}"><b>${esc(r.no)}</b></button>`).join("")}</div>`;
+    $("rpList").innerHTML = [...by].map(([n, g]) => { const G1 = [...g], N = G1.reduce((a, x) => a + x[1].length, 0), one = G1.length === 1;
+      return `<section class="card rpty"><h3><span data-noi18n>${esc(n)}</span>${one ? ` <small>${esc(G1[0][0])}</small>` : ""}<em>${N}실</em></h3>${G1.map(([bd, L]) => (one ? "" : `<h4>${esc(bd)}<em>${L.length}실</em></h4>`) + grid(L)).join("")}</section>`; }).join("") || `<p class="sub">이 건물에는 보여 줄 객실이 없습니다. 객실 기준(예약표 연동)의 타입을 확인해 주세요.</p>`;
   }
   const lib = () => P() ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = "web/plan-real.js?v=" + (G.OPS_V || "dev"); s.onload = ok; s.onerror = () => { s.remove(); no(new Error("load")); }; document.head.append(s); });
   const dark = () => document.documentElement.dataset.theme === "dark", gnd = () => dark() ? 0x26272A : 0xE6E8EB;
@@ -86,7 +99,7 @@
     if (v) { const n = v.info(); if (n && n.no === no && n.b === S.b) { card(n); return; } v.set(o); return; } if (opening) return;
     const m = $("rpMsg"); m.textContent = "방을 준비하고 있습니다"; m.hidden = false;
     try { opening = true; await lib(); const el = $("rpGl"); if (!el || !S.no) { opening = null; if (m) m.hidden = true; return; }
-      const x = await P().mount(el, { data: S.data, typeOf, over, state: o, pad, ground: gnd(), onPick: card, onEdit, onError: t => { gone = true; const e = $("rpMsg"); if (e) { e.textContent = t; e.hidden = false; } } }); opening = null;
+      const x = await P().mount(el, { data: S.data, typeOf, nameOf: nameAt, over, state: o, pad, ground: gnd(), onPick: card, onEdit, onError: t => { gone = true; const e = $("rpMsg"); if (e) { e.textContent = t; e.hidden = false; } } }); opening = null;
       if (!el.isConnected || !host) { x.destroy(); return; }
       v = x; m.hidden = true; if (S.no && S.no !== no) openRoom(); else card(v.info()); }
     catch (e) { opening = null; const q = $("rpMsg"); if (q) q.textContent = /three|load/.test(e.message) ? "그림 도구를 받지 못했습니다. 인터넷 연결을 확인하고 목록에서 다시 눌러 주세요." : "이 기기에서는 입체 그림을 볼 수 없습니다."; }
@@ -94,7 +107,7 @@
   function card(r) {
     const c = $("rpCard"); if (!c) return; c.hidden = !r || !S.no; if (c.hidden) return; if (S.ed.on) { editor(); return; }
     const own = r.saved != null, can = ctx.can();
-    c.innerHTML = `<dl><dt class="rpf">구조</dt><dd class="rpf">${esc(r.type)}타입${r.area ? `, 전용 ${esc(r.area)}㎡` : ""}</dd><dt>판매 타입</dt><dd>${esc(r.name)} (${esc(r.code)})</dd><dt>침대</dt><dd>${esc(r.beds)}</dd><dt>배치</dt><dd>${own ? `이 호수 배치${day(r.saved) ? `, ${day(r.saved)} 저장` : ""}` : "타입 표준 (이 호수는 확인 전)"}</dd></dl>
+    c.innerHTML = `<dl>${r.area ? `<dt class="rpf">전용 면적</dt><dd class="rpf">${esc(r.area)}㎡</dd>` : ""}<dt>판매 타입</dt><dd data-noi18n>${esc(nameAt(r.b, r.no))}</dd><dt>침대</dt><dd>${esc(r.beds)}</dd><dt>배치</dt><dd>${own ? `이 호수 배치${day(r.saved) ? `, ${day(r.saved)} 저장` : ""}` : "타입 표준 (이 호수는 확인 전)"}</dd></dl>
       ${r.stale ? `<p class="w">판매 타입이 바뀌어 예전에 저장한 배치를 쓰지 않습니다. 다시 확인해 주세요.</p>` : ""}${own && r.beds !== r.plan ? `<p class="w">판매 타입의 침대는 ${esc(r.plan)}입니다. 실제와 다른지 확인해 주세요.</p>` : ""}${r.unsure.length ? `<p class="w">${esc(r.unsure.join(", "))} 자리는 확인이 필요합니다. 점선으로 표시했습니다.</p>` : ""}${r.note ? `<p class="sub">${esc(r.note)}</p>` : ""}
       <div class="rpacts${can ? " can" : ""}">${can ? `<button type="button" class="btn main" data-rp="edit">침대 · 가구 고치기</button>` : ""}<div class="rptwo"><button type="button" class="btn" data-rp="prev">이전 호수</button><button type="button" class="btn" data-rp="next">다음 호수</button></div></div>`;
   }
@@ -136,7 +149,7 @@
 
   OPS.RoomPlan = {
     probe, has: () => S.on === true,
-    show(h, c) { ctx = c; const moved = host !== h; host = h; if (moved) { v = null; paint(); } else if (S.data && !S.no && !h.querySelector("#rpQ:focus")) { const k = rooms(S.b).map(r => r.id + r.code + S.rows.has(r.id)).join(); if (k !== S.k) { S.k = k; list(); count(); } } load(); },
+    show(h, c) { ctx = c; const moved = host !== h; host = h; if (moved) { v = null; paint(); } else if (S.data && !S.no && !h.querySelector("#rpQ:focus")) { const k = rooms(S.b).map(r => r.id + r.code + r.name + S.rows.has(r.id)).join(); if (k !== S.k) { S.k = k; list(); count(); } } else if (v && S.no && !S.ed.on) { const k = S.no + nameAt(S.b, S.no); if (k !== S.k) { S.k = k; const i = v.info(); if (i && i.no === S.no) card(i); } } load(); },
     hide() { if (!host) return; kill(); host = null; },
     open(b, no) { S.b = b || S.b; S.no = String(no || ""); if (host && S.data) paint(); },
     busy: () => !!(S.ed.on && S.ed.dirty), sub: () => !!(host && S.no), subClose: () => back(), S

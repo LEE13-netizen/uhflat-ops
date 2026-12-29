@@ -13,9 +13,9 @@
   function ready(rows) {
     const c = { total: 0, ready: 0, clean: 0, wait: 0, pre: 0, ext: 0, ids: { ready: [], clean: [], wait: [], pre: [] } };
     (rows || []).forEach(x => {
+      if (x.type === "stay" && x.exs === "퇴실·입실") { c.ext++; return; }   // 602: [연장]한 방 = 재실 줄
       if (x.type !== "out" || !x.sameDayIn) return;
       const s = x.s || {};
-      if (s.ext) { c.ext++; return; }
       c.total++;
       const k = s.done && !(s.vip && !s.vipOk) ? "ready" : (s.done || s.start || s.cleaned) ? "clean" : s.co ? "wait" : "pre";   // [web] VIP 인스펙 대기는 아직 준비 중
       c[k]++; c.ids[k].push(x.id);

@@ -1,0 +1,17 @@
+--- a/tools/gsheet-push/Settle.gs
++++ b/tools/gsheet-push/Settle.gs
+@@ -4841,11 +4841,13 @@
+         var v = b[i++ % b.length] & 255;
+         t += isD ? String(v % 10) : String.fromCharCode((isU ? 65 : 97) + v % 26);
+       }
+-      salt++;
++      if (++salt >= 200) keep = 0;   // 앞부분을 다 남긴 번호(스테이션)가 이미 쓰인 가짜 번호와 같으면 끝나지 않던 것(613) — 그때는 앞부분도 바꾼다
+     } while ((used[stNorm_(t)] && used[stNorm_(t)] !== stNorm_(raw)) || (stNorm_(t) === stNorm_(raw) && keep < 99 && salt < 50));
+     used[stNorm_(t)] = stNorm_(raw); tokOf[raw] = t;
+     return t;
+   };
++  // 글자 그대로 두는 번호(ST_KEEP 99)를 먼저 맡아 두어 다른 번호의 가짜 번호가 피해 가게 한다(613)
++  [[st.sheetCells, 'channel', 'reservationNo'], [st.sheetNights, 'ch', 'res']].forEach(function (x) { (x[0] || []).forEach(function (c) { var raw = String(c[x[2]] || ''), k = E.findChannelDef(c[x[1]]) || ''; if (raw && ST_KEEP[k] >= 99 && E.resNoOrderKey(k, raw)) used[stNorm_(raw)] = stNorm_(raw); }); });
+   var memoGid = {};
+   var gidOf = function (part, raw) {
+     if (!raw || !String(raw).trim()) return '';

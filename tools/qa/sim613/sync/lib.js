@@ -3,9 +3,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.resolve(__dirname, '../../../..');
 global.window = global;
 // PATCH(시험 안에서만, 앱 파일은 그대로): 월 경계 이음 고침 후보를 끼운다. srv = 서버 · 화면 쪽만, all = 구글 스크립트까지. PATCH_V = a(번호+성함 다름) · b(a + 아는 표시가 하나라도 같으면 잇기) · c(번호만 다름)
-const LINK0 = 'return b.s.slice(8) === "01" && (!b.ch || !a.ch || b.ch === a.ch) && !monthSplitApart(a, b);';
-const COND = { a: 'namesDiffer(a, b) && !sameBooking(a, b)', b: 'namesDiffer(a, b) && !sameIds(a, b).length', c: '!sameBooking(a, b)' }[process.env.PATCH_V || 'b'];
-const patchCT = t => { if (t.indexOf(LINK0) < 0) throw Error('PATCH 자리 없음'); return t.replace(LINK0, 'if (b.s.slice(8) === "01" && !(a.txt || b.txt) && !(a.cco && a.cco > b.s || b.cci && b.cci < b.s) && a.ids && b.ids && a.ids.some(x => x[0] === "b") && b.ids.some(x => x[0] === "b") && ' + COND + ') return false;\n' + LINK0); };
+const FX = require('./fix-link.js'); const patchCT = t => { t = process.env.PATCH_V === '0' ? t : FX.patch(t, process.env.PATCH_V || 'b'); return process.env.OCC ? FX.patchOcc(t) : t; };
 for (const f of ['js/seocho-ct.js', 'js/rooms.js', 'supabase/functions/_shared/resv-sync-core.js', 'js/tetris.js', 'js/clean-make-core.js', 'supabase/functions/_shared/clean-adapter.js', 'supabase/functions/_shared/clean-sync-core.js']) { try { if (process.env.PATCH && f === 'js/seocho-ct.js') vm.runInThisContext(patchCT(fs.readFileSync(path.join(ROOT, f), 'utf8'))); else require(path.join(ROOT, f)); } catch (e) { console.error('load', f, e.message); } }
 // Code.gs 를 그대로 올린다(구글 호출은 막힘)
 const store = {}; const gs = vm.createContext({ console: { log() {}, error() {} }, JSON, Math, Date, Object, Array, String, Number, RegExp, Set, Map, Error, parseInt, parseFloat, isFinite, isNaN, encodeURIComponent,

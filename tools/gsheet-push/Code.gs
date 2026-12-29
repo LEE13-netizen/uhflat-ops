@@ -1774,13 +1774,15 @@ function nameMask_(v) {
   return Array.from(String(v)).map(function (ch) { if (/\s/.test(ch)) return ' '; if (/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(ch)) return '가'; if (/\d/.test(ch)) return '9'; if (/\p{Script=Latin}/u.test(ch)) return /\p{Lu}/u.test(ch) ? 'A' : 'a';
     if (/\p{Script=Han}/u.test(ch)) return '漢'; if (/[\u3040-\u30ff]/.test(ch)) return 'カ'; if (/\p{L}/u.test(ch)) return 'ж'; if (/\p{M}/u.test(ch)) return ''; return /[-:：\/()+.,#@_]/.test(ch) ? ch : '?'; }).join('');
 }
+// 줄 하나를 가려서 보임. 우리 호텔 이름 줄 · 이름표 줄은 무엇인지만 알리고(값은 그대로 가림) — 호텔 이름이 손님으로 읽히던 방(2026-12-29)을 찾기 위해
+function nameMark_(t) { return (CT_.houseName(t) ? '[호텔 이름]' : CT_.nameLabel(t.replace(/\s*[:：\t].*$/, '')) ? '[이름표]' : '') + nameMask_(t.slice(0, 60)); }
 function diagNames(D) {
   D = /^\d{4}-\d{2}-\d{2}$/.test(String(D || '')) ? String(D) : kstDay_();
   var secret = P.getProperty('SYNC_SECRET');
   if (!secret) throw new Error('setup을 먼저 실행하세요');
   var stays = resvStays_(D, secret);
   if (!stays) { console.log('이름 진단: 예약표 파일을 찾지 못함'); return; }
-  var end = CT_.addDays(D, 7), by = {}, n = 0, miss = [], empty = [];
+  var end = CT_.addDays(D, 7), by = {}, n = 0, miss = [], empty = [], house = [];
   [['본관', 'main'], ['신관', 'annex']].forEach(function (p) { var S = stays[p[1]]; if (!S) return;
     Object.keys(S.rooms).forEach(function (r) { var R = S.rooms[r];
       Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (c.txt) return;
@@ -1788,11 +1790,12 @@ function diagNames(D) {
         if (co < D || ci > end) return;
         var x = by[p[0] + r + '|' + ci] = by[p[0] + r + '|' + ci] || { room: p[0] + r, day: ci.slice(5) + '~' + co.slice(5), ch: '', cm: [], ok: 0 };
         if (c.ch) x.ch = String(c.ch).slice(0, 12); if (c._cm) { x.cm.push(c._cm); if (CT_.guestOf(c._cm).name) x.ok = 1; } }); }); });
-  Object.keys(by).forEach(function (k) { var x = by[k]; n++; if (x.ok) return; (x.cm.length ? miss : empty).push(x); });
+  Object.keys(by).forEach(function (k) { var x = by[k]; n++; if (x.cm.some(function (t) { return t.split(/\r?\n/).some(CT_.houseName); })) house.push(x.room + (x.ok ? ' 읽음' : ' 못 읽음')); if (x.ok) return; (x.cm.length ? miss : empty).push(x); });
   console.log('이름 진단 ' + D + ' ~ ' + end + ': 숙박 ' + n + ' · 이름 찾음 ' + (n - miss.length - empty.length) + ' · 못 찾음 ' + miss.length + ' · 메모 빈칸 ' + empty.length + (empty.length ? ' (' + empty.slice(0, 30).map(function (x) { return x.room; }).join(', ') + ')' : ''));
+  if (house.length) console.log('메모에 우리 호텔 이름이 있는 방 ' + house.length + ' (손님 이름을 읽었는지): ' + house.slice(0, 40).join(', '));
   miss.slice(0, 40).forEach(function (x) {
     var L = x.cm[0].split(/\r?\n/).map(function (t) { return t.trim(); }).filter(Boolean);
-    console.log(x.room + ' · ' + x.day + ' · ' + (x.ch || '플랫폼 모름') + ' — ' + L.slice(0, 14).map(function (t) { return nameMask_(t.slice(0, 60)); }).join(' / ') + (L.length > 14 ? ' / +' + (L.length - 14) : '')); });
+    console.log(x.room + ' · ' + x.day + ' · ' + (x.ch || '플랫폼 모름') + ' — ' + L.slice(0, 14).map(function (t) { return nameMark_(t); }).join(' / ') + (L.length > 14 ? ' / +' + (L.length - 14) : '')); });
 }
 // ---- 예약번호 진단(2026-12-22 대표 결정 432 = 가) — 대표가 1번 실행 → 실행 기록에 건수만(값 · 메모 글 · 객실은 기록하지 않음). OPS로 아무것도 보내지 않는다 ----
 //   D(없으면 오늘)부터 7일 안에 묵는 칸 중 플랫폼별: 칸 수 · 예약번호 찾음(고치기 전 규칙) · 찾음(432 규칙) · 아직 못 찾음 · 못 찾은 칸 메모의 숫자 덩어리 길이(카드 꼴 뺌)
@@ -2145,9 +2148,28 @@ const PLAT_W = "아고다|agoda|부킹닷컴|부킹|booking\\.?com|booking|익�
 const HD_STAFF = new RegExp("^(?:" + PLAT_W + ")(?:닷컴|\\.com)?\\s*[-–—]\\s*[가-힣A-Za-z]{1,12}(?:\\s*(?:님|매니저))?$", "i"), HD_ONLY = new RegExp("^(?:" + PLAT_W + ")(?:닷컴|\\.com)?(?:\\s*[\\/·:]?\\s*[가-힣]{2,4})?$", "i"), HD_ANY = new RegExp("(?:" + PLAT_W + ")", "i");
 const latKey = v => nameKey(String(v).replace(/[^\x00-\x7f]/g, ch => { const x = ch.normalize("NFD")[0]; return /[a-z]/i.test(x) ? x : /\p{L}/u.test(ch) ? "x" : ""; }));   // 악센트 · đ · ø 글자도 한 글자로 셈
 const enBad = v => NB_PH.test(v) || v.split(/[^\p{L}]+/u).some(x => NB_EN.test(x));
+// 2026-12-29 대표 지적("성함 오류"): 메모에 적힌 우리 호텔 이름은 손님 이름이 아니다(앞 글자 빠짐 · 띄어쓰기 · 대소문자 · 한글 표기 포함). 한글 「서초」만으로는 막지 않음(서초○ = 사람 이름일 수 있음)
+const houseName = v => { v = String(v || ""); return /seocho|플랫|플렛|더\s*서초/i.test(v) || /^[\s"'(\[]*(?:u\W{0,2})?h\W{0,2}flat(?![a-z])/i.test(v); };
+// 이름표 First/Last name(앞에 Customer · Guest · Traveler 등이 붙은 것 포함). 붙은 것은 한 줄에 둘이 있어도 나눠 읽는다
+const FL_PRE = "(?:(?:lead|main|primary)\\s+)?(?:customer|guest|travell?er|passenger)(?:['’]?s)?\\s*", FL_CUT = new RegExp("(?=(?<![a-z])(?<!(?:lead|main|primary)\\s+)" + FL_PRE + "(?:first|given|last|family|sur)\\s*name)", "i");
+const FL_LB = new RegExp("^[\\s\\-•·*▶]*(" + FL_PRE + ")?(?:(first|given)|last|family|sur)\\s*name(?![a-z])\\s*(?:\\([^)]{0,30}\\))?[\\s:：=|–—-]*(.*)$", "i");
+const flVal = v => { v = String(v || "").replace(/\s+/g, " ").trim(); return v && v.length <= 40 && /^[\p{L}\p{M}'’ .-]+$/u.test(v) && !/(?<![a-z])name(?![a-z])/i.test(v) && !houseName(v) && !HD_ANY.test(v) && !NM_STOP.test(v.replace(/\s/g, "")) && !v.split(/[^\p{L}]+/u).some(x => NM_STOP.test(x) || NB_EN.test(x)) ? v : ""; };
+// First/Last 이름표가 짝으로 있으면 다른 후보보다 먼저. 꼴: 두 줄 · 콜론 · 빈칸 · 탭 · 이름표 두 개 뒤에 값 두 개
+function nameFL(L) {
+let f = "", l = "", sf = 0, sl = 0, pre = 0, q = [];
+const put = (first, v) => { v = flVal(v); if (first) f = f || v; else l = l || v; };
+for (const t of L.flatMap(x => x.split(FL_CUT)).flatMap(x => x.split("\t")).map(x => x.trim()).filter(Boolean)) {
+const m = FL_LB.exec(t);
+if (!m) { if (q.length) put(q.shift(), t); continue; }
+if (m[1]) pre = 1; if (m[2]) sf = 1; else sl = 1;
+if (m[3]) { q = []; put(!!m[2], m[3]); } else q.push(!!m[2]);
+}
+return (f && l) || ((f || l) && pre && sf && sl) ? (f + " " + l).trim() : "";
+}
 // 한 줄이 사람 이름인가 → 이름 또는 "". o.lb = 이름표가 붙은 값, o.first = 머리줄 · 번호 바로 다음 줄, o.strict = 담당 없는 머리줄(더 좁게), o.air = 에어비앤비(이름 한 낱말만 보여 주는 곳)
 function personOf(v, o) {
 v = String(v || "").trim();
+if (houseName(v)) return "";
 v = v.replace(/\s*[(（[]?\s*(?:외\s*)?\d{1,2}\s*(?:인|명|pax|people|persons?|guests?|adults?)\s*[)）\]]?$/i, "").trim();   // "… 2명" · "… 외 1명" · "… (2 guests)"
 let tel = 0;
 const t = v.replace(/[\s\/,|]*(?:\(?\+?\d[\d\s().-]{7,}\d)$/, ""); if (t !== v) { if (PH_LB.test(t)) return ""; v = t.trim(); tel = 1; }   // "이름 010-0000-0000"
@@ -2212,8 +2234,9 @@ const L = noCard(String(cm).normalize("NFC").replace(/[\u200b-\u200f\u202a-\u202
 const PH = memoPhones(L), dg = v => String(v || "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
 const keep = (v, bare) => { const d = dg(v); if (!d || (/^\d+$/.test(d) && samePh(d, PH)) || (bare && PH_CC.test(d))) return ""; return v; };   // bare = 이름표 없는 숫자
 const next = i => { let j = i + 1; while (j < L.length && !L[j]) j++; return L[j] || ""; };
-const nm = v => { v = String(v || "").split(/[,;]/)[0].replace(/\s+/g, " ").trim(); return v && v.length <= 60 && !/\d{4}/.test(v) ? v : ""; };
+const nm = v => { v = String(v || "").split(/[,;]/)[0].replace(/\s+/g, " ").trim(); return v && v.length <= 60 && !/\d{4}/.test(v) && !houseName(v) ? v : ""; };
 let first = "", last = "";
+out.name = nm(nameFL(L));
 L.forEach((l, i) => {
 if (!l) return;
 if (!out.name && NAME_LB.test(l.replace(/\s*[:：]$/, ""))) out.name = nm(next(i));
@@ -2223,6 +2246,7 @@ const tb = l.split("\t").map(x => x.trim()).filter(Boolean);
 if (tb.length > 1) tb.forEach((t, j) => {
 if (j + 1 >= tb.length) return;
 if (!out.name && /^(guest\s*name\(?s?\)?|lead\s*guest|투숙객\s*이름|예약자\s*명)$/i.test(t)) out.name = nm(tb[j + 1]);
+if (FL_LB.test(tb[j + 1])) return;   // 값 자리에 다른 이름표
 if (/^customer\s*first\s*name$/i.test(t)) first = tb[j + 1];
 if (/^customer\s*last\s*name$/i.test(t)) last = tb[j + 1];
 if (!out.resNo && /^(예약\s*번호|booking\s*(number|no\.?|id)|reservation\s*(number|no\.?|id)|confirmation\s*(number|no\.?))$/i.test(t)) out.resNo = tb[j + 1].replace(/\s+/g, "").slice(0, 40);
@@ -2595,6 +2619,6 @@ hops++;
 }
 return cur.e;
 }
-return { readStays: readStays, guestOf: guestOf, contactOf: contactOf, resNoKnown: resNoKnown, cardLike: cardLike, otaOn: otaOn, stayStart: stayStart, stayEnd: stayEnd, addDays: addDays };
+return { readStays: readStays, guestOf: guestOf, houseName: houseName, nameLabel: t => FL_LB.test(t) || NAME_LB.test(t) || NAME_LB2.test(t), contactOf: contactOf, resNoKnown: resNoKnown, cardLike: cardLike, otaOn: otaOn, stayStart: stayStart, stayEnd: stayEnd, addDays: addDays };
 })();
 // ==== 예약표 해석 사본 끝

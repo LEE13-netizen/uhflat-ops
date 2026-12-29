@@ -22,7 +22,7 @@ fs.mkdirSync(SHOT, { recursive: true }); const LIB = fs.readFileSync(path.join(_
         P.room = async id => { await p.evaluate(id => { const d = document.getElementById('dlg'); if (d.open) d.close(); const e = document.createElement('button'); e.dataset.room = id; document.getElementById('view').appendChild(e); e.click(); e.remove(); }, id); await p.waitForTimeout(700); };
         P.st = id => p.evaluate(id => { const b = document.getElementById('dlg'); return b && b.open ? b.innerText.slice(0, 200) : ''; }, id);
         return P; } };
-    let r; try { r = await Promise.race([CASES[name].run(H), new Promise((_, j) => setTimeout(() => j(new Error('시간 초과 40초')), 40000))]); } catch (e) { r = { err: String(e.message).slice(0, 300), out: H.out }; }
+    let r; try { r = await Promise.race([CASES[name].run(H), new Promise((_, j) => setTimeout(() => j(new Error('시간 초과')), +(process.env.LIM || 40000)))]); } catch (e) { r = { err: String(e.message).slice(0, 300), out: H.out }; }
     console.log(`[${name} #${i}]`, JSON.stringify(r), pages.flatMap(P => P.log.filter(l => l.k === 'pageerror')).slice(0, 3)); for (const P of pages) await P.ctx.close().catch(() => {}); await srv.close();
   }
   await b.close(); await adm.end(); process.exit(0);

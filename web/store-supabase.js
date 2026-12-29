@@ -65,14 +65,17 @@
       const N = 1000, got = new Set(); let now = null, list = [];
       const end = () => { if (now != null) { got.add(now); done(now, list); } };
       // 다음 쪽은 "몇 번째부터"가 아니라 "마지막으로 읽은 (모음, 문서) 다음부터": 읽는 사이 앞 줄이 지워져도 뒤 줄을 건너뛰지 않는다
-      const q = v => '"' + String(v).replace(/[\\"]/g, "\\$&") + '"';
-      for (let last = null; ;) {
-        let sel = sb.from(T).select("col,id,data,updated_at").in("col", cols);
-        if (last) sel = sel.or(`col.gt.${q(last.col)},and(col.eq.${q(last.col)},id.gt.${q(last.id)})`);
-        const { data, error } = await sel.order("col").order("id").limit(N);
+      //   한 쪽이 꽉 찼으면 그 모음만 번호로 이어 받고(색인을 바로 탐), 다 받으면 아직 안 받은 모음들로 넘어간다. 예전 "모음 > x 이거나 (모음 = x 이고 번호 > y)"는 쪽마다 앞에서부터 다시 훑어 자료가 쌓일수록 느려졌다(613-6 B1)
+      let rest = cols.slice(), more = null;
+      for (;;) {
+        const base = sb.from(T).select("col,id,data,updated_at");
+        const { data, error } = await (more ? base.eq("col", more.col).gt("id", more.id) : base.in("col", rest)).order("col").order("id").limit(N);
         if (error) throw fail(error, "불러오기");
-        data.forEach(r => { r.updated_at && seenAt(r.updated_at); if (r.col !== now) { end(); now = r.col; list = []; } list.push(row(r)); last = r; });
-        if (data.length < N) break;
+        data.forEach(r => { r.updated_at && seenAt(r.updated_at); if (r.col !== now) { end(); now = r.col; list = []; } list.push(row(r)); });
+        if (data.length >= N) { more = data[N - 1]; continue; }
+        if (!more) break;
+        rest = rest.filter(c => c !== more.col && !got.has(c)); more = null; if (!rest.length) break;
+        continue;
       }
       end(); cols.forEach(c => { if (!got.has(c)) done(c, []); });
     }
@@ -80,7 +83,9 @@
     async function fetchWhere(c, field, value) {
       const out = []; const N = 1000;
       for (let from = 0; ; from += N) {
-        const { data, error } = await sb.from(T).select("id,data,updated_at").eq("col", c).eq("data->>" + field, value).order("id").range(from, from + N - 1);
+        let sel = sb.from(T).select("id,data,updated_at").eq("col", c).eq("data->>" + field, value);
+        if (c === "roomSvc" && field === "date" && /^\d{4}-\d\d-\d\d$/.test(value)) sel = sel.gte("id", value).lt("id", new Date(Date.parse(value) + 864e5).toISOString().slice(0, 10));   // 번호 = 날짜__객실 → 그날 번호만 훑는다(613-6 B2)
+        const { data, error } = await sel.order("id").range(from, from + N - 1);
         if (error) throw fail(error, "불러오기");
         data.forEach(r => r.updated_at && seenAt(r.updated_at)); out.push(...data.map(row));
         if (data.length < N) break;

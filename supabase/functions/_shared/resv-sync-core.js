@@ -166,7 +166,7 @@
     if (!x || typeof x !== "object") throw new Bad("칸");
     const ok = new Set(["s", "e", "ch", "ext", "txt", "z", "a", "cci", "cco", "ids", "rc", "bf", "bl", "g"]);
     Object.keys(x).forEach(k => { if (!ok.has(k)) throw new Bad("모르는 칸 " + k.slice(0, 10)); });
-    const o = { s: str(x.s, 10, DATE, "s"), e: str(x.e, 10, DATE, "e"), ch: str(x.ch, 20, null, "ch"), ext: !!x.ext, txt: str(x.txt, 20, null, "txt"), z: !!x.z,
+    const o = { s: str(x.s, 10, DATE, "s"), e: str(x.e, 10, DATE, "e"), ch: str(x.ch, 20, null, "ch"), ext: !!x.ext, txt: str(String(x.txt || "").slice(0, 20), 20, null, "txt"), z: !!x.z,
       a: typeof x.a === "number" && isFinite(x.a) ? x.a : null, cci: str(x.cci, 10, DATE, "cci"), cco: str(x.cco, 10, DATE, "cco") };
     if (!o.s || !o.e) throw new Bad("날짜 없음");
     if (x.ids !== undefined) { if (!Array.isArray(x.ids) || x.ids.length > 24) throw new Bad("지문"); o.ids = x.ids.map(v => str(v, 11, ID, "ids")); }

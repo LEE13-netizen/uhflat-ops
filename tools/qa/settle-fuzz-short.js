@@ -6,14 +6,13 @@ const KNOWN = [
   [4, /^금액: (일일|월) 차이가 심은 금액과 다름 — .* · (예약표 [2-9]칸 · 파일 \d줄|예약표 \d칸 · 파일 [2-9]줄)$/],
   [4, /^금액: 월 차이가 심은 금액과 다름 — 플랫폼을 다르게 적음 · /],
   [4, /^금액: 일일 차이가 심은 금액과 다름 — 입실일 틀림 · /],
-  [5, /^같은 파일을 두 번 올림.*: /],
-  [6, /^하루 파일: 맞는데 (확인 대기|불일치 있음): .*(기간 밖|파일 없음|대조 안 됨|대조 못 함|구분 없는)/],
-  [7, /^하루 파일: 맞는데 불일치 있음: .*시트 중복 의심/],
+  [6, /^하루 파일: 맞는데 확인 대기: /],
   [9, /^틀린 날이 「일치」 — 확정과 취소가 함께\[네이버/],
   ['기준 2(문제 아님) ', /^지난달 체크인 줄이 없는 달 파일: (일일|월) 확인 대기 — /],
+  [12, /^반달씩 두 파일로 나눔: 일일 줄이 다름/],
   [12, /^줄 · 파일 순서를 바꿈: /]
 ];
-const RUNS = [['settle-fuzz', 'clean', 1, 60], ['settle-fuzz', 'one', 1, 93], ['settle-fuzz', 'near', 1, 40], ['settle-fuzz', 'same', 1, 8], ['settle-fuzz', 'parts', 1, 15], ['settle-fuzz', 'file', 1, 15], ['settle-fuzz', 'day', 1, 20], ['settle-fuzz', 'two', 1, 24], ['settle-fuzz', 'wings', 1, 40], ['settle-fuzz', 'direct', 1, 20], ['settle-fuzz-clean', 'count', 1, 200], ['settle-fuzz-clean', 'label', 1, 40], ['settle-fuzz-clean', 'path', 1, 10]];
+const RUNS = [['settle-fuzz', 'clean', 1, 60], ['settle-fuzz', 'one', 1, 93], ['settle-fuzz', 'near', 1, 40], ['settle-fuzz', 'same', 1, 8], ['settle-fuzz', 'parts', 1, 15], ['settle-fuzz', 'file', 1, 15], ['settle-fuzz', 'day', 1, 30], ['settle-fuzz', 'two', 1, 40], ['settle-fuzz', 'wings', 1, 40], ['settle-fuzz', 'direct', 1, 20], ['settle-fuzz-clean', 'count', 1, 200], ['settle-fuzz-clean', 'label', 1, 40], ['settle-fuzz-clean', 'path', 1, 10]];
 const one = a => new Promise(done => { let o = '', e = ''; const p = spawn(process.execPath, [path.join(__dirname, a[0] + '.js'), ROOT, XM, a[1], a[2], a[3]]); p.stdout.on('data', x => { o += x; }); p.stderr.on('data', x => { e += x; }); p.on('close', () => { try { done(JSON.parse(o.trim().split('\n').pop())); } catch (x) { done({ cases: 0, runs: 0, viol: { ['돌지 않음: ' + e.slice(0, 200)]: { n: 1, seeds: [] } } }); } }); });
 (async () => {
   let bad = 0, cases = 0, runs = 0; const known = {}, Q = RUNS.slice(), t0 = Date.now();

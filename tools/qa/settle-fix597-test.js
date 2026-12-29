@@ -1,8 +1,8 @@
 // 무작위 시험(대표 결정 597)에서 찾은 놓침 ① ② — 지어낸 값. ③(청소표 「Studio Double」)은 clean-settle-test ⑨
 //   쓰는 법: node settle-fix597-test.js <저장소> <xlsx 모듈>
 const ROOT = process.argv[2], X = require(process.argv[3] || 'xlsx'), L = require('./settle-case-lib.js')(ROOT, X), { AG, memo, file } = L;
-let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '[PASS] ' : '[FAIL] ') + m); };
-const go = (book, f) => { const s = L.sync(book), w = L.scr(), r = w.SettleDaily.run([f], 0, s), w2 = L.scr(); w2.SettleMonth.load([f], s); return { r, m: w2.SettleMonth.month('2026-12', 0) }; }, st = y => y.r.status + ' / ' + y.m.status;
+const J = JSON.stringify; let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '[PASS] ' : '[FAIL] ') + m); };
+const go = (book, f) => { const s = L.sync(book), w = L.scr(), r = w.SettleDaily.run([f], 0, s), w2 = L.scr(); w2.SettleMonth.load([f], s); return { w, r, m: w2.SettleMonth.month('2026-12', 0) }; }, st = y => y.r.status + ' / ' + y.m.status;
 // ① 플랫폼을 잘못 적음 + 달을 넘김 + 그 날짜들에 다른 예약
 const N = i => '180000000' + i, base = [[501, '2026-12-10', 1, 100000, AG, memo(N(1))], [503, '2026-12-30', 1, 90000, AG, memo(N(3))], [504, '2027-01-01', 1, 90000, AG, memo(N(4))]], f1 = file('아고다.xlsx', [[N(1), 100000, '2026-12-10', '2026-12-11'], [N(3), 90000, '2026-12-30', '2026-12-31'], [N(4), 90000, '2027-01-01', '2027-01-02'], [N(2), 300000, '2026-12-30', '2027-01-02']]);
 const cr = (ch, a, b) => base.concat([[502, '2026-12-30', 2, a, AG, memo(N(2), ch)], [502, '2027-01-01', 1, b, AG, memo(N(2), ch)]]);
@@ -17,4 +17,24 @@ const air2 = rm => go({ main: [[501, '2026-12-10', 1, 100000, A, memo('HMQAX1111
 { const y = air2('[본관] 디럭스'); ok([y.r, y.m].every(x => x.status === '불일치 있음' && x.problems.length === 1 && x.problems[0].soft), '② 파일은 본관, 예약표는 신관: 일일 · 월 모두 찾음(돈은 맞음) — ' + st(y)); }
 ['[신관] 디럭스', '디럭스', '', '서초 본관 · 신관 공용 이름'].forEach(rm => { const y = air2(rm); ok(y.r.status === '정상 완료' && y.m.status === '정상 완료', `② 숙소 이름 「${rm}」: 맞거나 가릴 수 없으면 그대로 정상 — ` + st(y)); });
 { const inf = rm => { const w = L.scr(), s = L.sync({ main: [[501, '2026-12-10', 1, 100000, A, memo('HMQAX11111', '에어비앤비')]] }), r = w.SettleDaily.run([air([['HMQAX11111', 100000, '2026-12-10', '2026-12-11', rm]])], 0, s); return [r.status, w.SettleInfile.html(r.files[0].inf)]; }, a = inf('디럭스'), b = inf('[본관] 디럭스'); ok(a[0] === '정상 완료' && /에어비앤비 1건은 파일의 숙소 이름에 본관 · 신관이 없어 동을 확인하지 못했습니다/.test(a[1]) && !/동을 확인하지/.test(b[1]), '② 숙소 이름으로 동을 못 가리면 파일 줄에 「동을 확인하지 못했습니다」를 보임(판정은 그대로)'); }
+// ---- 두 번째 묶음(대표 결정 601 ③) ----
+const F1 = (no, a, ci, co, st) => [no, a, ci, co, st];
+{ // 6 · 7: 하루치 파일(12/5) + 3박 예약 + 다음 날 방 두 개 예약
+  const one = [[501, '2026-12-05', 3, 300000, AG, memo(N(1))], [502, '2026-12-05', 1, 100000, AG, memo(N(5))]], next = [[503, '2026-12-06', 1, 90000, AG, memo(N(6))], [504, '2026-12-06', 1, 90000, AG, memo(N(6))]];
+  const f = [F1(N(1), 300000, '2026-12-05', '2026-12-08'), F1(N(5), 100000, '2026-12-05', '2026-12-06')], y = go({ main: one.concat(next) }, file('아고다.xlsx', f));
+  ok(y.r.status === '정상 완료' && y.r.range.from === '2026-12-05' && y.r.range.to === '2026-12-05', '6 · 7 하루치 파일은 그 하루만 대조(다음 날 예약을 끌어오지 않음) — ' + y.r.status + ' ' + J(y.r.range));
+  const z = go({ main: one.concat(next) }, file('아고다.xlsx', f.slice(1))); ok(z.r.status === '불일치 있음' && z.r.problems.some(p => p.roomText.includes('501')), '6 하루치 파일에 그날 예약이 빠지면 그대로 찾음 — ' + z.r.status);
+  const v = go({ main: one.concat(next) }, file('아고다.xlsx', [F1(N(1), 310000, '2026-12-05', '2026-12-08'), f[1]])); ok(v.r.status === '불일치 있음' && v.r.problems.length === 1 && v.r.problems[0].diff === -10000, '6 하루치 파일의 금액이 다르면 그대로 찾음 — ' + v.r.status);
+  const k = go({ main: [[501, '2026-12-05', 2, 200000, AG, memo(N(1))], [501, '2026-12-07', 1, 100000, AG, memo(N(1))], [502, '2026-12-05', 1, 100000, AG, memo(N(5))]].concat(next) }, file('아고다.xlsx', f)); ok(k.r.status === '정상 완료' && k.r.totals.diff === 0, '6 두 칸으로 나눠 적은 예약의 뒤 칸도 함께 셈 — ' + k.r.status + ' 차이 ' + k.r.totals.diff);
+  const c = go({ main: [[501, '2026-12-03', 2, 200000, AG, memo(N(7))], [501, '2026-12-05', 1, 100000, AG, memo(N(7))], [502, '2026-12-05', 1, 100000, AG, memo(N(5))]] }, file('아고다.xlsx', f.slice(1))); ok(c.r.status === '정상 완료' && c.w.SettleDaily.daysOf(c.r)[0].why.join().includes('앞날부터 묵은 예약 1건'), '6 앞날부터 묵던 예약을 이어 적은 칸은 막지 않고 한 줄로 보임 — ' + c.r.status);
+  const e = go({ main: one.concat(next) }, file('아고다.xlsx', f.concat([F1(N(8), 50000, '2026-12-04', '2026-12-05')]))); ok(e.r.range.to > '2026-12-05' && e.r.status !== '정상 완료', '6 여러 날 파일은 예전 그대로(끝 날들을 말없이 넘기지 않음) — ' + e.r.status); }
+{ // 5: 같은 파일 두 번
+  const H5 = ['예약 ID', '확인 번호', '투숙객', '객실', '예약 금액', '체크인', '체크아웃', '상태'], ex = (no, a, ci, co) => ({ raw: [no, '88' + no.slice(-5), 'KIM TEST', '디럭스', a, ci, co, 'Reserved'] }), a = file('익스.xlsx', [ex('2300001111', 400000, '2026-12-10', '2026-12-13'), ex('2300002222', 200000, '2026-12-15', '2026-12-16')], H5), b = Object.assign({}, a, { name: '사본.xlsx', sha256: 'copy' });
+  const bk = v => ({ main: [[501, '2026-12-10', 2, 200000, 'F6B26B', memo('2300001111', '익스피디아')], [501, '2026-12-12', 1, v, 'F6B26B', memo('2300001111', '익스피디아')], [502, '2026-12-15', 1, 164000, 'F6B26B', memo('2300002222', '익스피디아')]] });
+  const run = (v, fs2) => { const w = L.scr(), s = L.sync(bk(v)), r = w.SettleDaily.run(fs2, 0, s), w2 = L.scr(); w2.SettleMonth.load(fs2, s); return [r.status, w2.SettleMonth.month('2026-12', 0).status, r.totals.platform].join('|'); };
+  ok(run(100000, [a, b]) === run(100000, [a]) && /^정상 완료\|정상 완료/.test(run(100000, [a, b])), '5 익스 파일을 두 번 올려도 한 번 올린 것과 같음 — ' + run(100000, [a, b])); ok(/^불일치 있음\|불일치 있음/.test(run(130000, [a, b])), '5 두 번 올려도 틀린 금액은 찾음 — ' + run(130000, [a, b])); }
+{ // 8: 파일 기간 안에 링크페이뿐인 날
+  const y = go({ main: [[501, '2026-12-10', 1, 100000, AG, memo(N(1))], [502, '2026-12-11', 1, 80000, '00FFFF', memo('7700001234', '링크페이')], [503, '2026-12-12', 1, 90000, AG, memo(N(3))]] }, file('아고다.xlsx', [F1(N(1), 100000, '2026-12-10', '2026-12-11'), F1(N(3), 90000, '2026-12-12', '2026-12-13')])), D = y.w.SettleDirect, K = c => y.w.OPS.Settle.recon.findChannelDef(c) || c;
+  const T = D.list(y.r.book, y.r.range, K), led = y.w.SettleLedger.sheetByCheckin(y.r.book, y.r.range.from, y.r.range.to, K), day = I => y.w.SettleDayState.of({ d: '2026-12-11', r: y.r, bld: 'all', issues: I, led: led['2026-12-11'], direct: D.state(T, I) }), yes = T.map((b, i) => ({ id: 'i' + i, kind: 'daily', occurred_on: b.d, room: y.w.SettleIssues.roomKey(b.room), res_last4: b.l4 || null, amount_before: b.amt, cause: '직접 확인: ' + b.ch, created_at: '2027-02-01T00:00:00Z' }));
+  ok(T.length === 1 && day([]).k === 'left' && day(yes).k === 'done' && y.r.status === '정상 완료', `8 링크페이뿐인 날: 누르기 전 「${day([]).text}」 → 누른 뒤 「${day(yes).text}」, 파일 대조는 ${y.r.status}(직접 확인은 화면이 따로 셈)`); }
 console.log(bad ? 'SOME FAIL ' + bad : 'ALL PASS'); process.exit(bad ? 1 : 0);

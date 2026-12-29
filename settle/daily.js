@@ -180,7 +180,11 @@
     if (d.alerts.length) out.notices.push(...d.alerts.map(a => maskLong(shown(a))));
     if (d.notice) out.notices.push(shown(d.notice));
     const rg = d.reconAutoRange ? { from: d.reconAutoRange.from, to: d.reconAutoRange.to } : null;
-    out.range = rg; out.period = rg ? rg.to : bizDate(); out.noPlatform = !plats.length;
+    // 결정 601 ③(무작위 시험 6 · 7번): 하루치 파일(모든 줄의 체크인이 같은 날)이면 대조 기간도 그 하루. 엔진은 체크아웃 전날까지 늘려, 연박이 하나만 있어도 파일에 없는 다음 날 예약이 「파일 기간 밖」 · 「시트 중복 의심」으로 나왔다. 여러 날 파일은 그대로(마지막 날들에 빠진 예약을 말없이 넘기지 않게)
+    let oneDay = "";
+    if (rg) { const L = new Set(); let no = 0; E.state().platformFilesData.forEach(en => (en.rows || []).forEach(x => { if (x.checkin) L.add(fmtD(E.excelSerialToDate(x.checkin)) || x.checkin); else if (!x.cancelled && !x.__dupOf) no++; })); if (L.size === 1 && !no && L.has(rg.from)) oneDay = rg.from; }
+    const rg1 = oneDay ? { from: oneDay, to: oneDay } : rg;
+    out.range = rg1; out.period = rg1 ? rg1.to : bizDate(); out.noPlatform = !plats.length;
     // 2026-12-22 독립 검수 ①(Ops 11기, 검수 2차 고침): 연동 자료 밖 예약이 조용히 「정상 완료」가 되던 것을 막는다.
     //   달 판정 = 체크인 날짜(엔진 "예약표 기간 밖" outOfSheet와 같은 기준 — 장기 투숙의 체크아웃이 밖이어도 대조함).
     //   플랫폼 줄이 모두 밖이면 「범위 밖」(판정 안 함), 일부만 밖이면 그 줄만 outRows로 따로 세고 나머지는 지금처럼 대조.
@@ -208,7 +212,12 @@
     if (plats.length && !rg) return noCells();
 
     const recon = (missM.size ? d.reconciled.filter(r => !(missM.has(fmtD(r.date).slice(0, 7)) && num(r.sheetAmount) === null)) : d.reconciled).map(r => Object.assign({}, r));
+    if (oneDay) { const F = new Set(); E.state().platformFilesData.forEach(en => (en.rows || []).forEach(x => [x.resNo, x.resNoFull].forEach(k => k && F.add(E.normKey(k))))); for (let i = recon.length - 1; i >= 0; i--) if (fmtD(recon[i].date) > oneDay && !(recon[i].resNo && F.has(E.normKey(recon[i].resNo))) && num(recon[i].platformAmount) === null) recon.splice(i, 1); }   // 다음 날 이후는 이 파일의 예약을 나눠 적은 뒤 칸만 남긴다(그 예약의 합계에 필요)
     fixCells(E, recon, tolerance || 0, useSync ? sync.parts : G.SettleCover ? G.SettleCover.partsOf(E) : null, resShown);
+    // 하루치 파일 + 그날의 칸이 앞날부터 묵던 예약을 이어 적은 것(같은 예약의 바로 전날 밤이 예약표에 있음) → 그날 체크인이 아니라 이 파일에 없는 것이 맞다(결정 601 ③). 체크인한 날 · 월 정산에서 본다
+    if (oneDay && useSync) { const N = [].concat(...sync.parts.map(p => (p.payload && p.payload.nights) || [])).filter(n => n[2] === "sold" && n[8]), y = fmtD(new Date(Date.parse(oneDay + "T00:00:00Z") - 864e5)), was = new Set(N.filter(n => String(n[0]).slice(0, 10) === y).map(n => n[8]));
+      recon.forEach(r => { if (!r.fromSheet || r.status !== "플랫폼미확인" || r.__nop || r.__edge || num(r.platformAmount) !== null || fmtD(r.date) !== oneDay || kindOf(r) !== "skip" || r.note) return; const rm = E.normRoom(r.room), t = N.filter(n => String(n[0]).slice(0, 10) === oneDay && E.normRoom(n[1]) === rm);
+        if (t.length && t.every(n => was.has(n[8]))) { r.__prev = true; r.basis = "앞날부터 묵은 예약 — 체크인한 날과 월 정산에서 확인"; } }); }
     // 재검수 ③: 올린 파일 줄(취소 · 겹친 줄 제외) 중 실제로 대조한 줄 · 못 한 줄 — 판정 줄에 늘 보인다. 못 함 = 예약표 기간 밖 · 칸 없는 달 · 체크인 날짜를 못 읽음
     //   범위 밖(out) = 연동 자료가 원래 다루지 않는 다른 달 · 올린 예약표 기간 밖 → 따로 세고 판정에서 뺀다(정상 하루 파일이 늘 「확인 대기」로 남지 않게). 묶음은 있는데 칸이 0인 달은 못 함(no)
     out.lines = Object.assign({ n: 0, ok: 0, no: 0, out: 0, days: {} }, G.SettleInfile ? G.SettleInfile.sum(out.files) : {});
@@ -311,6 +320,7 @@
       const M = (e, b) => G.SettleCover.merge(e, C.led[b], C.miss.filter(x => b === "all" || x.bld === b), fc, C.prv.filter(x => b === "all" || x.bld === b));
       const all = M(byDate, "all"); Object.keys(byDate).forEach(d => delete byDate[d]); Object.assign(byDate, all); BD.main = M(BD.main, "main"); BD.annex = M(BD.annex, "annex");
     }
+    if (oneDay) { [byDate, BD.main, BD.annex, BD.none].forEach(o => Object.keys(o).forEach(d => { if (d > oneDay) delete o[d]; })); out.miss = out.miss.filter(x => (x.d || x.date || "") <= oneDay); }
     Object.entries(byDate).forEach(([dk, o]) => Object.entries(o).forEach(([k, a]) => {
       const m = (BD.main[dk] || {})[k] || {}, x = (BD.annex[dk] || {})[k] || {}, z = {};
       ["sheet", "platform", "n_all", "n_ok", "n_bad", "n_skip", "n_lack", "n_prev", "n_nop", "n_edge"].forEach(f => { z[f] = (a[f] || 0) - (m[f] || 0) - (x[f] || 0); });
@@ -329,8 +339,8 @@
     out.rates = PD ? PD.rateSum(x => { const k = fmtD(x.checkin ? E.excelSerialToDate(x.checkin) : null); return inRange(k, rg) && !outSet.has(x); }) : null;
     const s4 = x => s4.full(x).slice(-4); s4.full = x => String(resShown(x || "")).replace(/[^A-Za-z0-9]/g, ""); const sf = r => (G.SettleJudge && G.SettleJudge.softDay ? G.SettleJudge.softDay(r, s4) : null);
     if (out.edge) out.edge = out.edge.map(({ r, ...x }) => Object.assign(x, { bld: resBld(r), roomText: roomText(r.room), l4: s4(r.resNo), sheet: num(r.sheetAmount), plat: r.__edge.p || null, why: r.basis }));   // 화면: 「대조 못 함」 예약 하나하나
-    out.problems = bad.map(r => ({ rno: r.errKind === "예약번호 오기입",
-      status: r.status, date: fmtD(r.date), room: r.room == null ? "" : String(r.room), roomText: roomText(r.room), bld: resBld(r),
+    out.problems = bad.map(r => (oneDay && fmtD(r.date) > oneDay ? Object.assign(r, { __d1: oneDay }) : r)).map(r => ({ rno: r.errKind === "예약번호 오기입",
+      status: r.status, date: r.__d1 || fmtD(r.date), room: r.room == null ? "" : String(r.room), roomText: roomText(r.room), bld: resBld(r),
       channel: r.channel || "", chKey: r.__key || "", resNo: resShown(r.resNo || ""), sheetAmount: num(r.sheetAmount), platformAmount: num(r.platformAmount),
       diff: num(r.diff) !== null ? num(r.diff) : (num(r.sheetAmount) !== null && num(r.platformAmount) !== null ? num(r.sheetAmount) - num(r.platformAmount) : null),   // 한쪽 금액이 없으면 차액을 지어내지 않는다(이유 글에 설명)
       reason: shown(why(r)), soft: !!sf(r), fix: (sf(r) || {}).fix || ""
@@ -340,7 +350,7 @@
     out.nCompared = out.noPlatform ? 0 : out.channels.reduce((a, c) => a + c.n_ok, 0) + out.problems.length;
     if (WR && !out.noPlatform) G.SettleWings.day(E, out, { rg, resShown, chKey: keyOf });
     if ((useSync || book && book.length) && rg) { const y = []; for (let m = rg.from.slice(0, 7); m <= rg.to.slice(0, 7) && y.length < 24; m = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7)) y.push(m); out.lines.noBld = G.SettleSync.noBld(useSync ? sync.parts : book, y); }   // 예약표 파일도(신관 탭이 없는 파일, N9)
-    { const U = book && G.SettleLedger && rg ? G.SettleLedger.unsorted(book, x => inRange(x, rg), "all", "ci").list : []; out.uns = U; }   // 구분 없는 금액 칸(색도 메모도 없음) — 합계에 못 넣었으므로 정상 완료가 아님(N3)
+    { const U = book && G.SettleLedger && rg ? G.SettleLedger.unsorted(book, x => inRange(x, rg1), "all", "ci").list : []; out.uns = U; }   // 구분 없는 금액 칸(색도 메모도 없음) — 합계에 못 넣었으므로 정상 완료가 아님(N3)
     out.status = G.SettleJudge.status(Object.assign({ problems: out.problems.length, compared: out.nCompared }, out.lines, { miss: out.miss.length }));   // 일부만 대조됐어도 「확인 대기」(settle/judge.js — 월 정산과 같은 판정)
     out.engine_ver = ENGINE_VER;
     return out;

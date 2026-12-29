@@ -131,8 +131,14 @@
   };
   const sum = (L, f) => L.reduce((s, x) => s + (Number(f(x)) || 0), 0), eps = (rows, n, tol) => Math.max(tol || 0, sum(rows, r => E.pctRoundEps(Object.assign({}, r, { feeDerived: "pct" })))) + Math.max(0, n - 1);
   const near = (cells, rows, f, tol) => cells.length > 0 && Math.abs(sum(cells, c => c.amount) - sum(rows, f)) <= eps(rows, cells.length, tol);
+  // 같은 파일을 두 번 올리거나 기간이 겹친 줄(결정 601 ③ · 무작위 시험 5번): 엔진은 금액까지 같은 줄만 겹친 줄로 보는데 그 표시는 요율을 정한 뒤에 붙는다 → 요율은 먼저 나온 줄로만 정하고 다른 파일의 같은 줄은 그 값을 그대로 받는다(같은 값이라 엔진이 한 번만 셈)
+  let TWIN = new Map();
+  function twins() {
+    const own = new Map(); TWIN = new Map();
+    E.state().platformFilesData.forEach(e => { if (e.needsPassword || e.channelType !== EX && e.channelType !== BK && e.channelType !== WB) return; (e.rows || []).forEach(r => { const k = [e.channelType, E.normKey(r.resNoFull || r.resNo), r.checkin, r.checkout, r.rawAmount, !!r.cancelled, r.booked, r.paid].join("|"), o = own.get(k); if (!o) own.set(k, { id: e.id, r }); else if (o.id !== e.id) TWIN.set(r, o.r); }); });
+  }
   function groups() {
-    const by = new Map(); E.state().platformFilesData.forEach(e => { if (e.channelType !== EX && e.channelType !== BK && e.channelType !== WB || e.needsPassword) return; (e.rows || []).forEach(r => { if (r.cancelled || r.__dupOf || !has(r.rawAmount)) return; const k = e.channelType + "|" + E.normKey(r.resNo); (by.get(k) || by.set(k, { ch: e.channelType, rows: [] }).get(k)).rows.push(r); }); });
+    const by = new Map(); E.state().platformFilesData.forEach(e => { if (e.channelType !== EX && e.channelType !== BK && e.channelType !== WB || e.needsPassword) return; (e.rows || []).forEach(r => { if (r.cancelled || r.__dupOf || TWIN.has(r) || !has(r.rawAmount)) return; const k = e.channelType + "|" + E.normKey(r.resNo); (by.get(k) || by.set(k, { ch: e.channelType, rows: [] }).get(k)).rows.push(r); }); });
     return [...by.values()];
   }
   // 예약표에서 번호로 못 찾은 예약(메모 번호가 틀리거나 없음): 체크인 날 같은 플랫폼 칸 가운데 금액이 가장 가까운 것과의 차이(max 안에서만, 없으면 0). 번호가 다른 확정 예약의 것인 칸은 뺀다
@@ -141,7 +147,7 @@
     const L = (E.state().sheetCells || []).filter(c => r.checkin && isoD(c.date) === r.checkin && E.findChannelDef(c.channel) === ch && Number(c.amount) && !(c.reservationNo && own.has(E.normKey(c.reservationNo)))).map(c => Number(c.amount) - r.amount).filter(d => Math.abs(d) <= max).sort((a, b) => Math.abs(a) - Math.abs(b)); return L.length ? L[0] : 0;
   }
   function expediaRate(tol) {
-    index();
+    index(); twins();
     // 부킹은 요율이 정확해 엔진의 요율 허용 폭(0.02%)을 쓰지 않는다(feeDerived none = 0원). 1원은 직원이 끝수를 올렸는지 내렸는지뿐이라 예약표 쪽 끝수를 따르고, 그 수를 센다(rateSum ends)
     //   웹베즈(수수료를 다시 빼지 않는 파일)도 같은 1원 규칙(2026-12-25 11월 실제 자료)
     groups().filter(g => g.ch === WB || g.ch === BK && g.rows.every(r => has(r.rate))).forEach(({ ch, rows }) => { rows.forEach(r => { if (ch === WB) { if (r.amt0 === undefined) r.amt0 = r.amount; r.amount = r.amt0; } else r.amount = net(r.rawAmount, r.rate); r.snap = 0; }); const C = cellsFor(rows), p = sum(rows, r => r.amount), d = [C.own, C.more].map(L => (L.length ? sum(L, c => c.amount) - p : NaN)).find(v => v && Math.abs(v) < 1.0001); if (d) { rows[0].amount += d; rows[0].snap = d; } else if (!C.own.length) rows.forEach(r => { const v = lone(ch, r, 1.00005); if (v && Math.abs(v) < 1.0001) { r.amount += v; r.snap = v; } }); });
@@ -153,6 +159,7 @@
       rows.forEach(r => { put(r, pct === undefined ? P[0] : pct); r.snap = 0; });
       if (pct !== undefined && C.own.length) { const p = sum(rows, r => r.amount), d = [C.own, C.more].map(L => sum(L, c => c.amount) - p).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; if (Math.abs(d) <= eps(rows, C.more.length, tol)) rows[0].snap = d; } else if (pct !== undefined) rows.forEach(r => { r.snap = lone(EX, r, eps([r], 1, tol)); });
     });
+    TWIN.forEach((o, r) => { ["amount", "amt0", "feePct", "feeDerived", "rate", "snap"].forEach(k => { if (o[k] === undefined) delete r[k]; else r[k] = o[k]; }); });
   }
   // 요율로 정한 예약은 메모 「결제 − 계좌이체」보다 요율을 먼저 본다(Ops 11기 답 3): 일일 대조에 넘기는 메모 사본에서만 그 낱말을 못 읽게 한다. 예약표 칸(sheetCells)의 메모는 그대로라 아래 rateNote가 읽는다
   const PAY = /계좌이체|수수료 및 기타 비용|Expedia Group 수수료|총 지불금|Expedia Collect/g;

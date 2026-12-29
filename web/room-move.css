@@ -1,0 +1,18 @@
+/* 룸체인지 방 찾기 · 옮기는 순서(web/room-move.js) */
+#dlg .rmv.rcbox{scroll-margin-top:72px;gap:10px;padding:14px}
+.rmv .tth{display:block;color:var(--ink);font-size:17px;font-weight:700;line-height:1.35}.rmv .tth span{font-weight:500;color:var(--muted);white-space:nowrap}
+.rmv p{margin:0;font-size:14px;line-height:1.5}.rmv .q{color:var(--muted)}.rmv .w,.rmv em{color:var(--warn);font-style:normal}.rmv .ok{color:var(--ok);flex:1 1 100%}
+.rmv ol,.rmv ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.rmv li{border-bottom:1px solid var(--line)}.rmv ul li label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;min-height:56px;padding:8px 4px;cursor:pointer}
+.rmv li.on{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.rmv li b{font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}.rmv li b.s{font-size:16px}
+.rmv li span span,.rmv li div>span{display:block;font-size:14px;color:var(--muted);line-height:1.4}.rmv li span.me{color:var(--ink);font-weight:700}
+.rmv input[type=radio],.rmv input[type=checkbox]{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--accent)}
+.rmv .rmnof{display:flex;gap:8px;padding:0 4px 12px 36px}.rmv .rmnof[hidden]{display:none}.rmv .rmnof .f{flex:1 1 0;min-width:0;margin:0}
+.rmv ol li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px;padding:8px 4px}
+.rmv .n{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.rmv .n svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.rmv li.done{color:var(--muted)}.rmv li.done b{font-weight:500}.rmv li.done .n{border-color:var(--ok-line,var(--ok));color:var(--ok)}.rmv li.now .n{background:var(--accent);color:var(--on-accent,#fff);border-color:var(--accent)}
+.rmv li i.t{font-style:normal;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rmv li .btn,.rmv .go .btn{min-height:44px}.rmv .go{display:flex;gap:8px;flex-wrap:wrap}.rmv .go .main{flex:1 1 200px}
+.rmv .ck{display:flex;gap:10px;align-items:center;min-height:44px;font-size:14px;line-height:1.5}.rmv .lnk{justify-self:start;min-height:44px}

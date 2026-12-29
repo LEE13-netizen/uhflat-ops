@@ -14,6 +14,7 @@
 // 서버 함수(guest_*)는 화면 안에 가짜로 둔다(시험 DB · 운영 DB에 연결하지 않음). 이름은 모두 지어낸 값
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
+Object.values(seed.property.main.rooms).forEach(r => { r.sheetType = '시험형 2인실'; });   // 2026-12-29 결정 600: 다른 타입 · 타입 모름이면 경고 창이 하나 더 뜬다 — 여기서는 모두 같은 타입(경고는 ui-roommove)
 const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html';
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
 const rooms = seed.roomDays[D].rooms, ids = Object.keys(rooms).filter(k => /^main-/.test(k)).sort();

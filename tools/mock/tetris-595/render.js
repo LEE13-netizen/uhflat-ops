@@ -60,7 +60,7 @@ const V = {
       const m = await page.evaluate(() => { const t = document.querySelector(".tt"), d = document.getElementById("dlg"); return [t.scrollWidth - t.clientWidth, d.scrollWidth - d.clientWidth, Math.min(...[...t.querySelectorAll(".btn")].map(x => x.getBoundingClientRect().height))]; }); if (m[0] > 0 || m[1] > 0 || m[2] < 44) bad.push(k + tag + m);
     }
     await page.evaluate(h => { document.querySelector('#dlg .ttwrap').innerHTML = h; }, CSS + V["1-find"]);
-    await page.evaluate(() => { OPS.Warn.ask({ room: "main-201", act: "roomchange", go: "룸체인지", ws: [{ k: "type", ko: "512호는 타입이 다릅니다: 1B(2인실) → 1B-1(4인실)" }], q: "사유는 「시설 점검(하자)」로 남습니다." }); });   // 결정 600 — 앱의 진짜 경고 창(결정 420)
+    await page.evaluate(() => { OPS.Warn.ask({ room: "main-201", act: "roomchange", go: "룸체인지", ws: [{ k: "type", ko: "512호는 타입이 다릅니다: 가 타입(2인실) → 나 타입(4인실)" }], q: "사유는 「시설 점검(하자)」로 남습니다." }); });   // 결정 600 — 앱의 진짜 경고 창(결정 420)
     await page.waitForTimeout(350); await page.screenshot({ path: `${OUT}/6-warn-${tag}.png` }); await ctx.close();
   };
   await Promise.all([run("pc", 1440, 900), run("phone", 390, 844)]); await b.close(); console.log(bad.length ? "넘침 · 작은 단추: " + bad.join(" / ") : "넘침 0 · 단추 44px 이상");

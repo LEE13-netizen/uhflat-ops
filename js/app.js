@@ -760,17 +760,18 @@
   // [web] 2026-12-21 대표 결정 399 = 가 + 사유별 알림: 사유는 꼭 고르고, 사유마다 보낼 곳을 이 표 한 곳에서 정한다(원칙 4).
   //   to: "HK" = 키핑에 옛 방 중간점검(리터치) 업무 · 알림, "FM" = 시설에 옛 방 점검 업무 · 알림, "" = 업무 · 알림 없음(기록만 — 감사 기록 audit_note).
   //   g = 손님 안내 문구 {사유}에 들어가는 말(직원용 이름과 따로). 손님 위치는 예약표로 옮긴다(결정 239 그대로).
+  //   shut = 비운 방에 다른 예약을 넣지 않는 사유(하자 · 소음) — 예약 옮기는 순서를 찾을 때만 씀(595, 작업 세션 정리)
   const RC_WHY = [
     { k: "retouch", t: "리터치(청소 상태)", g: "객실 청소 상태", to: "HK" },
-    { k: "facility", t: "시설 점검(하자)", g: "객실 시설 문제", to: "FM" },
+    { k: "facility", t: "시설 점검(하자)", g: "객실 시설 문제", to: "FM", shut: 1 },
     { k: "guest", t: "고객 변심 · 요청", g: "고객님 요청", to: "" },
     { k: "upgrade", t: "업그레이드", g: "객실 업그레이드", to: "" },
-    { k: "noise", t: "소음", g: "소음", to: "" },
+    { k: "noise", t: "소음", g: "소음", to: "", shut: 1 },
     { k: "etc", t: "기타", g: "", to: "" }
   ];
   const rcWhyOf = k => RC_WHY.find(w => w.k === k) || null;
   OPS.RC_WHY = RC_WHY;   // 「감사 로그」 문장(web/auditlog.js)이 같은 사유 이름을 씀
-  const rcWhyOpts = () => `<option value="">사유를 고르세요</option>` + RC_WHY.map(w => `<option value="${esc(w.k)}">${esc(w.t)}${w.to ? " — " + (w.to === "HK" ? "키핑" : "시설") + "에 알림" : " — 알림 없음"}</option>`).join("");
+  const rcWhyOpts = v => `<option value="">사유를 고르세요</option>` + RC_WHY.map(w => `<option value="${esc(w.k)}"${v === w.k ? " selected" : ""}>${esc(w.t)}${w.to ? " — " + (w.to === "HK" ? "키핑" : "시설") + "에 알림" : " — 알림 없음"}</option>`).join("");
   const RC_ROUTE_NOTE = "리터치 → 키핑, 시설 점검 → 시설에 업무 · 알림. 그 밖 사유는 알림 없이 기록만 남습니다.";
   const rcResvLine = to => `예약표에서도 ${to}호로 고쳐 주세요 → ${RESV_IN} OPS에 반영`;
   // 룸체인지 등록 한 곳(프론트 도구 카드 · 객실 창 [룸체인지]가 같이 씀 — 2026-12-20 대표 결정 377 = 가):
@@ -861,7 +862,7 @@
       if (from.roomId === to.roomId) { msg("기존 객실과 새 객실이 같습니다."); return; }
       const why = $("rcWhy").value, memo = ($("rcMemo").value || "").trim();
       if (!rcWhyOf(why)) { msg("사유를 골라 주십시오."); $("rcWhy").focus(); return; }
-      if (!(await warnGate(to.roomId, "rcto"))) { msg("룸체인지를 등록하지 않았습니다."); return; }   // 결정 420 · 424: 새 방이 정비 전 · 손님 있음 · 판매 중지 · 긴급 하자면 등록 전에 한 번 묻는다
+      if (!(await rcGate(from.roomId, to.roomId))) { msg("룸체인지를 등록하지 않았습니다."); return; }   // 결정 420 · 424: 새 방이 정비 전 · 손님 있음 · 판매 중지 · 긴급 하자면 등록 전에 한 번 묻는다
       b.disabled = true;
       try { const r = await rcRegister(from, to, why, memo); st.rcResv = r.resv; msg(r.sum); render(); }
       catch (err) { msg(err.message || String(err)); }
@@ -6114,6 +6115,8 @@
     // K4: 퇴실 방을 입실 가능으로 — 끝나지 않은 시설 업무가 있으면 사유 필수(2026-11-30 3단계-5의 prompt를 이 창으로)
     const why = act === "done" && ws.some(w => w.k === "fmurgent" || w.k === "fmopen") ? { ko: "사유(필수)", en: "Reason (required)", ph: "예: 수리 완료 구두 확인 / 손님 동의 후 입실", phEn: "e.g. repair confirmed verbally" } : null;
     return warnAsk({ room: id, ws, act, why, q: "그래도 " + A[0], go: A[1], qEn: A[2], goEn: A[3], no: act === "undone" ? "닫기" : "", noEn: act === "undone" ? "Close" : "" }); };
+  // 룸체인지 경고 한 곳: 새 방 상태(420) + 다른 타입이면 한 번 더 알림(결정 600 = 가 — 막지 않음, 같은 창 · 같은 감사 기록 warn_skip)
+  const rcGate = (from, to) => warnGate(to, "rcto", [OPS.RoomMove && OPS.RoomMove.warn(from, to)].filter(Boolean).concat(roomWarn(to, "rcto")));
   async function svcAct(act, id, el) {
     // [web] 2026-12-09 결정 146: 룸메이드는 남의 방 청소 단계를 누를 수 없다(화면). 서버 0053이 들어오면 서버에서도 막는다
     st.svcFail = null; st.wNo = null;   // 이번 누름의 결과만(B11: 실패 · 경고 취소를 부른 쪽이 읽는다)
@@ -8735,31 +8738,39 @@
       const on = st.rcOpen === id;
       if (!on && st.rcDone && st.rcDone.id === id) form += `<p class="resvonly rcresv" role="status"><b>✓ 룸체인지 등록됨 — ${esc(st.rcDone.resv)}</b></p>`;   // 399: 결과 줄을 크게(손님 위치는 예약표로)
       B.push(`<button type="button" class="btn sm" data-rcroom="open" data-id="${esc(id)}" aria-expanded="${on}">룸체인지${on ? " ▴" : ""}</button>`);
-      if (on) form += `<div class="sedit rcbox" data-id="${esc(id)}"><b>룸체인지 — ${esc(no)}호에서 새 객실로</b>
-        <p class="resvonly" role="note">${esc(RC_RESV_NOTE)}</p>
-        <fieldset class="rcf"><legend>새 객실</legend>${roomPick("rcRmTo", boardM())}</fieldset>
-        <div class="row2"><label class="f">사유(꼭 고름)<select id="rcRmWhy" required>${rcWhyOpts()}</select></label><label class="f">메모(하자 내용 등)<input id="rcRmMemo" maxlength="80" placeholder="손님 이름 · 연락처는 적지 마세요"></label></div>
-        <div class="acts" style="margin:0"><button type="button" class="btn main" data-rcroom="save" data-id="${esc(id)}">룸체인지 등록</button><button type="button" class="btn" data-rcroom="cancel" data-id="${esc(id)}">취소</button></div>
-        <p class="sub" style="margin:0">등록하면 → ${esc(RC_ROUTE_NOTE)} 요약 글이 복사됩니다.</p></div>`;
+      if (on || (OPS.RoomMove && OPS.RoomMove.plan(id))) form += OPS.RoomMove.box(id);   // 595: 옮길 방 고르기 · 예약 옮기는 순서(순서를 시작한 방은 창을 열면 늘 보임)
     }
     return (B.length ? `<div class="racts" role="group" aria-label="객실 단추">${B.join("")}</div>` : "") + form;
   }
+  // 객실 창의 룸체인지 등록 한 곳 — [○○호로 룸체인지] · [이 순서로 시작](595)이 같이 씀. 돌려줌: 등록됐는지
+  async function rcGo(id, toId, why, memo) {
+    const M = boardM(), r = M && M.rooms[id], t = M && M.rooms[toId]; if (!r || !t) return false;
+    if (toId === id) { flash("기존 객실과 새 객실이 같습니다."); return false; }
+    const of = (i, x) => ({ roomId: i, b: x.b, no: x.no, building: x.building || "" });
+    if (!(await rcGate(id, toId))) { flash("룸체인지를 등록하지 않았습니다."); return false; }   // 2026-12-22 리허설 B1 · 2026-12-29 결정 600: 새 방이 정비 전 · 손님 있음 · 판매 중지 · 긴급 하자이거나 타입이 다르면 등록 전에 한 번 묻는다
+    try { const x = await rcRegister(of(id, r), of(toId, t), why, memo); st.rcOpen = null; st.rcDone = { id, resv: x.resv }; flash("✓ " + x.sum); openRoom(id, true); render(); return true; }
+    catch (err) { flash("룸체인지를 등록하지 못했습니다: " + ((err && err.message) || err)); return false; }
+  }
+  if (OPS.RoomMove) OPS.RoomMove.init({ esc, mem, flash, copy: copyText, hm: t => hhm(t), wait: RESV_WAIT, why: rcWhyOf, whyOpts: rcWhyOpts,
+    today: () => OPS.ymd(Date.now()), rooms: () => boardM().rooms || {}, idx: () => st.stayIdx, spans: roomSpans, sheet: id => ((st.stayIdx || {}).rooms || {})[id] || [],
+    stamp: () => [(st.stayIdx || {}).at, st.manual.length, (st.resvSync || {}).last_ok_at].join(), resv: () => { const v = resvView(); return v.at ? hhm(v.at) : ""; },
+    phase: id => roomPhase(id, roomState(id, st.rdate)), svc: id => svcDay(id) || {},
+    block: id => (st.excl || {})[id] ? "운영 제외" : oooOf(id) ? "판매 중지" : openFm(id).some(t => t.priority === "긴급") ? "긴급 하자" : "",
+    stage: id => ({ notready: "dirty", cleaning: "cleaning", inspwait: "insp", vipwait: "insp" })[(roomWarn(id, "rcto").find(w => ["notready", "cleaning", "inspwait", "vipwait"].includes(w.k)) || {}).k] || "",
+    moved: () => Object.keys(st.svc || {}).map(id => svcDay(id)).filter(d => d && d.rmChg && d.rmChg.live && d.rmChg.to).map(d => d.rmChg.to),
+    bld: id => bName(String(id).split("-")[0]) || "", roomPick: v => roomPick("rcRmTo", boardM(), v ? { no: v, b: String(st.openRoomId || "").split("-")[0] } : { b: String(st.openRoomId || "").split("-")[0] }),
+    register: rcGo, again: id => openRoom(id || st.openRoomId, true), open: id => openRoom(id, true), close: id => { st.rcOpen = null; openRoom(id, true); },
+    ask: (id, n) => warnAsk({ room: id, act: "rcstop", go: "그만두기", no: "닫기", q: "룸체인지 등록은 그대로 남고, 순서 목록만 지웁니다. 그만둘까요?", ws: [{ k: "rcstop", ko: n ? `예약 ${n}건은 이미 예약표에서 옮겼습니다. 남은 것을 하지 않으면 방이 겹칠 수 있습니다.` : "아직 예약표를 고치지 않았습니다.", en: "The list will be removed." }] }),
+    askClean: async id => { const r = boardM().rooms[id]; await Core.createTask({ kind: "clean", title: `${r.no}호 먼저 청소해 주세요 — 룸체인지 대기`, detail: "프론트가 룸체인지 손님을 위해 요청", room: r.no, building: r.b, roomId: id, toDept: "HK", priority: "주의" }, actor()); } });
   document.addEventListener("click", async e => {
     const b = e.target.closest && e.target.closest("button[data-rcroom]"); if (!b) return; e.preventDefault();
     const id = b.dataset.id, a = b.dataset.rcroom;
-    if (a === "open") { st.rcOpen = st.rcOpen === id ? null : id; st.rcDone = null; openRoom(id, true); return; }
+    if (a === "open") { OPS.RoomMove.reset(); st.rcOpen = st.rcOpen === id ? null : id; st.rcDone = null; openRoom(id, true); const v = $("dlgBody").querySelector(".rmv"); if (st.rcOpen && v) v.scrollIntoView({ block: "start" }); return; }
     if (a === "cancel") { st.rcOpen = null; openRoom(id, true); return; }
     if (!(st.role === "FO" || OPS.isMgr(st.role))) return;
-    const M = boardM(), r = M && M.rooms[id]; if (!r) return;
-    const from = { roomId: id, b: r.b, no: r.no, building: r.building || "" };
-    let to; try { to = readRoom("rcRmTo"); } catch (err) { flash(err.message); return; }
-    if (to.roomId === id) { flash("기존 객실과 새 객실이 같습니다."); return; }
+    let to = OPS.RoomMove.pick(); if (!to) try { to = readRoom("rcRmTo").roomId; } catch (err) { flash(err.message); return; }
     const why = $("rcRmWhy").value; if (!rcWhyOf(why)) { flash("사유를 골라 주십시오."); $("rcRmWhy").focus(); return; }
-    if (!(await warnGate(to.roomId, "rcto"))) { flash("룸체인지를 등록하지 않았습니다."); return; }   // 2026-12-22 리허설 B1: 객실 창 길도 옛 도구 길(결정 420 · 424 F6)과 같은 경고 — 새 방이 정비 전 · 손님 있음 · 판매 중지 · 긴급 하자면 등록 전에 한 번 묻는다
-    b.disabled = true;
-    try { const r = await rcRegister(from, to, why, ($("rcRmMemo").value || "").trim()); st.rcOpen = null; st.rcDone = { id, resv: r.resv }; flash("✓ " + r.sum); openRoom(id, true); render(); }
-    catch (err) { flash("룸체인지를 등록하지 못했습니다: " + ((err && err.message) || err)); }
-    finally { b.disabled = false; }
+    b.disabled = true; await rcGo(id, to, why, ($("rcRmMemo").value || "").trim()); b.disabled = false;
   });
   // 상태 칩 줄: 판매 중지 · VIP(전에는 아래 큰 칸). 사유 · 지정한 사람은 칩 아래 한 줄
   function roomFlagChips(id) {

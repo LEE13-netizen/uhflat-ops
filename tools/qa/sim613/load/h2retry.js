@@ -1,0 +1,9 @@
+// 브라우저가 저장 요청을 스스로 다시 보내는가(HTTP/2, 운영과 같은 방식): 답 없이 끊는 방법별로 서버에 몇 번 도착하는지
+const http2 = require('http2'), cp = require('child_process'), fs = require('fs'), os = require('os'), { chromium } = require('playwright');
+(async () => { const d = fs.mkdtempSync(os.tmpdir() + '/h2-'); cp.execSync(`openssl req -x509 -newkey rsa:2048 -nodes -keyout ${d}/k -out ${d}/c -days 2 -subj /CN=localhost 2>/dev/null`);
+  const N = {}; let raw = null; let mode = '', ses = new Set(); const s = http2.createSecureServer({ key: fs.readFileSync(d + '/k'), cert: fs.readFileSync(d + '/c') }); s.on('secureConnection', k => { raw = k; k.on('error', () => {}); }); s.on('session', x => { ses.add(x); x.on('close', () => ses.delete(x)); x.on('error', () => {}); });
+  s.on('stream', (st, h) => { st.on('error', () => {}); const p = h[':path']; if (h[':method'] === 'GET') { st.respond({ ':status': 200, 'content-type': 'text/html' }); return st.end('<title>x</title>'); } st.resume(); st.on('end', () => { N[p] = (N[p] || 0) + 1; if (N[p] > 1) { st.respond({ ':status': 200 }); return st.end('ok'); }
+    if (p === '/tcp') return raw.destroy(); if (p === '/reset') return st.close(http2.constants.NGHTTP2_INTERNAL_ERROR); if (p === '/refused') return st.close(http2.constants.NGHTTP2_REFUSED_STREAM); if (p === '/goaway') { st.session.goaway(0, 0); return setTimeout(() => raw.destroy(), 50); } st.respond({ ':status': 200 }); st.end('ok'); }); });
+  s.listen(9700); const b = await chromium.launch(), c = await b.newContext({ ignoreHTTPSErrors: true }), p = await c.newPage(); await p.goto('https://localhost:9700/');
+  for (const m of ['/ok', '/tcp', '/reset', '/refused', '/goaway']) { const r = await p.evaluate(m => fetch(m, { method: 'POST', body: 'x' }).then(r => 'ok ' + r.status, e => '실패 ' + e.message), m); console.log(m, '화면:', r, '서버 도착:', N[m]); }
+  await b.close(); process.exit(0); })();

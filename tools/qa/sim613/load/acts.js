@@ -1,0 +1,28 @@
+// 단추마다 실제로 나가는 저장(samples.js로 뜬 본문과 같은 모양). call(직원, 종류, 이름, 내용) = PostgREST 요청 하나
+let seq = 0; const nid = () => 's' + Date.now().toString(36) + (++seq).toString(36) + Math.random().toString(36).slice(2, 6);
+module.exports = ({ call, now, T, staff, day }) => {
+  const st = { svc: new Map(), deliv: [], tasks: [], n: 0 }, by = u => ({ at: now(), by: u.name, uid: u.id, role: u.dept });
+  const add = (u, col, data, id) => { id = id || nid(); return call(u, 'post', 'ops_docs', { col, id, data }).then(() => id); };
+  const mif = (u, col, id, patch, exp) => call(u, 'rpc', 'ops_merge_if', { p_col: col, p_id: id, p_patch: patch, p_expect: exp, p_log_max: 20 }, 'ops_merge_if ' + col);
+  const svc = async (u, r, k, extra, act, exp) => { const b = by(u), id = T() + '__' + r, cur = st.svc.get(r) || {}; const p = Object.assign({ [k]: Object.assign({}, b, extra) }, k === 'start' ? { hkAck: b } : {}, { date: T(), roomId: r, propertyId: 'p1', updatedAt: b.at, log: [Object.assign({}, b, { act })] });
+    const ok = await mif(u, 'roomSvc', id, p, exp || { [k]: null }); cur[k] = p[k]; st.svc.set(r, cur); return ok; };
+  const LN = { large: 2, small: 2, pc: 2, dc: 1, mq: 1 };
+  const ev = (u, t, action, from, to, note) => add(u, 'taskEvents', { taskId: t, propertyId: 'p1', at: now(), by: u.name, uid: u.id, role: u.dept, action, from, to, field: '', note: note || '' });
+  return { st, add, mif,
+    duty: (u, type) => add(u, 'duty', { type, dept: u.dept, name: u.name, uid: u.id, personal: true, ...(u.b ? { b: u.b } : {}), at: now(), date: T(), by: u.name, byUid: u.id, propertyId: 'p1' }),
+    co: (u, r) => svc(u, r, 'co', {}, '퇴실 완료'), start: (u, r) => svc(u, r, 'start', {}, '청소 시작'),
+    cleaned: (u, r) => svc(u, r, 'cleaned', { kind: '객실청소', rtype: 'A', ln: LN, lnc: { m: 'std' } }, '청소 끝·인스펙 대기'),
+    done: (u, r) => svc(u, r, 'done', { small: 0, large: 0, kind: '객실청소', rtype: 'A' }, '청소 완료'), ci: (u, r) => svc(u, r, 'ci', {}, '입실'),
+    req: (u, r) => svc(u, r, 'reply', { type: 'time', window: '13:00~15:00', from: '13:00', to: '15:00', kinds: ['정비'], items: '' }, '재실 요청 13:00~15:00 정비'), sdone: (u, r) => svc(u, r, 'done', { small: 2, large: 2, kind: '재실청소', rtype: 'A', ln: LN }, '청소 완료 (작2 큰2)'),
+    deliv: async (u, r) => { const [b, no] = r.split('-'); st.deliv.push(await add(u, 'deliveries', { propertyId: 'p1', date: T(), roomId: r, b, building: b, no, items: { big: 2, water: 3 }, tasks: {}, other: '', method: 'hang', guestIn: false, urgent: false, due: '', at: now(), by: u.name, uid: u.id, role: u.dept, via: 'form' })); },
+    dgo: (u, id) => mif(u, 'deliveries', id, { updatedAt: now(), go: by(u) }, { done: null, fail: null, cancel: null }), ddone: (u, id) => mif(u, 'deliveries', id, { updatedAt: now(), done: Object.assign(by(u), { partial: false, note: '' }) }, { done: null, fail: null, cancel: null }),
+    task: async (u, r) => { const [b, no] = r.split('-'), t = now(); const id = await add(u, 'tasks', { propertyId: 'p1', kind: 'repair', title: no + ' 가짜 고장 · 에어컨 소음이 큽니다', detail: '손님이 저녁에 돌아오신다고 하셨고 그때까지 봐 달라고 하셨습니다(가짜 글)', room: no, building: b, roomId: r, category: '기타', fromDept: u.dept, toDept: 'FM', assignee: '', status: '접수', priority: '일반', dueAt: null, createdAt: t, updatedAt: t, startedAt: null, doneAt: null, createdBy: u.name, createdUid: u.id, createdRole: u.dept, part: '', date: T(), carryCount: 0, parentId: '', ack: { [u.dept]: t } }); await ev(u, id, '등록', '', '접수', '프론트 → 시설'); st.tasks.push(id); return id; },
+    tgo: async (u, id) => { await mif(u, 'tasks', id, { status: '진행 중', updatedAt: now(), startedAt: now(), ack: { FM: now() } }, { status: '접수' }); await ev(u, id, '시작', '접수', '진행 중'); },
+    trep: async (u, id) => { await mif(u, 'tasks', id, { status: '완료 대기', updatedAt: now(), ack: { FM: now() } }, { status: '진행 중' }); await ev(u, id, '완료 보고', '진행 중', '완료 대기', '고쳤습니다'); },
+    tend: async (u, id) => { await mif(u, 'tasks', id, { status: '완료', updatedAt: now(), doneAt: now(), ack: { FO: now() } }, { status: '완료 대기' }); await ev(u, id, '완료 확인', '완료 대기', '완료'); },
+    chat: (u, t) => call(u, 'rpc', 'chat_send', { p_body: t || '단체 손님 도착이 조금 늦어진답니다 프론트에서 연락드렸습니다', p_client_id: nid(), p_mentions: [], p_reply: null }),
+    chatDeliv: async (u, r) => { const [b, no] = r.split('-'); const m = await call(u, 'rpc', 'chat_send', { p_body: (b === 'main' ? '본관 ' : '신관 ') + no + '호 생수 3병 부탁해요', p_client_id: nid(), p_mentions: [], p_reply: null, p_parse: { kind: 'deliv', room: no, rid: r, items: [{ id: 'water', qty: 3 }], how: '', urgent: false } }); const id = await add(u, 'deliveries', { propertyId: 'p1', date: T(), roomId: r, b, building: b, no, items: { water: 3 }, tasks: {}, other: '', method: 'hang', guestIn: false, urgent: false, due: '', at: now(), by: u.name, uid: u.id, role: u.dept, via: 'chat', cm: m && m.id }); st.deliv.push(id); if (m && m.id) await call(u, 'rpc', 'chat_link', { p_id: m.id, p_col: 'deliveries', p_ref: id }); },
+    lost: (u, r) => { const [b, no] = r.split('-'); return add(u, 'lostFound', { propertyId: 'p1', date: T(), roomId: r, b, building: b, no, item: '검정 충전기', place: '기타', photo: false, status: '보관', at: now(), by: u.name, uid: u.id, role: u.dept, log: [] }); },
+    hand: u => add(u, 'handovers', { dept: u.dept, date: T(), at: now(), shiftStart: now() - 8 * 36e5, by: u.name, uid: u.id, role: u.dept, propertyId: 'p1', memo: '가짜 인수인계 메모입니다. 단체 손님 짐은 프론트 뒤에 있습니다. 1203호는 내일 오전에 다시 확인해 주세요.', why: '다음 근무에서 확인', leftTotal: 3, left: [{ label: '불출', n: 2, nos: ['1203', '902'] }, { label: '시설', n: 1, nos: ['1507'] }], other: [], rule: 3 }),
+    recv: u => add(u, 'handoffs', { dept: u.dept, at: now(), shiftStart: now(), by: u.name, uid: u.id, role: u.dept, propertyId: 'p1', items: [{ id: 'x', n: 3 }] }) };
+};

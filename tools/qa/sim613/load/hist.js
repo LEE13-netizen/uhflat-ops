@@ -1,0 +1,19 @@
+// ops_day의 하루를 과거로 복사: node hist.js DB 시작일 끝일(1 = 어제). 날짜 · 밀리초 시각 · 번호를 그날로 옮긴다. 트리거는 끄고 넣는다(하루 자체는 진짜 규칙으로 만든 줄)
+const cp = require('child_process'), W = require('./world.js'), { Client } = require(process.env.SIM_NM + '/pg');
+const [db, a, b] = [process.argv[2], +process.argv[3], +process.argv[4]], A = ['-h', process.env.SIM_PG, '-p', process.env.SIM_PGPORT, '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-q'];
+const HIST = `'duty','handoffs','tasks','taskEvents','deliveries','roomSvc','lostFound','handovers','daySnap'`;
+const Q = { 'public.ops_docs': `select * from public.ops_docs where col in (${HIST}) or (col = 'roomDays' and id = '${W.TODAY}')`, 'private.biz_audit': 'select * from private.biz_audit', 'public.chat_msgs': 'select * from public.chat_msgs where id > 50000000', 'public.chat_links': 'select * from public.chat_links',
+  'private.ops_svc_log': 'select * from private.ops_svc_log', 'private.chat_out': 'select * from private.chat_out', 'public.guest_info': `select * from public.guest_info where ci_date = '${W.TODAY}' and gone_at is null` };
+(async () => { const c = new Client({ host: process.env.SIM_PG, port: +process.env.SIM_PGPORT, user: 'postgres', database: db }); await c.connect(); if (a === 1) { await c.query('set session_replication_role = replica'); await c.query(`delete from guest_info where ci_date < '${W.TODAY}'`); await c.query(`delete from ops_docs where col = 'roomDays' and id = '${W.plus(W.TODAY, -1)}'`); }
+  for (const t in Q) { if (t === 'private.chat_out' && a > 30) continue;
+    const cols = (await c.query(`select attname, atttypid::regtype::text ty from pg_attribute where attrelid = $1::regclass and attnum > 0 and not attisdropped and attgenerated = '' order by attnum`, [t])).rows, names = cols.map(x => x.attname);
+    const L = cp.execFileSync('psql', [...A, '-d', 'ops_day', '-c', `copy (select ${names.map(n => '"' + n + '"').join(',')} from (${Q[t]}) q) to stdout`], { maxBuffer: 1 << 30 }).toString().split('\n').filter(Boolean).map(x => x.split('\t'));
+    const num = names.map((n, i) => (['id', 'seq', 'audit_id', 'msg_id', 'ref_msg', 'reply_to'].includes(n) && cols[i].ty === 'bigint') ? i : -1).filter(i => i >= 0), ii = names.indexOf('id'), ci = names.indexOf('col'), di = names.indexOf('doc_id'), ri = names.indexOf('ref_id'), ki = names.indexOf('client_id'), ui = cols.findIndex(x => x.attname === 'id' && x.ty === 'uuid');
+    const p = cp.spawn('psql', [...A, '-d', db, '-c', 'set session_replication_role = replica', '-c', `copy ${t} (${names.map(n => '"' + n + '"').join(',')}) from stdin`], { stdio: ['pipe', 'inherit', 'inherit'], env: { ...process.env } }); let n = 0;
+    for (let d = a; d <= (t === 'private.chat_out' ? Math.min(b, 30) : b); d++) { let o = ''; for (const r of L) { const x = r.map((v, i) => num.includes(i) ? (v === '\\N' ? v : String(+v - d * 1e5)) : v.replace(/20\d\d-\d\d-\d\d/g, z => W.plus(z, -d)).replace(/\b1[78]\d{11}\b/g, z => String(+z - d * 864e5)));
+        if (t === 'public.ops_docs' && !/^(roomDays|roomSvc|daySnap)$/.test(x[ci])) x[ii] += 'd' + d; if (di >= 0 && x[di] && !/\d{4}-/.test(x[di])) x[di] += 'd' + d; if (ri >= 0 && x[ri] !== '\\N' && !/\d{4}-/.test(x[ri])) x[ri] += 'd' + d; if (ki >= 0 && x[ki] !== '\\N') x[ki] += 'd' + d; if (ui >= 0) x[ui] = require('crypto').randomUUID();
+        if (t === 'public.ops_docs' && x[ci] === 'taskEvents') { const k = names.indexOf('data'); x[k] = x[k].replace(/"taskId": "([^"]+)"/, '"taskId": "$1d' + d + '"'); }
+        if (t === 'public.guest_info') { const k = names.indexOf('co_at'); if (d > 6) x[k] = W.plus(W.TODAY, -d + 2) + ' 02:00:00+00'; }
+        n++; o += x.join('\t') + '\n'; } if (!p.stdin.write(o)) await new Promise(r => p.stdin.once('drain', r)); }
+    p.stdin.end(); const code = await new Promise(r => p.on('close', r)); console.log(t, n, code === 0 ? '' : '실패'); }
+  await c.end(); })();

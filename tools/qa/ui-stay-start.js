@@ -1,7 +1,7 @@
 // 2026-12-21 대표 결정 415 = 가: 재실 · 전체재실 청소도 [▶ 시작] → [✔ 청소 완료](퇴실과 같은 시간 기록)
 //   ① 룸메이드 단순 화면(개인 계정): 내 재실 방 = [▶ 시작] 큰 단추 하나 → 시작 뒤 [✔ 청소 완료] · 줄이 "청소 중"(시작 없이 완료는 객실 창 · 표 단계 메뉴 — 막지 않음)
 //   ② 저장: 시작 = roomSvc start, 완료 = done(청소 정산 · 린넨이 읽는 완료 도장은 그대로)
-//   ③ 「청소 · 재실」 표(프론트): 재실 「진행」 = "청소 중" + "시작 10:12" → 완료 뒤 "시작 10:12 · 완료 10:41(29분)" · 퇴실도 같은 모양(시작 · 끝) · 시작 없이 완료 = "시간 없음"
+//   ③ 「청소 · 재실」 표(프론트): 재실 「진행」 = "청소 중" + "시작 10:12" → 완료 뒤 "10:12~10:41 · 29분"(603) · 퇴실도 같은 모양(시작 · 끝) · 시작 없이 완료 = "시간 없음"
 //   ④ 표 다음 단추: 재실 시작 전 = [청소 시작], 시작 뒤 = [청소 완료]
 //   ⑤ 객실 창: 재실 단계 = 요청 입력 → 재실청소 → 청소 중 → 청소 완료(키핑 · 관리 창은 [청소 시작] + [시작 없이 바로 청소 완료], 프론트 창은 단계 단추 없음 — 지금대로)
 //   ⑥ 운영 요약 「운영 분석」에 "재실 1실(시작→완료)" 칸 · 화면 오류 0 · 휴대폰 넘침 0
@@ -69,7 +69,7 @@ const fsRow = (page, id) => page.evaluate(id => { const r = document.querySelect
   await go(P, 'svc'); await P.waitForTimeout(900); await noDlg(P);
   const cell = id => P.evaluate(id => { const g = document.querySelector(`#ctCard tbody[data-ctroom="${id}"]`); if (!g) return null; return { st: ((g.querySelector('.ctst') || {}).textContent || '').trim(), tm: ((g.querySelector('.cttime') || {}).textContent || '').trim(), go: [...g.querySelectorAll('.ctgo[data-svc]')].map(x => x.dataset.svc) }; }, id);
   const c1 = await cell(S1), c2 = await cell(S2), co = await cell(O1);
-  rec('③ 재실(시작 · 완료): 「진행」 "시작 10:12 · 완료 10:41(29분)"', c1 && /시작 10:12 · 완료 10:41\(29분\)/.test(c1.tm), c1 && c1.tm);
+  rec('③ 재실(시작 · 완료): 「진행」 "10:12~10:41 · 29분"(603)', c1 && /10:12~10:41 · 29분/.test(c1.tm), c1 && c1.tm);
   rec('③ 재실(시작 없이 완료): "완료 HH:MM · 시간 없음"', c2 && /^완료 \d\d:\d\d · 시간 없음$/.test(c2.tm), c2 && c2.tm);
   rec('③ 퇴실(청소 중): 같은 모양 "시작 HH:MM"', co && /^시작 \d\d:\d\d$/.test(co.tm) && co.st.includes('청소 중'), co && `${co.st} | ${co.tm}`);
   if (S3) { const c3 = await cell(S3); rec('④ 재실 시작 전: 표 다음 단추 = [청소 시작](start)', c3 && c3.go.join() === 'start', c3 && JSON.stringify(c3.go)); }

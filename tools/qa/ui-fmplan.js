@@ -59,7 +59,7 @@ const row = (L, title) => L.find(r => r.title.includes(title)) || { st: '없음'
     rec('① 시설 업무 줄에 나오는 이름은 4개뿐', [r1, r2, r3, r4, r6].every(r => /^(시설 확인 전|✓ 오늘 조치 가능|⛔ 조치 불가|✔ 조치함)$/.test(r.st)), [r1, r2, r3, r4, r6].map(r => r.st).join(' | '));
     // 객실 꼬리표
     await go(page, 'svc'); await page.waitForTimeout(600);
-    const all = await page.evaluate(() => [...document.querySelectorAll('.chip.fmc')].map(c => c.textContent.replace(/\s+/g, ' ').trim() + '|' + c.dataset.plan));
+    const all = await page.evaluate(() => [...document.querySelectorAll('#ctCard .fmc')].map(c => c.textContent.replace(/\s+/g, ' ').trim() + '|' + c.dataset.plan));
     rec('② 객실 꼬리표: "수리 중 · 시설 확인 전" · "수리 중 · 오늘 가능" · "수리 중 2 · 조치 불가 · 예정 12/10" · 다 끝낸 방은 "수리 중" 없이 "조치함"만(오늘 입실 방 4개)', ['수리 중 · 시설 확인 전|none', '수리 중 · 오늘 가능|today', '수리 중 2 · 조치 불가 · 예정 12/10|no', '조치함|done'].every(x => all.includes(x)), all.join(' / '));
     rec('② 한 방에 시설 업무가 둘(조치 불가 + 오늘 가능)이면 가장 나쁜 것(조치 불가)을 씀', all.includes('수리 중 2 · 조치 불가 · 예정 12/10|no') && !all.some(x => /^수리 중 2 · 오늘 가능/.test(x)), all.filter(x => /수리 중 2/.test(x)).join(' / '));
     rec('② 색만으로 구분하지 않음: 꼬리표마다 조치 상태 글자가 있음', all.length > 0 && all.every(x => /시설 확인 전|오늘 가능|조치 불가|조치함/.test(x)), `${all.length}개`);

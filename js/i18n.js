@@ -541,6 +541,10 @@
   Object.assign(EXACT, { "서버 답이 늦어 성함을 불러오지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and the name did not load. Trying again automatically.", "서버 답이 늦어 예약자 정보를 불러오지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and guest details did not load. Trying again automatically.", "서버 답이 늦어 도어락 비번을 읽지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and the door code did not load. Trying again automatically." });   // 598
   Object.assign(EXACT, { "필수": "Must check" });
   Object.assign(EXACT, { "바뀜": "Changed", "넣기 전": "Not in list" });   // 588 글 끝 상태 한 낱말
+  // 603 청소표 [⋯] 줄 · 상태 글
+  Object.assign(EXACT, { "비번 제공": "PIN given", "고정 규칙 있음": "Fixed rule set", "고정 규칙 보기": "View fixed rule", "레이트 지정": "Set late C/O", "연장(오늘 청소 없음)": "Extend (no cleaning today)", "우선 해제": "Clear priority", "연장 취소": "Undo extension", "레이트 · 연장 · 우선 · 더 보기": "Late C/O · extend · priority · more", "오늘 입실 없음": "No arrival today", "퇴실 전": "Not out yet" });
+  PRE.unshift([/퇴실 완료 취소 \((\d+:\d+)\)/, "Undo check-out ($1)"], [/키핑이 (\d+:\d+)에 방문했는데 아직 손님이 있습니다\. 레이트·연장·퇴실 완료 중 하나로 답해 주십시오\./, "Housekeeping came at $1 but the guest is still in. Answer with late C/O, extend, or checked out."],
+    [/연장은 예약표에 적어야 다음 날부터 연박으로 잡힙니다\(예약표에 적으면 .*?반영\)\./, "Also write the extension in the reservation sheet so the next days count as a stay."], [/^(\S+)호 더 보기$/, "Room $1 — more"]);
   let obs = null;
   function set(lang) {
     const en = lang === "en";

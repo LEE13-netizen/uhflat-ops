@@ -356,7 +356,9 @@
     const r = core(files, tolerance, sync, picks); if (r.errors.length || r.ask || r.outRange || r.wonly || !G.SettleJudge.verdict) return r;
     if (!r.range) { r.J = G.SettleJudge.verdict({ problems: r.problems.length, compared: r.nCompared, lines: r.lines, miss: r.miss.length }); r.status = r.J.status; return r; }
     const M = G.SettleMonth && G.SettleMonth.raw ? G.SettleMonth.raw(files, tolerance, sync, picks, [r.range.from, r.range.to]) : [];
-    M.filter(p => !p.boundary && !/^(SPLIT|SPLIT_ERR)$/.test(p.status) && !/그 기준으로는 맞음/.test(p.why) && inRange(p.checkin, r.range)).forEach(p => {
+    // 달을 넘긴 예약도 메모의 플랫폼 이름이 파일과 다르면 일일에서도 보인다(무작위 시험 597 ①: 쿠팡 · B2B로 잘못 적은 것이 일일 「정상 완료」였음). 월 줄의 금액은 그 달 몫뿐이라 이름 문제만 옮기고 금액은 비운다
+    const chOf = p => (/시트 채널 표기 "[^"]*" ↔ 플랫폼 파일 "[^"]*"/.exec(p.why || "") || [""])[0];
+    M.map(p => (p.boundary && chOf(p) ? Object.assign({}, p, { boundary: false, status: "INFO", label: "예약정보 불일치", why: chOf(p), sheet: null, plat: null, diff: 0, soft: true }) : p)).filter(p => !p.boundary && !/^(SPLIT|SPLIT_ERR)$/.test(p.status) && !/그 기준으로는 맞음/.test(p.why) && inRange(p.checkin, r.range)).forEach(p => {
       const x = { status: p.label, date: p.checkin, room: p.rooms, roomText: roomText(p.rooms), bld: p.bld, channel: p.ch, chKey: R().findChannelDef(p.ch) || p.ch, resNo: p.resNo, sheetAmount: p.sheet, platformAmount: p.plat, diff: p.diff, reason: "월 정산 대조에서 다름 — " + (p.why || p.label), fromMonth: true, soft: !!p.soft, fix: p.fix || "" };
       if (r.problems.some(q => G.SettleJudge.same(pk(q), pk(x)))) return;
       if (p.status === "PLAT_MISS" && r.problems.some(q => G.SettleJudge.twin(q, p))) return;   // 일일이 이미 「메모 번호가 틀린 같은 예약」으로 찾은 칸

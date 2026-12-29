@@ -51,15 +51,15 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   // ⑤ 퇴실 줄(2026-12-19 대표 지시 "퇴실 줄 높이도 같이 고쳐줘"): 프론트 단추(당일 입실 · 레이트·연장·우선 · 비번 제공 …)가 PC는 메모 칸 같은 줄, 휴대폰은 둘째 줄 — 단추는 한 벌, 폭이 바뀌면 자리만 바뀜
   const foCount = p => p.evaluate(() => { const t = document.querySelector('table.ct'), out = [...t.querySelectorAll('tr[data-ctrow].ck-out')];
     const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
-    const pw = [...t.querySelectorAll('[data-svc="pw"]')], ed = [...t.querySelectorAll('[data-svc="edit"]')];
-    return { out: out.length, outH: out.slice(0, 12).map(r => Math.round(r.getBoundingClientRect().height)), pw: pw.length, pwVis: pw.filter(e => vis(e.closest('label') || e)).length, ed: ed.length, inl: t.querySelectorAll('td.ctmemoc>.ctfoi').length, sub: t.querySelectorAll('tr.ctfoa').length,
-      small: [...t.querySelectorAll('td.ctmemoc>.ctfoi button, td.ctmemoc>.ctfoi .tg')].filter(vis).filter(e => e.getBoundingClientRect().height < 44).length }; });
+    const pw = [...t.querySelectorAll('.ctmb')], ed = [...t.querySelectorAll('[data-svc="edit"]')];
+    return { out: out.length, outH: out.slice(0, 12).map(r => Math.round(r.getBoundingClientRect().height)), pw: pw.length, pwVis: pw.filter(vis).length, ed: ed.length, inl: out.filter(r => r.querySelectorAll('td.ctgoc .ctmb').length === 1 && !r.querySelector('td.ctmemoc [data-svc]')).length, sub: t.querySelectorAll('tr.ctfoa').length,
+      small: [...t.querySelectorAll('td.ctgoc button')].filter(vis).filter(e => e.getBoundingClientRect().height < 44).length }; });
   { const { p, ctx } = await open(1440, 900, 'day'); const m = await measure(p, 'out'), c = await foCount(p);
-    rec('⑤ 1440 주간: 퇴실 줄 높이 60px 이하 · 프론트 단추는 메모 칸 같은 줄(둘째 줄 0) · 단추 44px', c.out > 3 && c.outH.every(x => x <= 60) && c.sub === 0 && c.inl === c.out && c.small === 0, JSON.stringify(c));
+    rec('⑤ 1440 주간: 퇴실 줄 높이 60px 이하 · 메모 칸에 단추 0 · 줄마다 [⋯] 하나(603) · 단추 44px', c.out > 3 && c.outH.every(x => x <= 60) && c.sub === 0 && c.inl === c.out && c.small === 0, JSON.stringify(c));
     rec('⑤ 1440 주간: 한 화면 퇴실 12줄 이상', m.vis >= 12, `${m.vis}줄`); console.log(`[NOTE] 1440 주간: 한 화면 퇴실 ${m.vis}줄`);
-    rec('⑤ 단추는 한 벌(비번 제공 · 레이트·연장·우선 = 퇴실 방 수)', c.pw === c.out && c.pwVis === c.out && c.ed === c.out, JSON.stringify(c));
+    rec('⑤ [⋯]는 퇴실 방마다 하나', c.pw === c.out && c.pwVis === c.out && c.ed === c.out, JSON.stringify(c));
     await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(600); const c2 = await foCount(p);
-    rec('⑤ 창을 휴대폰 폭으로 줄이면 단추가 둘째 줄로(한 벌 그대로)', c2.inl === 0 && c2.sub === c2.out && c2.pw === c2.out && c2.pwVis === c2.out, JSON.stringify(c2));
+    rec('⑤ 창을 휴대폰 폭으로 줄여도 [⋯] 하나', c2.inl === c2.out && c2.sub === 0 && c2.pw === c2.out && c2.pwVis === c2.out, JSON.stringify(c2));
     await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(600); const c3 = await foCount(p);
     rec('⑤ 다시 PC 폭이면 같은 줄로', c3.sub === 0 && c3.inl === c3.out && c3.pw === c3.out, JSON.stringify(c3));
     await ctx.close(); }

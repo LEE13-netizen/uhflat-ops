@@ -145,6 +145,7 @@ module.exports = async function start({ port, db, pgdir, pgport, rnd = Math.rand
     }
     srv.reqs++; const T0 = performance.now(), LG = { t: Date.now() }; req.lg = LG; if (srv.log) { srv.log.push(LG); res.on('close', () => { LG.ms = +(performance.now() - T0).toFixed(1); LG.st = res.statusCode; }); }
     const bufs = []; for await (const x of req) bufs.push(x); const raw = Buffer.concat(bufs), body = raw.toString(), c = claims(req); Object.assign(LG, { m: req.method, p: p.replace('/rest/v1/', ''), q: decodeURIComponent(u.search), body: body.slice(0, 4000), uid: (c.sub || '').slice(-2) });
+    if (srv.part && p.startsWith('/' + srv.part + '/')) return out(503, { message: 'down' });
     const F = srv.fault, wr = req.method !== 'GET' && req.method !== 'HEAD';
     if (/^\/(rest|functions|storage)/.test(p)) {
       if (F.lat && rnd() < (F.latp == null ? 1 : F.latp)) await new Promise(r => setTimeout(r, F.lat * (0.5 + rnd())));
@@ -182,7 +183,7 @@ module.exports = async function start({ port, db, pgdir, pgport, rnd = Math.rand
       out(e.status || (code === '42501' ? 403 : code === '23505' ? 409 : code === '42P01' ? 404 : 400), { code, message: e.message, details: e.detail || null, hint: e.hint || null });
     }
   });
-  H.on('upgrade', (req, s, h) => { if (!req.url.startsWith('/realtime/')) return s.destroy(); wss.handleUpgrade(req, s, h, ws => wss.emit('connection', ws)); });
+  H.on('upgrade', (req, s, h) => { if (srv.wsOff || !req.url.startsWith('/realtime/')) return s.destroy(); wss.handleUpgrade(req, s, h, ws => wss.emit('connection', ws)); });
   await new Promise((r, j) => { H.on('error', j); H.listen(port, '127.0.0.1', r); });
   srv.close = async () => { for (const s of srv.socks) s.terminate(); H.closeAllConnections && H.closeAllConnections(); H.close(); await lst.end().catch(() => {}); await pool.end().catch(() => {}); };
   return srv;

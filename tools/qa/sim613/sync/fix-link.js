@@ -7,13 +7,14 @@ const OLD = 'return b.s.slice(8) === "01" && (!b.ch || !a.ch || b.ch === a.ch) &
 // ↓ 후보 b: 1일 칸 · 「연장」 없음(위에서 이미 걸러짐) · 양쪽 예약번호와 성함을 읽음 · 번호 · 성함 · 전화 · 메신저가 하나도 안 겹침 · 메모 날짜가 1일을 넘어 이어지지 않음 → 다른 손님
 const FN = `function otherGuest(a, b) {
 if (b.s.slice(8) !== "01" || b.ext || a.txt || b.txt || !a.ids || !b.ids) return false;
-if (a.cco && a.cco > b.s || b.cci && b.cci < b.s) return false;
-const no = x => x.ids.some(k => k[0] === "b");
-return no(a) && no(b) && COND;
+DATEconst no = x => x.ids.some(k => k[0] === "b"), ph = x => x.ids.some(k => k[0] === "p" || k[0] === "m");
+return (no(a) && no(b)EXTRA) && COND;
 }
 `;
-const COND = { a: 'namesDiffer(a, b) && !sameBooking(a, b)', b: 'namesDiffer(a, b) && !sameIds(a, b).length', c: '!sameBooking(a, b)' };
-function patch(t, v) { const H = 'function isLinked(a, b) {'; if (t.split(OLD).length !== 2 || t.split(H).length !== 2) throw Error('끼울 자리가 없음 — seocho-ct.js가 바뀌었습니다'); return t.replace(H, () => FN.replace('COND', COND[v || 'b']) + H).replace(OLD, () => 'if (otherGuest(a, b)) return false;\n' + OLD); }
+// d = b에서 메모 날짜 조건 둘을 뺌(날짜가 1일을 넘는 것은 방 이동의 흔적일 수 있음 — Ops 11 실제 자료) · e = d + 번호가 한쪽 없어도 양쪽 전화/메신저가 있고 다르면 끊음
+const DATE = 'if (a.cco && a.cco > b.s || b.cci && b.cci < b.s) return false;\n', EXTRA = ' || ph(a) && ph(b)';
+const COND = { a: 'namesDiffer(a, b) && !sameBooking(a, b)', b: 'namesDiffer(a, b) && !sameIds(a, b).length', c: '!sameBooking(a, b)' }; COND.d = COND.e = COND.b;
+function patch(t, v) { const H = 'function isLinked(a, b) {'; if (t.split(OLD).length !== 2 || t.split(H).length !== 2) throw Error('끼울 자리가 없음 — seocho-ct.js가 바뀌었습니다'); return t.replace(H, () => FN.replace('DATE', /[de]/.test(v || 'b') ? '' : DATE).replace('EXTRA', v === 'e' ? EXTRA : '').replace('COND', COND[v || 'b']) + H).replace(OLD, () => 'if (otherGuest(a, b)) return false;\n' + OLD); }
 // ⑧의 것(금액이 숫자가 아닌 칸 = 공실): 후보 — 글자 칸이라도 메모에 예약번호나 「플랫폼 - 직원」 머리줄이 있으면 손님 칸. txt는 비워(표기 칸이 아님) 손님 정보도 붙는다. 「객실보수」처럼 메모에 예약이 없는 글자 칸은 그대로 공실
 const OCC = 'const occ = x.t === "n" || OCC_TXT.test(s(x.v));', TXT = 'txt: x.t === "n" ? "" : s(x.v),', KEY = 'const cm = (x.c || []).map(k => k.t || "").join("\\n");';
 function patchOcc(t) { [OCC, TXT].forEach(k => { if (t.split(k).length !== 2) throw Error('끼울 자리가 없음: ' + k); }); const i = t.indexOf(OCC), j = t.indexOf(KEY, i); if (j < 0 || j > i + 200) throw Error('메모 자리'); return t.slice(0, i) + KEY + '\nconst occTxt = OCC_TXT.test(s(x.v)), memoRes = x.t !== "n" && !occTxt && !!s(x.v) && (idKeys(cm).ids.some(k => k[0] === "b") || cm.split("\\n").some(l => l.length <= 30 && / - /.test(l) && CH_RE.test(l)));\nconst occ = x.t === "n" || occTxt || memoRes;' + t.slice(i + OCC.length, j) + t.slice(j + KEY.length).replace(TXT, 'txt: x.t === "n" || memoRes ? "" : s(x.v),'); }

@@ -90,7 +90,7 @@
         const date = f.some(x => x instanceof Date || typeof x === "string" && DATE.test(x)) || ser.some((x, i) => i && Math.floor(x) - Math.floor(ser[i - 1]) >= 1 && Math.floor(x) - Math.floor(ser[i - 1]) <= 60) || fmt(), money = f.some(x => typeof x === "number" && Math.abs(x) >= 1000 || typeof x === "string" && /^[₩\s]*-?\d{1,3}(,\d{3})+/.test(x));
         if (head ? f.length >= 3 && !f.some(x => typeof x === "string" && TOTAL.test(x)) : f.length >= 4 && date && money) n++; }
       if (n) { out.sheets.push({ name: short(sn), n }); out.got += n; } });
-    if (e.air) { out.merged = e.air.merged; e.air.odd.forEach(x => { out.got++; out.unread.push(x); }); }   // 에어비앤비: 예약도 지급도 아닌 돈 줄(조정 등)은 말없이 빼지 않는다
+    if (e.air) { out.merged = e.air.merged; e.air.odd.forEach(x => { out.got++; out.unread.push(x); }); out.noBld = (e.rows || []).filter(r => !r.cancelled && !r.bld).length; }   // 에어비앤비: 예약도 지급도 아닌 돈 줄(조정 등)은 말없이 빼지 않는다
     out.k = out.unread.length + out.sheets.reduce((s, x) => s + x.n, 0);
     return out;
   }
@@ -103,6 +103,7 @@
     return t + (I.k ? `<details class="lk"><summary>못 읽은 줄 ${I.k} 보기 — 고친 뒤 다시 올려 주세요</summary>${L.join("")}</details>` : "") + stText(I).map(x => `<div class="lk fp-w">${esc(x)}</div>`).join("") + [...new Set(I.unk.map(u => u.t))].map(x => `<div class="lk fp-s"><b>「${esc(lab(x, words(I)))}」은</b><button type="button" class="btn" data-say="ok" data-st="${esc(I.ch + "|" + x)}" data-n="${I.unk.filter(u => u.t === x).length}">취소 아님</button><button type="button" class="btn" data-say="cxl" data-st="${esc(I.ch + "|" + x)}" data-n="${I.unk.filter(u => u.t === x).length}">취소</button><span class="k">${KEEP(x) ? "이 기기에서는 다음 파일에도 같은 답을 씁니다" : "이번에 올린 파일에만 씁니다"}</span></div>`).join("")
       + (I.fx.length ? `<div class="lk fp-w">원화가 아닌 금액 ${I.fx.length}줄 — ${esc(I.fx.slice(0, 5).map(x => `${x.row}째 줄 「${x.t}」`).join(" · "))}${I.fx.length > 5 ? " 외" : ""}. 숫자를 그대로 원으로 계산했습니다 → 원화 금액으로 바꿔 다시 올려 주세요</div>` : "")
       + (I.noState ? `<div class="lk k">${esc(I.ch)} 파일에는 상태 칸이 없어 취소된 예약을 가릴 수 없습니다 — 취소가 있었는지는 플랫폼에서 확인해 주세요</div>` : "")
+      + (I.noBld ? `<div class="lk k">${esc(I.ch)} ${I.noBld}건은 파일의 숙소 이름에 본관 · 신관이 없어 동을 확인하지 못했습니다(금액은 대조함) — 예약표에 적힌 동이 맞는지 봐 주세요</div>` : "")   // 자동의 한계를 숨기지 않는다(결정 601 ②)
       + (I.neg.length ? `<div class="lk fp-w">금액 글자를 확실히 읽지 못한 ${I.neg.length}줄 — ${esc(I.neg.slice(0, 5).map(x => `${x.row}째 줄 「${x.t}」`).join(" · "))}${I.neg.length > 5 ? " 외" : ""}. 숫자만 읽어 더하는 금액으로 계산했습니다 → 환불이면 「-30,000」, 아니면 「30,000」 꼴로 바꿔 다시 올려 주세요</div>` : "")
       + (I.fee.n ? `<div class="lk k">취소 예약 ${I.fee.n}건에 금액 ${Math.round(I.fee.sum).toLocaleString("ko-KR")}원이 적혀 있습니다(${esc(I.fee.rows.slice(0, 5).join(" · "))}${I.fee.n > 5 ? " …" : ""}째 줄) — 계산에는 넣지 않았습니다. 받은 위약금이면 예약표에 적혀 있는지 확인해 주세요</div>` : "")
       + (!I.got ? `<div class="lk ${I.other ? "fp-w" : "k"}">${I.other ? `우리 지점 예약이 0줄입니다(다른 지점 ${I.other}줄) — 지점을 서초로 골라 다시 받아 주세요. 정말` : "예약이 0줄인 파일입니다 —"} 그 기간에 예약이 없었으면 그대로 두고, 있었으면 기간을 다시 골라 받아 주세요</div>` : "")

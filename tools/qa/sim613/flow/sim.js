@@ -7,7 +7,8 @@ async function run(seed, opt = {}) {
   const m = opt.mode !== undefined ? MODES[opt.mode] : MODES[seed % 50 === 7 ? 4 : seed % 4], w = new World(Object.assign({ seed, days: opt.days || 4, start: '2026-12-29', hm: '08:00' }, m)), R = w.rand;
   const acts = opt.acts || 2000, gap = (opt.days || 4) * 864e5 / acts, tr = []; w.tr = tr; w.found = []; w.stat = {}; w.recent = [];
   seedcfg(w); w.syncResv(1); w.makeSheet(w.today()); w.syncClean(); const O = oracle(w); require('./more.js')(w, O);
-  const crew = m.big ? STAFF : STAFF.filter(s => !['fo2', 'rm2', 'rm4', 'hkh2'].includes(s.uid) || R() < .5);
+  const need = m.big ? STAFF : (() => { const by = f => STAFF.filter(f), one = L => L[Math.floor(R() * L.length)], L = new Set([one(by(s => s.dept === 'FO')), one(by(s => s.dept === 'HK' && s.head)), one(by(s => s.title === '하우스맨')), one(by(s => s.dept === 'HK' && !s.head && !s.title)), one(by(s => s.dept === 'FM'))]); STAFF.forEach(s => { if (R() < (opt.fast ? .15 : .5)) L.add(s); }); return STAFF.filter(s => L.has(s)); })();
+  const crew = need;   // 매번 5~9명(부서마다 1명 이상). 큰 호텔은 14명 모두
   for (const u of crew) await w.login(u);
   let day = w.today(), nextResv = w.now + 9e5, nextClean = w.now + 36e5, sheetDone = true;
   const say = (k, s) => { tr.push(new Date(w.now + 9 * 36e5).toISOString().slice(5, 16) + ' ' + k + ' ' + s); if (tr.length > 4000) tr.shift(); };
@@ -22,7 +23,7 @@ async function run(seed, opt = {}) {
     if (P.g.__reload || R() < .002) { const i = w.pages.indexOf(P), ls = P.g.localStorage; w.srv.clients.splice(w.srv.clients.indexOf(P.k), 1); w.pages.splice(i, 1); P = await w.login(P.user, ls); w.pages.splice(w.pages.indexOf(P), 1); w.pages.splice(i, 0, P); say(P.user.name, '새로고침'); }
     if (!P.frozen && R() < .004) P.frozen = w.now + 36e5 * R() * 3; if (P.frozen && P.frozen < w.now) P.frozen = 0;
     await w.look(P, !P.frozen && R() > .06);
-    if (opt.fast && R() < .22 && !P.frozen && !P.document.querySelector('dialog[open]')) { P.g.__quiet = true; const k = await direct(P, w, O); if (k) { say(P.user.name, '바로 ' + k); w.now += 20; await w.flush(); await w.flush(); await P.tick(3); if (P.document.querySelector('#warnDlg[open]')) { const b = P.document.querySelector(`#warnDlg [data-warn="${R() < .7 ? 1 : 0}"]`); if (b) { await click(P, w, b); await w.flush(); await w.flush(); } } if (P.errors.length) P.errors.splice(0).forEach(e => O.report('화면 오류', (e && e.stack ? e.stack.split('\n').slice(0, 4).map(x => x.trim()).join(' | ') : String(e)), k)); if (n % 100 === 99) { w.pages.forEach(p => { p.g.__quiet = false; }); await O.check(); } continue; } }
+    if (opt.fast && R() < .22 && !P.frozen && !P.document.querySelector('dialog[open]')) { P.g.__quiet = true; const k = await direct(P, w, O); if (k) { say(P.user.name, '바로 ' + k); w.now += 20; await w.flush(); await w.flush(); await P.tick(3); if (P.document.querySelector('#warnDlg[open]')) { const b = P.document.querySelector(`#warnDlg [data-warn="${R() < .7 ? 1 : 0}"]`); if (b) { await click(P, w, b); await w.flush(); await w.flush(); } } if (P.errors.length) P.errors.splice(0).forEach(e => O.report('화면 오류', (e && e.stack ? e.stack.split('\n').slice(0, 4).map(x => x.trim()).join(' | ') : String(e)), k)); if (n % 150 === 149) { w.pages.forEach(p => { p.g.__quiet = false; }); await O.check(); } continue; } }
     const D0 = P.document, modal = D0.querySelector('dialog[open]') || D0.querySelector('.cmenu'), fast = opt.fast && !modal && R() > .04; P.g.__quiet = !!(opt.fast && !(R() < .02));
     if (!fast && !modal && opt.fast) { P.g.__quiet = false; P.A.render(); }
     const L = fast ? quick(P, w) : cands(P); if (!L.length) { w.stat.none = (w.stat.none || 0) + 1; const d = P.document.getElementById('dlg'); if (d && d.open) d.close(); continue; }
@@ -34,7 +35,7 @@ async function run(seed, opt = {}) {
     await click(P, w, c.e); if (dbl && c.e.isConnected && vis(c.e) && !c.e.hasAttribute('disabled')) { say(P.user.name, '  (연타)'); await click(P, w, c.e); } w.now += 20; await w.flush(); await w.flush(); await P.tick(3); await w.flush();
     if (R() < .5) { await w.flush(); P.k.deliver(); await P.tick(2); }
     if (P.errors.length) { P.errors.splice(0).forEach(e => O.report('화면 오류', (e && e.stack ? e.stack.split('\n').slice(0, 4).map(x => x.trim()).join(' | ') : String(e)).replace(/\d{10,}/g, 'N'), c.key)); }
-    if (!opt.fast) O.html(P); if (n % (opt.fast ? 100 : 50) === (opt.fast ? 99 : 49)) { w.pages.forEach(p => { p.g.__quiet = false; }); await O.check(); } if (opt.stop && w.found.length >= opt.stop) break;
+    if (!opt.fast) O.html(P); if (n % (opt.fast ? 150 : 50) === (opt.fast ? 149 : 49)) { w.pages.forEach(p => { p.g.__quiet = false; }); await O.check(); } if (opt.stop && w.found.length >= opt.stop) break;
   }
   w.pages.forEach(p => { p.g.__quiet = false; }); await O.check(); return w;
 }

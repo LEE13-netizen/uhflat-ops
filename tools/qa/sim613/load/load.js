@@ -65,7 +65,7 @@ const st = L => ({ n: L.length, avg: +(L.reduce((a, b) => a + b, 0) / (L.length 
     const gs = (await adm.query(`select room_id room, ci_date::text ci, plan_out::text out, name, res_no "resNo", platform, coalesce((select jsonb_agg(p) from unnest(array_remove(array[phone1],null)) p), '[]') phones from guest_info where gone_at is null and plan_out >= '${W.plus(W.TODAY, -3)}' limit 600`)).rows; gs.forEach((g, i) => { if (i % 40 === 0) g.name = '바뀐이름' + i + N; });
     await srvc('gsheet_resv_input', { p_today: W.TODAY }); await srvc('guest_put_sync', { p_rows: gs, p_branch: 'SEOCHO', p_seen: null }); const dd = (await adm.query(`select id, data from ops_docs where col='roomDays' and id >= '${W.TODAY}' order by id limit 4`)).rows;
     for (const d of dd) { const t = performance.now(); await adm.query(`update ops_docs set data = data || jsonb_build_object('src', jsonb_build_object('reservation', jsonb_build_object('at', $2::bigint))) where col='roomDays' and id=$1`, [d.id, now()]).catch(e => { SY['판 저장'] = e.message; }); SY['판 ' + d.id.slice(5)] = +(performance.now() - t).toFixed(0); }
-    await srvc('gsheet_apply_clean', { p: { date: W.TODAY, changes: [{ r: outs[0], k: 'clean' }], set: { requests: { [stays[0]]: { from: '13:0' + N % 6, to: '' } } }, del: {}, revert: [], seen: {} } });
+    await srvc('gsheet_apply_clean', { p: { date: W.TODAY, changes: [{ r: outs[0], k: 'clean' }], set: { requests: { [stays[0]]: { from: '13:0' + N % 6, to: '15:00' } } }, del: {}, revert: [], seen: {} } });
     await at(.6); ph = '입실'; await at(.8); ph = '교대';
     // 교대: 절반이 인수인계 + 근무 끝, 다시 새로 엶
     U.forEach((u, i) => i % 2 && (async () => { await wait(R() * SEC * 80); await ig(A.hand(u)); await ig(A.duty(u, 'end')); await boot(u); await ig(A.recv(u)); })());

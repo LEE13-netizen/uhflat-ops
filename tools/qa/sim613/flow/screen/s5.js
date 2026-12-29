@@ -1,0 +1,8 @@
+// 화면 확인 5: 재실 청소를 끝낸 뒤 프론트가 그 방 요청 칸에서 [청소 X] 또는 [저장]을 누르면 → 끝난 기록(누가 · 언제 · 린넨)이 남나
+const { open, chromium, openStayReq } = require('../../../ui-common.js'); const D = '2026-12-02', BT = process.env.BT || 'refuse';
+(async () => { const b = await chromium.launch(); const { page, log } = await open(b, { role: 'fo', time: D + 'T14:00:00+09:00' });
+  const id = await page.evaluate(async D => { const g = window.__guardRole, T = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[D], id = Object.keys(T.rooms).find(k => k.startsWith('main') && T.rooms[k].stay === '연박'); window.__guardRole = 'HK'; await OPS.Svc.done(D, id, null, { role: 'HK', name: '가메이', uid: 'u-h' }, '4', '4', { kind: '재실청소', type: '가짜' }); window.__guardRole = g; return id; }, D); await page.waitForTimeout(500);
+  const rec = () => page.evaluate(([D, id]) => { const s = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc'))[D + '__' + id] || {}; return JSON.stringify({ done: s.done || null, reply: s.reply && s.reply.type, log: (s.log || []).map(l => l.act) }); }, [D, id]);
+  console.log(id, '전', await rec()); console.log('요청 칸 열림', await openStayReq(page, id));
+  console.log('누름', await page.evaluate(([id, BT]) => { const x = document.querySelector(`#dlg [data-svc="${BT}"][data-id="${id}"]`); if (BT === 'req') { document.getElementById('rf-' + id).value = '15:00'; document.getElementById('rt-' + id).value = '16:00'; } if (x) x.click(); return x ? x.innerText : '-'; }, [id, BT])); await page.waitForTimeout(600);
+  console.log('경고:', await page.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? d.innerText : '없음'; }), '\n뒤', await rec()); console.log(log.slice(0, 4)); await b.close(); })();

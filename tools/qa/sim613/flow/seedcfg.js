@@ -1,0 +1,4 @@
+// 지어낸 린넨 기준표 · 인스펙 항목(필수 3개)
+module.exports = w => { const S = w.srv;
+  S.write(null, 'linenCfg', 'main', () => ({ sets: { 2: { large: 2, small: 2 } }, types: { '가형': 2, '나형': 2, '다형': 3 }, short: {}, tsets: { '가형': { large: 2, small: 2, mq: 1, tq: 0, ms: 0, ts: 0, pc: 2, dc: 1 }, '나형': { large: 3, small: 3, mq: 1, tq: 1, ms: 0, ts: 0, pc: 3, dc: 2 }, '다형': { large: 4, small: 4, mq: 0, tq: 0, ms: 2, ts: 1, pc: 3, dc: 3 } } }));
+  S.write(null, 'linenCfg', 'insp', () => ({ v: 1, zones: [{ id: 'z1', name: '가구역' }, { id: 'z2', name: '나구역' }], items: [...Array(6)].map((_, i) => ({ id: 'i' + (i + 1), z: i < 3 ? 'z1' : 'z2', t: '가짜 항목 ' + (i + 1), en: 'Item ' + (i + 1), to: i < 3 ? 'fm' : i === 3 ? 'hk' : i === 4 ? 'lost' : 'note', cat: i < 3 ? '기타' : '', when: i === 4 ? 'out' : 'all', ...(i < 2 ? { must: true } : {}) })) })); };

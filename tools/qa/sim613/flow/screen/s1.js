@@ -1,0 +1,22 @@
+// 화면 확인 1: 재실 청소를 끝낸 방이 그날 예약표에서 퇴실로 바뀌면? (실제 화면 · 가짜 자료) — S=점검폴더 node s1.js
+const { open, chromium, go } = require('../../../ui-common.js'); const D = '2026-12-02';
+(async () => { const b = await chromium.launch();
+  const { page, log } = await open(b, { role: 'fo', time: D + 'T10:00:00+09:00' });
+  const id = await page.evaluate(async D => { const g = window.__guardRole; const day = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[D], id = Object.keys(day.rooms).find(k => k.startsWith('main') && day.rooms[k].stay === '연박'), S = OPS.Svc, St = OPS.Store, w = { role: 'HK', name: '가메이', uid: 'u-h' };
+    window.__guardRole = 'HK'; await S.start(D, id, null, w).catch(e => console.error('start ' + e.message)); let cur = await St.get('roomSvc', D + '__' + id); window.__cur = cur; window.__guardRole = g; return id; }, D);
+  await page.waitForTimeout(300);
+  const step = async () => page.evaluate(([D, id]) => { const s = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc'))[D + '__' + id]; return JSON.stringify(Object.keys(s || {})); }, [D, id]);
+  console.log(id, await step());
+  const row = async t => { await go(page, 'svc'); const r = await page.evaluate(id => { const r = document.querySelector(`#ctCard tr[data-ctrow="${id}"]`); return r ? r.innerText.replace(/\s+/g, ' ') : '(표에 줄 없음)'; }, id); console.log(t, '| 청소표 줄:', r, '| 칩:', await page.evaluate(() => [...document.querySelectorAll('#ctCard [data-ctf]')].map(e => e.innerText.replace(/\s+/g, ' ')).join(' / '))); };
+  await page.evaluate(async ([D, id]) => { window.__guardRole = 'HK'; const St = OPS.Store, w = { role: 'HK', name: '가메이', uid: 'u-h' }; const cur = await St.get('roomSvc', D + '__' + id); await OPS.Svc.done(D, id, cur, w, { kind: '재실청소', type: '가짜' }); window.__guardRole = null; }, [D, id]); await page.waitForTimeout(400);
+  await row('① 재실 청소 완료 뒤');
+  await page.evaluate(async ([D, id, process_ck]) => { window.__guardRole = 'MG'; const day = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[D]; day.rooms[id] = Object.assign({}, day.rooms[id], { stay: '퇴실', clean: '객실청소' }); if (process_ck) (day.cleanSheet = day.cleanSheet || {})[id] = process_ck; await OPS.Store.set('roomDays', D, day); window.__guardRole = null; }, [D, id, process.env.CK || '']); await page.waitForTimeout(500);
+  await row('② 예약표에서 오늘 퇴실로 바뀜');
+  await page.evaluate(id => { const r = document.querySelector(`#ctCard tr[data-ctrow="${id}"]`); const b = r && (r.querySelector('[data-svc="co"]')); if (b) b.click(); console.warn('co 단추 ' + !!b); }, id); await page.waitForTimeout(600);
+  console.log('줄 단추:', await page.evaluate(id => [...document.querySelectorAll('#ctCard tr[data-ctrow="'+id+'"] button')].map(b=>b.innerText.trim()+'{'+Object.keys(b.dataset)+'}').join(' '), id));
+  console.log('경고 창:', await page.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? d.innerText.replace(/\s+/g, ' ') : '-'; }));
+  await page.evaluate(() => { const d = document.getElementById('warnDlg'); const x = d && d.open && d.querySelector('[data-warn="1"]'); if (x) x.click(); }); await page.waitForTimeout(500);
+  await row('③ [퇴실 완료] 뒤'); console.log(await step());
+  if (process.env.SHOT) await page.locator(`#ctCard tr[data-ctrow="${id}"]`).screenshot({ path: process.env.SHOT + '/s1.png' }).catch(() => {});
+  const h = await open(b, { role: 'hk', keep: page.context(), time: D + 'T10:05:00+09:00' }); await go(h.page, 'svc'); console.log('키핑:', await h.page.evaluate(id => { const r = document.querySelector(`#ctCard tr[data-ctrow="${id}"]`); return r ? r.innerText.replace(/\s+/g, ' ') : '(줄 없음)'; }, id));
+  console.log(log.slice(0, 5)); await b.close(); })();

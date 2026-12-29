@@ -1,5 +1,5 @@
 # 독립 검산: 앱 함수를 부르지 않는다. 결정 문서만: 퇴실 = 오늘 나감, 연박 = 어젯밤 · 오늘밤 같은 예약, 입실, 공실 · 전체재실 = 입실 뒤 3일째(d%3==2) · 하룻밤 손님 한 명
-import json,sys
+import json,sys,os
 from datetime import date,timedelta as td
 D=date.fromisoformat; n=bad=chk=0; ex={}
 def note(k,s):
@@ -7,6 +7,13 @@ def note(k,s):
 for f in sys.argv[1:]:
   for ln in open(f):
     j=json.loads(ln); n+=1; lo,hi=j['lo'],j['hi']
+    if os.environ.get('MERGE'):   # 원인 확인용: 1일에 같은 플랫폼으로 이어지는 두 예약을 하나로 본다면(앱이 날짜 없는 메모에서 하는 일) 남는 차이가 있나
+      for rid,L in j['rooms'].items():
+        o=[]
+        for q in L:
+          if o and q[0][8:]=='01' and q[5]==o[-1][5] and (D(o[-1][0])+td(o[-1][1])).isoformat()==q[0]: o[-1]=o[-1][:1]+[o[-1][1]+q[1]]+o[-1][2:]
+          else: o.append(q)
+        j['rooms'][rid]=o
     for T,app in j['app'].items():
       t=D(T)
       for rid,L in j['rooms'].items():

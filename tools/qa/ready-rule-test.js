@@ -47,5 +47,9 @@ rec('② 종류 없는 옛 도장: 퇴실 처리나 청소 끝이 있을 때만 
   const cr = OPS.CsvSets && OPS.CsvSets.cleanRows ? OPS.CsvSets.cleanRows({ [D]: [e] }, () => ({ bld: '본관', no: '206' })) : []; rec('④ 청소 CSV 두 줄(재실청소 · 객실청소)', cr.length === 2 && cr.map(x => x.kind).sort().join() === '객실청소,재실청소', cr.map(x => x.kind));
   const SC = ctx.SettleClean, bk = SC.emptyBook(); SC.fromOps(bk, D, [e], [], { rooms: { [R]: { b: 'main', no: '206', type: 'A' } } }, [{ id: D, cleanSheet: { [R]: '재실청소' } }], '2099-01-01'); const L = ((bk.days[D] || {}).main || {}).list || [];
   rec('④ 정산 OPS 비교: 두 건, 청소표와 「종류 다름」 없음', L.filter(x => x.status === 'count').length === 2 && !bk.days[D].main.issues.some(x => x.code === 'kinddiff'), { L, i: (bk.days[D].main || {}).issues });
+  // ⑤ 같은 날 세 번: 재실(2) → 퇴실 정비(5) → 새 손님 입실 뒤 나감 → 또 정비(3) — 앞 기록 둘 다 남음
+  await nap(); await Sv.checkin(D, R, await get(), FO); await nap(); const left0 = Sv.left; Sv.left = () => true; await Sv.checkout(D, R, await get(), FO, { no: '206', b: 'main' }); await nap(); await Sv.start(D, R, await get(), HD); await nap(); await Sv.done(D, R, await get(), HD, 0, 0, o('객실청소', 3)); Sv.left = left0;
+  const g = Object.assign({}, await get(), { roomId: R, date: D }), W = Sv.wasDocs(g).map(x => x.done && x.done.large); rec('⑤ 하루 세 번 치운 방: 앞 기록을 덮어쓰지 않음(오래된 것부터 2 · 5 · 3)', W.join() === '2,5,3', { W, was: g.was });
+  const b3 = SC.emptyBook(); SC.fromOps(b3, D, [g], [], { rooms: { [R]: { b: 'main', no: '206', type: 'A' } } }, [{ id: D, cleanSheet: { [R]: '재실청소' } }], '2099-01-01'); rec('⑤ 린넨 합 10 · CSV 3줄 · 정산 비교 3건', H.snapFields([g], null).hk.ln.large === 10 && OPS.CsvSets.cleanRows({ [D]: [g] }, () => ({ bld: '본관', no: '206' })).length === 3 && b3.days[D].main.list.filter(x => x.status === 'count').length === 3);
   console.log(fails ? `결과: 실패 ${fails}` : '결과: 통과'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('[FAIL]', e.stack); process.exit(1); });

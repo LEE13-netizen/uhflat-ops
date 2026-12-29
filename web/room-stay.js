@@ -53,7 +53,7 @@
       const D = { d, n: n + 1, wd: WD[new Date(t0).getDay()], in: d === ci, out: d === out, today: d === o.today, rids: S.map(s => s.rid), rows: [], clean: 0, wait: "" };
       (S.length ? S : segs.slice(-1)).forEach(s => {
         const w = o.wait ? o.wait(s.rid) : ""; if (w) { D.wait = w; sum.wait = sum.wait === "err" ? "err" : w; }
-        const x = o.docsOf(s.rid).get(d), c = [cleanOf(x, s)].concat(x && x.was ? [cleanOf(x.was, s)] : []).filter(Boolean).sort((a, b) => (b.side === "in") - (a.side === "in"))[0] || null;
+        const x = o.docsOf(s.rid).get(d), c = [cleanOf(x, s)].concat(x && x.was && OPS.Svc.wasList ? OPS.Svc.wasList(x).reverse().map(w => cleanOf(w, s)) : []).filter(Boolean).sort((a, b) => (b.side === "in") - (a.side === "in"))[0] || null;
         if (c && c.side === "in") {
           D.rows.push({ k: "clean", at: c.at, rid: s.rid, c }); D.clean++;
           if (c.end) { sum.clean++; if (c.fo) sum.fo++; if (c.ln) ["hand", "auto"].forEach(h => Object.keys(c.ln[h]).forEach(k => add(sum[h], k, c.ln[h][k]))); else sum.noLn++; }

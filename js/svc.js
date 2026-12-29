@@ -21,7 +21,8 @@
   // 손님이 들어갔다가(입실 · 룸체인지) 예약표에서 빠진 방의 기록: 그 뒤에 남긴 단계만 친다. 룸체인지로 비운 것은 퇴실로 보고, 아니면 프론트가 [퇴실 완료]로 확인할 때까지 "퇴실 전"
   const leftView = s => { const u = usedAt(s), a = k => s[k] && s[k].at > u ? s[k] : null; return Object.assign({}, s, { co: a("co") || (s.rmChg && s.rmChg.live ? Object.assign({}, s.rmChg) : null), start: a("start"), cleaned: a("cleaned"), done: a("done"), insp: a("insp"), inspM: a("inspM"), gone: true }); };
   // 한 문서에 청소가 두 번(was = 앞 손님 재실 청소 + 지금 정비) — 린넨 · CSV · 인스펙처럼 "한 청소 = 한 줄"로 세는 곳이 쓴다. 문서에 하나뿐인 칸(추가 기입 · 인스펙)은 앞 것에 넣지 않는다
-  const wasDocs = s => { const w = s && s.was; return w && (w.done || w.cleaned) ? [Object.assign({}, s, { co: w.co || null, start: w.start || null, cleaned: w.cleaned || null, done: w.done || null, lnAdd: null, insp: null, inspM: null, was: null, old: true }), s] : [s]; };
+  const wasList = s => { const L = []; for (let w = s && s.was; w; w = w.prev) if (w.done || w.cleaned) L.unshift(w); return L; };   // 오래된 것부터
+  const wasDocs = s => wasList(s).map(w => Object.assign({}, s, { co: w.co || null, start: w.start || null, cleaned: w.cleaned || null, done: w.done || null, lnAdd: null, insp: null, inspM: null, was: null, old: true })).concat([s]);
   const BACK = 7, MANY = 10;   // MANY: 한 동에 「정비 확인」이 이만큼이면 칸마다 표시하지 않고 위 한 줄로만
   // 오늘 줄이 없는 빈 방 · 입실 예정 방에 지난 손님의 정비가 남았는가. 읽기만 하는 순수 함수
   //   o = { T, id, add(날짜, n), stay(날짜) → 그날 상태, svc(날짜) → 기록 | null(없음) | undefined(아직 안 읽음), sheet(날짜) → 청소표에 퇴실 청소 완료, kind(날짜) → 청소표 종류, uses(날짜) → 그 동이 그날 OPS 완료를 쓰는가 }
@@ -262,7 +263,7 @@
     if (cur && (patch.co || patch.start || patch.cleaned || patch.done)) {
       const K = ["co", "start", "cleaned", "done"], left = OPS.Svc.left && OPS.Svc.left(date, roomId) && usedAt(cur), stayD = !patch.co && cur.done && !outDone(cur) && (!!cur.co || !!(OPS.Svc.outNow && OPS.Svc.outNow(date, roomId)));
       const old = K.filter(k => cur[k] && (left ? cur[k].at <= left : stayD && k !== "co" && cur[k].at <= cur.done.at));
-      if (old.length) { const w = Object.assign({}, cur.was || {}), n = {}, x = {}; old.forEach(k => { w[k] = cur[k]; n[k] = null; x[k] = cur[k]; }); patch = Object.assign(n, { was: w }, patch); expect = Object.assign({}, expect || {}, x); }
+      if (old.length) { const w = cur.was ? { prev: cur.was } : {}, n = {}, x = { was: cur.was || null };   /* 같은 날 여러 번 치운 방: 앞서 옮긴 것 위에 덮지 않고 prev로 이어 둔다 */ old.forEach(k => { w[k] = cur[k]; n[k] = null; x[k] = cur[k]; }); patch = Object.assign(n, { was: w }, patch); expect = Object.assign({}, expect || {}, x); }
     }
     const now = Date.now();
     const meta = { date, roomId, propertyId: OPS.CTX.propertyId, updatedAt: now };
@@ -343,7 +344,7 @@
   // [web] 2026-12-18 결정 326 = 가: 채팅 글로 넣은 재실 요청은 그 글 번호(cm)를 함께 남긴다 — 청소표 「채팅」 표시 · 누르면 그 글. 숫자만(글 본문 · 손님 정보 없음)
   const chatRef = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? { cm: n } : {}; };
   OPS.Svc = {
-    sid, outDone, outView, leftView, usedAt, owed, wasDocs, OWED_BACK: BACK, OWED_MANY: MANY, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, outDone, outView, leftView, usedAt, owed, wasList, wasDocs, OWED_BACK: BACK, OWED_MANY: MANY, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),

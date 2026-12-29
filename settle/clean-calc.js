@@ -317,7 +317,7 @@
     const recs = { main: null, annex: null }, mk = b => recs[b] || (recs[b] = { src: "ops", ready: 0, counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: [], hasDelivCol: false, delivSum: 0, dirty: 0, rows: 0, other: {}, issues: [] });
     let unknownB = 0;
     // 613: 재실 청소를 끝낸 뒤 손님이 나가 퇴실 청소를 또 한 방 — 앞 청소는 was 칸에 있다. 두 건으로 센다(js/svc.js wasDocs와 같은 뜻, 이 화면은 svc.js를 싣지 않음)
-    const two = d => d.was && (d.was.done || d.was.cleaned) ? [d, Object.assign({}, d, { co: null, start: d.was.start || null, cleaned: d.was.cleaned || null, done: d.was.done || null, was: null, old: true })] : [d];
+    const two = d => { const L = [d]; for (let w = d.was; w; w = w.prev) if (w.done || w.cleaned) L.push(Object.assign({}, d, { co: null, start: w.start || null, cleaned: w.cleaned || null, done: w.done || null, was: null, old: true })); return L; };
     (svc || []).filter(d => d.date === day).flatMap(two).forEach(d => {
       const id = d.roomId || String(d.id || "").split("__")[1] || "", b = bOf(id, master);
       if (!b) { unknownB++; return; }

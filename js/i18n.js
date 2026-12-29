@@ -333,6 +333,9 @@
     ["번호를 누르면 전화, [문자]는 안내 문구가 채워진 문자가 열립니다.", "Tap a number to call; [Text] opens a message with the notice filled in."],
     ["업무 · 인수인계 · 비고에는 옮겨 적지 않습니다.", "Do not copy it into tasks, handovers or notes."],
     ["오늘 들어올 손님 보기", "Show arriving guest"], ["들어올 손님 보기", "Show arriving guest"], ["나가는 손님 보기", "Show departing guest"], ["나간 손님 보기", "Show departed guest"],
+    // 2026-12-29 결정 594: 이어 묵는 방(예약표 퇴실 → 입실 · 청소표 재실)
+    ["투숙 중 — 이어 묵는 방", "In house — staying on"], ["같은 손님이 이어 묵는 방으로 봅니다", "treated as the same guest staying on"], ["어제까지의 예약 보기", "Show previous booking"], ["오늘부터의 예약 보기", "Show booking from today"], ["어제까지의 예약", "Previous booking"],
+    ["어제 손님과 오늘 손님의 성함이 다릅니다 — 정말 같은 손님인지 확인해 주십시오.", "Yesterday's and today's guest names differ — please check it is the same guest."], ["예약표와 청소표가 다릅니다", "Booking sheet and cleaning sheet differ"],
     ["오늘 들어올 손님", "Arriving today"], ["들어올 손님", "Arriving guest"], ["나가는 손님", "Departing guest"], ["나간 손님", "Departed guest"], ["투숙 중 손님", "Staying guest"], ["입실한 손님", "Checked-in guest"],
     ["이 날짜 예약자 정보 없음", "No guest info for this date"], ["투숙 기간이 없어 적을 수 없습니다", "no stay period, so it cannot be entered"], ["투숙 날짜가 없어 적을 수 없습니다", "no stay dates, so it cannot be entered"],
     ["예약자 정보를 저장했습니다.", "Guest info saved."], ["예약자 정보", "Guest info"], ["연락처(주)", "Phone (main)"], ["연락처(보조)", "Phone (2nd)"],

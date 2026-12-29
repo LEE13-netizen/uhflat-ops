@@ -131,10 +131,13 @@ const latKey = v => nameKey(String(v).replace(/[^\x00-\x7f]/g, ch => { const x =
 const enBad = v => NB_PH.test(v) || v.split(/[^\p{L}]+/u).some(x => NB_EN.test(x));
 // 2026-12-29 대표 지적("성함 오류"): 메모에 적힌 우리 호텔 이름은 손님 이름이 아니다(앞 글자 빠짐 · 띄어쓰기 · 대소문자 · 한글 표기 포함). 한글 「서초」만으로는 막지 않음(서초○ = 사람 이름일 수 있음)
 const houseName = v => { v = String(v || ""); return /seocho|플랫|플렛|더\s*서초/i.test(v) || /^[\s"'(\[]*(?:u\W{0,2})?h\W{0,2}flat(?![a-z])/i.test(v); };
+// 2026-12-29(diagNames): 부킹 회원 등급 「Genius」(Genius Level 1~3)가 이름 줄 끝이나 앞에 붙은 꼴 → 등급만 떼고 이름을 읽는다. 등급뿐이거나 할인 · 요금 글이면 이름 아님
+const GEN_W = "genius(?:\\s*(?:level|lvl?\\.?)?\\s*[1-3])?", GEN_END = new RegExp("[\\s,·|/(\\[–—-]+" + GEN_W + "\\s*[)\\]]?$", "i"), GEN_TOP = new RegExp("^[(\\[]?" + GEN_W + "\\s*[)\\]]?[\\s,·|/–—-]+(?=\\p{L})", "iu"), GEN_ONLY = new RegExp("^[(\\[]?" + GEN_W + "[)\\]]?$", "i");
+const genOff = v => { v = String(v || "").trim(); if (GEN_ONLY.test(v)) return ""; const n = v.replace(GEN_END, "").replace(GEN_TOP, "").trim(); return n !== v && /(?<![a-z])(discounts?|rates?|members?|membership|programs?|programme|benefits?|deals?|offers?|rewards?|level|loyalty|price|travell?ers?|booking)(?![a-z])/i.test(n) ? "" : n; };
 // 이름표 First/Last name(앞에 Customer · Guest · Traveler 등이 붙은 것 포함). 붙은 것은 한 줄에 둘이 있어도 나눠 읽는다
 const FL_PRE = "(?:(?:lead|main|primary)\\s+)?(?:customer|guest|travell?er|passenger)(?:['’]?s)?\\s*", FL_CUT = new RegExp("(?=(?<![a-z])(?<!(?:lead|main|primary)\\s+)" + FL_PRE + "(?:first|given|last|family|sur)\\s*name)", "i");
 const FL_LB = new RegExp("^[\\s\\-•·*▶]*(" + FL_PRE + ")?(?:(first|given)|last|family|sur)\\s*name(?![a-z])\\s*(?:\\([^)]{0,30}\\))?[\\s:：=|–—-]*(.*)$", "i");
-const flVal = v => { v = String(v || "").replace(/\s+/g, " ").trim(); return v && v.length <= 40 && /^[\p{L}\p{M}'’ .-]+$/u.test(v) && !/(?<![a-z])name(?![a-z])/i.test(v) && !houseName(v) && !HD_ANY.test(v) && !NM_STOP.test(v.replace(/\s/g, "")) && !v.split(/[^\p{L}]+/u).some(x => NM_STOP.test(x) || NB_EN.test(x)) ? v : ""; };
+const flVal = v => { v = genOff(String(v || "").replace(/\s+/g, " ")); return v && v.length <= 40 && /^[\p{L}\p{M}'’ .-]+$/u.test(v) && !/(?<![a-z])name(?![a-z])/i.test(v) && !houseName(v) && !HD_ANY.test(v) && !NM_STOP.test(v.replace(/\s/g, "")) && !v.split(/[^\p{L}]+/u).some(x => NM_STOP.test(x) || NB_EN.test(x)) ? v : ""; };
 // First/Last 이름표가 짝으로 있으면 다른 후보보다 먼저. 꼴: 두 줄 · 콜론 · 빈칸 · 탭 · 이름표 두 개 뒤에 값 두 개
 function nameFL(L) {
 let f = "", l = "", sf = 0, sl = 0, pre = 0, q = [];
@@ -151,7 +154,8 @@ return (f && l) || ((f || l) && pre && sf && sl) ? (f + " " + l).trim() : "";
 function personOf(v, o) {
 v = String(v || "").trim();
 if (houseName(v)) return "";
-v = v.replace(/\s*[(（[]?\s*(?:외\s*)?\d{1,2}\s*(?:인|명|pax|people|persons?|guests?|adults?)\s*[)）\]]?$/i, "").trim();   // "… 2명" · "… 외 1명" · "… (2 guests)"
+const g0 = genOff(v), gen = g0 !== v;
+v = g0.replace(/\s*[(（[]?\s*(?:외\s*)?\d{1,2}\s*(?:인|명|pax|people|persons?|guests?|adults?)\s*[)）\]]?$/i, "").trim();   // "… 2명" · "… 외 1명" · "… (2 guests)"
 let tel = 0;
 const t = v.replace(/[\s\/,|]*(?:\(?\+?\d[\d\s().-]{7,}\d)$/, ""); if (t !== v) { if (PH_LB.test(t)) return ""; v = t.trim(); tel = 1; }   // "이름 010-0000-0000"
 if (!v || v.length > 60 || /[\d@#:：*?!~=<>\[\]{}₩$%]/.test(v)) return "";
@@ -160,8 +164,9 @@ if (/[가-힣]/.test(v)) {
 const n = v.replace(/\s+/g, ""), p = v.split(/\s+/);
 if (!/^[가-힣]{2,5}$/.test(n) || NM_STOP.test(n) || NB_KO.test(n) || p.some(x => NB_KO.test(x) || (x.length > 1 && NM_STOP.test(x)))) return "";
 if (p.length === 1) return o.lb || ho ? n.length <= 5 ? v : "" : o.strict || n.length > 4 || (tel && !KO_SUR.test(n[0])) ? "" : v;
+if (gen && p.length === 2 && p[0].length === 2 && p[1].length === 1 && KO_SUR.test(p[1]) && !KO_G2.test(p[0])) return v;   // 「이름 성」 순서는 등급이 붙은 줄(= 부킹이 적은 손님 이름)일 때만
 if (p.length !== 2 || !KO_SUR.test(p[0]) || p[1].length < 1 || p[1].length > 2 || KO_G2.test(p[1])) return "";
-if (o.lb || ho) return v;
+if (o.lb || ho || gen) return v;
 return o.strict || p[1].length !== 2 || (KO_SUR_W.test(p[0]) && !o.first) ? "" : v;
 }
 if (/^[\p{Script=Latin}][\p{Script=Latin}\p{M}'’ .,\/-]*$/u.test(v)) {
@@ -215,7 +220,7 @@ const L = noCard(String(cm).normalize("NFC").replace(/[\u200b-\u200f\u202a-\u202
 const PH = memoPhones(L), dg = v => String(v || "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
 const keep = (v, bare) => { const d = dg(v); if (!d || (/^\d+$/.test(d) && samePh(d, PH)) || (bare && PH_CC.test(d))) return ""; return v; };   // bare = 이름표 없는 숫자
 const next = i => { let j = i + 1; while (j < L.length && !L[j]) j++; return L[j] || ""; };
-const nm = v => { v = String(v || "").split(/[,;]/)[0].replace(/\s+/g, " ").trim(); return v && v.length <= 60 && !/\d{4}/.test(v) && !houseName(v) ? v : ""; };
+const nm = v => { v = genOff(String(v || "").split(/[,;]/)[0].replace(/\s+/g, " ")); return v && v.length <= 60 && !/\d{4}/.test(v) && !houseName(v) ? v : ""; };
 let first = "", last = "";
 out.name = nm(nameFL(L));
 L.forEach((l, i) => {
@@ -245,7 +250,7 @@ if (out.resNo && !keep(out.resNo, 0)) out.resNo = "";   // 이름표로 읽은 �
 if (!out.name || !out.resNo) {
 const ci = L.findIndex(l => / - /.test(l) && CH_RE.test(l) && l.length <= 30);
 if (ci >= 0) L.slice(ci + 1).filter(Boolean).slice(0, 6).forEach(v0 => {
-const v = v0.replace(/\s*\(\d{4,12}\)\s*$/, "");   // 이름 뒤 "(숫자)" 꼬리는 떼고 본다(트래블로카)
+const v = genOff(v0.replace(/\s*\(\d{4,12}\)\s*$/, ""));   // 이름 뒤 "(숫자)" 꼬리는 떼고 본다(트래블로카)
 if (!out.resNo && /^[A-Za-z0-9-]{6,30}$/.test(v0) && /\d/.test(v0) && !/^\d{2,6}000$/.test(v0) && resNoKnown(v0)) out.resNo = keep(v0, 1);
 if (!out.resNo && !AMT_W.test(v0) && !/\d,\d{3}/.test(v0) && !/^\d{2,6}000$/.test(v0)) { const lab = /^(?:#|no\.?|itinerary\s*#?|확인\s*번호|예약\s*번호)\s*[:：]?\s*/i.test(v0), o = otaResNo(L[ci], v0.replace(/^(?:#|no\.?|itinerary\s*#?|확인\s*번호|예약\s*번호)\s*[:：]?\s*/i, "")); if (o) out.resNo = keep(o, !lab); }   // 432: 그 플랫폼 꼴(위). 금액 꼴(5~9자리 숫자만 · 끝 000)은 받지 않음
 if (out.name || /\d|[:：@]/.test(v) || v === (L[ci].split(" - ").pop() || "").trim()) return;   // 591: 머리줄의 담당 직원 이름이 다시 적힌 줄은 손님이 아님

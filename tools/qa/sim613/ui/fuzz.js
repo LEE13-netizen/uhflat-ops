@@ -20,10 +20,11 @@ function cfg(seed) {
   const c = { seed, role, mobile, w: v[0], h: v[1], lang: r() < (field ? .4 : .15) ? 'en' : '', theme: r() < .35 ? 'day' : '', size: r() < .15, time: pick(TIMES), steps: r() < .07 ? 1500 : 220, faulty: r() < .4, stale: r() < .15, fh: r() < .4 };
   for (const kv of (process.env.SIM_SET || '').split(',').filter(Boolean)) { const [k, z] = kv.split('='); c[k] = /^\d+$/.test(z) ? +z : z === 'false' ? false : z === 'true' ? true : z; } return c;
 }
+let SRV = null;
 async function episode(browser, adm, seed) {
   const c = cfg(seed), r = rng(seed), pick = L => L[Math.floor(r() * L.length)], db = 'ep';
   setClock(pgdir, Date.parse(c.time)); await adm.query(`drop database if exists ${db} with (force)`); await adm.query(`create database ${db} template ops_seed`);
-  const srv = await start({ port, db, pgdir, pgport, rnd: r }); W.USERS.forEach(u => srv.users.set(u.id, u));
+  const srv = SRV = await start({ port, db, pgdir, pgport, rnd: r }); W.USERS.forEach(u => srv.users.set(u.id, u));
   const user = W.USERS.find(u => u.key === c.role), others = W.USERS.filter(u => !u.shared && u.key !== c.role);
   let clockAt = Date.parse(c.time), P, typedLast = '', trail = [], step = 0, n0 = Date.now();
   const rec = (type, sig, detail, x) => { const k = type + '|' + digits(sig).slice(0, 160); seen[k] = (seen[k] || 0) + 1; if (seen[k] > 6) return; out.write(JSON.stringify({ type, sig: digits(sig).slice(0, 200), n: seen[k], seed, step, role: c.role, dev: (c.mobile ? 'm' : 'pc') + c.w + 'x' + c.h, lang: c.lang || 'ko', theme: c.theme || 'night', size: c.size, time: c.time, detail, trail: trail.slice(-22), ...x }) + '\n'); if (seen[k] <= 2 && /reject|false-ok|double|lost|broken|stuck|pii|covered|hscroll|freeze|num-diff/.test(type) && P) P.page.screenshot({ path: `${OUT}/${type}-${seed}-${step}.png`, timeout: 4000 }).catch(() => {}); };
@@ -56,7 +57,7 @@ async function episode(browser, adm, seed) {
       if (last && last.path && !/^\/(index\.html)?$/.test(last.path)) { if (++away > 25) { away = 0; await P.page.goto(`http://127.0.0.1:${port}/?env=prod`).catch(() => {}); trail.push('업무 화면으로 이동'); await sleep(900); last = null; continue; } } else away = 0;
       if (q < .035) { await other(); passive = true; act = '다른 직원'; await sleep(180); }
       else if (q < .06) { act = '뒤로가기'; st.back++; await P.page.evaluate(() => history.back()).catch(() => {}); await sleep(200); if (!/127\.0\.0\.1/.test(P.page.url())) { await P.page.goto(`http://127.0.0.1:${port}/?env=prod`); await sleep(800); trail.push('뒤로가기(바깥으로 나가서 다시 엶)'); continue; } }
-      else if (q < .072) { act = '새로고침'; st.reload++; await P.page.reload().catch(() => {}); await sleep(900); }
+      else if (q < .072) { act = '새로고침'; st.reload++; await P.page.reload().catch(() => {}); await P.page.waitForFunction(() => window.OPS && OPS.Auth && document.getElementById('gate') && document.getElementById('gate').hidden, null, { timeout: 9000 }).catch(() => {}); await sleep(600); }
       else if (q < .082) { act = 'Esc'; await P.page.keyboard.press('Escape'); }
       else if (q < .105) { act = '화면 내림'; passive = true; await P.page.mouse.move(c.w * (.2 + .6 * r()), c.h * .6); await P.page.mouse.wheel(0, r() < .7 ? 500 : -600); }
       else if (q < .115) { const m = pick([1, 5, 20, 61, 190]); act = `시간 ${m}분 지남`; passive = true; st.clock++; clockAt += m * 60e3; setClock(pgdir, clockAt + (Date.now() - n0)); await fresh(); await P.page.clock.fastForward(m * 60e3); await sleep(250); }
@@ -111,7 +112,8 @@ async function episode(browser, adm, seed) {
       const lk = po.ctx; if ((lay[lk] = (lay[lk] || 0) + 1) <= 2 && !po.gate) { await sleep(150); const o = await ev(([m, e]) => window.__sim.layout(m, e), [c.mobile, c.lang === 'en']); if (o.hs) rec('hscroll', po.ctx + ' ' + o.hs.replace(/\d+/g, '#'), o.hs, { ctx: po.ctx }); o.out.forEach(x => rec('offscreen', x.replace(/"[^"]*"/, ''), x, { ctx: po.ctx })); o.clip.forEach(x => rec('clip', x.replace(/"[^"]*"/, ''), x, { ctx: po.ctx })); o.small.forEach(x => rec('small', x, x, { ctx: po.ctx })); if (/maid|house|^fm$/.test(c.role)) o.ko.forEach(x => rec('en-ko', x, x, { ctx: po.ctx })); }
       // 8) 창이 닫히지 않음
       if (po.dlg && !(await ev(() => window.__sim.scan().length))) { await sleep(2500); if (!(await ev(() => window.__sim.scan().length))) { rec('stuck-dialog', po.ctx, '창 안에 누를 것이 없음', { ctx: po.ctx }); ended = 'stuck'; break; } }
-      last = po; if (po.gate && step > 5) { ended = 'gate'; break; }
+      last = po; if (po.gate && step > 5) { await P.page.waitForFunction(() => document.getElementById('gate') && document.getElementById('gate').hidden, null, { timeout: 5000 }).catch(() => {}); po = await ev(() => window.__sim.post()).catch(() => po); }
+      if (po.gate && step > 5) { ended = 'gate'; break; }
     } catch (e) {
       if (/SIM_FREEZE/.test(e.message)) { rec('freeze', clickSig || act, '12초 동안 화면이 답하지 않음', { ctx: last && last.ctx }); ended = 'freeze'; break; }
       if (/closed|crash/i.test(e.message)) { rec('crash', e.message.slice(0, 80), { act }); ended = 'crash'; break; }
@@ -127,6 +129,6 @@ async function episode(browser, adm, seed) {
 (async () => {
   const adm = new Client({ host: pgdir, port: pgport, user: 'postgres', database: 'postgres' }); adm.on('error', () => {}); await adm.connect();
   let browser = await chromium.launch(); let seed = +(process.argv[2] || w * 1e6), n = 0; const max = +(process.env.SIM_EPS || 1e9);
-  while (Date.now() < T_END && n < max) { try { await episode(browser, adm, seed); } catch (e) { console.log('판 중단', seed, e.message.slice(0, 200)); await sleep(500); } seed++; if (++n % 12 === 0 || !browser.isConnected()) { await browser.close().catch(() => {}); browser = await chromium.launch(); } fs.writeFileSync(`${OUT}/cov-w${w}-${process.pid}.json`, JSON.stringify(cov)); }
+  while (Date.now() < T_END && n < max) { try { await episode(browser, adm, seed); } catch (e) { console.log('판 중단', seed, e.message.slice(0, 200)); if (SRV) await SRV.close().catch(() => {}); if (/EADDRINUSE/.test(e.message)) process.exit(3); await browser.close().catch(() => {}); browser = await chromium.launch(); await sleep(500); } seed++; if (++n % 12 === 0 || !browser.isConnected()) { await browser.close().catch(() => {}); browser = await chromium.launch(); } fs.writeFileSync(`${OUT}/cov-w${w}-${process.pid}.json`, JSON.stringify(cov)); }
   stat(); await browser.close().catch(() => {}); await adm.end(); console.log('끝', JSON.stringify(st), '다음 씨앗', seed); process.exit(0);
 })();

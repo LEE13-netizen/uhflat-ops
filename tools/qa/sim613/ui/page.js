@@ -16,7 +16,7 @@ async function open(browser, srv, port, user, o = {}) {
   if (o.init) await ctx.addInitScript(o.init);
   const page = await ctx.newPage(); page.setDefaultTimeout(8000); const log = [];
   page.on('pageerror', e => log.push({ k: 'pageerror', t: String(e.message || e).slice(0, 300), s: String(e.stack || '').split('\n').slice(1, 5).map(x => x.trim().replace(/http:\/\/127[^/]*\//, '').replace(/\?v=dev/, '')).join(' < ') }));
-  page.on('console', m => { if (m.type() === 'error') log.push({ k: 'console', t: m.text().slice(0, 300), u: (m.location() || {}).url }); });
+  page.on('console', m => { if (process.env.WARN && /원문/.test(m.text())) console.log('경고', m.text().slice(0, 300)); if (m.type() === 'error') log.push({ k: 'console', t: m.text().slice(0, 300), u: (m.location() || {}).url }); });
   page.on('dialog', d => { log.push({ k: 'dialog', t: d.type() + ': ' + d.message().slice(0, 200) }); (o.dialog ? o.dialog(d) : d.accept()).catch(() => {}); });
   page.on('download', d => { d.cancel().catch(() => {}); });
   await page.route(u => u.hostname !== '127.0.0.1', r => r.abort());

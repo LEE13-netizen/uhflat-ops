@@ -141,6 +141,7 @@ module.exports = async function start({ port, db, pgdir, pgport, rnd = Math.rand
     }
     srv.reqs++;
     const bufs = []; for await (const x of req) bufs.push(x); const raw = Buffer.concat(bufs), body = raw.toString(), c = claims(req);
+    if (srv.failOnce) { const h = srv.failOnce.find(x => x.n > 0 && x.re.test(req.method + ' ' + req.url)); if (h) { h.n--; return out(503, { message: 'upstream connect error' }); } }
     const F = srv.fault, wr = req.method !== 'GET' && req.method !== 'HEAD';
     if (/^\/(rest|functions|storage)/.test(p)) {
       if (F.lat && rnd() < (F.latp == null ? 1 : F.latp)) await new Promise(r => setTimeout(r, F.lat * (0.5 + rnd())));

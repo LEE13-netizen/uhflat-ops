@@ -68,5 +68,13 @@
     });
     return d;
   }
-  G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.cleanTab = { pick, omit, OMITS, MARKS };
+  // 신관 객실구분을 약자(SD) 대신 이름 그대로 「Studio Double」로 적은 방(무작위 시험 597 ③): 엔진은 앞 두 글자만 보아 St → ST(Standard Twin)로 센다 → 읽기 전에 약자로. 다른 이름은 엔진이 맞게 읽는다
+  const sdName = v => (typeof v === "string" ? v.replace(/^\s*studio\s*double/i, "SD") : v);
+  function names(ws, b, XLSX) {
+    if (b !== "annex" || !ws || !ws["!ref"]) return ws; const U = XLSX.utils, R = U.decode_range(ws["!ref"]), at = (r, c) => ws[U.encode_cell({ r, c })]; let col = -1, head = -1;
+    for (let r = 0; r <= Math.min(R.e.r, 40) && col < 0; r++) for (let c = 0; c <= Math.min(R.e.c, 40); c++) if (at(r, c) && String(at(r, c).v).trim() === "객실구분") { col = c; head = r; break; }
+    for (let r = head + 1; col >= 0 && r <= R.e.r; r++) { const x = at(r, col); if (x) x.v = sdName(x.v); }
+    return ws;
+  }
+  G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.cleanTab = { pick, omit, names, sdName, OMITS, MARKS };
 })(typeof window !== "undefined" ? window : globalThis);

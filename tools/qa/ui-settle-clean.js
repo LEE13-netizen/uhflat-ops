@@ -303,12 +303,12 @@ function makeBook(day) {
     const labels = { main: ['A', 'B-1(4인실)', 'b', 'C ', 'D(2인실)', 'E', ''], annex: ['FS(4인실)', 'Family Twin', 'st', 'Studio Double', 'SD', 'XX'] }, out = [];
     ['main', 'annex'].forEach(b => {
       const aoa = [['', new Date(2026, 0, 1)], [], ['호수', '객실구분', '청소', '메모', '완료']].concat(labels[b].map((t, i) => [String(1100 + i), t, '객실청소', '', '완료']));
-      const r = OPS.Settle.clean.parseCleanSheet(XLSX.utils.aoa_to_sheet(aoa, { cellDates: true }), b);
+      const r = OPS.Settle.clean.parseCleanSheet(OPS.Settle.cleanTab.names(XLSX.utils.aoa_to_sheet(aoa, { cellDates: true }), b, XLSX), b);
       labels[b].forEach((t, i) => { const row = r.list.find(x => x.room === String(1100 + i)); out.push([b, t, row ? row.type : null, SettleClean.mapType(b, t)]); });
     });
     return out;
   });
-  rec('객실구분 맞추기 = 엔진 청소표 읽기와 같은 규칙(13가지 표기)', mt.every(x => (x[2] || null) === (x[3] || null)), mt.filter(x => (x[2] || null) !== (x[3] || null)).map(x => x.join(':')).join(' ') || mt.map(x => x[3] || '-').join(','));
+  rec('객실구분 맞추기 = 엔진 청소표 읽기와 같은 규칙(13가지 표기)', mt.every(x => (x[2] || null) === (x[3] || null)) && mt.find(x => x[1] === 'Studio Double')[3] === 'Studio Double', mt.filter(x => (x[2] || null) !== (x[3] || null)).map(x => x.join(':')).join(' ') || mt.map(x => x[3] || '-').join(','));
   // 옮기기(#121 → #127): 기준값이 비어 있고 예전 자리(property "cleanPrices")에 값이 있으면 읽어 보여 주고, [옮기기] 1번으로 기준값에 넣는다. 예전 값은 지우지 않는다(가짜 단가 · 가짜 업체)
   await p5.evaluate(d2 => {
     localStorage.removeItem('opsSettleLocal:v1:cfg');

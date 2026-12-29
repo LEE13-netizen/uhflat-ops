@@ -25,11 +25,23 @@ const is = (r, w) => w === null ? r === null : w === 'wait' ? !!(r && r.wait) : 
   ['오늘 입실한 손님이 룸체인지로 나감 → 정비 전', { sv: { 0: { ci: s(0, '15:00'), rmChg: s(0, '16:00', { live: true, to: 'main-2' }) } } }, true],
   ['장기 공실(8일 전 멈춘 청소) → 말하지 않음', { st: { [-8]: '퇴실' }, sv: { [-8]: { co: s(-8, '11:00'), start: s(-8, '12:00') } } }, null],
   ['자료가 시작되기 전 날에서 멈춤 → 말하지 않음', { no: [-1, -2, -3, -4, -5, -6, -7] }, null],
+  // 613 ① 되짚기(2026-12-30): 준비완료 · 청소표 완료보다 그날 기록이 먼저 · 룸체인지로 비운 방의 정비
+  ['준비완료인 날 기록을 아직 못 읽음 → 기다림', { un: [-2], kd: { [-2]: '준비완료' } }, 'wait'],
+  ['청소표 완료인 날 기록을 아직 못 읽음 → 기다림', { un: [-2], sh: [-2] }, 'wait'],
+  ['준비완료인 날 그 방을 썼고 예약이 빠짐 → 정비 확인', { kd: { [-2]: '준비완료' }, sv: { [-2]: { ci: s(-2, '15:00') } } }, false],
+  ['준비완료인 날 쓰지 않음 → 끝', { kd: { [-2]: '준비완료' }, st: { [-3]: '퇴실' }, sv: { [-3]: { co: s(-3, '11:00'), start: s(-3, '12:00') } } }, null],
+  ['어제 룸체인지로 비운 방을 치움(청소표 종류는 재실) → 끝', { use: 1, st: { [-1]: '연박' }, sv: { [-1]: { rmChg: s(-1, '10:00', { live: true }), done: s(-1, '13:00', { kind: '재실청소' }) } } }, null],
+  ['어제 재실 청소 뒤 룸체인지로 비움(그 뒤 정비 없음) → 정비 전', { st: { [-1]: '연박' }, sv: { [-1]: { done: s(-1, '10:00', { kind: '재실청소' }), rmChg: s(-1, '13:00', { live: true }) } } }, true],
   ['어제 기록을 아직 못 읽음 → 기다림(초록 아님)', { un: [-1], st: { [-1]: '퇴실' } }, 'wait']
 ].forEach(([n, o, w]) => { const r = run(o); rec('① ' + n, is(r, w), r); });
 const SD = { kind: '재실청소', at: 100 };
 rec('② 재실 완료 도장: 퇴실 청소로 치지 않음 · 퇴실 처리 뒤에 끝낸 것은 인정(116)', !Sv.outDone({ done: SD }) && !Sv.outDone({ done: SD, co: { at: 200 } }) && Sv.outDone({ done: { kind: '재실청소', at: 300 }, co: { at: 200 } }) && Sv.outDone({ done: { kind: '객실청소', at: 1 } }));
 rec('② 종류 없는 옛 도장: 퇴실 처리나 청소 끝이 있을 때만 인정', !Sv.outDone({ done: { at: 1 } }) && Sv.outDone({ done: { at: 1 }, cleaned: { at: 0 } }));
+// 떠난 손님 뒤의 줄: 연장 · 옛 단계가 남지 않는다(갈래마다 같은 함수 outRec)
+{ const M = { rooms: { r: { b: 'main', no: '1', id: 'r' } } }, row = (doc, st) => Sv.rows(M, () => Object.assign({ stay: '퇴실', clean: '' }, st), { r: doc }, null, T)[0].s, f = n => ({ at: n });
+  [['퇴실 → 입실', { ext: f(1), co: f(2), ci: f(3) }, 0], ['퇴실 → 입실 → 퇴실', { ext: f(1), ci: f(2), co: f(3) }, 1], ['룸체인지로 비움', { ext: f(1), co: f(2), start: f(3), done: f(4), rmChg: { at: 5, live: true } }, 1]]
+    .forEach(([n, d, co]) => { const x = row(d, { gone: Sv.goneOf('퇴실', d) }); rec('①-2 [연장]했던 방 · ' + n + ' → 연장 · 앞 단계 없이 ' + (co ? '퇴실 완료' : '퇴실 전') + '부터', !x.ext && !x.start && !x.done && !!x.co === !!co, x); });
+  rec('①-2 비었는가: 입실한 손님이 있으면 아님, 룸체인지로 나갔으면 맞음', !Sv.goneOf('입실', { ci: f(2) }) && Sv.goneOf('입실', { ci: f(2), rmChg: { at: 3, live: true } }) && !Sv.goneOf('입실', { ci: f(4), rmChg: { at: 3, live: true } }) && !Sv.goneOf('퇴실', { co: f(1) })); }
 (async () => {
   const D = OPS.ymd(Date.now()), R = 'main-206', K = Sv.sid(D, R), C = OPS.COL.roomSvc, HK = { role: 'HK', name: '가짜메이드', uid: 'u-h' }, HD = { role: 'HK', name: '가짜부서장', uid: 'u-d' }, FO = { role: 'FO', name: '가짜프론트', uid: 'u-f' }, get = () => St.get(C, K), nap = () => new Promise(r => setTimeout(r, 3));
   const o = (k, n) => ({ kind: k, rtype: 'A', ln: { mode: 'edit', large: n, small: n, mq: 0, tq: 0, ms: 0, ts: 0, pc: 0, dc: 0 } });

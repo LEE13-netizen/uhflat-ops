@@ -14,12 +14,18 @@
   // ---- 입실 가능 판정 한 곳(613 초안) ----
   // 끝낸 청소가 "퇴실 청소"인가: 재실 완료 도장은 손님이 나간 방의 정비가 아니다. 청소표가 재실로 적혀 종류만 재실인 퇴실 방(116)은 퇴실 처리 뒤에 끝낸 것이면 인정
   //   종류를 모르는 옛 도장은 퇴실 처리나 청소 끝(퇴실 방에만 있는 단계)이 함께 있을 때만 인정
-  const outDone = s => !!(s && s.done && ((s.co && s.co.at <= s.done.at) || (s.done.kind ? !STAY_KINDS.has(s.done.kind) : !!(s.co || s.cleaned))));
+  const moved = s => (s && s.rmChg && s.rmChg.live ? s.rmChg : null);   // 룸체인지로 손님이 나감 = 퇴실과 같다
+  const outDone = s => !!(s && s.done && ([s.co, moved(s)].some(c => c && c.at <= s.done.at) || (s.done.kind ? !STAY_KINDS.has(s.done.kind) : !!(s.co || s.cleaned))));
   // 퇴실 줄로 볼 때의 기록: 재실 완료(와 그 시작)는 퇴실 청소 단계에서 뺀다. stayDone = 재실 청소는 했었음
   const outView = s => s && s.done && !outDone(s) ? Object.assign({}, s, { done: null, start: s.start && s.start.at > s.done.at ? s.start : null, stayDone: s.done }) : s;
-  const usedAt = s => Math.max((s && s.ci && s.ci.at) || 0, (s && s.rmChg && s.rmChg.live && s.rmChg.at) || 0);
+  const usedAt = s => Math.max((s && s.ci && s.ci.at) || 0, (moved(s) || {}).at || 0);
+  // "비었는가": 오늘 들어왔던 손님([입실] · 룸체인지로 비움)이 그날 상태로 보아 이미 떠났는가 — 이 판정은 여기 한 곳(rows · owed · 저장 · 판이 같이 씀)
+  const goneOf = (stay, s) => { if (!usedAt(s)) return false; if (stay === "퇴실" || stay === "공실") return true; const m = moved(s); return (stay === "입실" || stay === "퇴실·입실") && !!m && !(s.ci && s.ci.at > m.at); };
   // 손님이 들어갔다가(입실 · 룸체인지) 예약표에서 빠진 방의 기록: 그 뒤에 남긴 단계만 친다. 룸체인지로 비운 것은 퇴실로 보고, 아니면 프론트가 [퇴실 완료]로 확인할 때까지 "퇴실 전"
-  const leftView = s => { const u = usedAt(s), a = k => s[k] && s[k].at > u ? s[k] : null; return Object.assign({}, s, { co: a("co") || (s.rmChg && s.rmChg.live ? Object.assign({}, s.rmChg) : null), start: a("start"), cleaned: a("cleaned"), done: a("done"), insp: a("insp"), inspM: a("inspM"), gone: true }); };
+  const LEFT_K = ["start", "cleaned", "done", "insp", "inspM", "redo", "stillIn", "late", "hkAck"];
+  const leftView = s => { const u = usedAt(s), a = k => s[k] && s[k].at > u ? s[k] : null, m = moved(s); return Object.assign({}, s, Object.fromEntries(LEFT_K.map(k => [k, a(k)])), { co: a("co") || (m ? Object.assign({}, m) : null), gone: true }); };
+  // "무엇이 남았는가": 퇴실 줄 하나가 볼 기록 = 연장 표시를 떼고(퇴실 줄이 됐다는 것은 연장이 끝났다는 뜻), 떠난 손님 것과 재실 청소 것을 뺀 것. 칸 지우기는 여기 한 곳
+  const outRec = (s, gone) => outView(Object.assign({}, gone ? leftView(s) : s, s && s.ext ? { ext: null } : {}));
   // 한 문서에 청소가 두 번(was = 앞 손님 재실 청소 + 지금 정비) — 린넨 · CSV · 인스펙처럼 "한 청소 = 한 줄"로 세는 곳이 쓴다. 문서에 하나뿐인 칸(추가 기입 · 인스펙)은 앞 것에 넣지 않는다
   const wasList = s => { const L = []; for (let w = s && s.was; w; w = w.prev) if (w.done || w.cleaned) L.unshift(w); return L; };   // 오래된 것부터
   const wasDocs = s => wasList(s).map(w => Object.assign({}, s, { co: w.co || null, start: w.start || null, cleaned: w.cleaned || null, done: w.done || null, lnAdd: null, insp: null, inspM: null, was: null, old: true })).concat([s]);
@@ -30,7 +36,7 @@
   function owed(o) {
     if (o.moved) return { d: o.T, sure: false, why: "룸체인지로 들어간 방" };   // 예약표가 아직 안 따라왔거나, 옮긴 뒤 예약이 빠짐 — 어느 쪽이든 빈 방으로 보이면 안 된다
     const t = o.svc(o.T) || {}, u0 = o.live ? 0 : usedAt(t);
-    if (u0 && !outDone(leftView(t))) { const mv = !!(t.rmChg && t.rmChg.live); return { d: o.T, sure: true, why: mv ? "룸체인지" : "예약표에서 빠짐" }; }
+    if (u0 && !outDone(leftView(t))) { return { d: o.T, sure: true, why: moved(t) ? "룸체인지" : "예약표에서 빠짐" }; }
     if (outDone(t)) return null;
     if (t.co || t.cleaned) return { d: o.T, sure: true, why: "예약표가 바뀜" };   // 오늘 나간 방인데 예약표에서 퇴실이 빠짐(앞 예약 취소 · 이동)
     if (o.live || o.kind(o.T) === "준비완료") return null;
@@ -38,12 +44,14 @@
     for (let i = 1; i <= BACK; i++) {
       const d = o.add(o.T, -i), z = o.stay(d); if (!z) break;
       const v0 = o.svc(d), v = v0 || {}, out = /^퇴실/.test(z.stay || "") || !!v.co, used = usedAt(v);
-      if (o.sheet(d) && !used || o.kind(d) === "준비완료" && !used) return null;
-      if (outDone(v) && (out || z.stay !== "연박") && !(used > v.done.at)) return null;
-      if (v0 === undefined) { wait.push(d); if (out || z.stay === "연박") return { wait }; continue; }
-      if (wait.length) { if (out || used || z.stay === "연박") return { wait }; continue; }
-      const R = (sure, why) => ({ d, sure: sure && !blank, co: v.co || (v.rmChg && v.rmChg.live ? v.rmChg : null), start: v.start && v.start.at > used ? v.start : null, cleaned: v.cleaned && v.cleaned.at > used ? v.cleaned : null, why });
-      if (used && !out) return v.rmChg && v.rmChg.live ? R(true, "룸체인지") : R(false, "예약표에서 빠짐");
+      const proof = o.sheet(d) || o.kind(d) === "준비완료";   // 청소표의 완료 · 준비완료 — 그날 방을 쓴 기록이 없을 때만 믿는다(그래서 기록부터 읽는다)
+      if (v0 === undefined) { wait.push(d); if (out || proof || z.stay === "연박") return { wait }; continue; }
+      if (wait.length) { if (out || used || proof || z.stay === "연박") return { wait }; continue; }
+      if (proof && !used) return null;
+      if (outDone(v) && (out || moved(v) || z.stay !== "연박") && !(used > v.done.at)) return null;
+      const R = (sure, why) => ({ d, sure: sure && !blank, co: v.co || moved(v), start: v.start && v.start.at > used ? v.start : null, cleaned: v.cleaned && v.cleaned.at > used ? v.cleaned : null, why });
+      if (used && moved(v) && !(v.ci && v.ci.at > moved(v).at)) return R(true, "룸체인지");
+      if (used && !out) return R(false, "예약표에서 빠짐");
       if (out) { if (v.ext && !v.co) return R(false, "연장 뒤 예약표에서 빠짐"); if (used) return R(false, "예약표에서 빠짐");
         const w = outView(v); if (w.start || w.cleaned) return R(true, "청소 덜 끝남"); if (v.co) return R(!!o.uses(d), "완료 기록 없음"); if (o.uses(d)) return R(false, "퇴실 · 완료 기록 없음"); blank = true; continue; }   // 기록이 아예 없는 날 = OPS를 안 쓴 날 → 말하지 않고(prevOpen과 같음) 더 앞의 기록만 본다
       if (z.stay === "연박" && !z.nsc) return R(false, "예약표에서 빠짐");
@@ -217,7 +225,7 @@
       //   예약표와 청소표가 다르면 줄 흐름은 예약표대로 두고 종류(kind = 표시 · 완료 기록 · 정산)만 청소표로 + mis 표시("청소표와 예약표 다름")
       const sk = st.sheetOverRes ? st.clean : "";
       // 2026-12-29 대표 지시 602: [연장]한 방은 화면(app.js byExt)이 이미 "연박"으로 바꿔 준다 → 여기 남은 퇴실 줄은 퇴실 완료 · 입실 · 노쇼 기록이 먼저인 방이라 연장 표시를 보지 않는다(줄이 사라지지 않게)
-      if (st.stay === "퇴실" || st.stay === "퇴실·입실") { const row = { id, r, type: "out", kind: STAY_KINDS.has(sk) ? sk : "객실청소", sameDayIn: st.stay === "퇴실·입실", s: outView(st.gone ? leftView(s) : s.ext ? Object.assign({}, s, { ext: null }) : s) }; if (STAY_KINDS.has(sk)) row.mis = 1; const rl = date ? ruleFor(ruleMap, id, date) : null; if (rl) row.rule = rl; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm; out.push(row); }   // [web] 저장된 sameDayIn은 예전 오류값일 수 있어 숙박 상태로만 판단
+      if (st.stay === "퇴실" || st.stay === "퇴실·입실") { const row = { id, r, type: "out", kind: STAY_KINDS.has(sk) ? sk : "객실청소", sameDayIn: st.stay === "퇴실·입실", s: outRec(s, st.gone) }; if (STAY_KINDS.has(sk)) row.mis = 1; const rl = date ? ruleFor(ruleMap, id, date) : null; if (rl) row.rule = rl; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm; out.push(row); }   // [web] 저장된 sameDayIn은 예전 오류값일 수 있어 숙박 상태로만 판단
       else if (sk === "객실청소") { const row = { id, r, type: "stay", kind: "객실청소", base: "객실청소", day: st.day, force: false, s, mis: 1 }; const rule = date ? ruleFor(ruleMap, id, date) : null; if (rule) row.rule = rule; out.push(row); }   // 예약표는 퇴실이 아닌데 청소표는 객실청소
       else if (STAY_KINDS.has(st.clean) || st.stay === "연박") {
         // [web] 직접 바꾼 종류가 있으면 그것, 점검일이면 전체 청소
@@ -344,7 +352,7 @@
   // [web] 2026-12-18 결정 326 = 가: 채팅 글로 넣은 재실 요청은 그 글 번호(cm)를 함께 남긴다 — 청소표 「채팅」 표시 · 누르면 그 글. 숫자만(글 본문 · 손님 정보 없음)
   const chatRef = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? { cm: n } : {}; };
   OPS.Svc = {
-    sid, outDone, outView, leftView, usedAt, owed, wasList, wasDocs, OWED_BACK: BACK, OWED_MANY: MANY, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, outDone, outView, leftView, outRec, goneOf, usedAt, owed, wasList, wasDocs, OWED_BACK: BACK, OWED_MANY: MANY, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),

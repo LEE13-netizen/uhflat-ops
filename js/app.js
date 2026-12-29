@@ -1977,7 +1977,7 @@
   //   오늘 [입실]한 손님의 예약이 예약표에서 빠져 "퇴실"만 남은 방 = gone(그 뒤 정비가 다시 필요)
   function byCo(s, id, date) {
     if (!s || date !== st.rdate) return s; const d = svcAt(id, date);
-    if (s.stay === "퇴실" && OPS.Svc.usedAt(d) && !extOn(d)) return Object.assign({}, s, { gone: true });
+    if (/^퇴실/.test(s.stay) && OPS.Svc.goneOf(s.stay, d)) return Object.assign({}, s, { gone: true });
     if (s.stay !== "연박" || !d.co || d.ns) return s;
     const o = Object.assign({}, s, { stay: "퇴실·입실", clean: "객실청소", sameDayIn: true, cleanFromSheet: false, sheetOverRes: false, ask: false }, s.ask ? {} : { coAsk: true }); delete o.day; return o;
   }
@@ -2539,7 +2539,7 @@
     if (!p) return null;
     const vipWait = vipDoc(id) && !((st.svc[id] || {}).vipOk);
     const ready = !vipWait && (x ? !!(x.s && x.s.done) || (x.type !== "out" && !OPS.Svc.hkTodo(x)) : true), oa = x && x.type === "out" ? null : owedAsk(id);
-    if (oa && (p === "free" || p === "arrive")) return { k: "free", w: BS_WORD.free, tag: oa.pending || oa.many ? PHASE[p][1] : "정비 확인", p, ready: null, owed: oa };
+    if (oa && (p === "free" || p === "arrive" || (p === "noshow" && !(s.nsc && (oa.pending || oa.many))))) return { k: "free", w: p === "noshow" && !oa.pending && !oa.many ? "노쇼" : BS_WORD.free, tag: oa.pending || oa.many ? PHASE[p][1] : "정비 확인", p, ready: null, owed: oa };
     if (p === "noshow" && s.nsc) return { k: "free", w: "노쇼", tag: "예약표 확인", p, ready: null, nsc: s.nsc };   // A27: 다음 날부터 — 공실로 세지 않음(287)
     const k = PHASE[p][0];
     if (p === "in" && !ready) return { k, w: "입실 · " + (x && FP_STARTED.has(OPS.Svc.status(x)) ? "정비 중" : "정비 전"), tag: "", p, ready: null };   // 2026-12-23 재검수 A19: [그래도 입실]한 방 — 초록만 보이면 정비가 남은 것을 모름
@@ -3798,17 +3798,18 @@
     const uses = (d, b) => { const u = b; if (!use.has(u)) { const L = Object.values(st.svcPrev || {}).filter(x => x && x.co && !x.ext && String(x.roomId).startsWith(b + "-")); use.set(u, L.length > 0 && L.filter(OPS.Svc.outDone).length * 5 >= L.length * 4); } return use.get(u); };
     const need = new Set(), sh = new Set(), to = new Set(Object.values(st.svc || {}).filter(x => x && x.rmChg && x.rmChg.live).map(x => x.rmChg.to));   // 오늘 룸체인지로 손님이 막 들어간 방(예약표 반영 전)은 빈 방이 아니다
     Object.keys(M.rooms).forEach(id => {
-      const r = M.rooms[id], s = roomState(id, T); if (!s || (s.stay !== "공실" && s.stay !== "입실") || r.hid || nsOf(id)) return;
-      const o = OPS.Svc.owed({ T, id, moved: to.has(id) && !ciOf(id) && !(svcDay(id) || {}).co || to.has(id) && s.stay === "공실" && !(svcDay(id) || {}).co, live: s.stay === "입실" && !!ciOf(id), add: OPS.Rooms.addDays, stay: d => dayDoc(d) ? roomState(id, d) || { stay: "공실" } : null, svc: d => svcOf(d, id), uses: d => uses(d, r.b), kind: d => ((dayDoc(d) || {}).cleanSheet || {})[id] || "",
+      const r = M.rooms[id], s = roomState(id, T); if (!s || (s.stay !== "공실" && s.stay !== "입실" && !s.nsc) || r.hid || nsOf(id)) return;   // nsc = 노쇼로 비어 있는 숙박 — 앞 손님 정비가 남았을 수 있다
+      const t0 = svcDay(id) || {}, live = s.stay === "입실" && !!t0.ci && !OPS.Svc.goneOf(s.stay, t0);
+      const o = OPS.Svc.owed({ T, id, moved: to.has(id) && !ciOf(id) && !(svcDay(id) || {}).co || to.has(id) && s.stay === "공실" && !(svcDay(id) || {}).co, live, add: OPS.Rooms.addDays, stay: d => dayDoc(d) ? roomState(id, d) || { stay: "공실" } : null, svc: d => svcOf(d, id), uses: d => uses(d, r.b), kind: d => ((dayDoc(d) || {}).cleanSheet || {})[id] || "",
         sheet: d => { if (!S || d >= T) return false; const v = S.of(d, sdRoom(id)); return !!(v && v.st && v.kinds.includes("객실청소")); } });
       if (!o) return; if (o.wait) { o.wait.forEach(d => need.add(d + "__" + id)); m.set(id, { sure: false, pending: true, d: "" }); return; }   // 읽는 동안은 초록 점을 켜지 않는다(있다고도 없다고도 하지 않음)
-      o.live = s.stay === "입실" && !!ciOf(id); m.set(id, o); if (o.d < T) sh.add(o.d);
+      o.live = live; m.set(id, o); if (o.d < T) sh.add(o.d);
     });
     const nb = {}; m.forEach((o, id) => { if (!o.sure && !o.pending) { const b = M.rooms[id].b; (nb[b] = nb[b] || []).push(o); } }); Object.values(nb).forEach(L => { if (L.length >= OPS.Svc.OWED_MANY) L.forEach(o => { o.many = true; }); });   // 너무 많은 날은 칸마다 말하지 않고 위 띠 「정비 확인 n」 한 줄로(초록 점은 켜지 않고 [입실] 때 묻는 것은 그대로)
     owMemo = { k, at: Date.now(), m, need, sh }; return m;
   }
   OPS.Svc.outNow = (date, id) => date === st.rdate && /^퇴실/.test((roomState(id, date) || {}).stay || "");
-  OPS.Svc.left = (date, id) => { if (date !== st.rdate) return false; const s = roomState(id, date); return !!s && (s.gone || (s.stay === "공실" && !!OPS.Svc.usedAt(svcDay(id)))); };
+  OPS.Svc.left = (date, id) => { if (date !== st.rdate) return false; const s = roomState(id, date); return !!s && !!(s.gone || OPS.Svc.goneOf(s.stay, svcDay(id))); };
   async function owedLoad() {
     if (!Store.backend || !st.daysGot || st.svcDate !== OPS.ymd(Date.now()) || boardM() === DEMO) return;
     const T = st.rdate, Y = OPS.Rooms.addDays(T, -1); owedMap(); if (!owMemo) return;
@@ -3823,8 +3824,8 @@
     const O = owedMap(); if (!O.size) return rows;
     rows = rows.filter(x => x.type === "out" || !(O.get(x.id) || {}).sure);   // 빈 방인데 청소표에 재실로 적힌 줄 — 지난 손님의 퇴실 정비가 먼저
     const have = new Set(rows.map(x => x.id));
-    O.forEach((o, id) => { if (!o.sure || have.has(id)) return; const t = svcDay(id) || {}, s = Object.assign({}, o.d === st.rdate && !o.live && OPS.Svc.usedAt(t) ? OPS.Svc.leftView(t) : t, { ext: null }); if (o.d < st.rdate) ["co", "start", "cleaned"].forEach(k => { if (!s[k] && o[k]) s[k] = o[k]; });
-      rows.push({ id, r: M.rooms[id], type: "out", kind: "객실청소", sameDayIn: (roomState(id, st.rdate) || {}).stay === "입실", carry: o, s: OPS.Svc.outView(s) }); });
+    O.forEach((o, id) => { if (!o.sure || have.has(id)) return; const t = svcDay(id) || {}, s = Object.assign({}, OPS.Svc.outRec(t, o.d === st.rdate && !o.live && OPS.Svc.usedAt(t))); if (o.d < st.rdate) ["co", "start", "cleaned"].forEach(k => { if (!s[k] && o[k]) s[k] = o[k]; });
+      rows.push({ id, r: M.rooms[id], type: "out", kind: "객실청소", sameDayIn: (roomState(id, st.rdate) || {}).stay === "입실", carry: o, s }); });
     return rows;
   }
   // [web] 재실 요청 자동: 프론트가 직접 넣은 요청(청소 X 포함)이 없을 때 ① 청소표 메모의 시간 ② 설정이 "기본 정비"면 기본 시간대
@@ -7564,7 +7565,7 @@
     if (bs.k === "in") return { k: bsCin(bs) ? "cin" : "stay", w: bs.tag === "확인 필요" ? bs.tag : bs.w, bs };
     if (bs.k === "out") return { k: "out", w: bs.p === "rcout" ? bs.w : "퇴실", bs };
     if (bs.nsc) return { k: "vac", w: "노쇼 · 예약표 확인", bs };   // A27
-    if (bs.owed) return bs.owed.pending || bs.owed.many ? { k: bs.tag ? "rdy" : "vac", w: bs.tag || "공실", bs } : { k: "vac", w: "정비 확인", bs };   // 613 초안: 정비를 끝낸 기록을 못 찾은 방(막지 않음)
+    if (bs.owed) return bs.owed.pending || bs.owed.many ? { k: bs.tag && bs.p === "arrive" ? "rdy" : "vac", w: bs.tag || "공실", bs } : { k: "vac", w: "정비 확인", bs };   // 613 초안: 정비를 끝낸 기록을 못 찾은 방(막지 않음)
     if (!bs.ready) return x && FP_STARTED.has(OPS.Svc.status(x)) ? { k: "ing", w: "정비 중", bs } : { k: "out", w: "정비 전", bs };
     return bs.tag === "입실 대기" ? { k: "rdy", w: "입실 대기", bs } : { k: "vac", w: "공실", bs };
   }

@@ -132,9 +132,9 @@ const seedTasks = (page, titles, rid) => page.evaluate(async ([titles, rid]) => 
     await page.locator(`[data-open="${ids.t}"]`).first().click(); await page.waitForTimeout(600);
     let sh = await sheet(page);
     rec('⑤-1 완료 확인을 기다리는 업무 창: 사진 칸 없음 · [📷 완료 사진 보기]가 보임', !(await page.locator('#dlg #fsPhoto').count()) && (await page.locator('#dlg [data-phview]').count()) === 1 && /완료 사진 보기/.test(sh), sh.slice(0, 80));
-    await page.locator('#dlg [data-phview]').click(); await page.waitForTimeout(600);
+    await page.locator('#dlg [data-phview]').click(); await page.waitForTimeout(600); const z5 = await page.evaluate(() => { const v = window.OPS.PhotoView, on = v.on(); v.close(); return on; });   // 605: 전체 화면 보기로 바로 열림
     const dl = (await fake(page)).calls.filter(c => c.op === 'download').pop() || {};
-    rec('⑤-2 누르면 그 자리에 사진이 열림(work-photos에서 읽음)', dl.bucket === 'work-photos' && dl.path === `SEOCHO/t/${ids.t}-1.jpg` && (await page.locator('#dlg .phimg img').count()) === 1, `${dl.bucket}/${(dl.path || '').replace(ids.t, '<id>')}`);
+    rec('⑤-2 누르면 전체 화면 보기 + 그 자리에 사진(work-photos에서 읽음)', z5 && dl.bucket === 'work-photos' && dl.path === `SEOCHO/t/${ids.t}-1.jpg` && (await page.locator('#dlg .phimg img').count()) === 1, `${dl.bucket}/${(dl.path || '').replace(ids.t, '<id>')}`);
     await noDlg(page);
     await page.locator(`[data-open="${ids.a}"]`).first().click(); await page.waitForTimeout(600);
     rec('⑤-3 프론트 처리할 수 있는 업무 창: 사진 칸이 있음', (await page.locator('#dlg #fsPhoto').count()) === 1 && (await page.locator('#dlg [data-fodone]').count()) === 1, (await sheet(page)).slice(0, 60));

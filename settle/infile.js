@@ -45,6 +45,8 @@
     if (!def.cancelCol && !def.paidOnly) out.noState = true;   // 웹베즈: 양식에 상태 칸이 없음(막지 않고 알림)
     if (!cA.length) out.noAmt = [].concat(def.amountCol).join(" · ");
     const cF = (e.headers || []).findIndex(h => /^(통화|통화\s*코드|currency(\s*code)?)$/i.test(String(h || "").trim()));
+    // 그 플랫폼의 날짜 읽기로(네이버 「26. 12. 15.(화) ~ …」) — 못 읽으면 어느 날의 일인지 몰라 그 날짜가 「일치」로 보였다(결정 601 ③, 9번)
+    const dayOf = d => { const x = def.checkinParser ? def.checkinParser(d) : E.excelSerialToDate(d); return x && x.toISOString && !isNaN(x) ? x.toISOString().slice(0, 10) : ""; };
     for (let r = e.headerRow + 1; r <= S.rg.e.r; r++) {
       const vals = []; for (let c = S.rg.s.c; c <= S.rg.e.c; c++) { const v = S.v(r, c); if (full(v)) vals.push(v); }
       if (!vals.length) continue;
@@ -62,9 +64,9 @@
         if (cancelled || !(d !== null && (a !== null || n !== null) || a !== null && n !== null)) continue;           // 안내 글 · 숫자만 있는 줄 · 취소 줄
         out.got++; out.unread.push({ row: rn(r), why: "예약번호가 비어 있음" }); continue;
       }
-      { const cur = cF >= 0 ? S.v(r, cF) : null; if (typeof a === "string" && FXT.test(a) || full(cur) && !/KRW|원|₩/i.test(String(cur))) out.fx.push({ row: rn(r), t: short(typeof a === "string" && FXT.test(a) ? a : a + " " + cur), d: E.excelSerialToDate(d) ? E.excelSerialToDate(d).toISOString().slice(0, 10) : "" }); }
-      [a].concat([].concat(def.feeAmountCol || []).map(k => (idx[k] === undefined ? null : S.v(r, idx[k])))).forEach(x => { if (oddAmt(x) && !FXT.test(x) && !cancelled) out.neg.push({ row: rn(r), t: short(x), d: E.excelSerialToDate(d) ? E.excelSerialToDate(d).toISOString().slice(0, 10) : "" }); });
-      if (no !== null) { const k = E.normKey(no), g = SAME.get(k) || SAME.set(k, []).get(k); g.push({ r: rn(r), c: !!cancelled, er: ER[ri] && ER[ri].resNoFull === String(no).trim() ? ER[ri] : null, d: E.excelSerialToDate(d) ? E.excelSerialToDate(d).toISOString().slice(0, 10) : "", no: String(no) }); }
+      { const cur = cF >= 0 ? S.v(r, cF) : null; if (typeof a === "string" && FXT.test(a) || full(cur) && !/KRW|원|₩/i.test(String(cur))) out.fx.push({ row: rn(r), t: short(typeof a === "string" && FXT.test(a) ? a : a + " " + cur), d: dayOf(d) }); }
+      [a].concat([].concat(def.feeAmountCol || []).map(k => (idx[k] === undefined ? null : S.v(r, idx[k])))).forEach(x => { if (oddAmt(x) && !FXT.test(x) && !cancelled) out.neg.push({ row: rn(r), t: short(x), d: dayOf(d) }); });
+      if (no !== null) { const k = E.normKey(no), g = SAME.get(k) || SAME.set(k, []).get(k); g.push({ r: rn(r), c: !!cancelled, er: ER[ri] && ER[ri].resNoFull === String(no).trim() ? ER[ri] : null, d: dayOf(d), no: String(no) }); }
       { const m = cancelled ? E.parseAmount(a) : 0; if (m > 0) { out.fee.n++; out.fee.sum += m; out.fee.rows.push(rn(r)); } }
       if (vals.length === 1 || TOTAL.test(String(no)) && d === null) continue;                                          // 예약번호 칸에 적힌 안내 글 · 합계
       out.got++;

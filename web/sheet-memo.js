@@ -26,11 +26,13 @@
   };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const long = (t, n) => t.length > n || t.split("\n").length > 2;
+  // 영어 화면에서만 원문 아래 한 줄(web/ui-b.css가 html[lang=en]일 때만 보임 — 말을 바꿔도 다시 그릴 필요 없음). 표는 web/memo-words.js
+  SM.enLine = t => { const E = OPS.MemoWords && OPS.MemoWords.en(t); if (!E) return ""; const m = E.more ? `<i>${E.en ? "+ more in Korean" : "Korean note — ask if unsure"}</i>` : ""; return `<span class="shmen" lang="en" data-noi18n>${esc(E.en)}${E.en && m ? " " : ""}${m}</span>`; };
   // t = 보일 글, o = { id, open, full(접지 않음), n(접는 글자 수), cls }
   SM.html = (t, o) => {
     if (!t) return ""; const fold = !o.full && long(t, o.n || 40), open = !fold || !!o.open;
-    const in1 = `<b class="shmt">청소표</b><span class="shmx" data-noi18n>${esc(open ? t : t.replace(/\s*\n\s*/g, " · "))}</span>`;
-    return fold ? `<button type="button" class="shm ${o.cls || ""}${open ? " open" : ""}" data-shm="${esc(o.id)}" aria-expanded="${open}">${in1}<span class="shmb">${open ? "접기 ▴" : "펼치기 ▾"}</span></button>` : `<span class="shm ${o.cls || ""} open">${in1}</span>`;
+    const in1 = `<b class="shmt">청소표</b><span class="shmx" data-noi18n>${esc(open ? t : t.replace(/\s*\n\s*/g, " · "))}</span>`, en = SM.enLine(t);
+    return fold ? `<button type="button" class="shm ${o.cls || ""}${open ? " open" : ""}" data-shm="${esc(o.id)}" aria-expanded="${open}">${in1}<span class="shmb">${open ? "접기 ▴" : "펼치기 ▾"}</span>${en}</button>` : `<span class="shm ${o.cls || ""} open">${in1}${en}</span>`;
   };
   OPS.SheetMemo = SM;
 })(typeof window !== "undefined" ? window : globalThis);

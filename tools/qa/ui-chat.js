@@ -182,9 +182,9 @@ const push = (page, row) => page.evaluate(r => { const x = Object.assign({ lang:
         && s && s.p_body === '📷 사진 2장' && up.length === 2 && up.every(u => u[0] === 'work-photos' && u[2] === 'image/jpeg' && /^SEOCHO\/c\/\d+-[12]\.jpg$/.test(u[1]))
         && set && set.p_names.length === 2 && shown === 2 && (await page.locator('#chatAtt').isHidden()), JSON.stringify({ camOk, acc, thumbs, s: s && s.p_body, up: up.map(u => u[1]), set, shown }));
       await page.locator('#chatFeed .chmsg.me .chph').first().click(); await page.waitForTimeout(200);
-      const viewOn = await vis(page, '#chatView img');
-      await page.locator('#chatView').click(); await page.waitForTimeout(200);
-      rec('⑪ 사진 누름 → 크게 보기 → 누르면 닫힘', viewOn && (await page.locator('#chatView').isHidden()), String(viewOn));
+      const viewOn = await vis(page, '#phZoom img');
+      await page.mouse.click(4, 120); await page.waitForTimeout(200);
+      rec('⑪ 사진 누름 → 크게 보기 → 사진 밖 바탕을 누르면 닫힘', viewOn && (await page.locator('#phZoom').isHidden()), String(viewOn));
       // ⑪-b 보이기(2026-12-21 운영 깨진 그림): 서명 주소 없이 받기(download) → 기기 안 주소 · 받기 실패 · 그림 깨짐 · 1장
       const imgs = () => page.$$eval('#chatFeed .chph img', L => L.map(i => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0 })));
       const im1 = await imgs(); const signed = await page.evaluate(() => window.__signed || 0);
@@ -207,12 +207,12 @@ const push = (page, row) => page.evaluate(r => { const x = Object.assign({ lang:
       await page.evaluate(() => { window.__dlFail = 1; });
       await page.evaluate(() => { const b = document.querySelector('[data-chph]'); b.dataset.chph = 'SEOCHO/c/999999-1.jpg'; });   // 아직 안 받은 사진을 크게 보기
       await page.locator('[data-chph="SEOCHO/c/999999-1.jpg"]').click(); await page.waitForTimeout(600);
-      const vt = await page.locator('#chatView').innerText(); const vImg = await page.locator('#chatView img').count();
+      const vt = await page.locator('#phZoom').innerText(); const vImg = await page.locator('#phZoom img:not([hidden])').count();
       rec('⑪-b 크게 보기 받기 실패 → 창 안 "사진을 불러오지 못했습니다" · [다시] · 깨진 그림 0', /사진을 불러오지 못했습니다/.test(vt) && /다시/.test(vt) && vImg === 0, vt.replace(/\s+/g, ' '));
-      await page.locator('#chatView [data-chphload]').click(); await page.waitForTimeout(600);
-      rec('⑪-b 크게 보기 [다시] → 그림이 보임(창은 열린 채)', (await page.locator('#chatView img').count()) === 1 && !(await page.locator('#chatView').isHidden()), '');
-      await page.locator('#chatView [data-chvclose]').click(); await page.waitForTimeout(150);
-      rec('⑪-b 크게 보기 [닫기]', await page.locator('#chatView').isHidden(), '');
+      await page.locator('#phZoom [data-phz="reload"]').click(); await page.waitForTimeout(600);
+      rec('⑪-b 크게 보기 [다시] → 그림이 보임(창은 열린 채)', (await page.locator('#phZoom img:not([hidden])').count()) === 1 && !(await page.locator('#phZoom').isHidden()), '');
+      await page.locator('#phZoom [data-phz="close"]').click(); await page.waitForTimeout(150);
+      rec('⑪-b 크게 보기 [닫기]', await page.locator('#phZoom').isHidden(), '');
       // 올리기 실패 → 다시 올리기
       await page.evaluate(() => { window.__upFail = 1; window.__up = []; });
       await page.setInputFiles('#chatFile', [mk('c'), mk('d')]); await page.waitForTimeout(600);
@@ -254,13 +254,13 @@ const push = (page, row) => page.evaluate(r => { const x = Object.assign({ lang:
       const all20 = await msg20.locator('.chph img').count();
       rec('⑪-c "+13" 누름 → 20장 모두 보임', all20 === 20 && !(await msg20.locator('[data-chphmore]').count()), String(all20));
       await msg20.locator('.chph[data-chph]').first().click(); await page.waitForTimeout(300);
-      const v1 = await page.locator('#chatView .num').innerText().catch(() => '');
-      await page.locator('#chatView [data-chvstep="1"]').click(); await page.waitForTimeout(300);
-      const v2 = await page.locator('#chatView .num').innerText().catch(() => ''); const v2img = await page.locator('#chatView img').count();
-      await page.locator('#chatView [data-chvstep="-1"]').click(); await page.locator('#chatView [data-chvstep="-1"]').click(); await page.waitForTimeout(300);
-      const v3 = await page.locator('#chatView .num').innerText().catch(() => '');
-      await page.locator('#chatView [data-chvclose]').click(); await page.waitForTimeout(150);
-      rec('⑪-c 크게 보기 1/20 → › 2/20(그림) → ‹‹ 20/20 · [닫기]', v1 === '1/20' && v2 === '2/20' && v2img === 1 && v3 === '20/20' && (await page.locator('#chatView').isHidden()), JSON.stringify({ v1, v2, v3 }));
+      const v1 = await page.locator('#phZoom .num').innerText().catch(() => '');
+      await page.locator('#phZoom [data-phz="next"]').click(); await page.waitForTimeout(300);
+      const v2 = await page.locator('#phZoom .num').innerText().catch(() => ''); const v2img = await page.locator('#phZoom img:not([hidden])').count();
+      await page.locator('#phZoom [data-phz="prev"]').click(); await page.locator('#phZoom [data-phz="prev"]').click(); await page.waitForTimeout(300);
+      const v3 = await page.locator('#phZoom .num').innerText().catch(() => '');
+      await page.locator('#phZoom [data-phz="close"]').click(); await page.waitForTimeout(150);
+      rec('⑪-c 크게 보기 1/20 → › 2/20(그림) → ‹‹ 20/20 · [닫기]', v1 === '1/20' && v2 === '2/20' && v2img === 1 && v3 === '20/20' && (await page.locator('#phZoom').isHidden()), JSON.stringify({ v1, v2, v3 }));
       const errs = log.filter(l => /pageerror/.test(l));
       rec('⑪ 오류 없음', !errs.length, errs.join(' | ') || '0');
       await ctx.close(); }

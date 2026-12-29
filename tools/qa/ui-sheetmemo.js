@@ -26,6 +26,7 @@ const jobs = {
   async table(b) {
     const { ctx, page: p, log } = await start(b, { role: 'fo' }); await svc(p); const a = await cell(p, 'main-201'), l0 = await cell(p, 'main-203');
     rec('① 짧은 글은 그대로, 태그 글자도 글로만', a.n === 1 && /청소표 13시 체크아웃 <b>가짜<\/b>/.test(a.t), a.t); rec('① 긴 글은 한 줄로 접힘', /펼치기/.test(l0.t) && !/\n/.test(l0.raw), `${l0.t} · 줄 높이 ${l0.row}`);
+    rec('① 한국어 화면에는 영어 줄이 없음', await p.evaluate(() => [...document.querySelectorAll('.shmen')].every(e => !e.getClientRects().length) && document.querySelectorAll('.shmen').length > 0));
     if (SHOT) { await p.locator('[data-ctrow="main-203"]').evaluate(e => e.scrollIntoView({ block: 'center' })); await p.screenshot({ path: SHOT + '/table.png' }); }
     await tap(p, 'main-203'); const l1 = await cell(p, 'main-203'); rec('① 1번 누르면 전부(줄바꿈 그대로)', l1.raw === LONG && /접기/.test(l1.t), l1.raw); if (SHOT) await p.screenshot({ path: SHOT + '/table-open.png' });
     await tap(p, 'main-203'); rec('① 다시 누르면 접힘', /펼치기/.test((await cell(p, 'main-203')).t));
@@ -52,6 +53,7 @@ const jobs = {
     const f = await p.evaluate(() => { const r = document.querySelector('[data-fsrow="main-203"]'), m = r && r.querySelector('.shm'); return { t: r ? r.innerText.replace(/\s+/g, ' ') : (document.getElementById('fsView') || {}).innerText || '없음', x: m ? m.innerText : '', over: document.documentElement.scrollWidth - innerWidth }; });
     rec('⑤ 룸메이드 카드: 글은 원문, 단추 말은 영어', /수건은 문고리/.test(f.x) && /More/.test(f.x) && !/펼치기|청소표/.test(f.x) && f.over <= 0, f.t);
     await p.locator('[data-fsrow="main-203"]').evaluate(e => e.scrollIntoView({ block: 'center' })); if (SHOT) await p.screenshot({ path: SHOT + '/maid.png' }); const t = p.locator('[data-fsrow="main-203"] button.shm'); if (await t.count()) await t.click(); await p.waitForTimeout(300); if (SHOT) await p.screenshot({ path: SHOT + '/maid-open.png' });
+    { const e = await p.evaluate(() => { const g = id => { const x = document.querySelector(`[data-fsrow="${id}"] .shmen`); return x && x.getClientRects().length ? x.innerText : ''; }; return [g('main-201'), g('main-203'), g('main-206')]; }); rec('⑤ 영어 줄: 아는 말만 옮기고, 모르는 말이 있으면 한국어 글이 더 있다고 알림', /check-out/.test(e[0] + '') || /more in Korean|ask if unsure/.test(e[0] + e[1]), e); }
     rec('⑤ 1번 눌러 전부', await p.evaluate(L => { const x = document.querySelector('[data-fsrow="main-203"] .shmx'); return !!x && x.textContent === L; }, LONG)); rec('⑤ 오류 없음', !log.length, log.join('/')); await ctx.close(); }
 };
 (async () => { const b = await chromium.launch(); await Promise.all(Object.entries(jobs).map(([k, f]) => f(b).catch(e => rec(k + ' 중단', false, e.message)))); await b.close(); const n = R.filter(x => !x).length; console.log(`== 청소표 메모: ${R.length - n}/${R.length} 통과`); process.exit(n ? 1 : 0); })();

@@ -363,33 +363,19 @@
       if (S.purl.has(p)) S.purl.set(p, u); else if (phOk(u)) URL.revokeObjectURL(u);   // 받는 사이 지워졌으면 놓음
     }));
     if (S.purl.size > PH_KEEP) [...S.purl.keys()].slice(0, S.purl.size - PH_KEEP).forEach(phDrop);
-    paint(); phViewFill();
+    paint(); if (OPS.PhotoView) OPS.PhotoView.refresh();
   }
   function phReload(p) { phDrop(p); loadUrls([p]); paint(); }
+  // 크게 보기 = 공통 사진 보기(web/photo-view.js, 대표 결정 605). 글 안에 이미 받은 사진을 그대로 쓴다(S.purl은 여기서 지우지 않는다)
   function viewPhoto(p, mid) {
-    let v = $("chatView");
-    if (!v) { v = document.createElement("div"); v.id = "chatView"; v.className = "chview"; v.setAttribute("role", "dialog"); v.setAttribute("aria-label", "사진 크게 보기"); document.body.appendChild(v); }
-    v.dataset.p = p; v.dataset.m = mid != null ? String(mid) : ""; v.hidden = false; phViewFill();
+    const m = S.msgs.get(+mid), L = m && Array.isArray(m.photos) && m.photos.includes(p) ? m.photos.slice() : [p];
+    OPS.PhotoView.open({ n: L.length, i: L.indexOf(p), src: i => { if (!S.purl.has(L[i])) loadUrls([L[i]]); return S.purl.get(L[i]); }, reload: i => phReload(L[i]), bad: i => phBad(L[i]) });
   }
-  function phViewList() { const v = $("chatView"), m = v && v.dataset.m ? S.msgs.get(+v.dataset.m) : null; return m && Array.isArray(m.photos) ? m.photos : []; }
-  function phViewStep(d) {
-    const v = $("chatView"), L = phViewList(); if (!v || L.length < 2) return;
-    const i = L.indexOf(v.dataset.p); v.dataset.p = L[(i + d + L.length) % L.length]; phViewFill();
-  }
-  function phViewFill() {
-    const v = $("chatView"); if (!v || v.hidden || !v.dataset.p) return;
-    const p = v.dataset.p, u = S.purl.get(p), L = phViewList(), i = L.indexOf(p);
-    if (u === undefined) { loadUrls([p]); }
-    const nav = L.length > 1 ? `<div class="chvnav"><button type="button" class="btn" data-chvstep="-1" aria-label="앞 사진">‹</button><span class="num">${i + 1}/${L.length}</span><button type="button" class="btn" data-chvstep="1" aria-label="다음 사진">›</button></div>` : "";
-    v.innerHTML = (phOk(u) ? `<img src="${esc(u)}" alt="사진" data-chimg="${esc(p)}">`
-      : u === "x" ? `<p class="chvmsg">사진을 불러오지 못했습니다</p><button type="button" class="btn" data-chphload="${esc(p)}">다시</button>`
-      : `<p class="chvmsg">사진 불러오는 중…</p>`) + nav + `<button type="button" class="btn" data-chvclose="1">닫기</button>`;
-  }
+  function phBad(p) { const u = S.purl.get(p); if (phOk(u)) { try { URL.revokeObjectURL(u); } catch (x) {} } S.purl.set(p, "x"); paint(); }
   // 그림 파일이 깨졌을 때(받았지만 그림으로 못 읽음): 깨진 그림 대신 "못 불러옴 · [다시]"
   document.addEventListener("error", e => {
     const im = e.target; if (!im || im.tagName !== "IMG" || !im.dataset || !im.dataset.chimg) return;
-    const p = im.dataset.chimg, u = S.purl.get(p); if (phOk(u)) { try { URL.revokeObjectURL(u); } catch (x) {} } S.purl.set(p, "x");
-    paint(); phViewFill();
+    phBad(im.dataset.chimg); if (OPS.PhotoView) OPS.PhotoView.refresh();
   }, true);
 
   // ---- 거르기 --------------------------------------------------------------
@@ -1504,16 +1490,12 @@
   document.addEventListener("input", e => { if (e.target && e.target.id === "chatIn") { grow(e.target); pickPaint(e.target); const pv = $("chatPrev"); if (pv) pv.innerHTML = prevLine(e.target.value); } });
   document.addEventListener("keydown", e => {
     if (!S.open) return;
-    if (e.key === "Escape" && $("chatView") && !$("chatView").hidden) { $("chatView").hidden = true; return; }
-    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && $("chatView") && !$("chatView").hidden) { e.preventDefault(); phViewStep(e.key === "ArrowLeft" ? -1 : 1); return; }
     if (e.key === "Escape") { if ($("chatPick") && !$("chatPick").hidden) $("chatPick").hidden = true; else close(); return; }
     if (e.target && e.target.id === "chatIn" && e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(min-width: 900px)").matches) { e.preventDefault(); send(e.target.value); }
   });
   document.addEventListener("click", e => {
     const t = e.target;
     const pl = t.closest("[data-chphload]"); if (pl) { e.stopPropagation(); phReload(pl.dataset.chphload); return; }   // 사진 못 불러옴 → [다시]
-    const vs = t.closest("[data-chvstep]"); if (vs) { e.stopPropagation(); phViewStep(+vs.dataset.chvstep); return; }   // 크게 보기 ‹ ›(창은 열린 채)
-    if (t.closest("#chatView")) { $("chatView").hidden = true; return; }   // 사진 크게 보기: 아무 곳이나 누르면 닫힘
     const op = t.closest("[data-chopen]"); if (op) { e.preventDefault(); open(); return; }
     if (!S.open) return;
     if (t.closest("[data-chclose]")) { close(); return; }

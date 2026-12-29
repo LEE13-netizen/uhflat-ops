@@ -2462,12 +2462,6 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .rt.rt .ts{min-width:0;overflow:hidden}
 .rt.rt .ts .bst{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
 @media(max-width:600px){.rt.rt .rtop .tn{font-size:23px}.rt.rt .rtop .tf{font-size:11.5px;padding:1px 6px}.rt.rt{padding:7px 7px 12px}}
-/* 2026-12-12 청소 · 재실 통일 2단계: 프론트 퇴실 단추 줄(읽음 · 퇴실 완료 취소 · 레이트·연장·우선 · 비번 제공 · 청소 단계) — PC · 휴대폰 모두 보이고 줄바꿈(화면 옆으로 넘치지 않게) */
-table.ct tr.ctsub.ctfoa{display:table-row}
-table.ct tr.ctfoa td{padding:0 6px 6px;border-bottom:1px solid var(--line)}
-table.ct tr.ctfoa .ctfob{flex-wrap:wrap;gap:6px}
-table.ct tr.ctfoa .ctfob .btn.sm{min-height:44px}
-table.ct tr.ctfoa .ctfob .tg{min-height:44px;display:inline-flex;align-items:center;gap:4px}
 /* [web] 2026-12-13 대표 지시(Ops 6기 전달, 원문 "카드사이 간격이랑 글씨체 컴팩트하게 조금 변경 좀"): 객실 판(.bsec) 칸 사이 · 글자를 조금 촘촘하게.
    글자 위계 3단계(호수 > 상태 > 성함) · 8px 격자 · 색 뜻(결정 154) 그대로. 칸 높이는 휴대폰에서도 44px보다 훨씬 큼(누르기 쉬움) · 성함 한 줄 자리 남김 */
 .bsec .tiles{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}

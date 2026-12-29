@@ -48,6 +48,14 @@ const tryIt = async f => { try { await f(); return 'ok'; } catch (e) { return e.
   await Sv.checkin(D, R2, await St.get(COL, K2), FO);
   rec('⑤ 입실 두 번째(다른 사람) → CONFLICT', await tryIt(() => Sv.checkin(D, R2, null, { role: 'FO', name: '가짜프론트2', uid: 'u-fo2' })) === 'conflict');
   rec('⑤ 입실 취소 뒤 다시 입실 저장됨', await tryIt(async () => { await Sv.uncheckin(D, R2, await St.get(COL, K2), FO); await Sv.checkin(D, R2, await St.get(COL, K2), FO); }) === 'ok');
+  // ⑥ 2026-12-29 604 카드 [취소]: 한 단계씩 · 이력 이름이 채팅 자동 글 규칙(0075)에서 "↩ 취소"에만 맞는가("청소 시작 취소"라고 지으면 규칙 11에 먼저 걸려 "▶ 청소 시작"이 또 올라간다)
+  const sql = fs.readFileSync(path.join(root, 'supabase/migrations/0075_work_chat_auto.sql'), 'utf8'), RU = [...sql.matchAll(/^\s*\((\d+), 'roomSvc', null, '([^']+)', '(\w+)'/gm)].map(m => [+m[1], new RegExp(m[2]), m[3]]).sort((a, c) => a[0] - c[0]);
+  const T = Date.now(), me = { uid: 'u-m', by: '가짜메이드', role: 'HK' }, at = n => Object.assign({ at: T + n * 1000 }, me), P = { role: 'HK', name: '가짜메이드', uid: 'u-m' }, acts = [], R3 = 'main-208', K3 = Sv.sid(D, R3);
+  const walk = async (type, s0) => { await St.set(COL, K3, Object.assign({ date: D, roomId: R3 }, s0)); for (let i = 0; i < 9; i++) { const s = await get3(), b = Sv.backOf({ id: R3, type, s }, P, false); if (!b) return; if (b.stop) { acts.push('막힘:' + b.stop); return; } await Sv.back(D, R3, s, P, b); acts.push((await get3()).log[0].act); } };
+  const get3 = () => St.get(COL, K3);
+  await walk('out', { co: at(-600), start: at(0), cleaned: at(10), inspM: at(20), insp: at(30), done: at(40) }); await walk('out', { co: at(0), start: at(1) }); await walk('stay', { start: at(0), done: at(9), ext: at(-9) });   // 마지막 = [연장]한 방(602, 재실 줄)
+  rec('⑥ 한 단계씩: 퇴실 5단계 · 손님 나감+시작 한 번 · 재실 2단계', acts.join('|') === '완료 취소|인스펙 취소|인스펙 체크 취소|청소 끝 취소|시작 취소|손님 나감 · 시작 취소|완료 취소|시작 취소', acts.join('|'));
+  const bad = acts.filter(l => (RU.find(r => r[1].test(l)) || [])[2] !== 'svc_cancel'); rec('⑥ 취소 이력은 모두 채팅 "↩ 취소" 글로만', RU.length >= 12 && !bad.length, bad.join());
   console.log('결과:', fails ? '실패 ' + fails : '통과');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('[FAIL] Error', e && e.stack || e); console.log('결과: 실패'); process.exit(1); });

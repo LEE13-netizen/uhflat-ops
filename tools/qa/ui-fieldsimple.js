@@ -101,7 +101,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     let a1 = await svcDoc(page, A); const t1 = await toastT(page), undo1 = await page.evaluate(() => { const u = document.getElementById('undoBar'); return u && !u.hidden ? u.textContent : ''; });
     v = await view(page);
     rec('① ▶ 시작 1번 → 시작 기록 + 새 내용 확인(hkAck)도 같이 · 다음 단추 "끝"', !!(a1 && a1.start && a1.hkAck) && /끝/.test(row(A).go) && row(A).act === 'cleaned', `${row(A).go} · 알림 "${t1}"`);
-    rec('저장 알림은 호수 + 짧은 말 · 6초 되돌리기 그대로', t1 === `✓ ${no(A)} 청소 시작` && /되돌리기/.test(undo1), `${t1} / ${undo1.replace(/\s+/g, ' ')}`);
+    rec('저장 알림은 호수 + 짧은 말 · 그 방 카드에 [취소](2026-12-29 604 — 6초 띠 대신)', t1 === `✓ ${no(A)} 청소 시작` && !undo1 && await page.locator(`[data-fsrow="${A}"] [data-fsback]`).count() === 1, `${t1} / ${undo1.replace(/\s+/g, ' ')}`);
     await prep(page, [['FO', 'setMemo', A, '침대 옆 얼룩 확인']]); await paint(page);
     v = await view(page);
     rec('청소 중에 추가 내용이 오면 줄이 노랗게(새 내용) · 글은 원문 그대로', /\bnew\b/.test(row(A).cls) && /침대 옆 얼룩 확인/.test(row(A).t), row(A).cls);

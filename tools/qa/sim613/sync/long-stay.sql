@@ -6,4 +6,5 @@ select '1 입실일이 1일로 바뀐 투숙 중 손님' k, count(*) n from live
 union all select '2 묵는 중인데 손님 줄이 없는 방(성함 사라짐 후보)', count(distinct o.room_id) from old o where not exists (select 1 from live l where l.branch_id = o.branch_id and l.room_id = o.room_id)
 union all select '3 앞으로 45박을 넘길 투숙 중 손님', count(*) from live l, t where l.plan_out > l.ci_date + 46 and l.ci_date >= t.d - 45
 union all select '4 그중 7일 안에 바뀔 손님', count(*) from live l, t where l.plan_out > l.ci_date + 46 and l.ci_date between t.d - 45 and t.d - 39
+union all select '5 입실일이 1일인 투숙 중 손님(위 1 포함 상한 — 정말 1일에 들어온 손님도 섞임, OPS 시작 전부터 묵은 손님은 1에 안 잡힘)', count(*) from live l where extract(day from l.ci_date) = 1
 order by 1;

@@ -20,7 +20,9 @@ async function open(browser, srv, port, user, o = {}) {
   page.on('dialog', d => { log.push({ k: 'dialog', t: d.type() + ': ' + d.message().slice(0, 200) }); (o.dialog ? o.dialog(d) : d.accept()).catch(() => {}); });
   page.on('download', d => { d.cancel().catch(() => {}); });
   await page.route(u => u.hostname !== '127.0.0.1', r => r.abort());
-  await page.clock.install({ time: new Date(o.time || '2026-12-31T10:00:00+09:00') });
+  // REALTIMER=1: 타이머는 브라우저 것 그대로, 날짜만 옮김(가짜 시계는 밀린 타이머를 모두 따라 돌려 멈춤이 부풀려짐)
+  if (process.env.REALTIMER) await page.addInitScript(off => { const D = Date; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } }; }, new Date(o.time || '2026-12-31T10:00:00+09:00').getTime() - Date.now());
+  else await page.clock.install({ time: new Date(o.time || '2026-12-31T10:00:00+09:00') });
   await page.goto(`http://127.0.0.1:${port}/?env=prod`);
   await page.waitForFunction(() => window.OPS && OPS.Auth && document.getElementById('gate') && document.getElementById('gate').hidden, null, { timeout: 9000 }).catch(() => log.push({ k: 'boot', t: '업무 화면이 안 열림' }));
   await page.waitForTimeout(700);

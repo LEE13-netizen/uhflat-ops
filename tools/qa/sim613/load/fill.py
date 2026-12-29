@@ -22,6 +22,6 @@ def rows(files):
     tot = {x: sum(o[x] for o in seen.values()) for x in ('시도', '됨', '첫누름실패', '끝내없음', '두번', '멈춤', '틀린성공', '틀린실패')}
     h += f"| **합계 {len(seen)}가지** | {tot['시도']} | {tot['됨']} | {tot['첫누름실패']} | {tot['끝내없음']} | {tot['두번']} | {tot['멈춤']} | **{tot['틀린성공']}** | {tot['틀린실패']} | |\n"
     return h, tot, len(seen)
-A, ta, na = rows(['chaos.txt', 'chaos-b.txt']); C, tc, nc = rows(['chaos-cx4.txt'])
+A, ta, na = rows(['chaos.txt', 'chaos-b.txt']); C, tc, nc = rows(['chaos-cx5.txt'])
 s = s.replace('@SOAK@', t).replace('@CHAOS@', A).replace('@CX@', C)
 open('결과.md', 'w').write(s); print(ta, na, tc, nc)

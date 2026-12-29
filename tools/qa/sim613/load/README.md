@@ -6,3 +6,4 @@
 - `load.js DB 10,25,50 초 결과` 단계 부하 · `show.py` 표
 - `faults.js` 저장 요청마다 끊김 6가지 · `h2retry.js` 브라우저가 저장을 스스로 다시 보내는지
 - `screen.js` 처음 여는 시간(망 · CPU) · `soak.js` 8시간 켜 둔 화면(가상 시간) · `recover.js` 끊김 뒤 되돌아오기
+- `chaos.js` 장애 14가지 · `gdead.js` 연동 멈춤 · `photo.js` 사진 · `draft.js` 못 보낸 글 · `rtback.js` 재시작 뒤 늦음 · `openfm.js` 안 끝난 시설 업무 수와 그리는 시간 · `fill.py` 표 채우기 · 결과 = `결과.md`

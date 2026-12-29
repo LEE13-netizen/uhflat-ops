@@ -9,6 +9,11 @@ const EXPORT = fs.readFileSync(path.join(__dirname, 'export.txt'), 'utf8').split
 const SRC = {};
 const src = f => SRC[f] || (SRC[f] = (() => {
   let s = fs.readFileSync(path.join(ROOT, f), 'utf8');
+  if (f === 'js/svc.js' && process.env.FIX) { // 고칠 방법 시험(메모리에서만): 재실 흐름 완료 도장을 퇴실 줄의 완료로 보지 않음 + [퇴실 완료] 때 따로 옮겨 적음
+    const rep = (a, b) => { if (!s.includes(a)) throw new Error('고칠 자리 못 찾음 ' + a); s = s.replace(a, b); };
+    rep('const isReady = s =>', 'const oldStay = s => !!(s && s.done && !s.cleaned && !(s.co && s.done.at >= s.co.at)); const cut = s => oldStay(s) ? Object.assign({}, s, { done: null, start: s.start && s.start.at > s.done.at ? s.start : null }) : s; const arch = s => oldStay(s) ? { stayDone: s.done, done: null, start: null } : {};\n  const isReady = s =>');
+    rep('s: s.ext ? Object.assign({}, s, { ext: null }) : s };', 's: cut(s.ext ? Object.assign({}, s, { ext: null }) : s) };');
+    rep('write(date, id, cur, { co: by(actor) }, actor, "퇴실 완료"', 'write(date, id, cur, Object.assign({ co: by(actor) }, arch(cur)), actor, "퇴실 완료"'); }
   if (f === 'js/app.js') { s = s.replace('function renderNow() {', 'function renderNow() { if (window.__quiet) return;'); const i = s.lastIndexOf('}'); s = s.slice(0, i) + `\nwindow.__A = { get OPSs(){ return OPS.Svc.status; }, get Svc(){ return OPS.Svc; }, ${EXPORT.map(n => `get ${n}(){ return typeof ${n} === "undefined" ? undefined : ${n}; }`).join(',')} };\n}` + s.slice(i + 1); }
   return new vm.Script(s, { filename: f });
 })());

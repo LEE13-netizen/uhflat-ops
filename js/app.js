@@ -6513,9 +6513,9 @@
   // 오늘 화면을 볼 때만 센다. 누르면 그 객실만 현황판에서(할 청소는 청소표로). 탭 제목에도 숫자, 30분마다 남아 있으면 한 번 알림
   // 2026-12-28 질문 570(대표 원문 "버벅이는건 커맨드센터에서 내리고 올리고 할떄"): 한 번 다시 그리는 동안 같은 집계를 4~7번 하던 것을 1번만. 그리는 동안에만 기억하고(boardOnce) 끝나면 버린다 — 옛 숫자가 남지 않게
   let bsOn = 0, bsMemo = null;
-  const boardOnce = fn => { if (!bsOn++) bsMemo = null; try { return fn(); } finally { if (!--bsOn) bsMemo = null; } };
+  const boardOnce = fn => { if (!bsOn++) bsMemo = fmIx = null; try { return fn(); } finally { if (!--bsOn) bsMemo = fmIx = null; } };
   function boardSets() {
-    if (!bsOn) return boardSetsNow();
+    if (!bsOn) return boardOnce(boardSetsNow);
     const k = [st.master, st.rdate, st.role, st.rb, st.svc, st.svcPrev, st.tasks, st.tasks.length, st.deliv, st.days, st.days[st.rdate], st.manual, st.stayIdx, st.excl];
     if (!bsMemo || k.some((v, i) => v !== bsMemo.k[i])) bsMemo = { k, out: boardSetsNow() };
     return bsMemo.out;
@@ -7187,7 +7187,19 @@
   const FO_ONLY_ACTS = new Set(["send", "unsend", "time", "req", "refuse", "none", "clear", "pw", "late", "ext", "unext", "prio", "unprio", "kindfull", "kindlite", "kindauto", "vipset", "vipclr", "foack", "foco"]);
   const TODAY_ONLY = new Set(["send", "unsend", "vipok", "vipun", "co", "unco", "hkco", "hkcostart", "start", "cleaned", "done", "undone", "ack", "foack", "foco", "stillin"]);   // 재실 요청(내일 것 미리 받기)·레이트·우선·연장은 허용
   // [web] 2026-12-04 ERR-026: 비번 변경 업무는 시설로 가지만 "하자"가 아니다 → 하자 판단(수리 중 · 입실 가능 사유 · 손볼 곳)에서 뺀다
-  const openFm = id => st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM" && t.kind !== "pwchange" && (t.roomId === id || OPS.Rooms.resolve(t, boardM()) === id));
+  // 초안(613-6 C1, 2026-12-30): 객실마다 업무 전체를 다시 훑던 것(객실 수 × 업무 수) → 한 번 그리는 동안(boardOnce) 객실별로 한 번만 묶는다. 그리는 동안에만 기억하므로 옛 값이 남지 않는다
+  const fmIs = t => Core.isOpen(t) && t.toDept === "FM" && t.kind !== "pwchange";
+  let fmIx = null;
+  function openFm(id) {
+    const M = boardM();
+    if (!bsOn) return st.tasks.filter(t => fmIs(t) && (t.roomId === id || OPS.Rooms.resolve(t, M) === id));
+    if (!fmIx || fmIx.t !== st.tasks || fmIx.n !== st.tasks.length || fmIx.M !== M) {
+      const m = new Map(), put = (k, t) => { if (!k) return; const L = m.get(k); if (L) L.push(t); else m.set(k, [t]); };
+      st.tasks.forEach(t => { if (!fmIs(t)) return; const r = OPS.Rooms.resolve(t, M); put(t.roomId, t); if (r !== t.roomId) put(r, t); });
+      fmIx = { t: st.tasks, n: st.tasks.length, M, m };
+    }
+    return (fmIx.m.get(id) || []).slice();
+  }
   // ---------- [web] 2026-12-08 시설 조치 상태(대표 지시 "오늘 조치가능한지 조치했는지 조치 불가한지" · 설계 docs/현장직원-단순화면-설계.md 5-5) ----------
   //   시설 업무마다 조치 상태 하나: 시설 확인 전 · 오늘 조치 가능 · 조치 불가 · 조치함. 계산은 fmPlan 한 곳, 표시 세 곳(업무 줄 · 객실 꼬리표 · 입실 예정 객실 하자)이 모두 이 값을 쓴다.
   //   업무 상태(접수 · 진행 중 · 보류 …)와 자료는 그대로다 — 시설 업무를 보여 줄 때 이름만 조치 상태로 읽어 준다. 조치 불가 = 지금의 보류(이유 · 예정일은 이력에서, Core.holdOf).

@@ -585,11 +585,19 @@ if (sameIds(a, b).length) return false;
 if (a.cco && a.cco > b.s || b.cci && b.cci < b.s) return false;
 return a.cco === b.s && b.cci === b.s;
 }
+// [web] 2026-12-30 결정 613(월 경계): 1일에 새로 시작한 칸이 앞 칸과 번호 · 성함 · 연락처가 하나도 안 겹치면 다른 손님 → 잇지 않는다("연장" 글자가 있으면 위에서 이미 이음).
+// [web] 메모 날짜가 1일을 넘어도 끊는다(방을 옮긴 손님의 흔적 — 실제 예약표 확인). SPLIT_FROM 전의 숙박은 바꾸지 않는다(기존 데이터 유지).
+const SPLIT_FROM = "2027-01-01";
+function otherGuest(a, b) {
+if (!a || !b || b.s < SPLIT_FROM || b.s.slice(8) !== "01" || b.ext || a.txt || b.txt || !a.ids || !b.ids) return false;
+const no = x => x.ids.some(k => k[0] === "b");
+return no(a) && no(b) && namesDiffer(a, b) && !sameIds(a, b).length;
+}
 function isLinked(a, b) {
 if (b.brk) return false;   // [web] 2026-12-04 프론트가 "실제 퇴실"로 확정한 칸(성함이 다른 연박) — 앞 예약과 잇지 않는다 → 그날 퇴실·입실, 숙박 일수·청소 주기는 새 손님 입실일부터
 if (b.ext) return true;
 if (a.txt && b.txt && txtKey(a.txt) === txtKey(b.txt)) return true;
-return b.s.slice(8) === "01" && (!b.ch || !a.ch || b.ch === a.ch) && !monthSplitApart(a, b);
+return b.s.slice(8) === "01" && (!b.ch || !a.ch || b.ch === a.ch) && !monthSplitApart(a, b) && !otherGuest(a, b);
 }
 function stayStart(room, cell) {
 let cur = cell, hops = 0;
@@ -692,6 +700,7 @@ if (last.txt || startCell && startCell.txt) row.flags.push(`예약표 표기 "${
 row.risk = [];
 if (last.txt && txtKey(last.txt) !== "UHC") row.risk.push(`예약표 ${last.txt} 표기 — 정말 퇴실인지`);
 row.state = startCell && startCell.s === T ? "퇴실·입실" : "퇴실";
+if (startCell && startCell.s === T && !startCell.brk && (!startCell.ch || !last.ch || startCell.ch === last.ch) && !monthSplitApart(last, startCell) && otherGuest(last, startCell)) row.apart = true;   // [web] 결정 613: 전에는 이어 보던 방 — 그날 하루 "같은 손님이면 [연박 맞음]"을 보인다
 if (startCell && startCell.s === T && !last.txt && !startCell.txt) {
 const ps = stayStart(R, last), p0 = last.cci && last.cci < ps ? last.cci : ps;
 const pn = diff(p0, T), ne = startCell.cco && startCell.cci === startCell.s ? startCell.cco : addDays(stayEnd(R, startCell), 1), nn = diff(T, ne);

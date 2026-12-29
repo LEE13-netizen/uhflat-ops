@@ -1,0 +1,24 @@
+// 결정 613(2026-12-30): 월 경계에서 다른 손님으로 끊은 방(roomDays의 cut = 1, 확정 기록 없음) — 객실 창에 확인 한 줄 + [연박 맞음] 1번. 가짜 자료
+const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S, D = '2027-01-01'; const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
+const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 260)}`); };
+(async () => {
+  const s = JSON.parse(JSON.stringify(seed)), rd = typeof s.roomDays === 'string' ? JSON.parse(s.roomDays) : s.roomDays, any = Object.values(rd)[0], ids = Object.keys(any.rooms).filter(x => x.startsWith('main-')).slice(0, 3);
+  const doc = JSON.parse(JSON.stringify(any)); doc.cleanSheet = {}; Object.keys(doc).forEach(k => { if (k.startsWith('fix:')) delete doc[k]; }); if (doc.date) doc.date = D;
+  doc.rooms[ids[0]] = { stay: '퇴실·입실', clean: '객실청소', sameDayIn: true, flags: [], cut: 1 }; doc.rooms[ids[1]] = { stay: '퇴실·입실', clean: '객실청소', sameDayIn: true, flags: [] }; rd[D] = doc; s.roomDays = rd;
+  const b = await chromium.launch(), errs = [];
+  for (const [nm, role, vp] of [['PC', 'fo', { width: 1366, height: 900 }], ['휴대폰', 'fo', { width: 390, height: 800 }], ['키핑', 'hk', { width: 1366, height: 900 }]]) {
+    const ctx = await b.newContext({ viewport: vp, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await require('./ui-common.js').localLibs(ctx);
+    await ctx.addInitScript(x => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:bmode', 'grid'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in x) localStorage.setItem('opsFrame:v1:' + c, typeof x[c] === 'string' ? x[c] : JSON.stringify(x[c])); }, s);
+    const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); await p.clock.install({ time: new Date(D + 'T09:00:00+09:00') });
+    await p.goto('http://127.0.0.1:8765/local.html#' + role); await p.waitForTimeout(600); const k = p.locator('#lock button:visible', { hasText: role === 'hk' ? '키핑' : '프론트' }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(700);
+    const open = async id => { await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="board"]'); if (e) e.click(); }); await p.waitForTimeout(500); const t = p.locator('.rt[data-room="' + id + '"]').first(); if (!(await t.count())) return null; await t.click(); await p.waitForTimeout(500); return p.evaluate(() => { const B = document.querySelector('#dlgBody'), e = B.querySelector('.askbox'); return { t: e ? e.innerText : '', btn: e ? [...e.querySelectorAll('button')].map(x => x.textContent.trim()) : [], h: e && e.querySelector('button') ? e.querySelector('button').getBoundingClientRect().height : 0, over: document.documentElement.scrollWidth - innerWidth }; }); };
+    const a = await open(ids[0]); if (role === 'hk' && !a) { rec('키핑: 객실 판에 방이 없음(볼 권한 그대로)', true); await ctx.close(); continue; }
+    if (role === 'hk') { rec('③ 키핑은 글만, 단추 없음', /오늘 손님이 바뀌는 방/.test(a.t) && !a.btn.length && /프론트가 확정/.test(a.t), JSON.stringify(a)); await ctx.close(); continue; }
+    rec(nm + ' ① 끊은 방: 확인 글 + [연박 맞음] 하나 · 넘침 없음', a && /오늘 손님이 바뀌는 방/.test(a.t) && a.btn.join() === '연박 맞음' && a.over <= 0 && (nm === 'PC' || a.h >= 44), JSON.stringify(a)); if (nm === 'PC') await p.screenshot({ path: S + '/shots/monthcut-pc.png' });
+    await p.locator('#dlgBody .askbox [data-stayfix="stay"]').click(); await p.waitForTimeout(700); const f = await p.evaluate(([d, id]) => ({ fix: ((JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[d] || {})['fix:' + id] || {}).v, t: (document.querySelector('#dlgBody .askbox') || {}).innerText || '', tile: (document.querySelector('.rt[data-room="' + id + '"]') || {}).innerText || '' }), [D, ids[0]]);
+    rec(nm + ' ② [연박 맞음] 1번 → 투숙 중 · 확정 기록 · 되돌릴 단추', f.fix === 'stay' && /연박 맞음으로 확정/.test(f.t) && /실제 퇴실로 바꾸기/.test(f.t) && /투숙 중/.test(f.tile), JSON.stringify(f));
+    await p.locator('#dlgBody .askbox [data-stayfix="out"]').click(); await p.waitForTimeout(700); const g = await p.evaluate(id => (document.querySelector('.rt[data-room="' + id + '"]') || {}).innerText || '', ids[0]); rec(nm + ' ②-1 [실제 퇴실로 바꾸기] → 다시 퇴실', /퇴실/.test(g), g);
+    const c = await open(ids[1]); rec(nm + ' ④ 보통 퇴실·입실 방에는 확인 글 없음', c && !/오늘 손님이 바뀌는 방/.test(c.t), JSON.stringify(c)); await ctx.close();
+  }
+  rec('오류 없음', !errs.length, errs.slice(0, 3).join(' | ') || '없음'); await b.close(); console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL');
+})().catch(e => { console.log('[ERROR] ' + ((e && e.stack) || e)); process.exit(1); });

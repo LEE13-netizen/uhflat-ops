@@ -41,8 +41,9 @@ module.exports = (F, H) => {
   // 하루 파일(매일 야간에 하는 방식): 그날 체크인한 줄만. 그날 틀린 예약이 있으면 정상 완료가 아니어야 하고, 없으면 정상 완료여야 한다
   const day = seed => { const c = mixed(seed, { direct: 0, nonplat: 0 }), s = sheetOf(bookOf(c), c.months), D = [...new Set(c.bk.filter(b => b.rows.length && b.ci.slice(0, 7) === c.M).map(b => b.ci))].sort().slice(0, 4);
     D.forEach(d => { const f = filesOf(c, 'fast', t => t.ci === d); if (!f.length) return; const r = H.w().SettleDaily.run(f, 0, s); H.R.runs++; const on = c.bk.filter(b => b.ci === d || b.cells.some(x => x.d === d)), bad = on.filter(b => b.err.length && !b.monthOnly && !(b.cells.some(x => x.d > r.range?.to || x.d < r.range?.from) && /다른 날에 또|입실일/.test(b.err.join()))), chs = new Set(f.map(x => x.name.replace('.xlsx', '')));
-      const wait = on.some(b => !b.err.length && b.cells.length && !b.gone && !chs.has(b.ch.replace(/ /g, '')));   // 파일을 안 올린 플랫폼의 예약이 그날 있음 → 확인 대기가 맞음
-      const fb = bad.filter(b => b.rows.length ? b.ci === d : true), live = c.bk.some(b => b.ci === d && b.rows.some(t => t.st !== 'cxl') && !b.gone);
+      // 그날 체크인한 예약만: 앞날부터 묵던 예약의 이어 적은 칸은 체크인한 날에 견준다
+      const wait = on.some(b => b.ci === d && !b.err.length && b.cells.length && !b.gone && !chs.has(b.ch.replace(/ /g, '')));   // 파일을 안 올린 플랫폼의 예약이 그날 있음 → 확인 대기가 맞음
+      const fb = bad.filter(b => b.ci === d), live = c.bk.some(b => b.ci === d && b.rows.some(t => t.st !== 'cxl') && !b.gone);
       if (fb.length && r.status === '정상 완료') note('하루 파일: 틀렸는데 정상 완료 — ' + fb.map(H.tagB).sort().join(' + '), seed, d + ' ' + H.txt(c));
       if (wait && r.status === '정상 완료') note('하루 파일: 파일이 없는 플랫폼이 있는데 정상 완료', seed, d + ' ' + [...chs].join() + ' ' + H.txt(c));
       if (!on.some(b => b.err.length) && !wait && live && r.status !== '정상 완료') note('하루 파일: 맞는데 ' + r.status + ': ' + (d.slice(8) === '01' ? '(1일) ' : '') + (/파일 기간 밖/.test(r.J && r.J.why) && !r.problems.length ? '그 플랫폼 「파일 기간 밖」 예약 있음' : String(r.J && r.J.why || (r.problems[0] || {}).reason || r.errors.join()).replace(/\d[\d,./]*/g, 'n').replace(/^(시트 중복 의심).*/, '$1(이웃 날짜의 다객실 예약)').replace(/(\S+(?: \S+)?) (파일 없음\(n).*/, '$2 — 이웃 날짜)').slice(0, 80)), seed, d + ' ' + (r.J && r.J.why) + ' ' + J((r.problems || []).map(p => [p.date, p.room, p.reason])) + H.txt(c)); }); };

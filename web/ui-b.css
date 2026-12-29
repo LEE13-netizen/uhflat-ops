@@ -536,6 +536,8 @@ table.ct td.ctmemoc>.shm{max-width:34em;margin-right:6px}
 .fs .fslast{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:0 0 8px;padding:4px 6px 4px 12px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--card)}
 .fs .fslast .fslt{font-size:16px;color:var(--ok)}.fs .fslast .fslt b{color:var(--ink);font-size:18px}
 .fs .fslast .fsbk{margin:0}.fs .fslast .fsbx{order:-1}/* [취소]는 호수 바로 뒤(왼쪽) — 아래 첫 카드의 큰 단추(오른쪽) 위에 오지 않게 */
+.fs .fsme2>span{min-width:0}.fs .fsdn .fsme2{flex:1 1 100%}
+.hkbk{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.hkbk .w{display:inline}
 .fs .fsdn{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:4px 10px;border-top:1px solid var(--hair)}
 .fs .fsdn .fsbk{margin:0}
 .fs .fsbkq{grid-column:1/-1}.fs .fsbkq>b{font-size:15px;line-height:1.4}.fs .fsbkq .lnk{min-width:44px}.fs .fsbkq .fs2{width:auto;justify-self:start;padding:6px 16px}

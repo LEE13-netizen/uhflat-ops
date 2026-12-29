@@ -80,7 +80,7 @@ Everyone gets an alert. Then write where you are.
 . You see a red bar? Tap [I see it]. It is over? Tap [Situation over]. Mistake? Tap [False alarm].
 . Never do this for practice. A water leak is not an emergency. Write it in chat.
 ### Wrong button | mine
-Tap [Undo] right away. Later, tap the room number and look for "My recent records".
+Tap [Undo] on that line of the cleaning sheet. For other things, tap the room number and look for "My recent records".
 ### It did not save | fail
 Tap [Send again]. Do not refresh first.
 . Still not saved? Call your team lead.

@@ -19,6 +19,9 @@ module.exports = (F, H) => {
     cmp('줄 · 파일 순서를 바꿈', a, calc(c, filesOf(c, 'fast', null, seed ^ 0xabcdef), sheetOf(bookOf(c, seed ^ 0x123456), c.months)), seed, c);
     if (seed % 5 === 0) { world(); cmp('화면을 새로 켬', a, calc(c, f, s), seed, c); }
     cmp('예약표를 파일로 올림(연동 자료와)', a, calc(c, f.concat(s.file()), null), seed, c); };
+  // 결정 592: 금액 쪽을 먼저, 메모 묶음을 나중에 받아 합친 자료로도 같은가(진짜 SettleSheet.fetch · memo)
+  const parts = seed => { const c = mixed(seed), s = sheetOf(bookOf(c), c.months), f = filesOf(c, 'fast'), a = calc(c, f, s), MM = ['memo', 'tk', 'rmap'], api = { sheetSalt: async () => s.salt, sheetRead: async (ym, want) => s.parts.filter(p => p.ym === ym).map(p => ({ bld: p.bld, synced_at: '2026-12-29T00:00:00Z', fp: 'f' + ym + p.bld, base_fp: 'b' + ym + p.bld, payload: Object.fromEntries(Object.entries(JSON.parse(J(p.payload))).filter(([k]) => want.includes(MM.includes(k) ? 'memo' : 'base'))) })) };
+    return (async () => { const w = H.w(), g = await w.SettleSheet.fetch({ api }, c.months); if (!g.ok) { note('나눠 받기: 읽지 못함', seed, g.err); return; } if (g.parts.some(p => 'memo' in p.payload)) note('나눠 받기: 처음부터 메모가 옴', seed, ''); await w.SettleSheet.memo({ api }, g); cmp('금액과 메모를 나눠 받음', a, calc(c, f, g), seed, c); })(); };
   const file = seed => { const c = mixed(seed), s = sheetOf(bookOf(c), c.months), a = calc(c, filesOf(c, 'fast'), s), k = seed % 2 ? 'csv' : 'xlsx'; cmp('진짜 ' + k + ' 파일', a, calc(c, filesOf(c, k), s), seed, c); };
 
   // 예약표를 진짜 xlsx(칸 색 · 메모 · 병합)로 올림 ↔ 연동 자료
@@ -98,5 +101,5 @@ const LD = H.w().SettleLedger.sheetByCheckin(H.w().SettleSheet.visible(y.m.book)
     if (y.r.errors.length || !y.m) { note('윙스: 읽기 오류', seed, y.r.errors.join()); return; }
     if (good) { if (y.r.status !== '정상 완료') note(`윙스(${e}) 일일 헛경고: ` + String((P[0] || {}).status || y.r.J.why).replace(/\d[\d,./]*/g, 'n').slice(0, 60), seed, J(P.map(p => [p.date, p.room, p.status, p.reason])) + ' ' + H.txt(c)); if (y.m.status !== '정상 완료') note(`윙스(${e}) 월 헛경고: ` + String((y.m.problems[0] || {}).label || y.m.J.why).replace(/\d[\d,./]*/g, 'n').slice(0, 60), seed, J(y.m.problems.map(p => [p.checkin, p.rooms, p.label, p.why])) + ' ' + H.txt(c)); if (e === '조기 퇴실' && (!y.r.wings || y.r.wings.early.length !== 1)) note('윙스: 조기 퇴실로 구분하지 않음', seed, H.txt(c)); }
     else { const f = P.filter(p => l4(p.resNo) === l4(hit.b.no) || p.date === hit.b.ci); if (y.r.status === '정상 완료') note(`윙스(${e}) 일일: 틀렸는데 정상 완료`, seed, H.txt(c)); if (y.m.status === '정상 완료') note(`윙스(${e}) 월: 틀렸는데 정상 완료`, seed, H.txt(c)); if (!f.length) note(`윙스(${e}) 다른 줄에 가려 안 보임`, seed, J(P.map(p => [p.date, p.room, p.status])) + H.txt(c)); else H.tally('윙스: ' + e, '찾음'); if (f.length && f.some(p => !!p.soft !== soft)) note(`윙스(${e}) 빨강 · 주황이 반대`, seed, J(f.map(p => [p.soft, p.status, p.reason])) + H.txt(c)); if (P.length > f.length) note(`윙스(${e}) 다른 예약에 헛경고`, seed, J(P.map(p => [p.date, p.room, p.resNo, p.status])) + hit.b.no + ' ' + H.txt(c)); } };
-  return { same, file, book, two, day, lack, hid, direct, note: nt, self, wings };
+  return { same, parts, file, book, two, day, lack, hid, direct, note: nt, self, wings };
 };

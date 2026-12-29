@@ -4066,13 +4066,13 @@
       if (s.redo && !s.cleaned && !s.done) H.push(["redo", "다시 청소"]);
       if (out && s.prio) H.push(["prio", `입실 ${s.prio.time}`]);
       if (vd && !/^VIP/.test(c.t || "")) H.push(["vip", "VIP" + (vd.vipOk ? " ✓" : "")]);
-      if (fw.length) { const w = fmWorst(fw), k = fw.length > 1 ? " " + fw.length : ""; if (fmPlan(w).k === "done") T.push(FM_PLAN.done[1] + k); else H.push(["fix", `수리 중${k} · ${fmPlanTxt(w, true)}`]); }
+      if (fw.length) { const w = fmWorst(fw), k = fw.length > 1 ? " " + fw.length : ""; const pk = fmPlan(w).k; H.push([pk === "done" ? "fixok" : "fix", pk === "done" ? FM_PLAN.done[1] + k : `수리 중${k} · ${fmPlanTxt(w, true)}`, pk]); }
       const co = out && s.co && !s.ext ? "퇴실 " + tAt(s.co) + (s.co.role && s.co.role !== "FO" ? `(${OPS.deptName(s.co.role)})` : "") : "";
-      if (out && !s.ext) { if (co && !s.start && !s.cleaned && !s.done) T.push(co); else if (OPS.Svc.foNeeds(x)) T.push(`키핑 ${tAt(s.stillIn)}`); }
+      if (out && !s.ext) { if (co && !s.start && !s.cleaned && !s.done) T.push(co); else if (OPS.Svc.foNeeds(x)) T.push(st.role === "HK" ? "프론트 답 기다리는 중" : `키핑 ${tAt(s.stillIn)}`); }
       const t = ctTime(x); if (t) T.push(["t", t]);
-      if (out) { if (s.late && s.co) L.push("레이트 " + s.late.time); if (!x.sameDayIn && !s.ext) L.push("오늘 입실 없음"); if (fo && s.pwGiven) L.push("비번 제공"); if ((x.rule || x.fmemo) && canRule()) L.push("고정 규칙"); }
+      if (out) { if (s.late && s.co) L.push("레이트 " + s.late.time); if (!x.sameDayIn && !s.ext) L.push("오늘 입실 없음"); if (fo && s.pwGiven) L.push("비번 제공"); if ((x.rule || x.fmemo) && canRule()) L.push("고정 규칙 있음"); }
       return { H, T, L, co }; };
-    const ctInf = x => { const { H, T, L } = ctTags(x), P = H.map(([k, t]) => `<b class="cth-${k}">${esc(t)}</b>`).concat(T.map(t => Array.isArray(t) ? `<small class="cttime">${esc(t[1])}</small>` : `<span>${esc(t)}</span>`), L.map(t => `<span>${esc(t)}</span>`));
+    const ctInf = x => { const { H, T, L } = ctTags(x), P = H.map(([k, t, pk]) => `<b class="cth-${k}${pk ? ` fmc fmc-${pk}" data-plan="${pk}` : ""}">${esc(t)}</b>`).concat(T.map(t => Array.isArray(t) ? `<small class="cttime">${esc(t[1])}</small>` : `<span>${esc(t)}</span>`), L.map(t => `<span>${esc(t)}</span>`));
       return P.length ? `<span class="ctinf" title="${esc(ctInfT(x))}">${P.join('<i aria-hidden="true"> · </i>')}</span>` : ""; };
     const ctInfT = x => { const { H, T, L, co } = ctTags(x); return [...new Set(H.map(h => h[1]).concat(co ? [co] : [], T.map(t => Array.isArray(t) ? t[1] : t), L))].join(" · "); };
     const st0 = x => `<span class="ctstl">${ctStage(x)}</span>${foSub ? "" : ctInf(x)}`;

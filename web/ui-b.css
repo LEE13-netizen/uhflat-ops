@@ -527,15 +527,15 @@ table.ct .ctml>.shm{max-width:34em}
 .ctinf{display:block;margin-top:2px;font-size:12px;line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ctinf i{font-style:normal}.ctinf .cttime{display:inline;margin:0;font-size:inherit;font-weight:inherit}
 .ctinf b{font-weight:700;color:var(--ink)}
-.ctinf b:is(.cth-vip,.cth-fix){display:inline-block;padding:0 5px;border-radius:4px;font-size:11px;line-height:15px;vertical-align:top}
-.ctinf b.cth-vip{background:var(--vip);color:var(--on-vip)}.ctinf b.cth-fix{background:var(--warn-bg);color:var(--warn)}.ctinf b.cth-redo{color:var(--hot)}
+.ctinf b:is(.cth-vip,.cth-fix,.cth-fixok){display:inline-block;padding:0 5px;border-radius:4px;font-size:11px;line-height:15px;vertical-align:top}
+.ctinf b.cth-vip{background:var(--vip);color:var(--on-vip)}.ctinf b.cth-fix{background:var(--warn-bg);color:var(--warn)}.ctinf b.cth-fixok{background:var(--soft);color:var(--ink)}.ctinf b.cth-redo{color:var(--hot)}
 .ctmb{width:44px;min-width:44px;min-height:44px;padding:0;margin-left:4px;border-color:transparent;background:transparent;color:var(--muted);vertical-align:middle}
 .ctmb svg{display:block;margin:auto}.ctmb[aria-expanded=true]{background:var(--soft);color:var(--ink)}
 .cted{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:4px 0;white-space:normal}
 .cted .sedit{margin:0;padding:0;border:0;background:none}
 .ctedi{flex:1 1 100%;margin:0;font-size:13px;font-weight:600}
 .ctedb{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.cted .acts{gap:8px;align-items:center}.cted .btn.sm,.cted .tg{min-height:44px}.cted .tg{display:inline-flex;align-items:center;gap:6px}
+.cted .acts{gap:8px;align-items:center}.cted .acts .tw{margin-right:4px}.cted .btn.sm,.cted .tg{min-height:44px}.cted .tg{display:inline-flex;align-items:center;gap:6px}
 @media(min-width:601px){
   table.ct td.ctgoc .btn{vertical-align:middle}.ctgoi{display:flex;align-items:center;gap:4px}.ctgoi>.ctmb{margin:0 0 0 auto}   /* 단추는 왼쪽 끝, ⋯는 오른쪽 끝에 줄 맞춤 */
   table.ct tr[data-ctrow]>td{height:54px;box-sizing:border-box}
@@ -563,7 +563,7 @@ table.ct .ctml>.shm{max-width:34em}
   .ctgoc .ctmb{margin-left:0}
   /* 네 자리 호수에 타입 꼬리표가 겹치던 것 → 호수 아래 줄에(누르는 칸 44px 그대로) */
   table.ct:not(.haspw) tr[data-ctrow] td.ctno{position:relative}
-  table.ct:not(.haspw) .ctno .ctroom{align-self:stretch;min-height:48px;padding-bottom:18px;line-height:1.2}
+  table.ct:not(.haspw) .ctno .ctroom{flex:1;align-self:stretch;min-height:48px;margin:0;padding:0 0 18px;line-height:1.2;text-align:left}
   table.ct:not(.haspw) .ctno .ctmo{position:absolute;left:3px;bottom:5px;max-width:calc(100% - 6px);overflow:hidden;pointer-events:none;line-height:1}
-  table.ct:not(.haspw) .ctno .ctmo .ctty{margin:0}
+  table.ct:not(.haspw) .ctno .ctmo .ctty{margin:0;padding:0 3px;font-size:10.5px}
 }

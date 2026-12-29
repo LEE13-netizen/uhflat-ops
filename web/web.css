@@ -2030,9 +2030,9 @@ table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-s
 .ctreq,.ctmemo{min-height:44px;padding:0 4px;text-decoration:none;color:var(--ink);font-size:13px;text-align:left}
 .ctreq{white-space:nowrap}.ctreq.auto{text-decoration:underline dotted;text-underline-offset:3px}.ctreq.none,.ctmemo.none{color:var(--muted)}
 .ctmemo{display:inline-flex;align-items:center;gap:4px;max-width:14em;min-width:44px}
-.ctmemo .ctmt{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctmemo .ctmt{display:block;min-width:0;white-space:normal;overflow-wrap:anywhere}   /* 608: 말줄임 없이 전부 */
 table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
-.ctsubi{display:flex;align-items:center;gap:6px;min-width:0}.ctx{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px;min-width:0}.ctx .ctrt{overflow-wrap:anywhere;display:inline}td .ctx{margin-top:2px}.ctsubi{flex-wrap:wrap}.ctsubi .ctmemo{flex:1;max-width:none}
+.ctsubi{display:flex;align-items:center;gap:6px;min-width:0}.ctx{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px;min-width:0}.ctx .ctrt{overflow-wrap:anywhere;display:inline}td .ctx{margin-top:2px}.ctsubi{flex-wrap:wrap}.ctsubi .ctmemo{flex:1;max-width:none}.ctsubi .ctmemo:not(.none){flex:1 1 12em}
 .ctmedr td{background:var(--warn-bg)}
 .ctmed{display:grid;gap:6px;padding:4px 0}.ctmed label{font-size:13px;font-weight:700}
 .ctmed input{width:100%;box-sizing:border-box;min-height:44px;font-size:16px}

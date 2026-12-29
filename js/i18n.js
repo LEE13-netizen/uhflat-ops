@@ -95,7 +95,7 @@
     ["퇴실", "Check-out"], ["입실", "Check-in"], ["연박", "Stay-over"], ["공실", "Vacant"], ["재실", "In-house"], ["예상", "est."],
     // 키핑 청소 화면
     ["오늘 할 청소", "Today's cleaning"], ["지금 할 청소가 없습니다.", "Nothing to clean now."], ["아직 없습니다.", "None yet."], 
-    ["아직 손님 있음 → 프론트에 알림", "Guest still inside → tell Front"], ["프론트 답 기다리는 중", "Waiting for Front"], ["알림)", "sent)"],
+    ["호 손님 아직 있음 — 키핑이 기다립니다 → 레이트 · 연장 · 퇴실 완료로 답해 주세요", " guest still inside — Housekeeping is waiting → answer: late check-out, extension or checked out"], ["아직 손님 있음 → 프론트에 알림", "Guest still inside → tell Front"], ["프론트 답 기다리는 중", "Waiting for Front"], ["알림)", "sent)"],
     ["당일 입실 퇴실 → 퇴실 → 재실 시간순 → 요청만. 깜빡이는 줄은 새로 들어온 내용이니 확인을 눌러 주십시오.", "Same-day check-in rooms first → check-outs → stay-overs by time → requests only. Press OK on highlighted rows (new info)."],
     ["프론트가 퇴실 완료를 누르면 위 목록으로 올라갑니다. 방문했는데 손님이 있으면 알림을 눌러 주십시오. 프론트가 레이트·연장으로 답하면 여기 표시됩니다.", "When Front marks checked out, the room moves up to the list. If a guest is still inside, press the alert. Front's late/extension reply shows here."],
     ["실은 아직 목록에 없습니다.", " rooms not listed yet."], ["키핑 확인", "HK OK"], ["키핑 미확인", "HK not seen"], ["요청:", "Request:"], ["추가:", "Note:"],
@@ -537,6 +537,7 @@
     [/청소 끝을 저장했습니다\. 이제 ② 인스펙에서 「필수」 (\d+)개를 직접 고르고, 나머지는 문제만 X를 누른 뒤, 목록 맨 아래 단추를 누르세요\./, "Cleaning finished is saved. Now in ② Inspection answer the $1 \"Must check\" item(s) yourself, tap X only for problems in the rest, then tap the button at the end of the list."]   // 결정 577
   );
   Object.assign(EXACT, { "성함 없음 — 예약표 메모 확인": "No name — check the note in the reservation sheet", "성함 불러오는 중…": "Loading name…", "성함을 불러오지 못했습니다. 잠시 뒤 다시 읽습니다.": "Could not load the name. Trying again shortly.", "예약자 정보를 불러오지 못했습니다. 잠시 뒤 다시 열어 주십시오.": "Could not load guest details. Please open it again shortly." });   // 591
+  Object.assign(EXACT, { "서버 답이 늦어 성함을 불러오지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and the name did not load. Trying again automatically.", "서버 답이 늦어 예약자 정보를 불러오지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and guest details did not load. Trying again automatically.", "서버 답이 늦어 도어락 비번을 읽지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and the door code did not load. Trying again automatically." });   // 598
   Object.assign(EXACT, { "필수": "Must check" });
   Object.assign(EXACT, { "바뀜": "Changed", "넣기 전": "Not in list" });   // 588 글 끝 상태 한 낱말
   let obs = null;

@@ -248,6 +248,20 @@
       return out;
     },
 
+    // [web] 2026-12-29 결정 596(0118): 청소표 메모 글을 저장 · 보이기 전에 다듬는 곳(한 곳). 카드 · 전화(8자리부터) · 이메일 · 비번 꼴을 가리고 1,000자까지. 손님 이름은 가려낼 수 없다
+    SHEET_MEMO_MAX: 1000,
+    sheetMemo(v) {
+      const END = "\n… (뒤는 청소표에서)";
+      const t = String(v == null ? "" : v).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, " ")
+        .replace(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/g, "(이메일)")
+        .replace(/\+?\d[\d\- ().]{6,}\d/g, m => m.replace(/\D/g, "").length < 8 ? m : "(연락처)")
+        .replace(/(비밀번호|비번|도어락|패스워드|password|passcode|pw|(?:door|room)\s*code|출입\s*코드|도어\s*코드)(\s*(?:은|는)?\s*[:：=]?\s*)[0-9*#]{3,}/gi, "$1$2[가림]")
+        .replace(/(\d{3,4}\s*호\s*[:：]\s*)\d{4,6}(?!\d)/g, "$1[가림]").replace(/(^|[^\d])\d{4,6}\*/g, "$1[가림]")
+        .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      const A = Array.from(t); if (t.length <= this.SHEET_MEMO_MAX) return t;
+      let o = ""; for (const c of A) { if (o.length + c.length > this.SHEET_MEMO_MAX - END.length) break; o += c; } return o.trimEnd() + END;
+    },
+
     // 청소표: 그날 실제 청소 유형
     cleanFrom(learned, bm) {
       bm = bm || { main: "main", annex: "annex" };
@@ -263,10 +277,10 @@
       // [web] 2026-12-09 대표 결정 115 = 가: 청소표 객실구분을 시트 글자 그대로(그날 문서 cleanType) — 표 타입 칸 · 완료 기록 · 청소 정산이 이 값을 먼저 쓴다
       const types = {};
       ["main", "annex"].forEach(src => Object.entries((learned.master || {})[src] || {}).forEach(([no, m]) => { if (m && m.label && learned.kinds[src] && learned.kinds[src][no]) types[roomId(bm[src], no)] = String(m.label).slice(0, 40); }));
-      // [web] 2026-12-18 결정 194 = 가(0060): 청소표 메모 칸에 글이 있는 방 = 1(글 자체는 없음)
-      const memoFlag = {};
-      ["main", "annex"].forEach(src => Object.keys((learned.memo || {})[src] || {}).forEach(no => { memoFlag[roomId(bm[src], no)] = 1; }));
-      return { date, kinds: out, assign, requests, types, memoFlag, master: learned.master };
+      // [web] 2026-12-18 결정 194 = 가(0060): 청소표 메모 칸에 글이 있는 방 = 1 · 2026-12-29 결정 596(0118): 가린 글 = memoTxt(서버 연동만 저장)
+      const memoFlag = {}, memoTxt = {};
+      ["main", "annex"].forEach(src => Object.entries((learned.memo || {})[src] || {}).forEach(([no, v]) => { const id = roomId(bm[src], no), t = this.sheetMemo(v); memoFlag[id] = 1; if (t) memoTxt[id] = t; }));
+      return { date, kinds: out, assign, requests, types, memoFlag, memoTxt, master: learned.master };
     },
 
     // [web] 2026-12-08 0028 예약자 정보: 예약표 칸 메모 → 예약 한 건(객실 · 입실일 · 퇴실일)마다 {name, resNo, phones}.

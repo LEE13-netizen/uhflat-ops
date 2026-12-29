@@ -1,0 +1,27 @@
+// 채팅 글 만들기: 진실(방 · 품목 · 수 · 하자 · 청소)을 먼저 정하고 여러 말투로 적는다. 모두 지어낸 글
+const { rng } = require('../sync/lib.js');
+const rooms = []; for (let f = 2; f <= 17; f++) for (let n = 1; n <= (f === 2 ? 14 : 18); n++) rooms.push('main-' + f + String(n).padStart(2, '0')); for (let f = 2; f <= 18; f++) for (let n = 1; n <= 24; n++) rooms.push('annex-' + f + String(n).padStart(2, '0'));
+const has = new Set(rooms);
+const IT = { water: [['생수', '병'], ['물', '병'], ['water', 'bottles', 1], ['bottled water', '', 1]], big: [['바스타월', '장'], ['바스 타월', '장'], ['큰수건', '장'], ['수건', '장'], ['bath towel', '', 1], ['towels', '', 1]], small: [['페이스타월', '장'], ['작은 수건', '장'], ['face towels', '', 1]], roll: [['휴지', '롤'], ['롤휴지', '개'], ['toilet paper', 'rolls', 1]], pillow: [['베개', '개'], ['pillows', '', 1]], blanket: [['이불', '개'], ['blanket', '', 1]], topper: [['토퍼', '개'], ['topper', '', 1]], hanger: [['옷걸이', '개'], ['hangers', '', 1]], detergent: [['세제', '개']], bag: [['쓰레기봉투', '장'], ['봉투', '개']], tissue: [['티슈', '개'], ['각티슈', '개']], mat: [['발매트', '개']], iron: [['다리미', '개']] };
+const KN = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'], KN1 = ['', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열'], EN = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const DEF = ['에어컨이 안 돼요', '변기 막혔어요', '티비가 안 켜져요', '샤워기 물이 안 나와요', '도어락 배터리 나갔어요', '하수구 냄새 나요', '전등이 깜빡거려요', '냉장고 고장', '세면대 물 새요', '난방 안 됩니다', 'TV not working', 'toilet is clogged', 'AC is not cold', '인덕션 안 켜짐'];
+const CLN = [['청소 부탁드려요', {}], ['재실 정비 요청', {}], ['14시 청소 부탁', { from: '14:00' }], ['오후 3시 정비해주세요', { from: '15:00' }], ['11~15시 정비', { from: '11:00', to: '15:00' }]];
+const END = ['', '', '', '요', ' 부탁드려요', ' 부탁드립니다', ' 갖다주세요', ' 요청', ' 추가', ' 추가 부탁드려요', ' 올려주세요', ' 필요하대요', ' 달래요', '!!', ' ㅠㅠ', '~', ' 요청입니다', ' 주세용', ' 부탁해요 🙏', ' 넣어주세요'], ENDE = ['', ' please', ' pls', ' needed', '.', ' thanks', ' asap'];
+function q(r, id, n) { const v = r.pick(IT[id]), [w, un, en] = v;
+  if (en) return [r.p(0.5) ? `${r.p(0.3) && n <= 10 ? EN[n] : n} ${un && w === 'water' ? un + ' of ' + w : un ? w + ' ' + un : w}` : `${w} ${r.p(0.3) ? 'x' : ''}${n}`, 1];
+  const f = r.i(0, 9); let s; if (f <= 3) s = `${w} ${n}${un}`; else if (f === 4) s = `${w}${n}${un}`; else if (f === 5) s = `${w} ${n}`; else if (f === 6 && n <= 10) s = `${w} ${KN[n]} ${un}`; else if (f === 7 && n <= 10) s = `${w} ${n > 4 ? KN[n] + un : KN[n] + un}`; else if (f === 8 && n <= 10 && un === '개') s = `${w} ${KN1[n]}`; else if (f === 9) s = `${w} ${n} ${un}`; else s = `${w} ${n}${un}`; return [s, 0]; }
+const RS = [(b, n) => `${n}`, (b, n) => `${n}호`, (b, n) => `${b} ${n}`, (b, n) => `${b} ${n}호`, (b, n) => `${b}${n}`, (b, n) => `${b[0]} ${n}`, (b, n) => `${n}호실`, (b, n) => `#${n}`, (b, n) => `Room ${n}`, (b, n) => `${b} ${n}호 손님`, (b, n) => `${n}호에서`, (b, n) => `${n} :`, (b, n) => `${b === '본관' ? 'main' : 'new'} ${n}`];
+const josa = t => t.replace(/([가-힣])(이랑|와) /g, (m, a, j) => { const b = (a.charCodeAt(0) - 0xAC00) % 28; return a + (j === '와' ? (b ? '과 ' : '와 ') : (b ? '이랑 ' : '랑 ')); });
+function make(seed, o) { const r = rng(seed), nR = r.p(0.45) ? 1 : r.i(2, 5), parts = [], truth = [], used = new Set(); o = o || {};
+  const bldAll = r.p(0.3) ? r.pick(['본관', '신관']) : ''; const psep = r.pick(process.env.SKIP ? ['\n', '\n', '\n', ' / ', ', '] : [', ', ', ', ' ', '\n', '\n', ' / ', '. ', ' 그리고 ']), isep = r.pick([', ', ' ', '이랑 ', '하고 ', ' + ', ',', '\n', ' & ', ' and ', '와 ']);
+  for (let i = 0; i < nR; i++) { let id = r.pick(rooms); if (r.p(0.15)) { const c = r.pick(['main-', 'annex-']) + r.pick(['1100', '1000', '1200'].concat(['301', '1005', '1010', '1212', '210', '614'])); if (has.has(c)) id = c; } if (used.has(id.split('-')[1])) continue; used.add(id.split('-')[1]);
+    let b = id[0] === 'm' ? '본관' : '신관', no = id.split('-')[1], st = r.pick(RS), txt = st(b, no), named = /본|신|main|new/.test(txt); const at = named ? id : has.has('main-' + no) ? 'main-' + no : id; const amb = false;
+    const kind = r.p(0.72) ? 'd' : r.p(0.55) ? 'f' : 'c'; let body = '';
+    if (kind === 'd' || r.p(0.1)) { const k = r.p(0.55) ? 1 : r.i(2, 3), ids = r.shuf(Object.keys(IT)).slice(0, k); let en = 0; const L = ids.map(x => { const n = r.p(0.85) ? r.i(1, 6) : r.i(7, 30), [s, e] = q(r, x, n); en |= e; truth.push({ at, nmd: named, k: x + n, id: x, n }); return s; }); body = L.join(isep); body += r.pick(en ? ENDE : END); }
+    if (kind === 'f') { const d = r.pick(DEF); truth.push({ at, nmd: named, k: 'D' }); body = body ? body + psep + d : d; }
+    if (kind === 'c') { const [s, c] = r.pick(CLN); truth.push({ at, nmd: named, k: 'C', c }); body = body ? body + psep + s : s; }
+    parts.push(nR > 1 || r.p(0.8) ? txt + ' ' + body : body.includes('\n') ? txt + ' ' + body : body + ' ' + txt); }
+  let t = parts.join(psep); t = josa(t); const NM = [...new Set(truth.filter(y => y.nmd).map(y => y.at))]; truth.forEach(y => { if (!y.nmd && NM.length) y.loose = 1; }); if (r.p(0.08)) t = r.pick(['안녕하세요 ', '수고하십니다. ', '@하우스맨 ', '[프론트] ', '급해요 ', process.env.SKIP ? '넵 ' : '네 ']) + t; if (r.p(0.05)) t += r.pick([' 감사합니다', '\n감사합니다', ' 확인 부탁드려요', ' 급합니다', ' 2박 손님이에요', ' 빨리요']);
+  if (r.p(0.04)) t = t.replace(/ /g, '  '); if (!process.env.SKIP && r.p(0.03)) t = t.replace(/[0-9]/g, c => String.fromCharCode(c.charCodeAt(0) + 0xFEE0)); if (r.p(0.03)) t = t.replace(/ (?=\d)/g, '\u00a0');
+  return { t, truth, nR: used.size }; }
+module.exports = { make, rooms };

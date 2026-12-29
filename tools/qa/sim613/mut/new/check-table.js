@@ -1,0 +1,19 @@
+// 새 시험 초안(결정 613 ⑦): ① 정산 「이상 금액」(settle/selfcheck.js) — 지금 시험은 1박 18억 한 가지만 넣어 "같은 타입 평균의 5배"(결정 375) 쪽은 아무도 안 봄 ② 운영 요약의 업무 수(js/dash.js totals)
+//   정답은 손으로 계산. 지어낸 방 · 금액만. 사용: node check-table.js <저장소 뿌리>
+const path = require('path'), ROOT = path.resolve(process.argv[2] || path.join(__dirname, '../../../../..')); globalThis.window = globalThis; let fail = 0, n = 0; const eq = (nm, g, x) => { n++; const a = JSON.stringify(g), b = JSON.stringify(x); if (a !== b) { fail++; console.log(`[FAIL] ${nm}\n   나온 것 ${a}\n   맞는 것 ${b}`); } };
+globalThis.OPS = { OPEN: new Set(['접수', '진행 중', '완료 대기', '보류']), ymd: t => new Date(t + 9 * 36e5).toISOString().slice(0, 10), Core: { isOverdue: (t, now) => t.status !== '보류' && !!t.dueAt && now > t.dueAt } }; require(ROOT + '/settle/selfcheck.js'); require(ROOT + '/js/dash.js'); const C = globalThis.SettleSelfCheck;
+const rooms = {}; ['main-801', 'main-802', 'main-803', 'main-804', 'main-805', 'main-806'].forEach((k, i) => rooms[k] = { type: i < 5 ? '시험형' : '큰시험형' }); rooms['annex-801'] = { type: '시험형' };
+// 밤 하나 = [투숙일, 방, 'sold', 금액, 플랫폼, 0, 입실일, 1, 가짜 예약]
+const night = (d, room, amt, tk) => ['2026-12-' + d, room, 'sold', amt, '아고다', 0, '2026-12-' + d, 1, tk], run = (L, o) => C.check([{ ym: '2026-12', bld: 'main', payload: { nights: L, cells: [] } }], '2026-12', Object.assign({ rooms }, o)), big = r => r.items.filter(x => x.kind === 'amt').map(x => [x.room, x.d, x.max, Math.round(x.avg), x.n]);
+// 100,000원 네 밤 + 시험하는 밤 a: 평균 = (400,000 + a) ÷ 5, 5배 = 400,000 + a → a가 아무리 커도 5배를 "넘지" 못함 → 밤을 아홉으로
+const base = [...Array(9)].map((_, i) => night(String(10 + i), 801 + i % 5, 100000, 'n' + i));   // 평균 = (900,000 + a) ÷ 10, 5배 = 450,000 + a ÷ 2 → a > 900,000이면 넘음
+eq('평균의 5배까지는 괜찮음(90만)', big(run([...base, night('20', 803, 900000, 'x')])), []); eq('5배를 1원이라도 넘으면 잡음', big(run([...base, night('20', 803, 900001, 'x')])), [[803, '2026-12-20', 900001, 180000, 1]]);
+eq('다른 타입 밤은 평균에 안 섞임(하나뿐이면 자기 평균)', big(run([...base, night('20', 806, 3000000, 'x')])), []); eq('다른 동도 안 섞임', big(run([...base, night('20', 3801, 3000000, 'x')])), []);
+eq('0원 밤은 평균을 끌어내리지 않음', big(run([...base, night('20', 803, 900000, 'x'), night('21', 804, 0, 'z'), night('22', 804, 0, 'z')])), []); eq('1박 500만 원까지는 금액만으로는 안 잡음 · 1원 넘으면 잡음', [big(run([night('20', 806, 5000000, 'x')])), big(run([night('20', 806, 5000001, 'x')])).length], [[], 1]);
+eq('500만 원 넘는 밤은 평균에서 빠짐(하나가 평균을 끌어올려 다른 밤을 숨기지 않게)', big(run([...base, night('20', 803, 900001, 'x'), night('21', 804, 90000000, 'y')])).map(x => [x[0], x[3]]), [[803, 180000], [804, 180000]]);
+eq('이틀을 나눠 봐도 평균은 달 전체로', big(run([...base, night('20', 803, 900001, 'x')], { from: '2026-12-20', to: '2026-12-20' })), [[803, '2026-12-20', 900001, 180000, 1]]); eq('한 예약 두 밤은 한 줄 · 더 큰 금액 · 이른 날짜', big(run([...base, ...base.map((x, i) => night(String(10 + i), 802, 100000, 'm' + i)), night('21', 803, 1300000, 'x'), night('20', 803, 1200000, 'x')])), [[803, '2026-12-20', 1300000, 215000, 2]]);
+{ const r = run([...base, night('20', 803, 900001, 'x')]); eq('확인 필요 금액', [r.flagAmt, r.flagBy.main.amt, r.flagBy.annex.amt], [900001, 900001, 0]); eq('까닭 글', r.items.find(x => x.kind === 'amt').why, '1박 900,001원 · 같은 타입 평균의 5배'); }
+// ② 업무 수
+const NOW = Date.parse('2026-12-29T05:00:00Z'), H = 36e5, t = (status, o) => Object.assign({ status, priority: '일반' }, o), W = [t('접수'), t('접수', { priority: '긴급', dueAt: NOW - 1 }), t('진행 중', { dueAt: NOW + H }), t('완료 대기'), t('완료 대기'), t('완료 대기', { dueAt: NOW - H }), t('보류', { priority: '긴급' }), t('완료', { doneAt: NOW - H }), t('완료', { doneAt: NOW - 24 * H }), t('완료'), t('취소')];
+eq('열린 7 · 긴급 1(보류 긴급은 뺌) · 늦음 2 · 완료 대기 3 · 보류 1 · 오늘 완료 1', OPS.Dash.totals(W, NOW), { open: 7, hot: 1, late: 2, confirm: 3, hold: 1, doneToday: 1 });
+console.log(fail ? '실패 ' + fail + ' / ' + n : '통과 ' + n); process.exit(fail ? 1 : 0);

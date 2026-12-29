@@ -159,6 +159,9 @@ const closeDlg = async page => { await page.evaluate(() => { const d = document.
   if (multi) { await page.selectOption('#rcFromB', 'annex'); await page.selectOption('#rcToB', 'main'); }
   await page.fill('#rcFromNo', '1004'); await page.fill('#rcToNo', '213'); await page.selectOption('#rcWhy', 'retouch');   // 399: 키핑 업무가 생기는 사유(리터치)만 새 객실 칸을 남김
   await page.click('[data-rc="save"]'); await page.waitForTimeout(500);
+  const rcw = await page.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? d.innerText.replace(/\s+/g, ' ') : ''; });   // 결정 600: 타입이 다르거나 모르면 등록 전에 한 번 묻는다
+  rec('D2 같은 타입인지 모르는 방으로 룸체인지 → 경고 뒤 [그래도 등록]', /같은 타입인지 모릅니다/.test(rcw), rcw.slice(0, 160));
+  if (rcw) { await page.click('#warnDlg [data-warn="1"]'); await page.waitForTimeout(500); }
   const task = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).find(t => /^룸체인지 /.test(t.title)));
   rec('D2 룸체인지 등록에 새 객실 칸 저장', !!task && task.roomId === 'annex-1004' && task.toRoomId === 'main-213' && task.toRoom === '213', task ? `${task.roomId} → ${task.toRoomId}(${task.toRoom})` : '업무 없음');
   const span1004 = await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('opsFrame:v1:stayIndex')).main.rooms['annex-1004']; return r; });

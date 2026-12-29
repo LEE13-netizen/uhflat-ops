@@ -1,6 +1,7 @@
 // 2026-12-29 대표 지시 604 "메이드분들 실수로 체크하는경우 많은거같으니 상시 취소 가능하게" — 룸메이드 카드의 [취소](js/app.js fsBack · bkLine · bkBox, js/svc.js backOf · back)
 //   ① 재실: 시작 → 완료 → [취소](청소 중, 시작 시각 그대로) → 적어 둔 린넨 그대로 [✔ 청소 완료] 1번 → 한 도장(두 번 세지 않음)  ② 퇴실: 시작 → 청소 완료 → 체크 끝 → [취소] 세 번 = 한 단계씩, 인스펙 답 · 린넨 그대로
 //   ③ [손님 나감 ▶ 시작] 취소 = 퇴실 확인도 함께  ④ 다음 사람이 이어서 함(인스펙 · 입실 · 비번 업무) · 남이 누른 것 → 저장 안 함 + 까닭 + 요청 1번  ⑤ 두 기기: 옛 화면에서 눌러도 덮지 않음  ⑥ 오프라인: 그대로 · 실패 안내
+//   ⑪ 손님 있음 · ⑫ 문제 알리기 · ⑬ 린넨 추가 기입도 카드에서 취소(내 것만)  ⑭ 부서장 표 · 객실 창도 같은 [취소]
 //   ⑦ 잘못 눌림: 끌다가 · 같은 자리 1초 안 · 화면 읽기(자세히 0)는 통과  ⑧ 새로 고침 뒤에도 값 그대로  ⑨ 끝난 방: 맨 위 1실 + 접힌 칸  ⑩ 44px · 큰 단추와 떨어짐 · 넘침 0 · 영어  (취소 이력 이름 ↔ 채팅 자동 글 규칙 0075는 tools/qa/svc-stage-test.js ⑥)
 // 못 보는 것: 실제 서버의 담당 검사(0101은 코드로만 확인) · 실제 휴대폰. 이름 · 항목은 지어낸 것
 const { open, chromium } = require('./ui-common.js');
@@ -98,6 +99,39 @@ const jobs = {
     await P.evaluate(() => { const S = window.OPS.Store.backend; S.mergeIf = S.__mi; }); await back(P, S1); rec('⑥ 연결되면 다시 1번', !(await doc(P, S1)).start);
     await set(P, O4, { co: null, ext: at('09', '30', { by: '가프론트', uid: 'u-f', role: 'FO' }), reply: { type: 'time', window: '11:00~13:00', kinds: ['정비'], items: '', at: Date.parse(D + 'T09:31:00+09:00'), by: '가프론트', role: 'FO' } }); await tap(P, `[data-fsrow="${O4}"] [data-svc="start"]`); await tap(P, `[data-fsrow="${O4}"] [data-svc="done"]`); await back(P, O4); d = await doc(P, O4); rec('⑥-2 [연장]한 방(602, 재실 줄)도 완료 → 취소 → 청소 중', d.ext && d.start && !d.done && d.log[0].act === '완료 취소', await card(P, O4));
     await P.evaluate(() => { window.OPS.Auth.uid = 'u-z'; window.OPS.Auth.name = '다메이드'; }); await set(P, S2, {}); rec('④ 담당이 아닌 방에는 [취소]가 없음', !await P.locator(`[data-fsback="${S2}"]`).count()); rec('막기 화면 오류 0', !errs(log).length, errs(log).join(' / ')); await ctx.close();
+  },
+  async mine(b) {   // 5번: 내가 이 방에서 보낸 것(손님 있음 · 문제 알리기 · 린넨 추가)도 카드에서 취소
+    const { page: P, log, ctx } = await maid(b, {}); let d, c;
+    const un = async (id, k) => { await tap(P, `[data-fsun^="${k}|${id}|"]`); };
+    await tap(P, `[data-fsrow="${O2}"] [data-svc="stillin"]`); c = await card(P, O2); rec('⑪ [손님 있음] 뒤 카드에 「손님 있음 알림 [취소]」', /손님 있음 알림/.test(c) && !!(await doc(P, O2)).stillIn, c); if (SHOT) await shot(P, '7-mine');
+    await un(O2, 'still'); d = await doc(P, O2); c = await card(P, O2); rec('⑪ [취소] → 알림이 빠지고 단추가 처음대로 · 이력은 남음', !d.stillIn && d.log[0].act === '손님 있음 알림 취소' && d.log.some(z => z.act === '손님 아직 있음') && /손님 나감/.test(c) && !/손님 있음 알림/.test(c), d.log[0].act);
+    await tap(P, `[data-fsrow="${O2}"] [data-svc="stillin"]`); await set(P, O2, { stillIn: at('09', '00', HEAD) }); rec('⑪ 남이 보낸 알림에는 [취소] 없음', !await P.locator(`[data-fsun^="still|${O2}"]`).count());
+    // 문제 알리기
+    const mk = f => P.evaluate(async ([id, f]) => { const t = await window.OPS.Core.createTask(Object.assign({ title: '301 물·배관', detail: '', room: '301', building: 'main', roomId: id, kind: 'repair', toDept: 'FM', category: '수도/배관', priority: '일반' }, f), { name: '가메이드', uid: 'u-m', role: 'HK' }); return t.id; }, [S1, f]).then(async v => { await P.waitForTimeout(400); return v; });
+    const t1 = await mk({}); c = await card(P, S1); rec('⑫ 문제 알리기 뒤 카드에 그 업무 + [취소]', /물·배관/.test(c) && await P.locator(`[data-fsun="task|${S1}|${t1}"]`).count() === 1, c);
+    await un(S1, 'task'); rec('⑫ [취소] → 시설 업무 「취소」 · 카드에서 빠짐', (await P.evaluate(id => window.OPS.Store.get('tasks', id), t1)).status === '취소' && !/물·배관/.test(await card(P, S1)));
+    const t2 = await mk({}); await P.evaluate(async id => { const g = window.__guardRole; window.__guardRole = 'FM'; const t = await window.OPS.Store.get('tasks', id); await window.OPS.Core.move(Object.assign({ id }, t), '진행 중', { name: '가시설', uid: 'u-x', role: 'FM' }); window.__guardRole = g; }, t2); await P.waitForTimeout(400); c = await card(P, S1); rec('⑫ 시설이 이미 시작했으면 단추 없이 까닭만', /시설이 시작했습니다/.test(c) && !await P.locator(`[data-fsun="task|${S1}|${t2}"]`).count(), c);
+    const t3 = await mk({ detail: '인스펙에서 알림' }); rec('⑫ 인스펙에서 만든 업무는 카드에 두지 않음(인스펙 창 · 결과에서 취소)', !await P.locator(`[data-fsun="task|${S1}|${t3}"]`).count());
+    // 린넨 추가 기입: 내 줄만 빼고 남의 줄은 그대로 · 합계
+    await set(P, S2, { start: at('10', '00', ME), done: Object.assign({ small: 2, large: 2 }, at('10', '40', ME)), lnAdd: [Object.assign({ large: 1 }, at('10', '50', HEAD))] });
+    await P.evaluate(async ([D, id]) => { const k = D + '__' + id, s = await window.OPS.Store.get('roomSvc', k); await window.OPS.Svc.lnAdd(D, id, s, { name: '가메이드', uid: 'u-m', role: 'HK' }, { large: 3 }, Date.now()); }, [D, S2]); await P.waitForTimeout(400);
+    await tap(P, '.fsfold summary'); const sum = () => P.evaluate(([D, id]) => window.OPS.HkLinen.addSum((JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc')) || {})[D + '__' + id]).large, [D, S2]), a0 = await sum(); if (SHOT) await shot(P, '8-mine-done');
+    await un(S2, 'ln'); d = await doc(P, S2); rec('⑬ 끝난 방의 린넨 추가 기입 [취소] → 내 줄만 빠지고 합계도 줄어듦 · 완료는 그대로', a0 === 4 && await sum() === 1 && d.lnAdd.length === 1 && d.lnAdd[0].uid === HEAD.uid && !!d.done && /^린넨 추가 기입 취소 \(/.test(d.log[0].act), `${a0} → ${await sum()} · ${d.log[0].act}`);
+    rec('⑪ 화면 오류 0', !errs(log).length, errs(log).join(' / ')); await ctx.close();
+  },
+  async boss(b) {   // 6번: 부서장 표 · 객실 창도 같은 이름 [취소], 한 단계씩
+    const { page: P, log, ctx } = await maid(b, { mobile: false, w: 1440 });
+    await P.evaluate(() => Object.assign(window.OPS.Auth, { role: 'dept_admin', head: true, uid: 'u-h', name: '가부서장', title: '' })); const nm = await P.locator('#myName').count(); if (nm) await P.evaluate(() => { document.getElementById('myName').value = '가부서장'; });
+    await set(P, S1, { start: at('10', '12', ME) }); await set(P, S2, { start: at('10', '12', ME), done: Object.assign({ small: 2, large: 2 }, at('10', '40', ME)) }); await set(P, O1, { start: at('10', '12', ME), cleaned: at('10', '40', ME) }); await paint(P);
+    await P.evaluate(() => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); }); await P.waitForTimeout(700); 
+    const h = async id => { await P.evaluate(id => { const e = document.querySelector(`#ctCard [data-svc="edit"][data-id="${id}"]`); if (e) e.click(); }, id); await P.waitForTimeout(350); return h0(id); }, h0 = id => P.evaluate(id => [...document.querySelectorAll('#view .hkbk')].filter(e => e.querySelector(`[data-id="${id}"], [data-fsback="${id}"]`)).map(e => e.innerText.replace(/\s+/g, ' ')).join('|'), id), H = { S1: await h(S1), S2: await h(S2), O1: await h(O1) };
+    if (SHOT) { await h(S1); await P.evaluate(id => document.querySelector(`tr[data-ctrow="${id}"]`).scrollIntoView({ block: 'center' }), S1); await P.waitForTimeout(300); await P.screenshot({ path: `${SHOT}/fsundo-9-boss.png` }); }
+    rec('⑭ 부서장 표: 시작 · 완료 · 청소 끝 모두 [⋯] 줄에 "시각 · 단계 [취소]"', /^10:12 시작 취소$/.test(H.S1) && /^10:40 청소 완료 취소$/.test(H.S2) && /^10:40 청소 완료 취소$/.test(H.O1), JSON.stringify(H)); rec('⑭ 예전 이름 [완료 취소]가 남지 않음', !await P.locator('#view button', { hasText: /^완료 취소$/ }).count());
+    const cl = async (q, id) => { await h(id); await P.evaluate(q => document.querySelector('#view ' + q).click(), q); await P.waitForTimeout(600); };
+    await cl(`[data-svc="undone"][data-id="${S2}"]`, S2); await cl(`[data-fsback="${O1}"]`, O1); await cl(`[data-fsback="${S1}"]`, S1); const x = await doc(P, S2), y = await doc(P, O1), z = await doc(P, S1);
+    rec('⑭ 부서장은 메이드가 누른 것도 한 단계씩 취소', !x.done && !!x.start && !y.cleaned && !!y.start && !z.start && x.log[0].act === '완료 취소' && y.log[0].act === '청소 끝 취소' && z.log[0].act === '시작 취소', [x, y, z].map(q => q.log[0].act).join());
+    await P.evaluate(i => { const e = document.createElement('button'); e.dataset.room = i; document.getElementById('view').append(e); e.click(); e.remove(); }, S2); await P.waitForTimeout(600); const w = await P.evaluate(() => (document.querySelector('#dlgBody .stepw') || {}).innerText || ''); rec('⑭ 객실 창에도 "10:12 시작 [취소]"', /10:12\s*시작\s*취소/.test(w), w);
+    rec('⑭ 화면 오류 0', !errs(log).length, errs(log).join(' / ')); await ctx.close();
   },
   async look(b) {
     for (const [en, w] of [[false, 390], [false, 360], [true, 360]]) { const { page: P, log, ctx } = await maid(b, { en, w }); const ST = at('10', '12', ME), CL = at('10', '41', ME);

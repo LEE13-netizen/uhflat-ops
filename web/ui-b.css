@@ -504,24 +504,25 @@ table.ct td.ctwho{overflow-wrap:normal;word-break:keep-all}
   table.ct.haspw thead tr,table.ct.haspw tr[data-ctrow]{grid-template-columns:minmax(5.9em,auto) 4.4em minmax(0,auto) minmax(min-content,1fr)}
 }
 @media print{.ctpwc,.ctpw{display:none!important}}   /* 종이에는 비번을 남기지 않음 */
-/* 2026-12-29 결정 596: 구글 청소표 메모 글(web/sheet-memo.js). 접힌 때 한 줄(룸메이드 카드 두 줄), 누르면 줄바꿈 그대로 전부 */
-.shm{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:13px;line-height:1.4;text-align:left;vertical-align:middle}
-button.shm{min-height:44px;cursor:pointer}
+/* 2026-12-29 결정 596 · 지시 608("한줄에 다 보이게"): 구글 청소표 메모 글(web/sheet-memo.js) — 자르거나 접지 않고 늘 전부. 표에서는 줄 높이 16px로 세 줄까지 54px 안, 룸메이드 카드 · 객실 창은 적은 줄바꿈 그대로 */
+.shm{display:flex;align-items:flex-start;gap:6px;max-width:100%;min-width:0;color:var(--ink);font-size:13px;line-height:1.4;text-align:left}
 .shm .shmt{flex:none;font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 5px;white-space:nowrap}
-.shm .shmx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.shm .shmb{flex:none;font-size:12px;color:var(--muted);white-space:nowrap}
-.shm.open{align-items:flex-start}
-.shm.open .shmx{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}
-button.shm.open{padding:8px 0}
-table.ct .ctml>.shm{max-width:34em}
-.shm.fs{grid-column:1/-1;flex:1 1 100%;display:flex;font-size:15px;margin-top:2px;padding-top:8px;border-top:1px solid var(--line)}
-.shm.fs{width:100%;box-sizing:border-box}
+.shm .shmx{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.shm .shmen{display:none}
+html[lang="en"] .shm{flex-wrap:wrap}
+html[lang="en"] .shm .shmx{flex:1 1 0;min-width:6em}
+html[lang="en"] .shm .shmen{display:block;flex:1 0 100%;font-size:14px;font-weight:600;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.shm .shmen i{font-style:normal;font-weight:400;color:var(--muted)}
+.shm.fs{grid-column:1/-1;flex:1 1 100%;width:100%;box-sizing:border-box;font-size:15px;margin-top:2px;padding-top:8px;border-top:1px solid var(--line)}
 .shm.fs .shmx{flex:1}
-.ctsubi>.shm{flex:1 1 100%;order:9}
-.shm.fs:not(.open) .shmx{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere}
-.shm.room{display:flex;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-ctl);font-size:14px}
+.shm.room{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-ctl);font-size:14px}
+table.ct .shm{display:block;line-height:16px}
+table.ct .shm .shmt{padding:0 4px;line-height:14px}
+table.ct .shm .shmx{white-space:normal}
+html[lang="en"] table.ct .shm .shmen{font-size:12px;line-height:16px}
+.ctsubi>.shm{flex:1 1 100%;order:9;padding:4px 0}
 
-/* ===== 2026-12-29 대표 지시 603: 청소표 한 방 = 한 높이(js/app.js ctInf · ctMain · ctMore · foEd) — 메모 칸 = 글만 한 줄, 진행 칸 = 배지 + 점 / 상태 글 한 줄, 확인 칸 = 단추 하나 + [⋯]. 넘치는 글은 말줄임, 누르면 전체 ===== */
+/* ===== 2026-12-29 대표 지시 603: 청소표 한 방 = 한 높이(js/app.js ctInf · ctMain · ctMore · foEd) — 메모 칸 = 글만 한 줄, 진행 칸 = 배지 + 점 / 상태 글 한 줄, 확인 칸 = 단추 하나 + [⋯]. 상태 글이 넘치면 말줄임(메모는 608로 전부) ===== */
 .ctstl{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .ctstl .ctdots{margin:0}
 .ctinf{display:block;margin-top:2px;font-size:12px;line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -540,14 +541,16 @@ table.ct .ctml>.shm{max-width:34em}
   table.ct td.ctgoc .btn{vertical-align:middle}.ctgoi{display:flex;align-items:center;gap:4px}.ctgoi>.ctmb{margin:0 0 0 auto}   /* 단추는 왼쪽 끝, ⋯는 오른쪽 끝에 줄 맞춤 */
   table.ct tr[data-ctrow]>td{height:54px;box-sizing:border-box}
   table.ct td.ctmemoc{max-width:0}   /* 긴 글이 칸을 넓히지 않게(칸 폭은 th 최소 폭 + 남는 폭) */
+  /* 608: 메모 · 요청 글은 칸 폭 안에서 줄을 바꿔 전부 보인다(말줄임 없음). 24자를 넘으면 12px → 60자쯤까지 세 줄 · 54px */
   .ctml{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
   .ctml>*{flex:none;margin:0}
-  .ctml>:is(.ctx,.shm,.ctmemo:not(.none)){flex:0 1 auto;min-width:0;max-width:34em}
-  .ctml>.ctx{flex-wrap:nowrap;overflow:hidden;margin:0}
-  .ctml>.ctx .ctrt{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .ctml>.shm.open:not(button) .shmx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .ctml:has(>button.shm.open){flex-wrap:wrap;white-space:normal}
-  .ctml>button.shm.open{flex:1 1 100%}
+  table.ct .ctml>:is(.ctx,.shm,.ctmemo:not(.none)){flex:0 1 auto;min-width:4.5em;max-width:none;line-height:15px}
+  table.ct .ctml>.ctreq{flex:0 1 auto;min-width:4.5em;white-space:normal;line-height:15px}   /* 요청 시각도 칸이 좁으면 줄을 바꾼다 — 전에는 ✎가 진행 칸을 덮음 */
+  table.ct .ctml>.shm.lng{font-size:12px;line-height:15px}   /* 15 × 3줄 + 위아래 여백 = 54 */
+  html[lang="en"] table.ct .ctml>.shm,html[lang="en"] table.ct .ctml>.shm .shmen{line-height:15px}
+  table.ct .ctml>.shm~.ctmemo.none{min-width:28px;padding:0}   /* 빈 ✎는 좁게(높이 44 그대로) — 글이 그만큼 더 들어감 */
+  .ctml>.ctx{flex-wrap:nowrap;margin:0}
+  .ctml>.ctx .ctrt,table.ct .ctml>.ctmemo .ctmt{display:block;min-width:0;overflow:visible;white-space:normal;overflow-wrap:anywhere}
   .ctinf{max-width:15.5em}
   .ctml>.ctmemo.none{justify-content:center;opacity:.75}.ctml>.ctmemo.none .ctmw{display:none}
   table.ct td.ctsent{white-space:nowrap}
@@ -579,6 +582,8 @@ table.ct .ctml>.shm{max-width:34em}
 .fs .fslast{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:0 0 8px;padding:4px 6px 4px 12px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--card)}
 .fs .fslast .fslt{font-size:16px;color:var(--ok)}.fs .fslast .fslt b{color:var(--ink);font-size:18px}
 .fs .fslast .fsbk{margin:0}.fs .fslast .fsbx{order:-1}/* [취소]는 호수 바로 뒤(왼쪽) — 아래 첫 카드의 큰 단추(오른쪽) 위에 오지 않게 */
+.fs .fsme2>span{min-width:0}.fs .fsdn .fsme2{flex:1 1 100%}
+.hkbk{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.hkbk .w{display:inline}
 .fs .fsdn{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:4px 10px;border-top:1px solid var(--hair)}
 .fs .fsdn .fsbk{margin:0}
 .fs .fsbkq{grid-column:1/-1}.fs .fsbkq>b{font-size:15px;line-height:1.4}.fs .fsbkq .lnk{min-width:44px}.fs .fsbkq .fs2{width:auto;justify-self:start;padding:6px 16px}

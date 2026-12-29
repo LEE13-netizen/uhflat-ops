@@ -32,6 +32,7 @@ for f in $FILES; do
     web/hk-insp.js) addglob 'ui-insp.*' ui-vip; add base;;
     web/chat-en.js) add ui-en-chat ui-chat ui-center;;
     web/avail.js|web/avail.css) add ui-avail ui-center ui-chat ui-work base;;
+    js/tetris.js|web/room-move.js|web/room-move.css) add ui-roommove ui-roomcard base;;
     web/csv.js|web/csv-sets.js) add ui-csv-sets ui-linen-csv;;
     js/guest.js) addglob 'ui-guest.*' 'ui-stay.*' ui-resvsync ui-board-ci;;
     js/tpl.js) addglob 'ui-tpl.*';;
@@ -45,6 +46,7 @@ for f in $FILES; do
     web/icons.js|web/web.css|web/tokens.css|web/ui-v2.css|web/ui-a.css|web/ui-b.css|web/ui-c.css|web/header.js) add ui-color ui-d-contrast ui-floorplan ui-roomdlg-v3 ui-title ui-ver ui-board-fit ui-brand;;
     web/center-v8.css) add ui-map-color ui-center-one ui-center ui-board-align ui-hero-all;;
     web/center-hero.js|web/center-hero.css) add ui-map-color ui-hero ui-hero-all ui-center ui-center-one ui-board-align ui-slim;;
+    web/photo-view.js|web/photo-view.css) add ui-photozoom ui-chat ui-workphoto ui-faultphoto ui-photoarch ui-parcel ui-linen-disc;;
     web/papa.js|web/papa.css) add ui-papa;;
     web/room-plan.js|web/plan-real.js|web/room-plan.css) add ui-room-plan ui-homecc ui-ia; add base;;
     web/roommix.js|web/plan-seocho.js) addglob 'ui-board.*' ui-floorplan;;

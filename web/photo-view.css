@@ -1,0 +1,27 @@
+/* [web] 2026-12-29 사진 크게 보기(대표 결정 605, web/photo-view.js) — 주간 · 다크 모두 어두운 바탕(사진이 잘 보이게). 손가락 확대는 이 창 안에서만 직접 다룬다(touch-action:none) */
+:root dialog#phZoom{position:fixed;inset:0;margin:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);border:0;border-radius:0;box-shadow:none;background:#0C0C0D;color:#fff;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;outline:0}
+:root dialog#phZoom[open]{display:flex;flex-direction:column}
+:root[data-size=lg] dialog#phZoom{zoom:calc(1/1.15)}   /* [글자 크게]의 1.15배를 여기서는 푼다(화면 밖으로 넘치지 않게) */
+#phZoom::backdrop{background:#0C0C0D}
+#phZoom [hidden]{display:none}
+#phZoom button{min-width:52px;min-height:48px;margin:0;padding:0 14px;border:1px solid #6E6E73;border-radius:12px;background:#2A2A2D;color:#fff;font-family:inherit;font-size:16px;font-weight:600;line-height:1;cursor:pointer;touch-action:none}
+#phZoom button:disabled{color:#A9A9AE;border-color:#3F3F43;cursor:default}
+#phZoom button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.phz-top,.phz-bar{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px}
+.phz-t{flex:1;min-width:0;font-size:15px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.phz-bar{justify-content:center;gap:12px 20px;flex-wrap:wrap}
+.phz-nav,.phz-zm{display:flex;align-items:center;gap:8px}
+#phZoom :is([data-phz=in],[data-phz=out],[data-phz=prev],[data-phz=next]){font-size:24px}
+#phZoom [data-phz=fit]{min-width:72px}
+#phZoom .num,#phZoom [data-phz=fit]{font-variant-numeric:tabular-nums}
+.phz-nav .num{min-width:48px;text-align:center;font-size:15px}
+.phz-stage{position:relative;flex:1;min-height:0;overflow:hidden;cursor:default}
+.phz-stage img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;cursor:zoom-in;-webkit-user-drag:none}
+.phz-stage.zoomed,.phz-stage.zoomed img{cursor:grab}
+.phz-stage img.an{transition:transform .16s ease-out}
+.phz-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center}
+.phz-msg p{margin:0;font-size:16px}
+@media(prefers-reduced-motion:reduce){.phz-stage img.an{transition:none}}
+@media(max-width:400px){.phz-bar{gap:8px 12px;padding:8px}#phZoom .phz-bar button{min-width:46px;padding:0 8px}#phZoom [data-phz=fit]{min-width:62px}.phz-nav,.phz-zm{gap:6px}.phz-nav .num{min-width:42px}}
+/* 글 · 창 안의 사진 = 누르면 크게 */
+.phz1{display:block;padding:0;border:0;background:none;max-width:100%;cursor:zoom-in}

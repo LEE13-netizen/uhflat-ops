@@ -370,6 +370,8 @@
     setKind: (date, id, cur, actor, kind) => write(date, id, cur, { kindSet: kind ? by(actor, { kind }) : null }, actor, kind ? "청소 종류 → " + (kind === "전체재실" ? "전체재실" : "재실청소") : "청소 종류 자동으로"),
     stillIn: (date, id, cur, actor) => write(date, id, cur, { stillIn: by(actor) }, actor, "손님 아직 있음"),
     noEntry: (date, id, cur, actor, why) => { if (!NOENT[why]) throw new Error("까닭을 골라 주십시오."); return write(date, id, cur, { stillIn: by(actor, { why }) }, actor, "못 들어감 · " + NOENT[why]); },
+    // 604: [손님 있음 → 프론트]를 잘못 눌렀을 때. 내가 본 알림 그대로일 때만(그사이 프론트가 답했으면 화면이 단추를 뺀다). 이력 이름은 "손님 아직 있음"으로 시작하지 않는다(채팅 자동 글 규칙 17이 ⚠ 글을 또 올림)
+    undoStill: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, "손님 있음 알림 취소", { stillIn: cur.stillIn, co: cur.co !== undefined ? cur.co : null }),
     undoNoEntry: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, "못 들어감 되돌림")   /* "…취소"로 끝나면 채팅 자동 글(0075 규칙 22)이 올라간다 — 이 이름을 바꾸지 않는다 */,
     late: (date, id, cur, actor, time) => {
       if (!/^\d{1,2}:\d{2}$/.test(time || "")) throw new Error("레이트 체크아웃 시각을 골라 주십시오.");
@@ -385,6 +387,16 @@
     //   한 줄 = 교체한 수(걷은 수 = 넣은 수) 8품목. 앞에 덧붙이기만(최근 20줄), 누가 · 언제 남음. 청소 단계 칸이 아니라 0053 · 0059 담당 검사 밖 — DB 변경 없음
     //   2026-12-23 재검수 B9: "내가 본 줄들이 그대로일 때만" 저장하고(0012 ops_merge_if), 그 사이 다른 사람이 적었으면 새 줄들을 읽어 그 위에 다시 붙인다 — 예전에는 늦은 사람이 앞 사람 줄을 덮어썼다.
     //   20줄이 넘으면 오래된 줄이 합계에서 조용히 빠지던 것 → 60줄까지 모두 두고, 넘으면 저장하지 않고 알린다
+    // 604: 린넨 추가 기입 취소 — 내가 적은 그 줄만 뺀다(이력에는 남음). 그사이 다른 사람이 더 적었으면 새 줄들을 읽어 그 줄만 뺀다
+    lnAddUndo: async (date, id, cur, actor, at) => {
+      const store = S();
+      for (let i = 0, base = cur; ; i++) {
+        const had = Array.isArray(base && base.lnAdd) ? base.lnAdd : [], z = had.find(y => y && y.at === at && (y.uid || "") === (actor.uid || ""));
+        if (!z) { if (i > 0) { const d = Object.assign({}, base); delete d.id; return d; } throw new Error("이미 취소된 기록입니다."); }
+        try { return await write(date, id, base, { lnAdd: had.filter(y => y !== z) }, actor, "린넨 추가 기입 취소 (" + LN_K.filter(k => z[k]).map(k => LN_SH[k] + z[k]).join(" ") + ")", { lnAdd: base.lnAdd }); }
+        catch (e) { if (!e || !e.conflict || i >= 4 || !store.get) throw e; base = await store.get(OPS.COL.roomSvc, sid(date, id)); }
+      }
+    },
     lnAdd: async (date, id, cur, actor, v, at) => {   // at(선택) = 이 창에서 처음 누른 시각. 응답을 잃고 같은 수로 다시 누르면 같은 값이 와서 이미 들어간 줄을 알아본다
       const x = lnVals(v || {}); delete x.bed;
       const n = LN_K.reduce((a, k) => a + x[k], 0);

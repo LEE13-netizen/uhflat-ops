@@ -153,7 +153,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     viol2 += await q.evaluate(() => (window.__guardViol || []).length);
     await q.context().close(); }
 
-  // ---------- 2차 PC: 메모 줄임표 · 기준표 짧은 이름 저장 ----------
+  // ---------- 2차 PC: 긴 메모 전부 보임(608) · 기준표 짧은 이름 저장 ----------
   { const { p: q } = await open('#mg', '관리자', { w: 1280, h: 860 });
     await q.evaluate(([TA, TB]) => { const k = 'opsFrame:v1:property', P = JSON.parse(localStorage.getItem(k)), R = P.main.rooms;
       Object.keys(R).forEach(id => { if (R[id].type) return; R[id].sheetType = (+id.split('-')[1] % 2 ? TB : TA); }); localStorage.setItem(k, JSON.stringify(P));
@@ -164,8 +164,14 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     const LONG = '시험 메모 ' + '수건과 휴지 보충 부탁 '.repeat(12);
     await q.locator(`#ctCard tr[data-ctrow="${id0}"] [data-ctmemo]:visible`).click(); await q.waitForTimeout(300);
     await q.fill('#ctmi', LONG); await q.locator('#ctmf button[type=submit]').click(); await q.waitForTimeout(600);
-    const el = await q.evaluate(id => { const b = document.querySelector(`#ctCard tr[data-ctrow="${CSS.escape(id)}"] .ctmemoc [data-ctmemo]`), t = b && b.querySelector('.ctmt'); return t ? { ell: getComputedStyle(t).textOverflow, cut: t.scrollWidth > t.clientWidth, title: b.title.length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth } : null; }, id0);
-    rec('⑩ PC: 메모 칸 = 긴 글은 말줄임(…) · 전체 글은 title(300자까지) · 가로 넘침 0', !!el && el.ell === 'ellipsis' && el.cut && el.title === Math.min(300, LONG.replace(/\s+/g, ' ').trim().length) && el.over <= 0, JSON.stringify(el));
+    const el = await q.evaluate(id => { const b = document.querySelector(`#ctCard tr[data-ctrow="${CSS.escape(id)}"] .ctmemoc [data-ctmemo]`), t = b && b.querySelector('.ctmt'); return t ? { ov: getComputedStyle(t).overflow, cut: [t, b, b.closest('td')].some(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1), txt: t.innerText.replace(/\s+/g, ' ').trim(), title: b.title.length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth } : null; }, id0);
+    const L1 = LONG.replace(/\s+/g, ' ').trim();   // 2026-12-29 608: 말줄임 없음 — 긴 글도 표에서 끝까지 보인다
+    rec('⑩ PC: 메모 칸 = 긴 글도 끝까지 보임(말줄임 · 잘림 없음, 608) · 전체 글은 title(300자까지) · 가로 넘침 0', !!el && el.ov === 'visible' && !el.cut && el.txt === L1 && el.title === Math.min(300, L1.length) && el.over <= 0, JSON.stringify(el));
+    for (const w of [360, 390]) { await q.setViewportSize({ width: w, height: 800 }); await q.waitForTimeout(500);
+      const ph = await q.evaluate(() => { const t = [...document.querySelectorAll('#ctCard .ctsub .ctmt')].find(e => e.getClientRects().length && /시험 메모/.test(e.textContent)); if (!t) return null; const b = t.closest('.ctmemo'), r = b.getBoundingClientRect(); return { ov: getComputedStyle(t).overflow, cut: [t, b].some(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1), txt: t.innerText.replace(/\s+/g, ' ').trim(), w: Math.round(r.width), h: Math.round(r.height), over: document.documentElement.scrollWidth - innerWidth }; });
+      rec(`⑩ 휴대폰(${w}): OPS 메모도 끝까지 보임(608) · 글 칸 150px 이상 · 누르는 칸 44 · 가로 넘침 0`, !!ph && ph.ov === 'visible' && !ph.cut && ph.txt === L1 && ph.w >= 150 && ph.h >= 44 && ph.over <= 0, JSON.stringify(ph));
+      if (process.env.CTFORM_SHOT) await q.locator('#ctCard .ctsub:visible').first().screenshot({ path: `${process.env.CTFORM_SHOT}/ph-${w}.png` }); }
+    await q.setViewportSize({ width: 1280, height: 860 }); await q.waitForTimeout(500);
     // 기준표 화면(재고)에서 짧은 이름 저장
     await q.evaluate(() => { const e = document.querySelector('[data-tab="desk"]'); if (e) e.click(); }); await q.waitForTimeout(700);
     await q.evaluate(() => { const d = document.querySelector('details[data-fold="lnset"]'); if (d) d.open = true; }); await q.waitForTimeout(400);   // 2026-12-17 「린넨 · 세탁」: 기준표는 「기준 설정」 접기 안

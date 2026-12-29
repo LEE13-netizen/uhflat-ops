@@ -74,8 +74,9 @@ Everyone gets an alert. Then write where you are.
 ### It did not save | fail
 Tap [Send again]. Do not refresh first.
 . Weak internet? Go to the hallway and try again.
-### Wrong button | mine
-Scroll down to "My recent records". Tap [Undo].
+### Wrong button | undo
+Tap [Undo] on the room card. One step back each time. It works all day.
+. Finished rooms: open "Done". Lost item: "My recent records" at the bottom.
 ### You need help | help
 Tap [Help], then a picture. Your team lead gets an alert.
 ### You see no rooms | norm

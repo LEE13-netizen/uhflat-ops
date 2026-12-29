@@ -32,6 +32,7 @@ const login = (page, o) => page.evaluate(([o, ROSTER]) => {
   window.OPS.Auth = Object.assign({ kind: 'personal', dept: 'HK', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: [o.dept || 'HK'], lock() { window.__locked = true; } }, o);
   const n = document.getElementById('myName'); if (n) n.value = o.name;
 }, [o, ROSTER]).then(() => paint(page));
+const zc = page => page.evaluate(() => { const v = window.OPS.PhotoView, on = v.on(); v.close(); return on; });   // 2026-12-29(605): [사진 보기]는 전체 화면 보기로 바로 열린다 → 열렸는지 보고 닫는다
 const noDlg = async page => { await page.waitForTimeout(450); await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); await page.waitForTimeout(200); };
 const paint = async page => { await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }); await page.waitForTimeout(500); };
 const col = (page, c) => page.evaluate(c => Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:' + c) || '{}')).map(([id, v]) => Object.assign({ id }, v)), c);
@@ -132,7 +133,7 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   const fmBtn = fmRow.locator('[data-phview]');
   const fb = await fmBtn.count() ? await fmBtn.evaluate(e => ({ t: e.textContent.trim(), h: Math.round(e.getBoundingClientRect().height) })) : null;
   await fmBtn.click().catch(() => {}); await page.waitForTimeout(900);
-  const dv = await page.evaluate(() => { const d = document.getElementById('dlg'), i = d && d.querySelector('.phimg img'); return { open: !!(d && d.open), img: !!i, w: i ? i.naturalWidth : 0, t: d ? d.innerText.replace(/\s+/g, ' ').trim().slice(0, 60) : '' }; });
+  const dv = await page.evaluate(() => { const d = document.getElementById('dlg'), z = document.getElementById('phZoom'), i = z && z.querySelector('img'); return { open: !!(z && z.open), img: !!i && !i.hidden, w: i ? i.naturalWidth : 0, t: z ? z.innerText.replace(/\s+/g, ' ').trim().slice(0, 60) : '' }; }); await zc(page);
   f = await fake(page);
   rec('⑦-1 시설 직원: 사진이 있는 줄에 [📷 사진](44px 이상) → 1번에 사진이 열림(내려받기 1번)', !!fb && /사진/.test(fb.t) && fb.h >= 44 && dv.open && dv.img && dv.w === 1280 && f.calls.filter(c => c.op === 'download').length === 1, `${JSON.stringify(fb)} · ${JSON.stringify(dv)}`);
   await noDlg(page);
@@ -154,8 +155,8 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   await page.evaluate(() => { const t = document.querySelector('[data-tab="work"]'); if (t) t.click(); }); await page.waitForTimeout(600);
   const hdV = await openTask(t1.id);
   await page.locator('#dlg .phv [data-phview]').click().catch(() => {}); await page.waitForTimeout(900);
-  const hdImg = await page.evaluate(() => { const i = document.querySelector('#dlg .phimg img'); return i ? i.naturalWidth : 0; });
-  rec('⑦-4 부서장: 업무 창에 [📷 사진 보기] + 올린 사람 → 누르면 그 자리에 사진', !!hdV && hdV.btn && /박하나/.test(hdV.t) && hdImg === 1280, `${JSON.stringify(hdV)} · 그림 ${hdImg}px`);
+  const hdZ = await zc(page); const hdImg = await page.evaluate(() => { const i = document.querySelector('#dlg .phimg img'); return i ? i.naturalWidth : 0; });
+  rec('⑦-4 부서장: 업무 창에 [📷 사진 보기] + 올린 사람 → 누르면 전체 화면 보기 + 그 자리에 사진', hdZ && !!hdV && hdV.btn && /박하나/.test(hdV.t) && hdImg === 1280, `${JSON.stringify(hdV)} · 그림 ${hdImg}px`);
   // 2026-12-27: 사진을 연 채로 화면이 다시 그려져도(다른 직원의 일 · 예약표 연결 줄) 사진이 사라지지 않는다. 받는 중에 다시 그려져도 새 자리에 들어간다
   const redraw = async () => { await paint(page); await page.waitForTimeout(400); return page.evaluate(() => { const i = document.querySelector('#dlg .phimg img'); return i ? i.naturalWidth : 0; }); };
   const hdKeep = await redraw();

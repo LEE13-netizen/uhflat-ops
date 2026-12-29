@@ -59,7 +59,8 @@
         if (P && P.rest) rest.push({ ch, v: P.rest });
       }));
       // 예약표 장부에는 있는데 대조 결과에 없는 예약 · 금액이 있으면 다 대조한 날이 아니다
-      const lk = Object.keys(o.led || {}).filter(ch => ch !== "기타 결제"), lost = Math.round(lk.reduce((a, ch) => a + (o.led[ch].sheet || 0), 0) - sheet), ln = lk.filter(ch => !L.isNonPlat(ch)).reduce((a, ch) => a + (o.led[ch].n_all || 0), 0);
+      const lk = Object.keys(o.led || {}).filter(ch => ch !== "기타 결제"), lost = Math.round(lk.reduce((a, ch) => a + (o.led[ch].sheet || 0), 0) - sheet), ln = lk.filter(ch => !L.isNonPlat(ch) && !(o.direct && G.SettleDirect && G.SettleDirect.noMethod(ch, r.fileChs || []))).reduce((a, ch) => a + (o.led[ch].n_all || 0), 0);
+      //   링크페이 · 쿠팡 · B2B(직접 확인할 예약)만 있는 날은 여기서 「대조 안 됨」으로 세지 않는다 — 아래 직접 확인 수로 센다(결정 601 ③)
       if (lost >= 1) miss.push(`예약표에 대조 안 된 금액 ${lost.toLocaleString("ko-KR")}원`); else if (ln && !n && !all.length && !miss.length && !np) miss.push(`예약표 예약 ${ln}건 대조 안 됨`);
       const nl = r.lines && r.lines.days[d]; if (nl) miss.push(`플랫폼 파일 ${nl}줄 대조 못 함(예약표 기간 밖)`);   // 재검수 ③
       if (r.lines && r.lines.unread) miss.push(`플랫폼 파일에 못 읽은 줄 ${r.lines.unread} — 어느 날 예약인지 모름`);   // 재검수 ③ C4: 고치기 전에는 어느 날도 「일치」라고 할 수 없음
@@ -80,7 +81,7 @@
     [...new Set(dx.map(b => b.ch))].forEach(c => { const a = dx.filter(b => b.ch === c), k = a.filter(b => b.s.k !== "ok").length; why.push(k ? `${c} 직접 확인 ${k}건 남음` : `${c} 직접 확인함 ${a.length}건`); });
     if (bad) { const w = bad - leftD.length - leftM.length; if (w) why.push(`불일치 ${bad}건 중 특이사항 적음 ${w}건`); };
     rest.forEach(x => why.push(`${L.label(x.ch)} 설명 안 됨 ${X.sign(x.v)}`));
-    [...new Set(miss)].forEach(t => why.push(t)); if (pv) why.push(`지난달부터 묵은 예약 ${pv}건 — 월 정산에서 확인`);
+    [...new Set(miss)].forEach(t => why.push(t)); if (pv) why.push(`${d.slice(8) === "01" ? "지난달" : "앞날"}부터 묵은 예약 ${pv}건 — ${d.slice(8) === "01" ? "" : "체크인한 날과 "}월 정산에서 확인`);
     const k = left ? "left" : (!cover && !(so && !hold)) || miss.length ? "pre" : bad || dx.length ? "done" : n ? "ok" : "none";
     if (k === "pre" && !why.length) why.push(r && r.outRange ? r.outRange.text : r && r.outRows && r.outRows.miss.includes(d.slice(0, 7)) ? "그 달 예약표 자료가 없어 대조하지 않았습니다" : r ? "올린 플랫폼 파일 기간 밖입니다" : "그날 플랫폼 파일을 올리면 대조합니다");
     if (k === "none") why.push(pv && pv === np ? "그날 새로 체크인한 예약이 없습니다" : np ? "그날 체크인은 대조할 플랫폼 파일이 원래 없는 결제뿐입니다" : "그날 체크인하는 예약이 없습니다");

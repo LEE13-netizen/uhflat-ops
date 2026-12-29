@@ -32,7 +32,7 @@
     // 새로 열린 긴급(처음 불러올 때는 소리 없이 — 이미 본 것으로)
     const fresh = S.list.filter(x => !x.ended_at && !S.seen.has(x.id + ":" + (x.armed_at || x.at)));
     S.list.forEach(x => S.seen.add(x.id + ":" + (x.armed_at || x.at)));
-    if (fresh.length && !S.first) { try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (e) {} try { OPS.Snd && OPS.Snd.play("urgent"); } catch (e) {} }
+    if (fresh.length && !S.first) { if (OPS.PhotoView) OPS.PhotoView.close();   /* 전체 화면 사진이 새 긴급 띠를 가리지 않게(605) */ try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (e) {} try { OPS.Snd && OPS.Snd.play("urgent"); } catch (e) {} }
     S.first = false;
     paint();
   }

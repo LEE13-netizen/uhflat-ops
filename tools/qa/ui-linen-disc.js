@@ -137,8 +137,9 @@ async function write(p, item, qty, why) {
   const vb = await page.$$('#lgCard [data-phview^="d:"]');
   rec('⑦-3 저장 → 폐기 먼저 저장 후 사진(d:<폐기 id>) · 알림 "사진 1장 붙임" · 그 줄에 [📷 사진 보기]', ph.length === 1 && /사진 1장 붙임/.test(tt) && vb.length === 1 && /사진 보기/.test(c.t), `${ph.join(',')} · ${tt}`);
   await vb[0].click(); await page.waitForTimeout(700);
+  const z7 = await page.evaluate(() => { const v = window.OPS.PhotoView, on = v.on(); v.close(); return on; });   // 605: 전체 화면 보기로 바로 열림
   const img = await page.evaluate(() => { const i = document.querySelector('#lgCard .phimg img'); return i ? i.naturalWidth : 0; });
-  rec('⑦-4 [📷 사진 보기] → 그 자리에 사진(긴 변 1280px로 줄임)', img > 0 && img <= 1280, img);
+  rec('⑦-4 [📷 사진 보기] → 전체 화면 보기 + 그 자리에 사진(긴 변 1280px로 줄임)', z7 && img > 0 && img <= 1280, img);
   await write(page, 'small', 1, 'dirty'); c = await card(page);
   rec('⑦-5 사진 없이 적은 폐기 = "사진 없음"(결정 51) · 사진 단추는 여전히 1개', /사진 없음/.test(c.t) && (await page.$$('#lgCard [data-phview^="d:"]')).length === 1, c.t.slice(-200));
   // ⑧ (2026-12-22 결정 463 · DB 규칙 0096) 구분: 오염 · 분실 · 타지점 불출

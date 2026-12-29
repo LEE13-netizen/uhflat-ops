@@ -70,6 +70,7 @@
   }
 
   // ---------- ② 하루 마감 칸 ----------
+  const DOCS = L => (OPS.Svc && OPS.Svc.wasDocs ? (L || []).flatMap(OPS.Svc.wasDocs) : L || []);   // 613: 앞 손님 재실 청소가 was 칸에 있는 방은 두 청소로 센다
   // svc = 그날 roomSvc 문서들 · oc = { occ, sale } 또는 null(예약표 없음)
   function snapFields(svc, oc) {
     // bed = 침구류 합(장, bedSum) — 세탁 대조 · 예전 마감 기록과 같은 3칸. 품목별 합은 it 칸(새 칸, 읽는 곳이 없어도 남김)
@@ -83,7 +84,7 @@
     const bAuto = (b, st) => { if (!b) return; const o = bb[b] || (bb[b] = { ln: vec(null), rc: vec(null) }), n = o.n || (o.n = { all: 0, std: 0 }); n.all++; if (st.lnc && st.lnc.m === "std") n.std++;
       [["dl", "ln"], ["dr", "rc"]].forEach(([t, w]) => { const v = autoOf(st, w), z = o[t] || (o[t] = {}); KEYS.forEach(k => { z[k] = (z[k] || 0) + (v ? v[k] : 0); }); }); };
     const bAdd = (b, w, v) => { if (!b || !v) return; const o = bv(b, w); KEYS.forEach(k => { o[k] += N(v[k]); }); };
-    (svc || []).forEach(s => {
+    DOCS(svc).forEach(s => {
       const a = addSum(s); if (a) { plus(ln, a); plus(rc, a); ln.add = (ln.add || 0) + 1; bAdd(bOf(s), "ln", a); bAdd(bOf(s), "rc", a); }   // 추가 기입 = 걷고 넣음(교체) — 투입 · 걷음 둘 다
       const st = s && (s.done || s.cleaned); if (!st) return;
       const l = lnStamp(s.done) || lnStamp(s.cleaned), r = ofStamp(s.done) || ofStamp(s.cleaned);
@@ -208,7 +209,7 @@
   // 오늘 "기본과 크게 다른 방"(부서장 화면 모음): 도장 안 lnc.dev가 있는 방
   function devToday(svcObj, roomNo) {
     const L = [];
-    Object.values(svcObj || {}).forEach(s => {
+    DOCS(Object.values(svcObj || {})).forEach(s => {
       const st = s && (s.done || s.cleaned), c = st && st.lnc; if (!c || !(c.dev || []).length) return;
       const id = s.roomId || String(s.id || "").split("__")[1] || "";
       L.push({ id, no: (roomNo && roomNo(id)) || id, txt: devTxt(c.dev, { rc: st.rc || {}, ln: vec(st) }), by: st.by || "" });
@@ -320,7 +321,7 @@
   // perDate = { 날짜: [roomSvc 문서…] } · roomOf = 객실 id → { bld, no }
   function rcRows(perDate, roomOf) {
     const R = [];
-    Object.keys(perDate).sort().forEach(date => (perDate[date] || []).forEach(s => {
+    Object.keys(perDate).sort().forEach(date => DOCS(perDate[date]).forEach(s => {
       const st = s && (s.done || s.cleaned), a = addSum(s); if (!st && !a) return;   // 추가 기입만 있는 방(청소 시작 뒤 · 끝 전)도 한 줄
       const id = s.roomId || String(s.id || "").split("__")[1] || "", r = (roomOf && roomOf(id)) || {};
       const l = st && (lnStamp(s.done) || lnStamp(s.cleaned)), c = st && (ofStamp(s.done) || ofStamp(s.cleaned));
@@ -359,7 +360,7 @@
   // svcObj = 오늘 청소 기록(객실 id → 문서). 린넨(투입) 표시가 있는 도장만 센다. 투입은 있는데 걷음이 없으면 "걷음 미입력"(A단계 전 기록 등)
   function rcToday(svcObj) {
     const o = Object.assign(vec(null), { rooms: 0, edit: 0, none: 0 });
-    Object.values(svcObj || {}).forEach(s => {
+    DOCS(Object.values(svcObj || {})).forEach(s => {
       const a = addSum(s); if (a) KEYS.forEach(k => { o[k] += a[k]; });   // 추가 기입도 걷음
       if (!s || !(s.done || s.cleaned)) return;
       if (!(lnStamp(s.done) || lnStamp(s.cleaned))) return;

@@ -20,7 +20,9 @@
   const usedAt = s => Math.max((s && s.ci && s.ci.at) || 0, (s && s.rmChg && s.rmChg.live && s.rmChg.at) || 0);
   // 손님이 들어갔다가(입실 · 룸체인지) 예약표에서 빠진 방의 기록: 그 뒤에 남긴 단계만 친다. 룸체인지로 비운 것은 퇴실로 보고, 아니면 프론트가 [퇴실 완료]로 확인할 때까지 "퇴실 전"
   const leftView = s => { const u = usedAt(s), a = k => s[k] && s[k].at > u ? s[k] : null; return Object.assign({}, s, { co: a("co") || (s.rmChg && s.rmChg.live ? Object.assign({}, s.rmChg) : null), start: a("start"), cleaned: a("cleaned"), done: a("done"), insp: a("insp"), inspM: a("inspM"), gone: true }); };
-  const BACK = 7;
+  // 한 문서에 청소가 두 번(was = 앞 손님 재실 청소 + 지금 정비) — 린넨 · CSV · 인스펙처럼 "한 청소 = 한 줄"로 세는 곳이 쓴다. 문서에 하나뿐인 칸(추가 기입 · 인스펙)은 앞 것에 넣지 않는다
+  const wasDocs = s => { const w = s && s.was; return w && (w.done || w.cleaned) ? [Object.assign({}, s, { co: w.co || null, start: w.start || null, cleaned: w.cleaned || null, done: w.done || null, lnAdd: null, insp: null, inspM: null, was: null, old: true }), s] : [s]; };
+  const BACK = 7, MANY = 10;   // MANY: 한 동에 「정비 확인」이 이만큼이면 칸마다 표시하지 않고 위 한 줄로만
   // 오늘 줄이 없는 빈 방 · 입실 예정 방에 지난 손님의 정비가 남았는가. 읽기만 하는 순수 함수
   //   o = { T, id, add(날짜, n), stay(날짜) → 그날 상태, svc(날짜) → 기록 | null(없음) | undefined(아직 안 읽음), sheet(날짜) → 청소표에 퇴실 청소 완료, kind(날짜) → 청소표 종류, uses(날짜) → 그 동이 그날 OPS 완료를 쓰는가 }
   //   → null(정비 끝 · 모를 까닭 없음) | { d, sure, co, start, cleaned, why } · sure = 확실히 정비 전(목록에 올림), 아니면 "정비 확인"(막지 않고 알림) · { wait: 날짜[] } = 더 읽어야 함
@@ -256,9 +258,9 @@
   const sameStamp = (a, b) => { if (!a || !b || !a.uid || a.uid !== b.uid) return false; const s = o => JSON.stringify(Object.assign({}, o, { at: 0 }), (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce((m, x) => (m[x] = v[x], m), {}) : v); return s(a) === s(b); };   // 서버(jsonb)는 칸 순서를 바꾸므로 칸 이름순으로 비교
   const firstOnly = (k, extra) => Object.assign({ [k]: null }, extra || {});
   async function write(date, roomId, cur, patch, actor, act, expect) {
-    // 613 초안: 이번 정비가 아닌 옛 도장(재실 완료 · 이미 떠난 손님 때의 것)이 남은 방에 새 단계를 남길 때 — 옛 도장은 지우지 않고 was 칸으로 옮긴다(아니면 "이미 있음"으로 거절됨)
+    // 613 초안: 옛 도장(재실 완료 · 이미 떠난 손님 때의 것) 자리에 새 청소 단계를 쓸 때만 옛 것을 was 칸으로 옮긴다(덮어써서 린넨 · 정산 기록이 사라지지 않게). [퇴실 완료]만으로는 옮기지 않아 취소하면 그대로 돌아온다
     if (cur && (patch.co || patch.start || patch.cleaned || patch.done)) {
-      const K = ["co", "start", "cleaned", "done"], left = OPS.Svc.left && OPS.Svc.left(date, roomId) && usedAt(cur), stayD = cur.done && !outDone(cur) && (patch.co ? !cur.co : !!cur.co);
+      const K = ["co", "start", "cleaned", "done"], left = OPS.Svc.left && OPS.Svc.left(date, roomId) && usedAt(cur), stayD = !patch.co && cur.done && !outDone(cur) && (!!cur.co || !!(OPS.Svc.outNow && OPS.Svc.outNow(date, roomId)));
       const old = K.filter(k => cur[k] && (left ? cur[k].at <= left : stayD && k !== "co" && cur[k].at <= cur.done.at));
       if (old.length) { const w = Object.assign({}, cur.was || {}), n = {}, x = {}; old.forEach(k => { w[k] = cur[k]; n[k] = null; x[k] = cur[k]; }); patch = Object.assign(n, { was: w }, patch); expect = Object.assign({}, expect || {}, x); }
     }
@@ -341,7 +343,7 @@
   // [web] 2026-12-18 결정 326 = 가: 채팅 글로 넣은 재실 요청은 그 글 번호(cm)를 함께 남긴다 — 청소표 「채팅」 표시 · 누르면 그 글. 숫자만(글 본문 · 손님 정보 없음)
   const chatRef = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? { cm: n } : {}; };
   OPS.Svc = {
-    sid, outDone, outView, leftView, usedAt, owed, OWED_BACK: BACK, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, outDone, outView, leftView, usedAt, owed, wasDocs, OWED_BACK: BACK, OWED_MANY: MANY, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),
@@ -399,7 +401,7 @@
       if (t.dup && cur.pwTask === t.id) return cur;
       return write(date, id, cur, { pwTask: t.id }, actor, t.dup ? "비번 변경 업무 연결" : "비번 변경 업무 등록");
     },
-    undoCheckout: (date, id, cur, actor) => write(date, id, cur, { co: null }, actor, "퇴실 완료 취소", { done: null }),   // [web] 그사이 입실 가능이 되었으면 취소 안 함
+    undoCheckout: (date, id, cur, actor) => write(date, id, cur, { co: null }, actor, "퇴실 완료 취소", { done: cur && cur.done && !outDone(cur) ? cur.done : null }),   // [web] 그사이 입실 가능이 되었으면 취소 안 함
     // [web] 키핑: 손님이 나간 것을 직접 확인(프론트 퇴실 완료 전). 퇴실 완료와 같게 기록하고(비번 변경 업무 포함), 키핑 확인·청소 시작까지
     hkCheckout: async (date, id, cur, actor, room, startNow) => {
       const doc = await OPS.Svc.checkout(date, id, cur, actor, room);

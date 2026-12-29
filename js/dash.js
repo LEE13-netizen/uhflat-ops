@@ -14,7 +14,7 @@
     const c = { total: 0, ready: 0, clean: 0, wait: 0, pre: 0, ext: 0, ids: { ready: [], clean: [], wait: [], pre: [] } };
     (rows || []).forEach(x => {
       if (x.type === "stay" && x.exs === "퇴실·입실") { c.ext++; return; }   // 602: [연장]한 방 = 재실 줄
-      if (x.type !== "out" || !x.sameDayIn) return;
+      if (x.type !== "out" || !x.sameDayIn || x.carry) return;   // carry(613) = 지난 손님 정비 — 오늘 퇴실이 아니다
       const s = x.s || {};
       c.total++;
       const k = s.done && !(s.vip && !s.vipOk) ? "ready" : (s.done || s.start || s.cleaned) ? "clean" : s.co ? "wait" : "pre";   // [web] VIP 인스펙 대기는 아직 준비 중

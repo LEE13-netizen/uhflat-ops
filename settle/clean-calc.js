@@ -316,16 +316,18 @@
     const ready = id => { const dd = (days || []).find(x => x && x.id === day); return !!(dd && dd.cleanSheet && dd.cleanSheet[id] === "준비완료"); };
     const recs = { main: null, annex: null }, mk = b => recs[b] || (recs[b] = { src: "ops", ready: 0, counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: [], hasDelivCol: false, delivSum: 0, dirty: 0, rows: 0, other: {}, issues: [] });
     let unknownB = 0;
-    (svc || []).filter(d => d.date === day).forEach(d => {
+    // 613: 재실 청소를 끝낸 뒤 손님이 나가 퇴실 청소를 또 한 방 — 앞 청소는 was 칸에 있다. 두 건으로 센다(js/svc.js wasDocs와 같은 뜻, 이 화면은 svc.js를 싣지 않음)
+    const two = d => d.was && (d.was.done || d.was.cleaned) ? [d, Object.assign({}, d, { co: null, start: d.was.start || null, cleaned: d.was.cleaned || null, done: d.was.done || null, was: null, old: true })] : [d];
+    (svc || []).filter(d => d.date === day).flatMap(two).forEach(d => {
       const id = d.roomId || String(d.id || "").split("__")[1] || "", b = bOf(id, master);
       if (!b) { unknownB++; return; }
-      svcBy[id] = d;
+      if (!d.old) svcBy[id] = d;
       const R = mk(b), room = noOf(id, master), rt = master && master.rooms && master.rooms[id] && master.rooms[id].type;
       R.rows++;
       const st = d.done || d.cleaned || null;
       const issue = (code, text) => R.issues.push({ code, room, row: "", text });
       if (st) {
-        seen[id] = { b, done: true, kind: st.kind };
+        if (!d.old || !(seen[id] && seen[id].done) || (dayDoc.cleanSheet || {})[id] === st.kind) seen[id] = { b, done: true, kind: st.kind };
         if (!("kind" in st)) { issue("nokind", "완료 기록에 청소 종류가 없음(기록 형식이 들어오기 전 완료) — 청소표로 확인"); return; }
         const kind = OPS_KIND[st.kind];
         const dirtyMark = !!((d.done && d.done.dirty === true) || (d.cleaned && d.cleaned.dirty === true));   // 준비완료인데 더티룸 표시 = 청구 판단을 사람이(아래 확인 필요로)

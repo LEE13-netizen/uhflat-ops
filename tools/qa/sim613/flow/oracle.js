@@ -39,7 +39,7 @@ module.exports = w => {
       // 나간 방인데 정비가 안 끝났으면 목록에 있어야 한다
       if (e.co && !e.done && !s.ext && !v.type) O.report('청소할 방이 목록에 없음', `예약표 ${r.stay || '-'} · 화면 ${v.ph} · 단계 ${s.cleaned ? '인스펙 전' : s.start ? '청소 중' : '청소 전'}`, d);
       if (s.done && !e.done && /입실 가능|VIP/.test(v.st) && v.type === 'out' && /재실/.test(s.done.kind || '') && ck !== '재실청소' && ck !== '전체재실') O.report('재실 청소 완료가 입실 가능으로 읽힘', `${s.co ? '퇴실 처리 뒤' : '퇴실 처리 전'} · 청소표 ${ck || '-'} · 단계 ${v.st}`, d);
-      else if (s.done && !s.co && v.type === 'out' && /입실 가능|VIP/.test(v.st)) { const LG = (s.log || []).map(l => l.act), c = LG.some(x => /퇴실 완료 취소/.test(x)) ? '퇴실 완료를 취소한 뒤 청소 단계가 남음' : (s.cleaned || s.start) && LG.some(x => /청소 시작|퇴실 확인/.test(x)) ? '퇴실 처리 전에 시작(경고 지나감)' : !s.start && !s.cleaned ? '시작 기록 없이 완료만' : '그 밖'; O.report('퇴실 처리 없이 입실 가능', c + ' · 예약표 ' + r.stay, d); }
+      else if (s.done && !s.co && !(s.rmChg && s.rmChg.live) && v.type === 'out' && /입실 가능|VIP/.test(v.st)) { const LG = (s.log || []).map(l => l.act), c = LG.some(x => /퇴실 완료 취소/.test(x)) ? '퇴실 완료를 취소한 뒤 청소 단계가 남음' : (s.cleaned || s.start) && LG.some(x => /청소 시작|퇴실 확인/.test(x)) ? '퇴실 처리 전에 시작(경고 지나감)' : !s.start && !s.cleaned ? '시작 기록 없이 완료만' : '그 밖'; O.report('퇴실 처리 없이 입실 가능', c + ' · 예약표 ' + r.stay, d); }
       // ④ 단계 글 · 입실 가능 점 · 할 일을 결정 문서(217 · 223 · 554 · 602 · VIP)대로 따로 계산해 맞춰 본다(앱 함수를 쓰지 않음)
       const K = Object.keys(strip(s)).filter(k => ['co', 'ci', 'ns', 'ext', 'start', 'cleaned', 'done', 'vip', 'vipOk', 'reply', 'late', 'stillIn'].includes(k)).sort().join();
       if (v.type === 'out' && !v.carry) { const vw = s.vip && !s.vipOk, want = e.done ? (vw ? 'VIP 인스펙 대기' : '입실 가능') : e.cleaned ? '인스펙 대기' : e.start ? '청소 중' : e.co ? '퇴실 완료·청소 대기' : null;

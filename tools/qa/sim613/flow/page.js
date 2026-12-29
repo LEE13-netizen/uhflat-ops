@@ -36,7 +36,7 @@ function makePage(world, user, oldLs) {
   const store = new Map(Object.entries({ 'opsFrameUi:guided:FO': '1', 'opsFrameUi:guided:HK': '1', 'opsFrameUi:guided:FM': '1', 'opsFrameUi:guided:MG': '1', 'opsFrameUi:role': user.dept }));
   if (oldLs) for (let i = 0; i < oldLs.length; i++) store.set(oldLs.key(i), oldLs.getItem(oldLs.key(i)));
   const localStorage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k), clear: () => store.clear(), key: i => [...store.keys()][i], get length() { return store.size; } };
-  const g = {};
+  const g = {}; if (process.env.DBG) g.__dbg = m => console.log(m);
   const listeners = {};
   const RealDate = Date;
   class FDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(world.now); } static now() { return world.now; } }

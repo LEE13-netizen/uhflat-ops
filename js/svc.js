@@ -435,6 +435,39 @@
       return write(date, id, cur, { start: null, cleaned: null, inspM: null, redo: by(actor, Object.assign(w ? { why: w } : {}, cur.cleaned.dirty ? { dirty: true } : {})) }, actor, "다시 청소" + (w ? " — " + w : ""), { cleaned: cur.cleaned, done: null });
     },
     undoDone: (date, id, cur, actor) => write(date, id, cur, { done: null, vipOk: null }, actor, "완료 취소"),
+    // [web] 2026-12-29 대표 지시 604("메이드분들 실수로 체크하는경우 많은거같으니 상시 취소 가능하게"): 카드의 [취소] = 마지막 한 단계만 뒤로.
+    //   backOf = 지금 취소할 단계 { k, at, uid, keep(지울 도장), patch, act, stop } · stop = 다음 사람이 이미 이어서 했거나 남이 누른 것이라 바로 취소하지 않는 까닭("" = 바로 취소)
+    //   이력 이름은 "청소 시작 …" · "청소 완료 …"로 시작하지 않는다 — 채팅 자동 글(0075 규칙 11 · 13)이 ▶ 시작 · ✓ 완료를 한 번 더 올린다. "…취소"로 끝나면 규칙 22(↩ 취소)
+    backOf: (x, actor, boss) => {
+      const s = (x && x.s) || {}, out = !!x && x.type === "out"; if (!x || (s.ext && out)) return null;   // 연장한 방(602)은 재실 줄 — 재실과 같게 취소
+      const base = Math.max((s.start && s.start.at) || 0, (s.cleaned && s.cleaned.at) || 0), live = i => !!(i && i.at && s.cleaned && i.at >= base);
+      const B = (k, keep, patch, act) => ({ k, at: keep.at, uid: keep.uid || "", keep, patch, act, stop: "" });
+      let b = null;
+      if (s.done) b = B("done", s.done, { done: null, vipOk: null }, "완료 취소");
+      else if (out && live(s.insp)) b = B("insp", s.insp, { insp: null }, "인스펙 취소");
+      else if (out && live(s.inspM)) b = B("check", s.inspM, { inspM: null }, "인스펙 체크 취소");
+      else if (out && s.cleaned) b = B("cleaned", s.cleaned, { cleaned: null, inspM: null }, "청소 끝 취소");
+      else if (s.start) {
+        // [손님 나감 ▶ 시작]은 한 번 누름으로 퇴실 확인과 시작을 함께 남긴다 → 취소도 둘 다(손님이 아직 있는 방이 "퇴실"로 남지 않게)
+        const both = out && s.co && s.co.role === "HK" && s.co.uid === s.start.uid && s.start.at >= s.co.at && s.start.at - s.co.at < 60000;
+        b = both ? B("left", s.start, { start: null, co: null }, "손님 나감 · 시작 취소") : B("start", s.start, { start: null }, "시작 취소");
+      }
+      if (!b) return null;
+      const mine = !!boss || b.uid === ((actor && actor.uid) || "");
+      b.stop = s.ci ? "ci" : !mine ? (out && (b.k === "done" || b.k === "insp") ? "insp" : "other") : b.k === "done" && s.vipOk && s.vipOk.uid !== b.uid && !boss ? "vip" : b.k === "left" && s.pwTask ? "pw" : "";
+      return b;
+    },
+    // "내가 본 단계 그대로일 때만"(0012 ops_merge_if). 그사이 다른 사람이 이어서 했으면 저장하지 않고 err.now = 지금 기록. 응답만 못 받고 이미 취소된 것이면 그대로 성공
+    back: async (date, id, cur, actor, b) => {
+      const expect = {}; ["co", "start", "cleaned", "inspM", "insp", "done", "vipOk", "ci", "ext"].forEach(k => { expect[k] = (cur && cur[k]) || null; });
+      try { return await write(date, id, cur, b.patch, actor, b.act, expect); }
+      catch (e) {
+        if (!e || !e.conflict || !S().get) throw e;
+        const now = await S().get(OPS.COL.roomSvc, sid(date, id)), l = now && now.log && now.log[0];
+        if (l && l.act === b.act && (l.uid || "") === (actor.uid || "") && l.at >= b.at && Object.keys(b.patch).every(k => !now[k])) { const d = Object.assign({}, now); delete d.id; return d; }
+        e.now = now || null; throw e;
+      }
+    },
     // [web] VIP 객실 지정(인스펙 필요) / 해제, VIP 인스펙 완료 / 취소. 메모에 투숙객 이름·연락처는 적지 않는다
     setVip: (date, id, cur, actor, note) => write(date, id, cur, note === null ? { vip: null, vipOk: null } : { vip: by(actor, { note: clean(note, 60) }) }, actor, note === null ? "VIP 해제" : "VIP 지정(인스펙 필요)" + (note ? " / " + clean(note, 60) : "")),
     vipOk: (date, id, cur, actor, on) => write(date, id, cur, { vipOk: on ? by(actor) : null }, actor, on ? "VIP 인스펙 완료" : "VIP 인스펙 취소")

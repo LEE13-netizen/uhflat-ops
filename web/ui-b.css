@@ -353,18 +353,13 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
       빈 메모의 「✎ 메모」는 작은 회색 글자(누르는 칸 44px는 그대로)
    ③ 오른쪽 「발송확인」 뒤 칠해진 빈 칸: 연락처 · 발송확인 칸 최소 폭 15em → 내용 폭만. 남는 폭은 메모 칸이 가진다(다른 칸은 내용 폭, nowrap) */
 @media(min-width:601px){
-  table.ct td.ctmemoc>.ctx{display:inline-flex;vertical-align:middle;margin:0 6px 0 0}
-  table.ct td.ctmemoc>.ctreq{vertical-align:middle}
-  table.ct td.ctmemoc>.ctmemo{vertical-align:middle}
+  table.ct .ctml>.ctx{display:inline-flex;vertical-align:middle;margin:0 6px 0 0}
+  table.ct .ctml>.ctreq{vertical-align:middle}
+  table.ct .ctml>.ctmemo{vertical-align:middle}
   table.ct td.ctmemoc .ctmemo.none{font-size:12px;color:var(--muted)}
   table.ct th:not(.ctmemoc),table.ct td.ctsh,table.ct td.ctkc,table.ct td.ctnc,table.ct td.ctvia,table.ct td.ctgoc,table.ct tr[data-ctrow]>td:not(.ctmemoc){width:1%}
   table.ct td.ctnc{min-width:0}
   table.ct th.ctmemoc,table.ct td.ctmemoc{width:auto;min-width:16em}
-  /* 2026-12-19 퇴실 줄: 프론트 단추가 메모 칸 같은 줄에(js/app.js foSub) — 폭이 모자랄 때만 줄바꿈 */
-  table.ct td.ctmemoc>.ctfoi{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;vertical-align:middle;margin-left:2px}
-  table.ct td.ctmemoc>.ctfoi .btn.sm{min-height:44px;white-space:nowrap}
-  table.ct td.ctmemoc>.ctfoi .tg{min-height:44px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
-  table.ct td.ctmemoc>.ctfoi .chip{white-space:nowrap}
 }
 @media(min-width:1024px){
   .ctcard .ctwrap{overflow:visible}
@@ -373,9 +368,6 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
   /* 재검수 C4: 표가 카드보다 넓을 때만 js/app.js ctFit이 붙임 — 칸 좁히기(메모 최소 폭 · 여백 · 발송확인 줄바꿈) → 모자라면 표만 옆으로 밀기(이때 머리 줄 붙이기 없음) */
   .ctwrap.cttight table.ct :is(th,td){padding-inline:3px}
   .ctwrap.cttight table.ct :is(th,td).ctmemoc{min-width:7em}
-  .ctwrap.cttight table.ct td.ctsent{white-space:normal}
-  .ctwrap.cttight table.ct td.ctsent .notes1{white-space:nowrap}
-  .ctwrap.cttight table.ct td.ctsent .noteoff{display:inline-block;min-width:6.5em;vertical-align:middle}
   .ctcard .ctwrap.ctslide{overflow-x:auto}
   .ctwrap.ctslide table.ct thead th{position:static}
 }
@@ -521,10 +513,73 @@ button.shm{min-height:44px;cursor:pointer}
 .shm.open{align-items:flex-start}
 .shm.open .shmx{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}
 button.shm.open{padding:8px 0}
-table.ct td.ctmemoc>.shm{max-width:34em;margin-right:6px}
+table.ct .ctml>.shm{max-width:34em}
 .shm.fs{grid-column:1/-1;flex:1 1 100%;display:flex;font-size:15px;margin-top:2px;padding-top:8px;border-top:1px solid var(--line)}
 .shm.fs{width:100%;box-sizing:border-box}
 .shm.fs .shmx{flex:1}
 .ctsubi>.shm{flex:1 1 100%;order:9}
 .shm.fs:not(.open) .shmx{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere}
 .shm.room{display:flex;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-ctl);font-size:14px}
+
+/* ===== 2026-12-29 대표 지시 603: 청소표 한 방 = 한 높이(js/app.js ctInf · ctMain · ctMore · foEd) — 메모 칸 = 글만 한 줄, 진행 칸 = 배지 + 점 / 상태 글 한 줄, 확인 칸 = 단추 하나 + [⋯]. 넘치는 글은 말줄임, 누르면 전체 ===== */
+.ctstl{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.ctstl .ctdots{margin:0}
+.ctinf{display:block;margin-top:2px;font-size:12px;line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctinf i{font-style:normal}.ctinf .cttime{display:inline;margin:0;font-size:inherit;font-weight:inherit}
+.ctinf b{font-weight:700;color:var(--ink)}
+.ctinf b:is(.cth-vip,.cth-fix,.cth-fixok){display:inline-block;padding:0 5px;border-radius:4px;font-size:11px;line-height:15px;vertical-align:top}
+.ctinf b.cth-vip{background:var(--vip);color:var(--on-vip)}.ctinf b.cth-fix{background:var(--warn-bg);color:var(--warn)}.ctinf b.cth-fixok{background:var(--soft);color:var(--ink)}.ctinf b.cth-redo{color:var(--hot)}
+.ctmb{width:44px;min-width:44px;min-height:44px;padding:0;margin-left:4px;border-color:transparent;background:transparent;color:var(--muted);vertical-align:middle}
+.ctmb svg{display:block;margin:auto}.ctmb[aria-expanded=true]{background:var(--soft);color:var(--ink)}
+.cted{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:4px 0;white-space:normal}
+.cted .sedit{margin:0;padding:0;border:0;background:none}
+.ctedi{flex:1 1 100%;margin:0;font-size:13px;font-weight:600}
+.ctedb{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cted .acts{gap:8px;align-items:center}.cted .acts .tw{margin-right:4px}.cted .btn.sm,.cted .tg{min-height:44px}.cted .tg{display:inline-flex;align-items:center;gap:6px}
+@media(min-width:601px){
+  table.ct td.ctgoc .btn{vertical-align:middle}.ctgoi{display:flex;align-items:center;gap:4px}.ctgoi>.ctmb{margin:0 0 0 auto}   /* 단추는 왼쪽 끝, ⋯는 오른쪽 끝에 줄 맞춤 */
+  table.ct tr[data-ctrow]>td{height:54px;box-sizing:border-box}
+  table.ct td.ctmemoc{max-width:0}   /* 긴 글이 칸을 넓히지 않게(칸 폭은 th 최소 폭 + 남는 폭) */
+  .ctml{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
+  .ctml>*{flex:none;margin:0}
+  .ctml>:is(.ctx,.shm,.ctmemo:not(.none)){flex:0 1 auto;min-width:0;max-width:34em}
+  .ctml>.ctx{flex-wrap:nowrap;overflow:hidden;margin:0}
+  .ctml>.ctx .ctrt{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ctml>.shm.open:not(button) .shmx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ctml:has(>button.shm.open){flex-wrap:wrap;white-space:normal}
+  .ctml>button.shm.open{flex:1 1 100%}
+  .ctinf{max-width:15.5em}
+  .ctml>.ctmemo.none{justify-content:center;opacity:.75}.ctml>.ctmemo.none .ctmw{display:none}
+  table.ct td.ctsent{white-space:nowrap}
+  table.ct td.ctsent :is(.noteoff,.notes1){display:block;min-width:0;height:16px;margin:0 0 -16px;line-height:16px;text-align:center;pointer-events:none}
+  table.ct td.ctsent :is(.noteoff,.notes1)+.lnk{display:block;width:100%;margin:0;padding:16px 4px 0;text-align:center}
+  html[lang=en] table.ct .ctk .ctkl{display:none}html[lang=en] table.ct .ctk .ctks{display:inline}
+}
+@media(max-width:600px){
+  /* 글꼴 폭이 기기마다 달라도 줄 높이가 같게: 배지 = 한 줄(넘치면 말줄임), 점 = 늘 그 아래 줄, 상태 글 = 한 줄 말줄임(급한 것이 앞, 전체는 ⋯) */
+  .ctstl{display:block;min-width:0}
+  .ctstl .ctst{display:block;width:fit-content;max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}.ctstl .ctst>b{margin-right:4px}
+  .ctstl .ctdots{margin-top:4px}
+  .ctstl .ctst{padding:3px 6px}html[lang=en] .ctstl .ctst{font-size:12px;line-height:20px;padding:3px 5px}
+  html[lang=en] table.ct thead tr,html[lang=en] table.ct tr[data-ctrow]{grid-template-columns:4.6em 3.1em minmax(0,1fr) auto}   /* 영어는 청소 종류가 짧고(Out · Stay) 배지 글이 길다 → 그만큼 배지에 */
+  table.ct tr[data-ctrow] td.ctgoc{contain:inline-size}   /* 단추 줄이 위 칸(진행 · 담당) 폭을 밀지 않게 */
+  .ctgoi{display:contents}
+  .ctgoc .ctinf{flex:1 1 0;min-width:0;margin:0 auto 0 0}
+  .ctgoc .ctmb{margin-left:0}
+  /* 네 자리 호수에 타입 꼬리표가 겹치던 것 → 호수 아래 줄에(누르는 칸 44px 그대로) */
+  table.ct:not(.haspw) tr[data-ctrow] td.ctno{position:relative}
+  table.ct:not(.haspw) .ctno .ctroom{flex:1;align-self:stretch;min-height:48px;margin:0;padding:0 0 18px;line-height:1.2;text-align:left}
+  table.ct:not(.haspw) .ctno .ctmo{position:absolute;left:3px;bottom:5px;max-width:calc(100% - 6px);overflow:hidden;pointer-events:none;line-height:1}
+  table.ct:not(.haspw) .ctno .ctmo .ctty{margin:0;padding:0 3px;font-size:10.5px}
+}
+/* ===== 2026-12-29 대표 지시 604: 메이드 카드의 [취소](js/app.js bkLine · bkBox) — 왼쪽 글 아래, 오른쪽 큰 단추와 떨어뜨림 ===== */
+.fs .fsbk{display:flex;align-items:center;justify-content:flex-start;gap:6px;margin-top:4px;font-size:14px;color:var(--muted);line-height:1.3}
+.fs .fsbx{flex:none;min-width:56px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-ctl);background:transparent;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer}
+.fs .fsbx:disabled{opacity:.5}
+.fs .fslast{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:0 0 8px;padding:4px 6px 4px 12px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--card)}
+.fs .fslast .fslt{font-size:16px;color:var(--ok)}.fs .fslast .fslt b{color:var(--ink);font-size:18px}
+.fs .fslast .fsbk{margin:0}.fs .fslast .fsbx{order:-1}/* [취소]는 호수 바로 뒤(왼쪽) — 아래 첫 카드의 큰 단추(오른쪽) 위에 오지 않게 */
+.fs .fsdn{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:4px 10px;border-top:1px solid var(--hair)}
+.fs .fsdn .fsbk{margin:0}
+.fs .fsbkq{grid-column:1/-1}.fs .fsbkq>b{font-size:15px;line-height:1.4}.fs .fsbkq .lnk{min-width:44px}.fs .fsbkq .fs2{width:auto;justify-self:start;padding:6px 16px}
+.fs.fshk .fsgo[data-fsagain]{background:var(--ok-line);color:var(--on-ok)}

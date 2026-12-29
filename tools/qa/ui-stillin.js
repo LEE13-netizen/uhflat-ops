@@ -13,7 +13,8 @@ const A = require('./ui-doneflow.js'), { client, tab, shut, wait, rec, R, HK, FO
   const no = id => M[id].no, RE = id => new RegExp('본관 ' + no(id) + '호 손님 아직 있음 — 키핑이 기다립니다 → 레이트 · 연장 · 퇴실 완료로 답해 주세요');
   let f = await see(fo); rec('① 열 때 이미 있던 것: 소리 · 풍선 없음, 「답할 것 1」은 보임', !f.n && !/아직 있음/.test(f.toast) && /답할 것 1/.test(f.bar), [f.n, f.toast, f.bar]);
   // ② 키핑이 실제 단추를 누름
-  await tab(hk, 'svc'); const B = hk.locator(`#view [data-svc="stillin"][data-id="${outs[1]}"]`).first(); const real = await B.count(); if (real) await B.click(); await wait(SEC + 500);
+  await tab(hk, 'svc'); const mo = hk.locator(`#view [data-svc="edit"][data-id="${outs[1]}"]`).first(); if (await mo.count()) { await mo.click(); await wait(200); }   // 603: [⋯] 안
+  const B = hk.locator(`#view [data-svc="stillin"][data-id="${outs[1]}"]`).first(); const real = await B.count(); if (real) await B.click(); await wait(SEC + 500);
   f = await see(fo); let h = await see(hk), m = await see(fm);
   rec('② 단추 1번 → 프론트 커맨드 센터에 풍선 · 소리 · 「답할 것 2」', real && RE(outs[1]).test(f.toast) && f.n > 0 && /답할 것 2/.test(f.bar), [real, f.toast, f.n, f.bar]);
   rec('②-2 누른 키핑 · 시설에는 안 뜸', !/기다립니다/.test(h.toast + m.toast) && !m.n, [h.toast, m.toast, m.n]);

@@ -38,6 +38,8 @@ const look = p => p.evaluate(() => { const c = document.getElementById('ctCard')
     rec('② 단계 글자 · 점 번호 = 기록(퇴실 전 1 · 퇴실 완료 2 · 청소 중 3 · 인스펙 대기 4 · 입실 가능 5)', exp.every(([id, t, n]) => by(id).st === t && by(id).dots.startsWith(`진행 ${n}/5`)), JSON.stringify(exp.map(([id]) => [by(id).st, by(id).dots])));
     rec('③ 호수 찾기 = 표 카드 맨 위 · 보임', v.qIn && v.qVis && v.qTop, JSON.stringify([v.qIn, v.qVis, v.qTop]));
     const has = (id, t) => (by(id).btn || []).some(x => x.includes(t));
+    const more = async id => { await page.evaluate(id => document.querySelector(`#ctCard [data-svc="edit"][data-id="${id}"]`).click(), id); await page.waitForTimeout(300); const x = (await look(page)).rows.find(r => r.id === id); by(id).btn = x.btn; };   // 603: 가끔 쓰는 단추는 [⋯]가 여는 줄에
+    for (const id of ['main-204', 'main-303', 'main-305']) await more(id);
     rec('④ 옮긴 단추: 퇴실 전 [아직 손님 있음] · [확인] · 청소 중 [더티룸] · [＋ 린넨] · 입실 가능 [완료 취소]', has('main-305', '아직 손님 있음') && has('main-202', '확인') && has('main-204', '더티룸') && has('main-204', '린넨') && has('main-303', '완료 취소'), JSON.stringify(['main-305', 'main-202', 'main-204', 'main-303'].map(id => by(id).btn)));
     await page.evaluate(() => document.querySelector('#ctCard [data-svc="ack"][data-id="main-202"]').click()); await page.waitForTimeout(600);
     v = await look(page);

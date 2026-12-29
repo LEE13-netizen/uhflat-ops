@@ -16,8 +16,10 @@ module.exports = async function start({ port, db, pgdir, pgport, rnd = Math.rand
   const claims = req => { const t = (req.headers.authorization || '').replace(/^Bearer /, ''); try { return JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()); } catch (e) { return { role: 'anon' }; } };
   const userOf = c => ({ id: c.sub, aud: 'authenticated', role: 'authenticated', email: c.email, app_metadata: c.app_metadata || {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' });
   srv.session = u => ({ access_token: token(u), refresh_token: 'r-' + u.id, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user: userOf({ sub: u.id, email: u.email, app_metadata: u.app }) });
-  async function tx(c, f) {
-    const cl = await pool.connect(); if (c.wait) c.wait(); 
+  // 실시간 확인은 따로 연결 2개(실제 Supabase처럼 저장 요청과 연결을 나눠 쓰지 않음)
+  const rpool = headless ? pool : new Pool({ ...pg, max: 2 }); rpool.on('error', () => {}); rpool.on('connect', c => c.on('error', () => {}));
+  async function tx(c, f, PL = pool) {
+    const cl = await PL.connect(); if (c.wait) c.wait(); 
     try {
       await cl.query('begin');
       const role = c.role === 'authenticated' ? 'authenticated' : c.role === 'service_role' ? 'service_role' : 'anon';
@@ -109,7 +111,7 @@ module.exports = async function start({ port, db, pgdir, pgport, rnd = Math.rand
     for (const cn of conns) for (const [topic, ch] of cn.ch) {
       const hit = ch.pc.filter(p => p.table === t && (p.event === '*' || p.event === op)); if (!hit.length) continue;
       let rec = {};
-      if (op !== 'DELETE') { try { rec = await tx(ch.c, async cl => { const K = Object.keys(k); const r = await cl.query(`select to_jsonb(t) j from public.${id(t)} t where ${K.map((x, i) => `${id(x)}::text = $${i + 1}`).join(' and ')}`, K.map(x => String(k[x]))); return r.rows[0] && r.rows[0].j; }); } catch (e) { rec = null; } if (!rec) continue; }
+      if (op !== 'DELETE') { try { rec = await tx(ch.c, async cl => { const K = Object.keys(k); const r = await cl.query(`select to_jsonb(t) j from public.${id(t)} t where ${K.map((x, i) => `${id(x)}::text = $${i + 1}`).join(' and ')}`, K.map(x => String(k[x]))); return r.rows[0] && r.rows[0].j; }, rpool); } catch (e) { rec = null; } if (!rec) continue; }
       for (const h of hit) { const f = /^([a-z_]+)=eq\.(.*)$/.exec(h.filter || ''); if (f && op !== 'DELETE' && String(rec[f[1]]) !== f[2]) continue;
         cn.send({ topic, event: 'postgres_changes', ref: null, payload: { ids: [h.id], data: { type: op, schema: 'public', table: t, commit_timestamp: new Date().toISOString(), columns: [], record: op === 'DELETE' ? {} : rec, old_record: op === 'DELETE' ? k : k, errors: null } } }); }
     }
@@ -185,6 +187,6 @@ module.exports = async function start({ port, db, pgdir, pgport, rnd = Math.rand
   });
   H.on('upgrade', (req, s, h) => { if (srv.wsOff || !req.url.startsWith('/realtime/')) return s.destroy(); wss.handleUpgrade(req, s, h, ws => wss.emit('connection', ws)); });
   await new Promise((r, j) => { H.on('error', j); H.listen(port, '127.0.0.1', r); });
-  srv.close = async () => { for (const s of srv.socks) s.terminate(); H.closeAllConnections && H.closeAllConnections(); H.close(); await lst.end().catch(() => {}); await pool.end().catch(() => {}); };
+  srv.close = async () => { for (const s of srv.socks) s.terminate(); H.closeAllConnections && H.closeAllConnections(); H.close(); await lst.end().catch(() => {}); await pool.end().catch(() => {}); if (rpool !== pool) await rpool.end().catch(() => {}); };
   return srv;
 };

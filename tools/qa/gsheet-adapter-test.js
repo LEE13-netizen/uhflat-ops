@@ -93,7 +93,7 @@ ok(threw, '설정에 연락처 열을 넣으면 범위 만들기가 거절');
 // ---- 같은 결과: 파일 경로 vs 연동 경로 ----
 const fileL = CT.learnFromCleanSheet(wb);
 const bm = { main: 'main', annex: 'annex' };
-const strip = L => { const o = JSON.parse(JSON.stringify(L)); delete o.contact; delete o.contactCols; return o; };
+const strip = L => { const o = JSON.parse(JSON.stringify(L)); delete o.contact; delete o.contactCols; Object.values(o.memo || {}).forEach(m => Object.keys(m).forEach(k => { m[k] = globalThis.OPS.Rooms.sheetMemo(m[k]); })); return o; };   // 메모 글(596)은 저장하는 모양(가린 뒤)으로 견줌
 const wbM = AD.toWorkbook(batchGet(rMemo), XLSX), adL = CT.learnFromCleanSheet(wbM);
 ok(JSON.stringify(strip(adL)) === JSON.stringify(strip(fileL)), '메모 받음: 해석 결과 전체가 파일 올리기와 같음(연락처 묶음 제외 — 원래 저장 안 함)');
 const fC = global.OPS.Rooms.cleanFrom(fileL, bm), aC = global.OPS.Rooms.cleanFrom(adL, bm);
@@ -122,11 +122,17 @@ ok(!JSON.stringify([wbM, adL]).includes(P.memoPhone) && JSON.stringify(wbM).incl
   const src = (f, re) => { const m = re.exec(require('fs').readFileSync(ROOT + '/' + f, 'utf8')); return m ? new Function('v', m[1]) : null; };
   const A = src('settle/clean-calc.js', /const memoMd = v => \{(.*)\};\n/), B = src('tools/gsheet-push/Settle.gs', /function csMd_\(v\) \{(.*)\}\n/); let bad = 0; for (let v = 45990; v < 46800; v++) if (A(v) !== AD.memoMd(v) || B(v) !== AD.memoMd(v)) bad++;
   ok(bad === 0 && AD.memoMd(ser(11, 15)) === '11-15', '날짜 → 시간 되돌리기: 정산 두 곳(파일 · 구글)과 같은 답'); }
-const patch = AD.patchOf(aC), pj = JSON.stringify(patch);
+// 결정 596(0118): 청소표에 있는 호수끼리 띄어 쓴 메모는 보일 글에서 가리지 않음 — 판정에 쓰는 값은 예전 규칙 그대로
+{ const row = (no, m) => { const r = Array(18).fill(''); r[4] = 'A'; r[5] = no; r[6] = '1B'; r[7] = '재실청소'; r[8] = m; return r; }, mk = (rows, at) => ({ range: "'청소표(본관)'!" + at, values: rows });
+  const wbR = AD.toWorkbook({ valueRanges: [mk([head['청소표(본관)']], 'A12:R12'), mk([row(301, '301 302 방 옮김'), row(302, '13-21 301'), row(303, '010 0000 0000\n수건 4장'), row(304, '1301 9999')], 'A13:R16')] }, XLSX), L = CT.learnFromCleanSheet(wbR), x = globalThis.OPS.Rooms.cleanFrom(L, bm).memoTxt;
+  ok(x['main-301'] === '301 302 방 옮김' && x['main-302'] === '13-21 301' && x['main-303'] === '(연락처)\n수건 4장' && x['main-304'] === '(연락처)', '메모 글: 호수 둘 · 시간 + 호수는 그대로, 전화는 가림 ' + JSON.stringify(x));
+  ok(!JSON.stringify([wbR, L]).includes('010 0000') && L.requests.main['302'] && L.requests.main['302'].from === '13:00', '전화는 해석 전에 가려짐 · 요청 시간은 예전 그대로'); }
+const patch = AD.patchOf(aC), pj = JSON.stringify(Object.assign({}, patch, { memoTxt: {} }));
 const memoBits = ['정비 부탁', '수건 4장', '고정', '퇴실 완료', '※확인', '문자 주세요', '(연락처)', '손님폰', '전체 12/1'];
-ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,cleanType,date,memoFlag,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests · cleanType · memoFlag)에 메모 글이 없음 — 시간대 · 1만');
+ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,cleanType,date,memoFlag,memoTxt,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests · cleanType · memoFlag)에 메모 글이 없음 — 시간대 · 1만');
 ok(Object.keys(patch.memoFlag).length >= 1 && Object.values(patch.memoFlag).every(v => v === 1) && patch.memoFlag['main-216'] === 1 && Object.keys(patch.memoFlag).every(k => patch.cleanSheet[k]), '0060 메모 있음: 메모 칸에 글이 있는 방 = 1(글 없음), 청소 종류가 있는 방만: ' + Object.keys(patch.memoFlag).length + '실');
-ok(Object.keys(AD.patchOf(nC).memoFlag).length === 0, '메모 칸을 받지 않으면(Q1 전) 메모 있음도 0실');
+ok(patch.memoTxt['main-216'] && Object.keys(patch.memoTxt).sort().join() === Object.keys(patch.memoFlag).sort().join() && !JSON.stringify(patch.memoTxt).includes(P.memoPhone), '0118 메모 글(결정 596): 메모 있는 방마다, 전화번호는 가려짐');
+ok(Object.keys(AD.patchOf(nC).memoTxt).length === 0 && Object.keys(AD.patchOf(nC).memoFlag).length === 0, '메모 칸을 받지 않으면(Q1 전) 메모 있음도 0실');
 ok(patch.cleanType['main-206'] === '1C' && patch.cleanType['main-208'] === '1B-1' && patch.cleanType['annex-1002'] === 'Studio Double' && Object.keys(patch.cleanType).length === Object.keys(patch.cleanSheet).length, '0051 객실구분 = 시트 글자 그대로(1C · 1B-1 · Studio Double), 청소 종류가 있는 방마다: ' + JSON.stringify(patch.cleanType).slice(0, 120));
 ok(Object.values(patch.requests).every(r => Object.keys(r).sort().join() === 'from,to'), '재실 요청은 from · to만 저장');
 // 로그 · 오류 글에 칸 값이 없음: 어댑터가 내는 오류 · 머리글 안내 글에는 칸 위치와 머리글만

@@ -3682,7 +3682,7 @@
     st.svcDate = st.rdate; st.svc = {}; st.svcGot = "";
     st.svcUnsub = Store.watchWhere(COL.roomSvc, "date", st.rdate, list => {
       const o = {}; list.forEach(x => { if (x.roomId) o[x.roomId] = x; }); st.svc = o; gMark(); st.svcGot = st.svcDate;   // svcGot = 이 날짜 청소 기록을 한 번이라도 받았다(배정 변경 표시의 기준을 그 전에 만들지 않게)
-      if (st.tab === "svc" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl" || st.openRoomId || fieldSimple() || (OPS.Avail && OPS.Avail.moved())) soon(); else avRefresh();   // [web] 운영 상황판도 · 2026-12-27 회수 확인할 방이 바뀌면(558) · 2026-12-21 R7 단순 화면(불러오는 중 → 내 방)
+      if (st.tab === "svc" || st.tab === "board" || st.tab === "center" || st.tab === "dash" || st.tab === "ctl" || st.openRoomId || fieldSimple() || (OPS.Avail && OPS.Avail.moved())) soon(); else avRefresh();   // [web] 운영 상황판도 · 2026-12-27 회수 확인할 방이 바뀌면(558) · 2026-12-21 R7 단순 화면(불러오는 중 → 내 방)
     }, e => flash("청소 기록 동기화 오류: " + (e && e.message || e)));
     // [web] 어제 기록도 함께(어제 입실 가능까지 못 간 퇴실 객실을 오늘 화면에 띄우려고). 오늘을 볼 때만
     if (st.svcPrevUnsub) { try { st.svcPrevUnsub(); } catch (e) {} st.svcPrevUnsub = null; }

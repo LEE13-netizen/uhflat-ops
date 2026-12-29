@@ -63,7 +63,10 @@ const A = 'main-1002', NO = r => r.split('-')[1];
     const o = await go({ [A]: [[-3, 0], [0, 4]], [B]: [], [C]: [[-2, 0]], [E]: [] }, { [A]: '퇴실·입실', [C]: '퇴실' }), ext = (k, v) => o.p.evaluate(async ([D, k, v]) => { const g = window.__guardRole; window.__guardRole = 'FO'; await window.OPS.Store.set('roomSvc', D + '__' + k, { date: D, roomId: k, ext: v ? { at: Date.now(), by: 'x' } : null }); window.__guardRole = g; }, [D, k, v]);
     await o.rc(); let t = await o.txt(); rec(/오늘 들어올 손님의 4박/.test(t), '⑦ 퇴실 전 방: 누구의 박수인지 밝힘', t);
     await ext(A, 1); await ext(C, 1); await o.p.waitForTimeout(500); await o.rc(); t = await o.txt(); rec(/연장한 방입니다/.test(t) && !/로 룸체인지/.test(t) && await o.p.locator('#rcRmToNo').isVisible(), '⑦ 연장: 추천하지 않고 직접 적기', t);
-    await o.stay(A, [[-3, 2]]); await o.rc(); t = await o.txt(); rec(/남은 2박/.test(t) && t.includes(NO(B) + '호') && !t.includes(NO(C) + '호'), '⑦ 예약표에 새 퇴실일이 오면 찾음 · 연장한 다른 방은 뺌', t); await o.ctx.close(); }
+    await o.stay(A, [[-3, 2]]); await o.rc(); t = await o.txt(); rec(/남은 2박/.test(t) && t.includes(NO(B) + '호') && !t.includes(NO(C) + '호'), '⑦ 예약표에 새 퇴실일이 오면 찾음 · 연장한 다른 방은 뺌', t);
+    // 602: 연장을 눌렀어도 뒤에 퇴실 완료를 누르면 나간 방 — 청소가 끝났으면 권한다
+    await o.p.evaluate(async ([D, k]) => { const g = window.__guardRole; window.__guardRole = 'FO'; const w = { at: Date.now(), by: 'x' }; await window.OPS.Store.set('roomSvc', D + '__' + k, { date: D, roomId: k, ext: w, co: w, start: w, cleaned: w, done: w, log: [{ at: Date.now(), by: 'x', act: '퇴실 완료' }] }); window.__guardRole = g; }, [D, C]);
+    await o.p.waitForTimeout(500); await o.rc(); t = await o.txt(); rec(t.includes(NO(C) + '호'), '⑦ 연장 뒤 퇴실 완료 · 청소 끝난 방은 권함', t); await o.ctx.close(); }
   { // ⑤ ⑥
     const F = { [A]: me, [B]: [[1, 9]], [C]: [[1, 9]], [E]: [[0, 2], [2, 9]] }, o = await go(F, Object.assign({ [E]: '입실' }, ST)); await o.rc(); let t = await o.txt(); rec(/같은 타입 방이 모두 찼습니다\(12\/3 외 3일\)/.test(t) && /1박까지 됨/.test(t) && !t.includes(NO(X) + '호'), '⑤ 모두 찬 날짜 · 모자란 방', t); await o.ctx.close();
     const u = await go(F, ST, null, s => { s.property.main.rooms[A].sheetType = ''; }); await u.rc(); t = await u.txt(); rec(/타입을 모릅니다/.test(t) && await u.p.locator('#rcRmToNo').isVisible(), '⑤ 타입을 모르면 직접 적기', t); await u.ctx.close();

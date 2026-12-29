@@ -16,8 +16,8 @@
     const t = H.today(), R = H.rooms(), S = { today: t, to: (H.idx() || {}).to || "", rooms: {}, stays: {}, block: {}, ready: {}, inn: {}, fixed: F.fixed || {} };
     Object.keys(R).forEach(id => { const r = R[id]; S.rooms[id] = { b: r.b, type: r.sheetType || r.type || "", cap: +((/(\d)\s*인/.exec(r.sheetType || r.type || "") || [])[1] || 0) };
       S.stays[id] = H.spans(id).map(x => x.mark ? [x.start, x.co, 1] : [x.start, x.co]);
-      const p = H.phase(id), d = H.svc(id); if (p === "in" || p === "stay") S.inn[id] = 1;
-      const why = r.hid ? "예약표에서 숨긴 방" : H.block(id) || (p === "ask" ? "확인 필요" : p === "noshow" ? "노쇼" : d.ext ? "연장" : ""); if (why) S.block[id] = why;
+      const p = H.phase(id); if (p === "in" || p === "stay") S.inn[id] = 1;
+      const why = r.hid ? "예약표에서 숨긴 방" : H.block(id) || (p === "ask" ? "확인 필요" : p === "noshow" ? "노쇼" : H.ext(id) ? "연장" : ""); if (why) S.block[id] = why;
       if (p === "due") S.ready[id] = "dueout"; else { const c = H.stage(id); if (c) S.ready[id] = c; } });
     // 오늘 룸체인지로 손님이 들어간 방(예약표가 아직 안 바뀐 동안)은 비어 보여도 뺀다
     H.moved().forEach(id => { S.block[id] = "룸체인지로 손님이 들어간 방"; });
@@ -46,7 +46,7 @@
     const at = H.resv(), src = `<p class="q">${at ? "예약표 " + esc(at) + " 자료로 찾았습니다. " : ""}분홍 칸과 「고정」 메모는 OPS가 모릅니다. 예약표에서 한 번 봐 주세요.${f.unknown ? ` 타입을 몰라 뺀 방 ${f.unknown}실.` : ""}</p>`;
     const wrap = h => `<div class="rmv rcbox" data-id="${esc(id)}">${head}${h}</div>`, ti = (t, q) => `<strong class="tth">${t}</strong>${q ? `<p class="q">${q}</p>` : ""}`, only = (t, q) => { F.pick = ""; return wrap(ti(t, q) + `<ul>${manual(true)}</ul>${foot}${act(saveBtn(""))}`); };
     // 연장한 방: 새 퇴실일은 예약표를 고쳐야 안다. 같은 날 들어올 예약이 겹쳐 있으면 그 예약의 박수로 잘못 찾게 되므로 여기서 멈춘다
-    if (H.svc(id).ext && !(M.me && M.me[0] < M.S.today)) return only("연장한 방입니다.", "예약표에 새 퇴실일을 적으면 " + esc(H.wait) + " 뒤에 옮길 방을 찾아 드립니다. 급하면 호수를 직접 적어 주세요.");
+    if (H.ext(id) && !(M.me && M.me[0] < M.S.today)) return only("연장한 방입니다.", "예약표에 새 퇴실일을 적으면 " + esc(H.wait) + " 뒤에 옮길 방을 찾아 드립니다. 급하면 호수를 직접 적어 주세요.");
     if (f.none) return only("예약표에 오늘 밤 숙박이 없습니다.", "몇 박이 필요한지 몰라 방을 찾지 못합니다. 호수를 직접 적어 주세요.");
     if (!M.typed) return only("이 방의 타입을 모릅니다.", "같은 타입 방을 찾지 못합니다. 호수를 직접 적어 주세요.");
     if (F.mode === "hand") return only(`${esc(no(id))}호에서 옮길 호수`, "같은 타입이 아니면 등록하기 전에 한 번 물어봅니다.");

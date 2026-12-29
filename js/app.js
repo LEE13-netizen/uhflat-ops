@@ -8770,7 +8770,7 @@
   if (OPS.RoomMove) OPS.RoomMove.init({ esc, mem, flash, copy: copyText, hm: t => hhm(t), wait: RESV_WAIT, why: rcWhyOf, whyOpts: rcWhyOpts,
     today: () => OPS.ymd(Date.now()), rooms: () => boardM().rooms || {}, idx: () => st.stayIdx, spans: roomSpans, sheet: id => ((st.stayIdx || {}).rooms || {})[id] || [],
     stamp: () => [(st.stayIdx || {}).at, st.manual.length, (st.resvSync || {}).last_ok_at].join(), resv: () => { const v = resvView(); return v.at ? hhm(v.at) : ""; },
-    phase: id => roomPhase(id, roomState(id, st.rdate)), svc: id => svcDay(id) || {},
+    phase: id => roomPhase(id, roomState(id, st.rdate)), ext: id => !!(roomState(id, st.rdate) || {}).exs,   // 602와 같은 판정: [연장]했고 퇴실 완료 · 입실 · 노쇼 기록이 없는 방
     block: id => (st.excl || {})[id] ? "운영 제외" : oooOf(id) ? "판매 중지" : openFm(id).some(t => t.priority === "긴급") ? "긴급 하자" : "",
     stage: id => ({ notready: "dirty", cleaning: "cleaning", inspwait: "insp", vipwait: "insp" })[(roomWarn(id, "rcto").find(w => ["notready", "cleaning", "inspwait", "vipwait"].includes(w.k)) || {}).k] || "",
     moved: () => Object.keys(st.svc || {}).map(id => svcDay(id)).filter(d => d && d.rmChg && d.rmChg.live && d.rmChg.to).map(d => d.rmChg.to),

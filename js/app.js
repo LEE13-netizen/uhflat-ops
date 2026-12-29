@@ -11001,7 +11001,7 @@
   //   인스펙에서 만든 시설 업무는 여기 두지 않는다(인스펙 창 · 「인스펙 결과」의 취소 — 답과 업무가 함께 바뀌어야 함). 분실물은 「최근 내 기록」
   function fsMine(x) {
     if (pastLock() || st.rdate !== st.today || st.role !== "HK") return ""; const s = x.s || {}, me = actor().uid || "", out = []; if (!me) return "";
-    const row = (k, ref, at, txt, no) => out.push(`<div class="fsbk fsme2"><span><span data-noi18n>${esc(tAt({ at }))}</span> ${txt}</span>${no ? `<span class="w">${no}</span>` : `<button type="button" class="fsbx" data-fsun="${k}|${esc(x.id)}|${esc(String(ref))}"${st.bkBusy === x.id ? " disabled" : ""}>취소</button>`}</div>`);
+    const row = (k, ref, at, txt, no) => out.push(`<div class="fsbk fsme2"><span><span data-noi18n>${esc(tAt({ at }))}</span> ${txt}${no ? ` · ${no}` : ""}</span>${no ? "" : `<button type="button" class="fsbx" data-fsun="${k}|${esc(x.id)}|${esc(String(ref))}"${st.bkBusy === x.id ? " disabled" : ""}>취소</button>`}</div>`);
     if (OPS.Svc.askFo(s) && s.stillIn.uid === me) row("still", 0, s.stillIn.at, `<span>손님 있음 알림</span>`);
     st.tasks.filter(t => t.roomId === x.id && t.createdUid === me && (t.kind === "repair" || t.kind === "issue") && Core.isOpen(t) && OPS.ymd(t.createdAt) === st.today && !/^인스펙에서 알림/.test(t.detail || ""))
       .forEach(t => row("task", t.id, t.createdAt, `<span>${esc(String(t.title || "").replace(/^\d+ /, "").slice(0, 24))}</span>`, Core.canMove(t, "취소", st.role) ? "" : `<span>시설이 시작했습니다</span>`));

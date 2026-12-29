@@ -77,6 +77,9 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
       const set = (id, v) => { const e = document.getElementById(id); if (e) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } };
       set('rcFromB', 'main'); set('rcFromNo', a); set('rcToB', 'main'); set('rcToNo', c); set('rcWhy', 'guest'); /* 399: 사유 필수 — 고객 변심(업무 · 알림 없음)에서도 [입실] 기록은 새 방으로 */ }, [ST.split('-')[1], FREE.split('-')[1]]);
     await p.evaluate(() => { const x = document.querySelector('[data-rc="save"]'); if (x) x.click(); });
+    await p.waitForTimeout(500);   // 결정 600: 가짜 두 방은 타입이 없어 경고가 한 번 뜬다 → [그래도 등록]
+    const rcw = await p.evaluate(() => { const d = document.getElementById('warnDlg'); if (!d || !d.open) return ''; const t = d.innerText.replace(/\s+/g, ' '); d.querySelector('[data-warn="1"]').click(); return t; });
+    rec('⑥ 같은 타입인지 모르면 등록 전에 경고', /같은 타입인지 모릅니다/.test(rcw), rcw.slice(0, 160));
     // 저장 · 손님 옮기기 · [입실] 옮기기가 다 끝나 결과 한 줄이 나올 때까지(시간 대신 조건으로 기다림)
     await p.waitForFunction(() => /\[입실\]/.test((document.getElementById('rcMsg') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
     await p.waitForTimeout(800);   // 결과 뒤 다시 그리기까지 — 다시 그려도 한 줄이 남는지 본다

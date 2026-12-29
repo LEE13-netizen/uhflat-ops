@@ -551,9 +551,11 @@ table.ct .ctml>.shm{max-width:34em}
   .ctml>.ctx{flex-wrap:nowrap;overflow:hidden;margin:0}
   .ctml>.ctx .ctrt{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* 603 + 596: 접힌 줄에서 영어는 진행 칸처럼 작은 둘째 줄(줄 높이 54px 그대로, 넘치면 …). 펼치면 아래에 전부 */
-  html[lang="en"] .ctml>.shm:not(button.open){flex:0 1 auto;gap:0 6px;align-content:center}
-  html[lang="en"] .ctml>.shm:not(button.open) .shmx{min-width:2em}
-  html[lang="en"] .ctml>.shm:not(button.open) .shmen{flex:1 0 100%;max-width:100%;font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 격자: 글꼴이 넓은 기기에서도 첫 줄(표시 · 글 · More)이 접히지 않는다 — 전에는 접혀 그 방만 61px */
+  html[lang="en"] .ctml>.shm:not(button.open){flex:0 1 auto;display:inline-grid;grid-template-columns:minmax(0,auto) minmax(0,1fr) auto;gap:0 6px;align-content:center;align-items:center}
+  html[lang="en"] .ctml>.shm:not(button.open) .shmt{overflow:hidden;text-overflow:ellipsis}
+  html[lang="en"] .ctml>.shm:not(button.open) .shmx{min-width:0}
+  html[lang="en"] .ctml>.shm:not(button.open) .shmen{grid-column:1/-1;min-width:0;max-width:100%;font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ctml>.shm.open:not(button) .shmx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ctml:has(>button.shm.open){flex-wrap:wrap;white-space:normal}
   .ctml>button.shm.open{flex:1 1 100%}

@@ -123,6 +123,9 @@
       const kind = Object.keys(sh.head).find(L => sh.head[L] === "청소");
       maskCols[n] = new Set([sh.memo, kind].filter(Boolean).map(colNum));
     });
+    // 보일 메모 글(raw, 결정 596): 판정용 v는 예전 규칙 그대로 두고, 청소표에 있는 호수끼리 띄어 쓴 것만 가리지 않은 글을 따로 싣는다
+    const nos = new Set(); ((resp && resp.valueRanges) || []).forEach(v => { const p = parseRange(v.range), sh = layout.sheets[p.sheet], L = sh && Object.keys(sh.head).find(x => sh.head[x] === "호수"); if (L) (v.values || []).forEach(row => { const n = String((row || [])[colNum(L) - p.c] ?? "").trim(); if (/^\d{3,4}$/.test(n)) nos.add(n); }); });
+    const RM = G.OPS && G.OPS.Rooms;
     const wb = { SheetNames: [], Sheets: {} };
     const ensure = n => { if (!wb.Sheets[n]) { wb.SheetNames.push(n); wb.Sheets[n] = { _er: 0, _ec: 0 }; } return wb.Sheets[n]; };
     ((resp && resp.valueRanges) || []).forEach(v => {
@@ -134,6 +137,7 @@
         const r = p.r + i, c = p.c + j, sh = layout.sheets[p.sheet];
         if (typeof val === "number" && sh.memo && c === colNum(sh.memo) && r >= sh.hdr) val = memoMd(val) || memoHm(val) || val;
         const cell = typeof val === "number" ? { t: "n", v: val } : typeof val === "boolean" ? { t: "b", v: val } : { t: "s", v: maskCols[p.sheet].has(c) ? maskPhone(val) : String(val) };
+        if (cell.t === "s" && sh.memo && c === colNum(sh.memo) && RM && RM.maskTel) { const raw = RM.maskTel(val, nos).trim(); if (raw !== cell.v.trim()) cell.raw = raw; }
         ws[XLSX.utils.encode_cell({ r, c })] = cell;
         if (r > ws._er) ws._er = r; if (c > ws._ec) ws._ec = c;
       }));
@@ -148,7 +152,7 @@
     const req = {};
     Object.entries((cf && cf.requests) || {}).forEach(([k, r]) => { if (r && /^\d{2}:\d{2}$/.test(r.from) && /^\d{2}:\d{2}$/.test(r.to)) req[k] = { from: r.from, to: r.to }; });
     const mf = {}; Object.keys((cf && cf.memoFlag) || {}).forEach(k => { mf[k] = 1; });   // memoFlag = 0060(결정 194): 메모 칸에 글이 있는 방 = 1, 글은 없음
-    return { date: cf.date, cleanSheet: Object.assign({}, cf.kinds), assign: Object.assign({}, cf.assign), requests: req, cleanType: Object.assign({}, cf.types), memoFlag: mf };   // cleanType = 0051(결정 115)
+    return { date: cf.date, cleanSheet: Object.assign({}, cf.kinds), assign: Object.assign({}, cf.assign), requests: req, cleanType: Object.assign({}, cf.types), memoFlag: mf, memoTxt: Object.assign({}, cf.memoTxt) };   // cleanType = 0051(결정 115) · memoTxt = 0118 가린 메모 글(결정 596)
   }
 
   // 4) 시험 환경 전용: 담당 이름 → "직원n"(그날 안에서 같은 사람 = 같은 번호, 이름 순서로 번호를 정해 실행마다 같음).

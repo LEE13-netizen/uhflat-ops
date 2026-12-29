@@ -995,7 +995,7 @@ const ac = col["담당"] !== undefined ? col["담당"] : memoC + 2;
 const who = s((g(r, ac) || {}).v).replace(/\s+/g, " ");
 if (who && /[가-힣A-Za-z]/.test(who) && !/^\d/.test(who) && who.length <= 20) out.assign[b][room] = who;
 const memo = s((g(r, memoC) || {}).v);
-if (memo && k) out.memo[b][room] = 1;   // [web] 2026-12-18 결정 194 = 가(0060): 메모 칸에 글이 있는 방만 표시 — 글은 담지 않는다
+if (memo && k) out.memo[b][room] = (g(r, memoC) || {}).raw || memo;   // [web] 메모 칸 글(결정 194 → 596, 0118) — 가리고 줄이는 곳은 OPS.Rooms.sheetMemo
 const tm = memo.match(/\(\s*전체\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*\)/);
 if (tm && out.date[b]) {
 let yy = +out.date[b].slice(0, 4);

@@ -86,11 +86,16 @@ ok(d3.changed === 1 && d3.revert.length === 0 && d3.changes[0].fields.join() ===
   ok(C.diff(legacy, m1).set.memoFlag['main-206'] === 1 && C.diff(legacy, m1).changes[0].fields.join() === 'memoFlag', '0060 전 지문(m 없음)과 비교하면 메모 있는 방만 한 번 보냄');
   ok(!JSON.stringify(e1).includes('메모'), '메모 있음 묶음에 글 없음(1뿐)'); }
 
+// 0118(결정 596): 메모 글 — 생기면 · 바뀌면 set, 지우면 del, 그대로면 안 보냄. 지문 저장에는 글이 없음 · 0118 전 지문과 비교하면 글만 한 번
+{ const q = t => Object.assign(P({ 'main-206': '재실청소' }, {}, {}), { memoFlag: t ? { 'main-206': 1 } : {}, memoTxt: t ? { 'main-206': t } : {} }), a = C.diff(null, q('가짜 지시 하나')), b = C.diff(a.seen, q('가짜 지시 둘')), z = C.diff(b.seen, q('')), same = C.diff(b.seen, q('가짜 지시 둘'));
+  ok(a.set.memoTxt['main-206'] === '가짜 지시 하나' && b.changes[0].fields.join() === 'memoTxt' && b.set.memoTxt['main-206'] === '가짜 지시 둘' && z.del.memoTxt.join() === 'main-206' && same.changed === 0 && !b.revert.length && !JSON.stringify(b.seen).includes('가짜'), '메모 글: 생김 · 바뀜 · 지움 · 그대로');
+  const old = {}; Object.keys(a.seen).forEach(k => { old[k] = Object.assign({}, a.seen[k]); delete old[k].x; }); ok(C.diff(old, q('가짜 지시 하나')).changes[0].fields.join() === 'memoTxt', '0118 전 지문과 비교하면 메모 글만 한 번 보냄'); }
+
 // DB에 넘길 묶음: 허용 칸만(0041 clean_sheet_keys_ok와 같은 모양)
 const pay = C.applyPayload(d2, { date: '2026-12-08', fileId: 'F', fileName: '1208 청소표', modified: 'm', ms: 5, why: 'cron' });
-ok(Object.keys(pay.set).sort().join() === 'assign,cleanSheet,cleanType,memoFlag,requests' && Object.keys(pay.del).sort().join() === 'assign,cleanSheet,cleanType,memoFlag,requests'
+ok(Object.keys(pay.set).sort().join() === 'assign,cleanSheet,cleanType,memoFlag,memoTxt,requests' && Object.keys(pay.del).sort().join() === 'assign,cleanSheet,cleanType,memoFlag,memoTxt,requests'
    && Object.values(pay.set.requests).every(v => Object.keys(v).sort().join() === 'from,to') && Object.keys(pay.set.assign).every(k => /^[A-Za-z0-9_]{1,30}-\d{3,4}$/.test(k)),
-   '묶음 모양: set · del은 다섯 칸만(cleanType = 0051 · memoFlag = 0060) · 요청은 from/to만 · 객실 id 모양(DB 검사와 같음)');
+   '묶음 모양: set · del은 여섯 칸만(cleanType = 0051 · memoFlag = 0060 · memoTxt = 0118) · 요청은 from/to만 · 객실 id 모양(DB 검사와 같음)');
 ok(pay.changes.every(c => Object.keys(c).sort().join() === 'fields,room'), '바뀐 방 목록은 방 · 칸 이름만(값 없음)');
 
 // D2(2026-12-23): 청소표 줄이 비었거나 크게 줄면 저장하지 않는다(동별). 줄 수는 운영 실측(신관 137 · 본관 95, 가장 적은 날 신관 122)

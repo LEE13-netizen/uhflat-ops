@@ -84,6 +84,7 @@
   // parts: settle_sheet_read 줄들([{bld, payload}]), salt: 열쇠, entries: 엔진 platformFilesData
   // → { inputs: 엔진 setInputs에 넣을 것 + sheetRows, dual, disp(번호) → 화면용, stats }
   function build(parts, salt, entries) {
+    if (parts.some(p => (p.payload.cells || []).length && !p.payload.memo)) throw new Error("예약표 메모 자료가 아직 없습니다");   // 592: 메모를 받기 전에 대조하면 거짓 불일치 — SettleSheet.memo를 먼저
     const mac = hmacFn(salt), V = platformValues(entries);
     const H = {}; const h = (t, v) => { const k = t + "|" + v; return H[k] || (H[k] = tk(mac, t, v)); };
     // 1) 가짜 예약번호 → 플랫폼 번호(같은 번호가 플랫폼 파일에 있을 때만)

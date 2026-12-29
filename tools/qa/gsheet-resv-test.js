@@ -348,6 +348,14 @@ ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\
   const bad = [['익스 - 직원갑\nH FLAT THE SEOCHO\nFaker John\n12345678901234', 'Faker John'], ['Guest\nUH FLAT THE SEOCHO\n예약자명: 홍길동', '홍길동'], ['Customer First Name\nCustomer Last Name\nCountry of Residence\nJapan', ''], ['Customer First Name: Gildong\nCustomer Last Name:', 'Gildong'],
     ['예약자명: 서초희', '서초희'], ['Guest name: Elizabeth Flatley', 'Elizabeth Flatley'], ['Guest name: Joseph Flat', 'Joseph Flat'], ['Customer First Name: José\nCustomer Last Name: D’Árbol', 'José D’Árbol']].filter(([m, w]) => N(m) !== w); ok(!bad.length, '호텔 줄 다음 후보 · 빈 이름표 · 비슷한 사람 이름: ' + JSON.stringify(bad));
   ok(CT.guestOf('익스 - 직원갑\nH FLAT THE SEOCHO\n12345678901234').resNo === '12345678901234', '호텔 이름을 빼도 예약번호는 그대로'); }
+// 2026-12-29(diagNames 못 찾음 25건 중 약 20건): 부킹 이름 줄에 붙은 회원 등급 Genius만 떼고 읽음(모두 지어낸 이름)
+{ const N = m => CT.guestOf(m).name, B = '부킹 - 직원갑\n', G = ['Genius', 'GENIUS', 'Genius Level 1', 'Genius level 2', 'Genius 3', '(Genius)', '(Genius Level 3)', '- Genius'], C = [];
+  for (const x of ['Faker John', 'JOHN FAKER', 'John Van Faker', 'José García', '홍길동', '홍 길동', '길동 홍']) for (const g of G) C.push([B + x + ' ' + g, x], [B + x + ' ' + g + '\n1234567890\n010-1234-5678', x], ['Guest name: ' + x + ' ' + g, x], ['예약자명\t' + x + ' ' + g, x]);
+  C.push([B + 'Genius Faker John', 'Faker John'], [B + 'Genius\nFaker John', 'Faker John'], ['Customer First Name: John\nCustomer Last Name: Faker Genius', 'John Faker'], [B + 'Eugenius Faker', 'Eugenius Faker'], [B + 'Faker Eugenius', 'Faker Eugenius']);
+  for (const x of ['Genius', 'Genius Level 2', 'Genius discount', 'Discount rate Genius', 'Mobile Rate Genius', 'Special offer Genius', '조식 포함 Genius', 'High floor Genius', 'United States Genius', 'John Genius', '길동 홍', 'UH FLAT THE SEOCHO Genius']) C.push([B + x, '']);
+  C.push(['Guest name: Genius', ''], ['Guest\nGenius Level 2', '']);
+  const bad = C.filter(([m, w]) => N(m) !== w).map(([m, w]) => [m, w, N(m)]); ok(!bad.length, 'Genius 등급은 떼고 이름만 · 등급뿐 · 할인 글은 이름 아님 ' + C.length + '가지: ' + JSON.stringify(bad.slice(0, 3)));
+  const g = CT.guestOf(B + 'Faker John Genius\n1234567890\n010-1234-5678'); ok(g.resNo === '1234567890' && g.phones.join() === '01012345678', 'Genius 줄이 있어도 예약번호 · 연락처는 그대로'); }
 // 2026-12-22 대표 결정 432 = 가: 익스피디아 · 부킹닷컴 · 트립닷컴 꼴 — 「플랫폼 - 직원」 줄에 그 플랫폼이 있을 때만(가짜 번호)
 { const G = m => CT.guestOf(m).resNo;
   const cs = [['익스 - 김직원\nJOHN SMITH\n7234567890123', '7234567890123'], ['익스 - 김직원\nJOHN SMITH\n#1234567890', '1234567890'], ['트립 - 김직원\nSMITH/JOHN\n1128123456789012345', '1128123456789012345'],

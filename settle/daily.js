@@ -71,11 +71,11 @@
       if (num(r.sheetAmount) === null) { if (r.status === "시트미기재" && !cx && P.length > 1 && recon.filter(q => q.resNo && E.normKey(q.resNo) === key).length === 1) { r.platformAmount = tot; } return; }   // 같은 번호 · 같은 금액 줄이 여럿인데 한 줄로만 나온 것
       const own = [...new Set(rmOf(r).map(x => C.get(x + "|" + fmtD(r.date))))]; if (!own.length || own.some(x => !x)) return; const a0 = own[0];
       let set; if (P.length) { const ci = P.map(x => x.ci).sort()[0], co = P.map(x => x.co).sort().pop(); if (!(ci < co)) return;
-        set = all.filter(c => own.includes(c) || c.ad >= ci && c.ad < co && (a0.tok ? c.tok === a0.tok || !c.tok && own.some(o => o.rm === c.rm) && (c.ch === a0.ch || c.ch === P[0].ch) : !c.tok && own.some(o => o.rm === c.rm) && (c.ch === a0.ch || c.ch === P[0].ch)));
+        set = all.filter(c => own.includes(c) || c.ad >= ci && c.ad < co && (a0.tok ? c.tok === a0.tok || !c.tok && !cx && own.some(o => o.rm === c.rm) && (c.ch === a0.ch || c.ch === P[0].ch) : !c.tok && own.some(o => o.rm === c.rm) && (c.ch === a0.ch || c.ch === P[0].ch)));
         const cnt = {}; set.forEach(c => c.N.forEach(d => { cnt[d] = (cnt[d] || 0) + 1; })); const n0 = cnt[ci]; let d = ci; for (; d < co; d = add(d)) if (!n0 || cnt[d] !== n0) return; if (Object.keys(cnt).some(x => x < ci || x >= co)) return;
       } else { if (r.status !== "플랫폼미확인" || !a0.tok) return; set = own.slice(); let end = add(a0.N.slice().sort().pop()); for (let c; (c = all.find(x => x.ad === end && x.tok === a0.tok && !set.includes(x)));) { set.push(c); end = add(c.N.slice().sort().pop()); } }   // 파일에 없는 예약 = 같은 번호로 이어진 칸
       if (set.length < 2) return; const S = set.reduce((t, c) => t + c.a, 0), rest = [];
-      for (const c of set) for (const q of rowAt.get(c.k) || []) if (q !== r && !gone.has(q)) { if (q.__prev || q.__nop || q.__edge || kindOf(q) === "ok" || q.resNo && E.normKey(q.resNo) !== key && !(a0.tok && c.tok === a0.tok)) return; if (!rest.includes(q)) rest.push(q); }
+      for (const c of set) for (const q of rowAt.get(c.k) || []) if (q !== r && !gone.has(q)) { if (!P.length && (q.__prev || q.__nop) || q.__edge || kindOf(q) === "ok" || q.resNo && E.normKey(q.resNo) !== key && !(a0.tok && c.tok === a0.tok)) return; if (!rest.includes(q)) rest.push(q); }
       const same = P.length && !cx && Math.abs(S - tot) <= Math.max(0.5, tol || 0); if (!same && P.length && !cx && new Set(set.map(c => c.rm)).size > 1) return;   // 여러 방 = 합이 맞을 때만(같은 예약을 두 방에 적은 것 · 번호 하나로 적은 두 예약은 줄마다 따로 보여야 함)
       if (same && r.status === "값불일치") return;   // 돈이 맞는데 엔진이 값이 다르다고 한 줄은 까닭이 따로 있으므로 손대지 않음
       if (!rest.length && Math.abs(S - num(r.sheetAmount)) < 0.5 && (cx || !P.length || num(r.platformAmount) !== null && Math.abs(num(r.platformAmount) - tot) < 0.5)) return;

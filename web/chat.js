@@ -106,8 +106,9 @@
   }
   const hitMe = m => (m.mention_uids || []).includes(me()) || (m.mention_depts || []).includes(myDept());
 
+  const rdT = q => OPS.readT ? OPS.readT(q) : q;   // 읽기 15초 제한(js/model.js 한 곳) — 끝나지 않는 요청 하나 때문에 채팅이 열리지 않거나 빠진 글을 못 채우지 않게
   async function loadLatest() {
-    const { data, error } = await OPS.SB.from("chat_msgs").select(COLS).order("id", { ascending: false }).limit(PAGE);
+    const { data, error } = await rdT(OPS.SB.from("chat_msgs").select(COLS).order("id", { ascending: false }).limit(PAGE));
     if (error) throw error;
     S.more = (data || []).length === PAGE;
     put(data); S.syncId = S.maxId; aiCatch();
@@ -116,7 +117,7 @@
     if (S.busyOld || !S.more || S.minId == null) return;
     S.busyOld = true; paint();
     try {
-      const { data, error } = await OPS.SB.from("chat_msgs").select(COLS).lt("id", S.minId).order("id", { ascending: false }).limit(PAGE);
+      const { data, error } = await rdT(OPS.SB.from("chat_msgs").select(COLS).lt("id", S.minId).order("id", { ascending: false }).limit(PAGE));
       if (error) throw error;
       S.more = (data || []).length === PAGE; put(data);
     } catch (e) { S.msg = "이전 글을 불러오지 못했습니다."; }
@@ -132,7 +133,7 @@
     try {
       let from = Math.max(0, S.syncId - 30), diff = false;
       for (let k = 0; k < 10; k++) {
-        const { data, error } = await OPS.SB.from("chat_msgs").select(COLS).gt("id", from).order("id", { ascending: true }).limit(500);
+        const { data, error } = await rdT(OPS.SB.from("chat_msgs").select(COLS).gt("id", from).order("id", { ascending: true }).limit(500));
         if (error) throw error;
         const L = data || []; if (!L.length) break;
         const news = L.filter(r => { const o = S.msgs.get(r.id); return !o ? r.id > S.syncId || r.id >= (S.minId || 0) : JSON.stringify(o) !== JSON.stringify(r); });
@@ -146,7 +147,7 @@
   }
   async function loadRead() {
     if (!personal()) { try { S.lastRead = +(localStorage.getItem("ops.chat.read." + me()) || 0); } catch (e) {} return; }
-    const { data } = await OPS.SB.from("chat_reads").select("last_id").eq("uid", me()).maybeSingle();
+    const { data } = await rdT(OPS.SB.from("chat_reads").select("last_id").eq("uid", me()).maybeSingle());
     S.lastRead = data ? +data.last_id || 0 : 0; S.readSent = S.lastRead;
   }
   async function loadPeople() {

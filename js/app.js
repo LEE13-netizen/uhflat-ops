@@ -3894,11 +3894,12 @@
     const R = st.cleanRef;
     if (OPS.SB && !st.cleanRefBusy && (!R || Date.now() - R.at > 30 * 60000)) {
       st.cleanRefBusy = true;
-      Promise.resolve(OPS.SB.from("clean_room_ref").select("room_id, u")).then(({ data, error }) => {
+      OPS.readT(OPS.SB.from("clean_room_ref").select("room_id, u")).then(({ data, error }) => {
+        if (error && !syncNone(error)) throw error;   // 볼 권한이 없는 계정은 호수 순 그대로, 잠깐 못 읽은 것은 아래에서 앞 순서를 지키고 1분 뒤 다시
         const m = {}; if (!error) (data || []).forEach(x => { if (x && x.u != null) m[x.room_id] = +x.u; });
         const was = JSON.stringify((st.cleanRef || {}).m || {}); st.cleanRef = { at: Date.now(), m }; st.cleanRefBusy = false;
         if (JSON.stringify(m) !== was && st.tab === "svc") soon();
-      }, () => { st.cleanRef = { at: Date.now(), m: (R && R.m) || {} }; st.cleanRefBusy = false; });
+      }).catch(() => { st.cleanRef = { at: Date.now() - 29 * 60000, m: (R && R.m) || {} }; st.cleanRefBusy = false; });
     }
     return (R && R.m) || {};
   }
@@ -3916,16 +3917,13 @@
   // [web] 2026-12-27 대표 "화면에 8시에 멈췄다고 나와서 매니저들이 사용을 안했다고해": 서버는 밤새 반영하고 있었는데, 이 화면의 요청 하나가 끝나지 않으면(노트북 잠듦 · 망 바뀜)
   //   syncBusy가 풀리지 않아 옛 값으로 "멈춤"이라고 했다(새로고침 전까지). → 요청 15초 제한 · 화면이 보이는 동안 어느 메뉴에서든 1분마다 · 다시 보이거나 망이 돌아오면 바로 ·
   //   "멈춤"은 방금(2분 안) 서버에서 읽은 값으로만. 못 읽고 있으면 이 화면이 문제라고 다르게 말한다(syncCheck)
-  const SYNC_MS = 15000, SYNC_FRESH = 2 * 60000;
+  const SYNC_FRESH = 2 * 60000;
   const syncFresh = () => !!(st.sync && st.sync.okAt && Date.now() - st.sync.okAt <= SYNC_FRESH);
   // 표 · 칸이 아직 없거나 권한이 없음(0041 · 0045 전) = 서버가 답한 것. 그 밖의 오류(망 끊김 · 로그인 시간 지남 · 서버 바쁨)는 "못 읽음"
   const syncNone = e => /^(42P01|42501|42703|PGRST20[0-9])$/.test(String((e && e.code) || ""));
   async function syncGet(src, cols) {
-    const c = typeof AbortController === "function" ? new AbortController() : null; let t;
-    let q = OPS.SB.from("sync_state").select(cols).eq("source", src).maybeSingle(); if (c && q && typeof q.abortSignal === "function") q = q.abortSignal(c.signal);
-    const late = new Promise((_, no) => { t = setTimeout(() => { try { if (c) c.abort(); } catch (e) {} no(new Error("timeout")); }, SYNC_MS); });
-    try { const { data, error } = await Promise.race([q, late]); if (error && !syncNone(error)) throw error; return { row: error ? null : data || null, none: !!error }; }
-    finally { clearTimeout(t); }
+    const { data, error } = await OPS.readT(OPS.SB.from("sync_state").select(cols).eq("source", src).maybeSingle());
+    if (error && !syncNone(error)) throw error; return { row: error ? null : data || null, none: !!error };
   }
   // 연동 값 때문에 다시 그리는 것은 글을 쓰는 중(5초 안에 친 글자)이면 미룬다 — 한글 조합이 끊기지 않게. 쓰기를 멈추면 5초 안에 그린다
   let typedAt = 0, syncPT = 0; document.addEventListener("input", () => { typedAt = Date.now(); }, true);
@@ -4172,10 +4170,10 @@
       const ds = []; for (let i = 1; i <= 14; i++) ds.push(OPS.Rooms.addDays(T, -i));
       const per = await Promise.all(ds.map(d => loadDayStrict(COL.roomSvc, d, `${d} 청소 기록`)));
       let refs = [], gc = [], gcErr = "";
-      if (OPS.SB) { const { data, error } = await OPS.SB.from("clean_room_ref").select("room_id, c, u, fixed_memo, full_ok"); if (error) throw new Error("청소표 기준(고정 메모 · UH기준)을 읽지 못했습니다"); refs = data || []; }
+      if (OPS.SB) { const { data, error } = await OPS.readT(OPS.SB.from("clean_room_ref").select("room_id, c, u, fixed_memo, full_ok")).catch(e => ({ error: e })); if (error) throw new Error("청소표 기준(고정 메모 · UH기준)을 읽지 못했습니다"); refs = data || []; }
       else refs = window.__ctmFakeRefs || [];   // 로그인 없는 시험판(가짜 자료)만
       // [web] 2026-12-22 결정 445 = 가: 연락처 = OPS 손님 목록(guest_contacts 0071 · 0083 — 프론트 · 관리 · OWNER 개인 계정, 부를 때마다 조회 기록 1번). 실패해도 청소표는 만든다(연락처 칸만 빈칸 + 안내)
-      if (OPS.SB) { try { const { data, error } = await OPS.SB.rpc("guest_contacts", { p_from: OPS.Rooms.addDays(T, -60), p_to: T }); if (error) throw error; gc = (data && data.rows) || []; } catch (e) { gcErr = "손님 연락처를 읽지 못했습니다 — 연락처 칸은 시트에서 직접"; } }
+      if (OPS.SB) { try { const { data, error } = await OPS.readT(OPS.SB.rpc("guest_contacts", { p_from: OPS.Rooms.addDays(T, -60), p_to: T }), 30000); if (error) throw error; gc = (data && data.rows) || []; } catch (e) { gcErr = "손님 연락처를 읽지 못했습니다 — 연락처 칸은 시트에서 직접"; } }
       else gc = window.__ctmFakeGc || [];   // 로그인 없는 시험판(가짜 자료)만
       if (st.ctm !== C) return;
       Object.assign(C, { svc: [].concat.apply([], per), refs, gc, gcErr, at: Date.now(), for: T });
@@ -4200,7 +4198,7 @@
   async function ctmRead(C) {
     const one = C.one = C.one || {}; if (one.busy) return; one.busy = true;
     try {
-      if (OPS.SB) { const { data, error } = await OPS.SB.from("clean_make").select("status, code, msg, file_name, rows_main, rows_annex, req_name, req_at, done_at").eq("date", C.T).maybeSingle(); if (error) throw error; one.row = data || null; }
+      if (OPS.SB) { const { data, error } = await OPS.readT(OPS.SB.from("clean_make").select("status, code, msg, file_name, rows_main, rows_annex, req_name, req_at, done_at").eq("date", C.T).maybeSingle()); if (error) throw error; one.row = data || null; }
       else one.row = (window.__ctmFakeMake || {}).row || null;
       one.err = "";
     } catch (e) { one.err = "청소표 만들기 상태를 읽지 못했습니다"; }
@@ -6759,7 +6757,7 @@
   // 배정 안 된 방 알림 · 배정판을 보는 사람: 키핑 부서장(로그인) · 시험 모드는 staffTestHead=1
   const asgBoss = () => OPS.Auth ? !!(OPS.Auth.owner || OPS.headOf("HK")) : mem.get("staffTestHead", "") === "1";
   // 키핑 계정 목록(개인 계정). 로그인 없는 시험 모드는 직원 목록 이름(계정 id 없음)
-  const hkPeople = () => { if (OPS.Auth && !st.rosterU && !st.rosterBusy) { st.rosterBusy = true; loadRoster().finally(() => { st.rosterBusy = false; }); }   // 로그인이 늦었거나 처음 불러오기에 실패했으면 여기서 다시
+  const hkPeople = () => { if (OPS.Auth && !st.rosterU && !st.rosterBusy && Date.now() > (st.rosterNo || 0)) { st.rosterBusy = true; loadRoster().finally(() => { st.rosterBusy = false; }); }   // 로그인이 늦었거나 처음 불러오기에 실패했으면 여기서 다시
     return hkPeopleL(); };
   const hkPeopleL = () => (OPS.Auth ? (st.rosterU || []).filter(u => u.dept === "HK").map(u => ({ uid: u.uid, name: u.name, clean: u.clean || "" })) : (st.staff || []).filter(x => x.active !== false && x.dept === "HK").map(x => ({ uid: "", name: x.name }))).sort((a, b) => a.name.localeCompare(b.name));
   const pKey = u => u.uid ? "u:" + u.uid : u.name, pFind = k => hkPeople().find(u => pKey(u) === k) || null;
@@ -8904,7 +8902,7 @@
     const A = OPS.Auth, own = !A || A.owner;
     if (A && !(A.owner || ((A.head || A.lead) && A.dept === "FO"))) return "";   // 2026-12-03 책임 매니저도 자기 부서만 켜고 끔(0025)
     if (A && A.kind !== "personal") return "";
-    if (A && !st.rosterU && !st.rosterBusy) { st.rosterBusy = true; loadRoster().finally(() => { st.rosterBusy = false; }); }   // 처음 불러오기에 실패했거나 로그인이 늦으면 여기서 다시
+    if (A) hkPeople();   // 처음 불러오기에 실패했거나 로그인이 늦으면 여기서 다시
     const list = A ? (st.rosterU || []).filter(u => u.dept === "FO")
       : (st.staff || []).filter(x => x.active !== false && x.dept === "FO").map(x => ({ uid: "test:" + x.name, name: x.name, dept: x.dept }));   // 로그인 없는 시험 모드: 직원 목록 이름
     const on = new Set((st.settings && st.settings.bothB) || []);
@@ -9095,10 +9093,11 @@
   async function loadRoster() {
     if (!(OPS.SB && OPS.Auth)) return;
     try {
-      const { data } = await OPS.SB.from("profiles").select("user_id, name, clean_name, active, departments(code)").eq("active", true);   // clean_name = 청소표 이름(0053, 결정 147)
+      const { data, error } = await OPS.readT(OPS.SB.from("profiles").select("user_id, name, clean_name, active, departments(code)").eq("active", true));   // clean_name = 청소표 이름(0053, 결정 147)
+      if (error) throw error;   // 못 읽은 것을 "직원 0명"으로 두지 않는다 — 다음에 필요할 때 다시 읽음(hkPeople)
       const R = {}, U = []; (data || []).forEach(p => { const c = p.departments && p.departments.code; if (c && p.name) { (R[c] = R[c] || new Set()).add(p.name); if (p.user_id) U.push({ uid: p.user_id, name: p.name, clean: p.clean_name || "", dept: c }); } });
       st.roster = R; st.rosterU = U; soon();
-    } catch (e) {}
+    } catch (e) { st.rosterNo = Date.now() + 20000; }   // 20초 안에는 다시 부르지 않음
   }
   // 부서 명단 = 개인 계정(활성) ∪ 직원 목록(활성). 같은 이름은 한 사람
   function members(dept) {

@@ -53,7 +53,7 @@ const tryIt = async f => { try { await f(); return 'ok'; } catch (e) { return e.
   const T = Date.now(), me = { uid: 'u-m', by: '가짜메이드', role: 'HK' }, at = n => Object.assign({ at: T + n * 1000 }, me), P = { role: 'HK', name: '가짜메이드', uid: 'u-m' }, acts = [], R3 = 'main-208', K3 = Sv.sid(D, R3);
   const walk = async (type, s0) => { await St.set(COL, K3, Object.assign({ date: D, roomId: R3 }, s0)); for (let i = 0; i < 9; i++) { const s = await get3(), b = Sv.backOf({ id: R3, type, s }, P, false); if (!b) return; if (b.stop) { acts.push('막힘:' + b.stop); return; } await Sv.back(D, R3, s, P, b); acts.push((await get3()).log[0].act); } };
   const get3 = () => St.get(COL, K3);
-  await walk('out', { co: at(-600), start: at(0), cleaned: at(10), inspM: at(20), insp: at(30), done: at(40) }); await walk('out', { co: at(0), start: at(1) }); await walk('stay', { start: at(0), done: at(9) });
+  await walk('out', { co: at(-600), start: at(0), cleaned: at(10), inspM: at(20), insp: at(30), done: at(40) }); await walk('out', { co: at(0), start: at(1) }); await walk('stay', { start: at(0), done: at(9), ext: at(-9) });   // 마지막 = [연장]한 방(602, 재실 줄)
   rec('⑥ 한 단계씩: 퇴실 5단계 · 손님 나감+시작 한 번 · 재실 2단계', acts.join('|') === '완료 취소|인스펙 취소|인스펙 체크 취소|청소 끝 취소|시작 취소|손님 나감 · 시작 취소|완료 취소|시작 취소', acts.join('|'));
   const bad = acts.filter(l => (RU.find(r => r[1].test(l)) || [])[2] !== 'svc_cancel'); rec('⑥ 취소 이력은 모두 채팅 "↩ 취소" 글로만', RU.length >= 12 && !bad.length, bad.join());
   console.log('결과:', fails ? '실패 ' + fails : '통과');

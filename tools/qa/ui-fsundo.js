@@ -96,6 +96,7 @@ const jobs = {
     // ⑥ 오프라인
     await P.evaluate(() => { const S = window.OPS.Store.backend; S.__mi = S.mergeIf; S.mergeIf = async () => { throw new Error('TypeError: Failed to fetch'); }; }); await back(P, S1); rec('⑥ 오프라인: 기록 그대로 · 카드 그대로 · 실패 안내', !!(await doc(P, S1)).start && /취소/.test(await card(P, S1)) && /끊겼습니다/.test(await toast(P)), await toast(P));
     await P.evaluate(() => { const S = window.OPS.Store.backend; S.mergeIf = S.__mi; }); await back(P, S1); rec('⑥ 연결되면 다시 1번', !(await doc(P, S1)).start);
+    await set(P, O4, { co: null, ext: at('09', '30', { by: '가프론트', uid: 'u-f', role: 'FO' }), reply: { type: 'time', window: '11:00~13:00', kinds: ['정비'], items: '', at: Date.parse(D + 'T09:31:00+09:00'), by: '가프론트', role: 'FO' } }); await tap(P, `[data-fsrow="${O4}"] [data-svc="start"]`); await tap(P, `[data-fsrow="${O4}"] [data-svc="done"]`); await back(P, O4); d = await doc(P, O4); rec('⑥-2 [연장]한 방(602, 재실 줄)도 완료 → 취소 → 청소 중', d.ext && d.start && !d.done && d.log[0].act === '완료 취소', await card(P, O4));
     await P.evaluate(() => { window.OPS.Auth.uid = 'u-z'; window.OPS.Auth.name = '다메이드'; }); await set(P, S2, {}); rec('④ 담당이 아닌 방에는 [취소]가 없음', !await P.locator(`[data-fsback="${S2}"]`).count()); rec('막기 화면 오류 0', !errs(log).length, errs(log).join(' / ')); await ctx.close();
   },
   async look(b) {

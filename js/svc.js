@@ -439,7 +439,7 @@
     //   backOf = 지금 취소할 단계 { k, at, uid, keep(지울 도장), patch, act, stop } · stop = 다음 사람이 이미 이어서 했거나 남이 누른 것이라 바로 취소하지 않는 까닭("" = 바로 취소)
     //   이력 이름은 "청소 시작 …" · "청소 완료 …"로 시작하지 않는다 — 채팅 자동 글(0075 규칙 11 · 13)이 ▶ 시작 · ✓ 완료를 한 번 더 올린다. "…취소"로 끝나면 규칙 22(↩ 취소)
     backOf: (x, actor, boss) => {
-      const s = (x && x.s) || {}, out = !!x && x.type === "out"; if (!x || s.ext) return null;
+      const s = (x && x.s) || {}, out = !!x && x.type === "out"; if (!x || (s.ext && out)) return null;   // 연장한 방(602)은 재실 줄 — 재실과 같게 취소
       const base = Math.max((s.start && s.start.at) || 0, (s.cleaned && s.cleaned.at) || 0), live = i => !!(i && i.at && s.cleaned && i.at >= base);
       const B = (k, keep, patch, act) => ({ k, at: keep.at, uid: keep.uid || "", keep, patch, act, stop: "" });
       let b = null;

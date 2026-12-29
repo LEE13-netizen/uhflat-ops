@@ -10,5 +10,5 @@ is('청소X', 'NO cleaning'); is('청소 하지 마세요', 'do NOT clean'); is(
 const NEG = ['안', '못', '말고', '않음', '아님', '빼고', '제외', '금지']; const bad = [];   // 표의 할 일 · 물건 말 어디에 부정 말이 붙어도 긍정으로 옮기지 않음
 ['청소', '정비', '수건', '수건 교체', '침구 교체', '생수', '쓰레기 수거', '이불', '요청', '전달', '퇴실'].forEach(w => NEG.forEach(n => [`${w} ${n}`, `${w}${n}`, `${n} ${w}`].forEach(t => { const r = en(t); if (r.en && !/NO\b|NOT|not|ONLY/.test(r.en)) bad.push(t + '→' + r.en); }))); ok(!bad.length, '부정하는 말이 붙으면 긍정으로 옮기지 않음 ' + bad.join(' / '));
 ok(en('11-15') === null && en('OK') === null && en('') === null, '한글이 없으면 영어 줄 없음'); ok(W.every(([a, b]) => { try { return new RegExp(a) && !/[가-힣<>&]/.test(b); } catch (e) { return false; } }), '표: 찾을 꼴이 맞고 영어 칸에 한글 · 태그 없음 ' + W.length + '줄');
-const h = OPS.SheetMemo.html('수건만 <b>x</b>', { id: 'a', full: true }); ok(/shmen/.test(h) && !/<b>x/.test(h), '화면 글: 영어 줄이 붙고 태그는 글자로');
+const h = OPS.SheetMemo.html('수건만 <b>x</b>', {}); ok(/shmen/.test(h) && !/<b>x/.test(h), '화면 글: 영어 줄이 붙고 태그는 글자로');
 console.log('메모 영어 낱말표: ' + (fail ? '실패' : '통과')); process.exit(fail ? 1 : 0);

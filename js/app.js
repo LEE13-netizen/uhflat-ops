@@ -1536,8 +1536,8 @@
     return M.strip(M.of(d, id), [s.memo && s.memo.text, x && x.fmemo, s.reply && s.reply.items]); };
   // 파일로 올린 청소표로 바뀐 날: 저장된 메모는 그 전 반영 것이라 보이지 않는다(옛 글이 최신처럼 남지 않게) — 표 위 한 줄로 알림
   const smFile = () => { const D = st.days[st.rdate], c = D && D.src && D.src.clean; return !!(c && c.file && c.file !== "구글 연동"); };
-  const smHtml = (x, o) => { const t = smTxt(x.id, x); return t ? OPS.SheetMemo.html(t, Object.assign({ id: x.id, open: st.smOpen === st.rdate + "|" + x.id }, o)) : ""; };
-  const smRoom = (id, x) => { const t = smTxt(id, x); return `<div id="smBox" data-id="${esc(id)}">${t ? OPS.SheetMemo.html(t, { id, full: true, cls: "room" }) : ""}</div>`; };
+  const smHtml = (x, o) => { const t = smTxt(x.id, x); return t ? OPS.SheetMemo.html(t, o) : ""; };
+  const smRoom = (id, x) => { const t = smTxt(id, x); return `<div id="smBox" data-id="${esc(id)}">${t ? OPS.SheetMemo.html(t, { cls: "room" }) : ""}</div>`; };
   function smPaint() { const b = $("smBox"); if (b && $("dlg").open) b.outerHTML = smRoom(b.dataset.id, svcRows().find(y => y.id === b.dataset.id)); }
   const smPing = () => { const M = OPS.SheetMemo; if (M && M.C.has(st.rdate)) smTxt("", null); };   // 청소표가 새로 반영되면(그날 문서가 바뀌면) 보고 있던 날짜의 글을 다시 읽음 — 객실 창만 열려 있어도
   if (OPS.SheetMemo) OPS.SheetMemo.on = d => { if (d !== st.rdate) return; smPaint(); soon(); };
@@ -4050,7 +4050,7 @@
     // [web] 2026-12-18 결정 194 = 가(0060): 그날 청소표 메모 칸에 글이 있는 방 — 글은 OPS에 없으므로 "청소표 확인"만 알린다
     // [web] 2026-12-21 대표 지시(Ops 11기 원문 "그리고 재실 정비표 오늘 청소표 메모있음 뺴버려 아예 그것떄문에 배열 안맞으니까"): 결정 194 표시를 화면에서 뺌.
     //   서버 값(roomDays.memoFlag, 0060 · 연동)은 그대로 저장된다. 2026-12-29 결정 596: 이제 글 자체를 한 줄로 접어 보인다(누르면 펼침)
-    const shMemo = x => smHtml(x, { n: foSub ? 60 : innerWidth < 1500 ? 14 : 34 });
+    const shMemo = x => smHtml(x, { line: true });   // 608: 폭과 상관없이 늘 전부
     const xtra = x => { const sm = shMemo(x); if (x.type !== "stay") return sm; const rt = reqTail(x) || (!x.s.reply && x.fmemo ? "고정 메모: " + x.fmemo : ""), rc = ruleChip(x); return (rc || rt ? `<span class="ctx">${rc}${rt ? `<span class="w fmemo ctrt" data-noi18n>${esc(rt)}</span>` : ""}</span>` : "") + sm; };
     const bkBox = x => bulk && x.type === "stay" && !x.s.done ? `<input type="checkbox" class="bkc" data-bulkid="${esc(x.id)}" ${bsel.has(x.id) ? "checked" : ""} aria-label="${esc(rLabel(x.r))} 고르기">` : "";
     const tyC = x => { const t = ctTypeFull(x), sh = ctTypeShort(x); return sh ? `<span class="ctty" title="${esc(t)}" data-noi18n>${esc(sh)}</span>` : ""; };
@@ -11159,7 +11159,7 @@
     const neBox = neOn ? `<div class="fsne" role="group" aria-label="못 들어간 까닭"><b>왜 못 들어갔나요?</b><div>${Object.entries(OPS.Svc.NOENT).map(([k, t]) => `<button type="button" class="fs2 plain" data-svc="noent" data-why="${k}" data-id="${id}">${esc(t)}</button>`).join("")}</div><button type="button" class="lnk" data-neask="">닫기</button></div>` : "";   // [web] 2026-12-21 대표 결정 415 = 가: 재실 · 전체재실도 [▶ 시작] → [✔ 청소 완료](큰 단추 하나 · 줄 높이 120 규칙). 시작 없이 완료는 객실 창 · 표 단계 메뉴에서(막지 않음 — 시간 없음)   // [web] 2026-12-12 재실 방도 [▶ 시작] → 작업 화면   // [web] 2026-12-08 [더티룸](재실 방, 더티룸일 때만 누름)
     return `<div class="fsrow ${cls} ${s.start && !s.cleaned && !s.done ? "ing" : ""} ${fresh ? "asgnew" : ""}" data-fsrow="${id}">
       <div class="fsi">${fresh ? `<b class="fsasg">🆕 <span>새로 배정됨</span>${fat ? ` · <span data-noi18n>${esc(fat)}</span>` : ""}</b>` : ""}<div class="fsl">${twoB ? `<i class="fsbd fsbd-${esc(x.r.b)}">${esc(bName(x.r.b))}</i>` : ""}${rhBtn(x.id, `<b class="fsn" data-noi18n>${esc(x.r.no)}</b>`)}${vipChip(x.id)}${kind}${time}${fsStep(x)}</div>${state}${fm && !blk ? `<span class="fsfm">🔧 수리 중</span>` : ""}${notes ? `<div class="fsx">${notes}</div>` : ""}${inspRowTxt(x)}${(/data-svc="(cleaned|done)"/.test(btn) || (workOn() && /data-svc="start"|data-work=/.test(btn))) && lnLine(x) && !/class="lnl no"/.test(lnLine(x)) ? `<div class="fsln">${lnLine(x)}</div>` : /data-fsagain=/.test(btn) && lnKept(x.id, bkAct(x)) ? `<div class="fsln"><span class="lnl">린넨 <b>${esc(lnTxt(OPS.HkLinen.countVal(lnKept(x.id, bkAct(x))).ln))}</b></span></div>` : ""}${neRo || cls === "other" ? "" : bkLine(x) + fsMine(x)}</div>
-      <div class="fsa">${btn}${neB}${!neRo && cls !== "other" ? lnAddBtn(x, "fs2") : ""}</div>${neBox}${neRo || cls === "other" ? "" : bkBox(x)}${smHtml(x, { n: 60, cls: "fs" })}</div>`;
+      <div class="fsa">${btn}${neB}${!neRo && cls !== "other" ? lnAddBtn(x, "fs2") : ""}</div>${neBox}${neRo || cls === "other" ? "" : bkBox(x)}${smHtml(x, { cls: "fs" })}</div>`;
   }
   // [web] 2026-12-21 대표 답 429 = 가(Ops 11기 전달, 시안 #725 · docs/룸메이드화면-v7-맞춤-시안.md B): 퇴실 방 카드에 단계 점 5개 + 지금 단계 이름.
   //   「청소 · 재실」 표 「진행」 칸(ctDots)과 같은 기준 · 같은 이름(OUT_STEPS · outCur) — 새 판단 규칙 없음. 연장 · 재실 방은 없음(표와 같음)
@@ -12542,7 +12542,6 @@
     if (rm) { st.backRoom = null; st.noteEdit = null; openRoom(rm.dataset.room); return; }
     if (e.target.id === "backRoom") { const r = st.backRoom; st.backRoom = null; st.openId = null; openRoom(r); return; }
     if (e.target.closest("#catBtn")) { uClick.at = 0; st.catOpen = !st.catOpen; render(); return; }   // 결정 473: 배치도 분류 칸 펼침
-    { const m = e.target.closest("button[data-shm]"); if (m) { uClick.at = 0; const k = st.rdate + "|" + m.dataset.shm; st.smOpen = st.smOpen === k ? null : k; render(); return; } }   // 청소표 메모 펼치기 · 접기(596)
     if (e.target.closest("[data-notefold]")) { uClick.at = 0; st.noteOpen = !st.noteOpen; render(); return; }
     if (e.target.id === "bNeedBtn") { st.bNeed = !st.bNeed; render(); return; }
     if (e.target.id === "roomToFo") {   // [web] 2026-12-03 키핑 → 프론트: 고객 요청, 받을 부서 프론트, 객실 채움

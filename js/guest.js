@@ -20,9 +20,16 @@
     if (c === "22023") return { t: m && /[가-힣]/.test(m) ? m : "입력한 값의 형식이 맞지 않습니다." };
     return { t: "예약자 정보를 불러오지 못했습니다. 잠시 뒤 다시 열어 주십시오.", net: true };
   }
-  async function call(fn, args) {
+  // 읽기 요청 하나가 끝나지 않아도 15초 뒤 "못 읽음"으로 돌린다(OPS.readT) — 예전에는 새로고침 전까지 그 성함 · 목록을 다시 읽지 않았다
+  //   글도 나눈다(결정 598): 서버가 오류를 보낸 것은 예전 글 그대로, 답이 늦은 것(시간 넘김)은 "서버 답이 늦어 …" + 저절로 다시 읽음
+  const isLate = e => !!(e && e.code === "TIMEOUT"), LATE = "서버 답이 늦어 예약자 정보를 불러오지 못했습니다. 저절로 다시 읽습니다.", LATE_NM = "서버 답이 늦어 성함을 불러오지 못했습니다. 저절로 다시 읽습니다.";
+  const retry = () => setTimeout(changed, TTL + 500);
+  const slow = e => { const w = why(e); if (isLate(e)) w.t = LATE; return Object.assign(new Error(w.t), w, { slow: true }); };
+  const keepOld = x => x && x.okAt && !x.err && Date.now() - x.okAt < 600e3, again = x => Object.assign({}, x, { at: Date.now(), busy: false });   // 늦을 때 앞서 읽은 값을 그대로 둘 수 있나(마지막으로 읽은 지 10분까지, 591과 같은 기준)
+  // read = 읽기(시간 제한 있음). 저장(guest_put · put_many)은 끊어도 서버에 닿았을 수 있어 제한을 두지 않는다
+  async function call(fn, args, read) {
     const c = sb(); if (!c || S.off) throw Object.assign(new Error(""), { off: true });
-    const { data, error } = await c.rpc(fn, args);
+    const { data, error } = read ? await OPS.readT(c.rpc(fn, args)).catch(e => { throw slow(e); }) : await c.rpc(fn, args);
     if (error) { const w = why(error); if (w.off) { S.off = true; changed(); } throw Object.assign(new Error(w.t), w); }
     if (data && typeof data.stale === "boolean") S.stale = data.stale;
     if (data && typeof data.coFail === "number") S.coFail = data.coFail;
@@ -34,9 +41,9 @@
     const x = M.get(k);
     if (!x || (!x.busy && Date.now() - x.at > TTL)) {
       M.set(k, Object.assign({ at: 0 }, x || {}, { busy: true }));
-      call(fn, args)
-        .then(d => { M.set(k, Object.assign({ at: Date.now() }, pick(d))); changed(); })
-        .catch(e => { if (e.off) { M.delete(k); return; } M.set(k, { at: Date.now(), err: e.message || "", pledge: !!e.pledge }); changed(); });
+      call(fn, args, true)
+        .then(d => { M.set(k, Object.assign({ at: Date.now(), okAt: Date.now() }, pick(d))); changed(); })
+        .catch(e => { if (e.off) { M.delete(k); return; } if (e.slow) retry(); if (e.slow && keepOld(x)) { M.set(k, again(x)); changed(); return; } M.set(k, { at: Date.now(), err: e.message || "", pledge: !!e.pledge }); changed(); });
     }
     return x && x.at ? x : null;
   }
@@ -60,13 +67,13 @@
         if (!c || S.off) { S.board.delete(k); return null; }
         // 591: 잠깐 못 읽었다고 보이던 성함을 모두 지우지 않는다(마지막으로 읽은 지 10분까지). 볼 권한이 없어진 것(42501)은 바로 지움
         const bad = (t, keep) => Object.assign({ at: Date.now(), err: t || "성함을 불러오지 못했습니다. 잠시 뒤 다시 읽습니다." }, keep && x && x.map && Date.now() - x.okAt < 600e3 ? { map: x.map, from: x.from, okAt: x.okAt } : {});
-        c.rpc("guest_board", { p_date: date }).then(({ data, error }) => {
+        OPS.readT(c.rpc("guest_board", { p_date: date })).then(({ data, error }) => {
           if (error) { const w = why(error); if (w.off) { S.boardOff = true; S.board.delete(k); changed(); return; } S.board.set(k, bad(w.t, error.code !== "42501")); changed(); if (error.code !== "22023") setTimeout(changed, TTL + 500); return; }
           // [web] 2026-12-14 Ops 6기(대표 지적 "본관 예약자 이름 호수 위치 가 달라"): 한 방 · 같은 날에 서로 다른 손님 줄이 둘 이상이면
           //   어느 이름이 맞는지 모르므로 이름 대신 dup 표시(화면이 "예약표 확인"). 원인 = 예약표에서 바뀐 옛 줄이 지워지지 않음(서버 고침은 질문 238 뒤)
           const m = {}; ((data && data.rows) || []).forEach(r => { const o = m[r.room] = m[r.room] || {}; if (r.dup || (o[r.k] != null && o[r.k] !== r.name)) (o.dup = o.dup || {})[r.k] = true; o[r.k] = r.name; });   // 0068: 서버가 방마다 한 줄 + dup
           S.board.set(k, { at: Date.now(), from: t0, okAt: Date.now(), map: m }); changed();
-        }, () => { S.board.set(k, bad("", true)); changed(); setTimeout(changed, TTL + 500); });
+        }, e => { S.board.set(k, bad(isLate(e) ? LATE_NM : "", true)); changed(); retry(); });
       }
       return x && x.at ? x : null;
     },
@@ -86,11 +93,11 @@
       const k = date, x = S.note.get(k);
       if (!x || (!x.busy && Date.now() - x.at > TTL)) {
         S.note.set(k, Object.assign({ at: 0 }, x || {}, { busy: true }));
-        sb().rpc("guest_note_board", { p_date: date }).then(({ data, error }) => {
+        OPS.readT(sb().rpc("guest_note_board", { p_date: date })).then(({ data, error }) => {
           if (error) { const w = why(error); if (w.off || error.status === 404) { S.noteOff = true; S.note.delete(k); changed(); return; } S.note.set(k, { at: Date.now(), err: w.t }); changed(); return; }
           const m = {}; ((data && data.rows) || []).forEach(r => { (m[r.room] = m[r.room] || {})[r.k] = r.note; });
-          S.note.set(k, { at: Date.now(), map: m }); changed();
-        }, () => { S.note.set(k, { at: Date.now(), err: "net" }); changed(); });
+          S.note.set(k, { at: Date.now(), okAt: Date.now(), map: m }); changed();
+        }, () => { S.note.set(k, keepOld(x) ? again(x) : { at: Date.now(), err: "net" }); changed(); retry(); });
       }
       return x && x.at ? x : null;
     },
@@ -107,7 +114,7 @@
     // 그날 그 방 손님 한 줄을 바로(캐시 없이) — 객실 변경이 입실일을 알아야 할 때. 없는 서버 · 권한 없음이면 null
     async rowNow(room, date) {
       if (!Guest.can()) return null;
-      try { const d = await call("guest_get", { p_room: room, p_date: date }); return (d && d.row) || null; } catch (e) { return null; }
+      try { const d = await call("guest_get", { p_room: room, p_date: date }, true); return (d && d.row) || null; } catch (e) { return null; }
     },
     // [web] 2026-12-11 객실 변경(DB 규칙 0054 guest_move): 손님 줄의 방을 새 방으로(빈방만, 서버가 막음). 없는 서버면 { off: true }
     async move(room, ci, newRoom) {
@@ -124,7 +131,7 @@
       const u = (A.kind || "") + "|" + (A.uid || ""), F = S.first && S.first.u === u ? S.first : (S.first = { u, v: null, at: 0 });
       if (!F.busy && (F.v == null || F.v === "none") && Date.now() - F.at > (F.v ? 600e3 : 60e3)) {
         F.busy = true; F.at = Date.now();
-        c.rpc("guest_first_can", {}).then(({ data, error }) => { F.busy = false; const w = error ? why(error) : null, v = w ? (w.off || error.status === 404 ? "none" : F.v) : typeof data === "boolean" ? data : "none"; if (v !== F.v) { F.v = v; changed(); } }, () => { F.busy = false; });
+        OPS.readT(c.rpc("guest_first_can", {})).then(({ data, error }) => { F.busy = false; const w = error ? why(error) : null, v = w ? (w.off || error.status === 404 ? "none" : F.v) : typeof data === "boolean" ? data : "none"; if (v !== F.v) { F.v = v; changed(); } }, () => { F.busy = false; });
       }
       return F.v;
     },
@@ -167,10 +174,10 @@
       const M = S.recon || (S.recon = new Map()), k = from + "|" + to, x = M.get(k);
       if (!x || (!x.busy && Date.now() - x.at > TTL)) {
         M.set(k, Object.assign({ at: 0 }, x || {}, { busy: true }));
-        sb().rpc("guest_recon", { p_from: from, p_to: to }).then(({ data, error }) => {
+        OPS.readT(sb().rpc("guest_recon", { p_from: from, p_to: to })).then(({ data, error }) => {
           if (error) { const w = why(error); if (w.off) { S.reconOff = true; M.delete(k); changed(); return; } M.set(k, { at: Date.now(), err: w.t }); changed(); return; }
-          M.set(k, { at: Date.now(), rows: (data && data.rows) || [], full: !!(data && data.full), lastSync: (data && data.lastSync) || null }); changed();
-        }, () => { M.set(k, { at: Date.now(), err: "net" }); changed(); });
+          M.set(k, { at: Date.now(), okAt: Date.now(), rows: (data && data.rows) || [], full: !!(data && data.full), lastSync: (data && data.lastSync) || null }); changed();
+        }, () => { M.set(k, keepOld(x) ? again(x) : { at: Date.now(), err: "net" }); changed(); retry(); });
       }
       return x && x.at ? x : null;
     },
@@ -300,10 +307,10 @@
   const changed = () => { try { if (typeof D.onChange === "function") D.onChange(); } catch (e) {} };
   const isOff = e => { const c = e && e.code, m = (e && e.message) || ""; return c === "PGRST202" || c === "42883" || (e && e.status === 404) || /Could not find the function|does not exist/i.test(m); };
   const msg = (e, d) => { const m = (e && e.message) || ""; return /[가-힣]/.test(m) ? m : d; };
-  async function rpc(fn, args) {
+  async function rpc(fn, args, read) {   // read = 읽기(15초 제한, OPS.readT)
     const F = fake(); if (F) return F.rpc(fn, args || {});
     const c = sb(); if (!c || S.off) throw Object.assign(new Error("이 서버에는 아직 도어락 비번 기능이 없습니다."), { off: true });
-    const { data, error } = await c.rpc(fn, args || {});
+    const { data, error } = read ? await OPS.readT(c.rpc(fn, args || {})).catch(e => { setTimeout(changed, TTL + 500); throw new Error(e && e.code === "TIMEOUT" ? "서버 답이 늦어 도어락 비번을 읽지 못했습니다. 저절로 다시 읽습니다." : "도어락 비번을 읽지 못했습니다."); }) : await c.rpc(fn, args || {});
     if (error) { if (isOff(error)) { S.off = true; S.can = null; S.map = null; changed(); throw Object.assign(new Error("이 서버에는 아직 도어락 비번 기능이 없습니다."), { off: true }); } throw Object.assign(new Error(msg(error, "도어락 비번을 저장하지 못했습니다.")), { code: error.code }); }
     return data;
   }
@@ -321,7 +328,7 @@
       if (!u || S.off || (!sb() && !fake())) return null;
       if (S.canFor !== u && !S.canBusy && Date.now() - S.canAt > 9e3) {
         S.canBusy = true; S.canAt = Date.now(); S.can = null; S.map = null; S.at = 0; S.err = "";
-        rpc("door_pw_can").then(d => { S.can = d && d.view ? { view: true, edit: !!d.edit, b: d.b || null } : null; S.canFor = u; S.canBusy = false; changed(); },
+        rpc("door_pw_can", {}, true).then(d => { S.can = d && d.view ? { view: true, edit: !!d.edit, b: d.b || null } : null; S.canFor = u; S.canBusy = false; changed(); },
           
           // 587: 연결이 끊겨 못 물은 것은 "못 봄"으로 굳히지 않고 10초 뒤 다시 묻는다(전에는 새로고침할 때까지 칸 · 줄이 사라짐). 함수가 없는 서버(off)는 다시 묻지 않음
           e => { S.canBusy = false; if (e && e.off) { S.canFor = u; changed(); } else setTimeout(changed, 10e3); });
@@ -333,7 +340,7 @@
       const c = D.can(); if (!c) return null;
       if (!S.busy && Date.now() - S.at > TTL) {
         S.busy = true;
-        rpc("door_pw_list").then(d => { const m = {}; (Array.isArray(d) ? d : []).forEach(r => { if (r && r.room) m[r.room] = { pw: r.pw, at: r.at, by: r.by }; }); const same = S.map && !S.err && JSON.stringify(S.map) === JSON.stringify(m); S.map = m; S.err = ""; S.at = S.okAt = Date.now(); S.busy = false; if (!same) changed(); },
+        rpc("door_pw_list", {}, true).then(d => { const m = {}; (Array.isArray(d) ? d : []).forEach(r => { if (r && r.room) m[r.room] = { pw: r.pw, at: r.at, by: r.by }; }); const same = S.map && !S.err && JSON.stringify(S.map) === JSON.stringify(m); S.map = m; S.err = ""; S.at = S.okAt = Date.now(); S.busy = false; if (!same) changed(); },
           e => { S.err = e.off ? "" : (e.message || "도어락 비번을 읽지 못했습니다."); if (e.code === "42501") S.map = null; S.at = Date.now(); S.busy = false; changed(); });
       }
       return S.map;

@@ -69,7 +69,7 @@ const cell = (page, id) => page.evaluate(k => {
   const openMenu = async id => { await p.evaluate(() => { const d = document.querySelector('details.lgd'); if (d) d.open = false; }); const c = p.locator(`.rt[data-room="${id}"]`).first(); await c.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await c.click({ button: 'right' }); await p.waitForTimeout(300); };
   await openMenu(W);
   const menu = one(await p.locator('.cmenu').innerText().catch(() => ''));
-  rec('재실 완료 칸의 단계 메뉴: 지금 "청소 완료" · "완료 취소"만("입실 가능" 없음)', /지금\s*✓?\s*청소 완료/.test(menu) && /완료 취소/.test(menu) && !/입실 가능/.test(menu), `"${menu}"`);
+  rec('재실 완료 칸의 단계 메뉴: 지금 "청소 완료" · "취소"만("입실 가능" 없음)', /지금\s*✓?\s*청소 완료/.test(menu) && /취소 — 청소 완료/.test(menu) && !/입실 가능/.test(menu), `"${menu}"`);
   await p.locator('.cmenu [data-cm="undone"]').click(); await p.waitForTimeout(600);
   const kw2 = await cell(p, W), dw2 = await svcDoc(p, W);
   rec('완료 취소 → 기록은 완료 아님으로 돌아오고 칸은 그대로 "투숙 중"', !(dw2 && dw2.done) && !!kw2 && kw2.bs === 'in', JSON.stringify(kw2));

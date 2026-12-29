@@ -29,8 +29,8 @@ const jobs = {
     await no(P, ID[0], 'dnd'); await no(P, ID[1], 'refuse'); s = await st(P); await shot(P, '3-ko'); const d = await doc(P, ID[0]);
     rec('② 저장: stillIn + 까닭 · 완료 도장 없음', d.stillIn && d.stillIn.why === 'dnd' && !d.done && !d.start && /못 들어감 · 방해 금지/.test(d.log[0].act), JSON.stringify(d.stillIn));
     rec('③ 못 들어간 방 2 = 목록 아래 따로 · 남은 방은 거절한 방만 줄어듦', s.ne.join() === ID.slice(0, 2).join() && s.ids.indexOf(ID[0]) > s.ids.indexOf(ID[3]) && +(/(\d+)/.exec(s.sum) || [])[1] === n0 - 1 && /2/.test(s.head), s.sum + ' · ' + s.ids.join());
-    rec('③ 카드에 까닭 · 시각 · [▶ 시작] · [되돌리기]', /못 들어감 · 방해 금지 11:2\d/.test(await card(P, ID[0])) && /시작/.test(await card(P, ID[0])) && /되돌리기/.test(await card(P, ID[0])), await card(P, ID[0]));
-    await P.locator(`[data-svc="unnoent"][data-id="${ID[1]}"]`).click(); await P.waitForTimeout(500); s = await st(P); rec('④ [되돌리기] → 할 일로 돌아옴', s.ne.join() === ID[0] && !(await doc(P, ID[1])).stillIn && +(/(\d+)/.exec(s.sum) || [])[1] === n0, s.sum);
+    rec('③ 카드에 까닭 · 시각 · [▶ 시작] · [취소]', /못 들어감 · 방해 금지 11:2\d/.test(await card(P, ID[0])) && /시작/.test(await card(P, ID[0])) && /취소/.test(await card(P, ID[0])), await card(P, ID[0]));
+    await P.locator(`[data-svc="unnoent"][data-id="${ID[1]}"]`).click(); await P.waitForTimeout(500); s = await st(P); rec('④ [취소] → 할 일로 돌아옴', s.ne.join() === ID[0] && !(await doc(P, ID[1])).stillIn && +(/(\d+)/.exec(s.sum) || [])[1] === n0, s.sum);
     await P.clock.fastForward(6e5); await P.locator(`[data-fsrow="${ID[0]}"] [data-svc="start"]`).click(); await P.waitForTimeout(600); await shut(P); s = await st(P); rec('⑤ 다시 가서 시작 → 못 들어간 방에서 빠짐', !s.ne.length && !!(await doc(P, ID[0])).start, s.ne.join());
     await P.locator(`#fsView .fsnb[data-rh="${ID[0]}"]`).click(); await P.waitForTimeout(700); const h = await P.evaluate(() => (document.getElementById('rhBox') || {}).innerText || ''); rec('⑤ 객실 이력에 "방문했지만 못 들어감 · 방해 금지"와 청소 시작이 둘 다', /방문했지만 못 들어감 · 방해 금지/.test(h) && /시작/.test(h), h.slice(-200)); rec('화면 오류 없음', !errs(log).length, errs(log).join(' / ')); await ctx.close();
   },

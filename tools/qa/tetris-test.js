@@ -63,6 +63,17 @@ const mk = (rooms, stays) => ({ today: TODAY, to: D(80), rooms, stays });
   const v = T.verify(S, { moves: [{ from: "r1", to: "r2", s: D(1), e: D(3) }] }); ok(!v.ok && v.clash.length === 1, "겹치는 계획은 거절");
   ok(!T.verify(S, { moves: [{ from: "r1", to: "r2", s: D(0), e: D(3) }] }).ok, "없는 예약을 옮기는 계획은 거절");
 }
+{ // 8-3. 특이사항 칸(예약표 분홍 — 2026-12-29 대표): 맨 아래 + 꼬리표, 옮길 자리로는 쓰지 않음
+  const S = mk({ r1: room(), r2: room(), r3: room() }, { r1: [[D(-1), D(3)]], r2: [], r3: [] }); S.soft = { r2: [[D(1), D(2)]] };
+  let f = T.find(S, { room: "r1", from: D(0) }).fit; ok(f.length === 2 && f[0].room === "r3" && !f[0].note && f[1].room === "r2" && f[1].note, "특이사항 방은 맨 아래");
+  S.stays.r3 = [[D(1), D(4)]]; const p = T.plan(S, { room: "r1", from: D(0) }); ok(p.fit.length === 1 && p.fit[0].note && !p.plans.length, "특이사항 방만 남아도 다른 예약을 그리로 옮기지 않음");
+  S.rooms.r4 = room(); S.stays.r3 = [[D(1), D(2)]]; S.stays.r4 = [[D(2), D(4)]]; S.soft.r3 = [[D(1), D(2)]]; ok(!T.plan(S, { room: "r1", from: D(0) }).plans.some(x => x.moves.some(m => m.from === "r3" || (m.to === "r2" && m.s < D(2) && m.e > D(1)))), "특이사항이 붙은 예약은 저절로 옮기지 않음");
+  ok(!T.verify(S, { moves: [{ from: "r3", to: "r4", s: D(1), e: D(2) }] }).ok, "검사기도 거절");
+}
+{ // 8-4. 대량 시험이 찾은 것(2026-12-29): 한 예약이 둘과 맞바꿀 때 묶음에서 하나가 빠져, 적힌 순서대로 고치면 겹쳤다
+  const S = mk({ r0: room(), r1: room() }, { r0: [[D(-1), D(3)]], r1: [[D(1), D(2)], [D(2), D(3)]] }), p = T.plan(S, { room: "r0", from: D(0), oldOk: true });
+  ok(p.plans.length === 1 && p.plans[0].steps.length === 3 && p.plans[0].steps.every(x => x.swap && x.ring === 1), "셋을 한 묶음으로"); ok(T.replay(S, p.plans[0]).ok, "순서대로 고쳐도 겹치지 않고 되돌리면 처음과 같음");
+}
 { // 9. 작은 문제 3,000개를 전수로 푼 답과 비교(가장 적은 건수가 맞는지 · 답 없음이 맞는지)
   let seed = 7; const rnd = k => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % k;
   const brute = (S, rq) => { // 옮길 수 있는 예약마다 갈 방을 모두 시도

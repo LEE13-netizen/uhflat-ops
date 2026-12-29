@@ -11,7 +11,7 @@ const CSS = `<style>
 .tt li input{width:20px;height:20px;margin:0;accent-color:var(--accent)}.tt li.on{background:var(--soft,rgba(255,255,255,.04))}
 .tt .n{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .tt li.done{color:var(--muted)}.tt li.done .n{border-color:var(--ok-line);color:var(--ok)}.tt li.now .n{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
-.tt li.done b{font-weight:500}.tt .me{color:var(--ink);font-weight:700}.tt .w{color:var(--warn)}.tt .k{color:var(--ok)}
+.tt li.done b{font-weight:500}.tt .ck{display:flex;gap:10px;align-items:center;min-height:44px;font-size:14px;line-height:1.5}.tt .ck input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--accent)}.tt li span.w,.tt li span .w{color:var(--warn);display:inline}.tt .me{color:var(--ink);font-weight:700}.tt .w{color:var(--warn)}.tt .k{color:var(--ok)}
 .tt .go{display:flex;gap:8px;flex-wrap:wrap}.tt .go .btn{min-height:44px}.tt .go .main{flex:1 1 220px}.tt li .btn{min-height:44px}
 .tt svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:720px){.tt{padding:12px 10px}.tt li{gap:2px 10px}.tt li .wide{grid-column:2/-1}}
@@ -21,17 +21,19 @@ const V = {
   "1-find": `<div class="tt"><strong class="tth">201호에서 옮길 방</strong><p class="q">남은 5박(12/2~12/7)이 통째로 비고 청소가 끝난 방입니다.</p>
     <ul><li class="on"><input type="radio" checked aria-label="204호"><div><b>204호</b> <span>같은 타입 · 12/7까지 비어 있음</span></div><i></i></li>
     <li><input type="radio" aria-label="309호"><div><b>309호</b> <span>같은 타입 · 12/9까지 비어 있음</span></div><i></i></li>
-    <li><input type="radio" aria-label="512호"><div><b>512호</b> <span>더 큰 방(4인실) · 12/15까지 비어 있음</span></div><i></i></li></ul>
+    <li><input type="radio" aria-label="512호"><div><b>512호</b> <span>더 큰 방(4인실) · 12/15까지 비어 있음</span></div><i></i></li>
+    <li><input type="radio" aria-label="206호"><div><b>206호</b> <span>같은 타입 · 12/8까지 비어 있음</span> <span class="w">특이사항 — 예약표 확인</span></div><i></i></li></ul>
     <label class="f">사유(꼭 고름)<select><option>시설 점검(하자) — 시설에 알림</option></select></label>
     <div class="go"><button class="btn main">204호로 룸체인지</button><button class="btn">취소</button></div></div>`,
   "2-plan": `<div class="tt"><strong class="tth">바로 들어갈 방이 없습니다. 예약 4건을 먼저 옮기면 207호에 들어갑니다.</strong>
-    <p class="q">아직 입실하지 않은 예약만 옮깁니다.</p>
-    <ol>${step(1, "", "1507 → 1512", "1/2~1/5 · 3박", 0, '<button class="btn sm">못 옮김</button>')}${step(2, "", "1109 → 1507", "1/2~1/4 · 2박", 0, '<button class="btn sm">못 옮김</button>')}${step(3, "", "710 → 1109", "12/31~1/4 · 4박", 0, '<button class="btn sm">못 옮김</button>')}${step(4, "", "207 → 710", "12/30~1/3 · 4박", 0, '<button class="btn sm">못 옮김</button>')}${step(5, "", "201 → 207", "오늘~12/31 · 29박 · 이 손님", 1)}</ol>
+    <p class="q">아직 입실하지 않은 예약만 옮깁니다. 특이사항이 표시된 칸과 예약은 쓰지 않습니다.</p>
+    <ol>${step(1, "", "1507 → 1512", "1/2~1/5 · 3박", 0, '<button class="btn sm">못 옮김</button>')}${step(2, "", "1109 → 1507", "1/2~1/4 · 2박", 0, '<button class="btn sm">못 옮김</button>')}${step(3, "", "710 → 1109", "12/31~1/4 · 4박 · <span class=\"w\">2026 · 2027 두 파일</span>", 0, '<button class="btn sm">못 옮김</button>')}${step(4, "", "207 → 710", "12/30~1/3 · 4박 · <span class=\"w\">2026 · 2027 두 파일</span>", 0, '<button class="btn sm">못 옮김</button>')}${step(5, "", "201 → 207", "오늘~12/31 · 29박 · 이 손님", 1)}</ol>
     <p class="w">예약표 메모에 「고정」이나 층 요청이 있으면 [못 옮김]을 누르세요. 그 예약을 빼고 다시 찾습니다.</p>
     <div class="go"><button class="btn main">이 순서로 시작</button><button class="btn">다른 방법 보기(2)</button></div></div>`,
   "3-check": `<div class="tt"><strong class="tth">예약표에서 3번을 고쳐 주세요 <span class="q" style="font-weight:500">2/5 끝남</span></strong>
     <p class="q">고치면 보통 15분 안에 저절로 체크됩니다. 순서대로 하면 겹치지 않습니다.</p>
-    <ol>${step(1, "done", "1507 → 1512", "1/2~1/5 · 10:42")}${step(2, "done", "1109 → 1507", "1/2~1/4 · 10:42")}${step(3, "now on", "710 → 1109", "12/31~1/4 · 4박", 1)}${step(4, "", "207 → 710", "12/30~1/3 · 4박")}${step(5, "", "201 → 207", "오늘~12/31 · 29박 · 이 손님")}</ol>
+    <ol>${step(1, "done", "1507 → 1512", "1/2~1/5 · 10:42")}${step(2, "done", "1109 → 1507", "1/2~1/4 · 10:42")}${step(3, "now on", "710 → 1109", "12/31~1/4 · 4박 · <span class=\"w\">2026과 2027 파일을 둘 다 고치기</span>", 1)}${step(4, "", "207 → 710", "12/30~1/3 · 4박 · <span class=\"w\">두 파일</span>")}${step(5, "", "201 → 207", "오늘~12/31 · 29박 · 이 손님")}</ol>
+    <label class="ck"><input type="checkbox"> <span><b>메모 확인</b> 옮기는 예약의 메모에 고정 · 고층 · 저층 · 객실 이동이 있는지 봤습니다.</span></label>
     <p class="w">윙스 객실 배정도 5건 바꿔 주세요. OPS는 윙스를 바꾸지 못합니다.</p>
     <div class="go"><button class="btn main">고칠 순서 복사</button><button class="btn">그만두기</button></div></div>`,
   "4-clean": `<div class="tt"><strong class="tth">305호를 먼저 청소하면 들어갈 수 있습니다.</strong><p class="q">청소가 끝난 방 가운데 5박이 비는 방이 없습니다.</p>

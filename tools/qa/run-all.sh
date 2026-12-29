@@ -75,6 +75,9 @@ node "$QA/rt-channel-test.js" "$ROOT" || FAIL=1   # 2026-12-24 채팅 · 공지 
 say "3-0b. 불출 동시 처리: [완료] ↔ [불가] 하나만(50명 점검 11-2 X3)"
 node "$QA/desk-race-test.js" "$ROOT" || FAIL=1
 node "$QA/avail-test.js" || FAIL=1   # 2026-12-27 「오늘 가능」 셈(결정 558)
+node "$QA/tetris-test.js" || FAIL=1   # 2026-12-29 룸체인지 방 찾기 · 예약 테트리스 계산(595)
+node "$QA/tetris-sweep.js" all 3 4 0 1 || FAIL=1   # 방 3 × 4밤의 모든 배치 × 정답지(많이 돌리는 법은 파일 머리말)
+node "$QA/tetris-sweep.js" mix 10000 1 || FAIL=1
 say "3-1. 저장 창구: 바꾼 칸만 저장한 뒤 화면 사본 유지(전수 검사 ERR-004)"
 node "$QA/store-merge-test.js" "$ROOT" > "$W/store-merge.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/store-merge.log"

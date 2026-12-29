@@ -35,10 +35,16 @@ const txt = (p, s) => p.evaluate(s => ((document.querySelector(s) || {}).innerTe
   rec('휴대폰 390: 가로 넘침 없음', (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/after-10-m.png' });
   // 서버에서 읽는 길(가짜 서버): 칸 골라 받기 · 권한 없음 · 끊김
-  const srv = async (mode) => { await page.evaluate(([mode, m]) => { window.__q = []; OPS.SB = { rpc: (f, a) => ({ select: async s => { window.__q.push([f, a.p_ym, s]); if (mode === 'deny') return { data: null, error: { code: '42501', message: 'x' } }; if (mode === 'fail') return { data: null, error: { message: 'Failed to fetch' } };
-      return { data: (m[a.p_ym] || []).map(r => ({ bld: r.bld, synced_at: r.synced_at, cells: r.payload.cells, nights: r.payload.nights, spans: r.payload.spans, hid: r.payload.hid, misc: r.payload.misc, book: r.payload.book })), error: null }; } }) }; }, [mode, months]);
+  //   결정 592 · 0114: 새 함수(settle_sheet_parts)로 금액 조각만, 가진 지문이 같으면 다시 받지 않음. old = 규칙 적용 전 서버(새 함수 없음 → 예전 읽기에서 금액 칸만)
+  const srv = async (mode) => { await page.evaluate(([mode, m]) => { window.__q = []; const er = mode === 'deny' ? { code: '42501', message: 'x' } : mode === 'fail' ? { message: 'Failed to fetch' } : null;
+      const base = r => { const p = Object.assign({}, r.payload); ['memo', 'tk', 'rmap', 'ledger', 'checks'].forEach(k => delete p[k]); return p; };
+      OPS.SB = { rpc: (f, a) => {
+        if (f === 'settle_sheet_parts') { const q = { f, ym: a.p_ym, want: a.p_want.join(), sent: 0 }; window.__q.push(q); if (mode === 'old') return Promise.resolve({ data: null, error: { code: 'PGRST202' } }); if (er) return Promise.resolve({ data: null, error: er });
+          return Promise.resolve({ error: null, data: (m[a.p_ym] || []).map(r => { const b = base(r), fp = JSON.stringify(b), same = a.p_have[r.bld] === fp; if (!same) q.sent++; return { bld: r.bld, synced_at: r.synced_at, base_fp: fp, base: same ? null : b, memo: null }; }) }); }
+        return { select: async s => { window.__q.push({ f, ym: a.p_ym, sel: s }); return { data: (m[a.p_ym] || []).map(r => ({ bld: r.bld, synced_at: r.synced_at, cells: r.payload.cells, nights: r.payload.nights, spans: r.payload.spans, hid: r.payload.hid, misc: r.payload.misc, book: r.payload.book })), error: null }; } }; } }; }, [mode, months]);
     await page.clock.fastForward(11 * 60e3); await page.click('[data-na="nextm"]'); await page.waitForTimeout(400); await page.click('[data-na="prevm"]'); await page.waitForTimeout(400); return page.evaluate(() => window.__q); };
-  for (let i = 0; i < 1; i++) { const q = await srv('ok'); rec('서버: settle_sheet_read에서 금액 칸만 받음(메모 묶음 · 열쇠 없음)', q.length > 0 && q.every(x => x[0] === 'settle_sheet_read' && !/memo|rmap|tk|payload(?!->)/.test(x[2])), JSON.stringify(q[0])); }
+  { const q = await srv('old'), o = q.filter(x => x.f === 'settle_sheet_read'); rec('규칙 적용 전 서버: 예전 읽기에서 금액 칸만 받음(메모 묶음 · 열쇠 없음)', o.length > 0 && o.length * 2 === q.length && o.every(x => !/memo|rmap|tk|payload(?!->)/.test(x.sel)), JSON.stringify(o[0])); }
+  { const q = await srv('ok'); rec('서버: 금액 조각만 달라고 함(메모 없음)', q.length > 0 && q.every(x => x.f === 'settle_sheet_parts' && x.want === 'base') && q.some(x => x.sent > 0), JSON.stringify(q)); const n0 = await nums(), q2 = await srv('ok'), n1 = await nums(); rec('10분 뒤 다시 물을 때 바뀐 것이 없으면 금액을 다시 받지 않고 숫자는 그대로', q2.length > 0 && q2.every(x => x.sent === 0) && n0 === n1 && /원/.test(n1), JSON.stringify(q2) + ' ' + n1); }
   // 숨긴 줄(결정 497): 마감 숫자에서도 빠짐(501호 3박 100,000원)
   await page.click('[data-na="nextm"]'); await page.waitForTimeout(300); await page.click('[data-na="nextm"]'); await page.waitForTimeout(300);
   months['2026-12'].find(x => x.bld === 'main').payload.hid = { rooms: ['501'], n: 1, skip: '' }; await page.click('[data-na="prevm"]'); await page.waitForTimeout(300); await srv('ok'); await page.click('[data-na="nextm"]'); await page.waitForTimeout(500);

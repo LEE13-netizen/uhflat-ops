@@ -12,9 +12,9 @@ Object.entries(rooms).forEach(([id, x]) => { if (x.clean) cs[id] = x.clean; });
 const want = { 객실청소: 0, 재실청소: 0, 전체재실: 0 }; Object.values(cs).forEach(k => { want[k]++; });
 const only = JSON.parse(JSON.stringify(seed)); only.roomDays[D] = { date: D, cleanSheet: cs, src: { clean: { file: '구글 연동', at: NOW - 60000 } } };
 // 다른 방 2개: 예약표 연박 → 청소표 객실청소 / 예약표 퇴실 → 청소표 재실청소
-const ids = Object.keys(rooms).filter(id => /^main-/.test(id)), sA = ids.find(id => rooms[id].stay === '연박'), sB = ids.find(id => rooms[id].stay === '퇴실'), sC = ids.find(id => rooms[id].stay === '퇴실·입실');   // 표는 한 동씩(본관이 먼저) — 본관 방으로
+const ids = Object.keys(rooms).filter(id => /^main-/.test(id)), sA = ids.find(id => rooms[id].stay === '연박'), tis = ids.filter(id => rooms[id].stay === '퇴실·입실'), sC = tis[0], sB = tis[1];   // 표는 한 동씩(본관이 먼저) — 본관 방으로
 const mixd = JSON.parse(JSON.stringify(seed)), mcs = {}; Object.entries(rooms).forEach(([id, x]) => { if (x.clean) mcs[id] = x.clean; }); mcs[sA] = '객실청소'; mcs[sB] = '재실청소'; mcs[sC] = '재실청소';   // sC = 594: 이어 묵는 방
-mixd.roomDays[D].cleanSheet = mcs;
+mixd.roomDays[D].cleanSheet = mcs; mixd.roomDays[D].rooms[sB] = Object.assign({}, rooms[sB], { stay: '퇴실', sameDayIn: false });   // sB = 들어올 예약이 없는 퇴실
 async function count(sd, probe) {
   const b = await chromium.launch(); const errs = [];
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });

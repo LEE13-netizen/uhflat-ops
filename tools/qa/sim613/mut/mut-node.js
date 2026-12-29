@@ -1,0 +1,27 @@
+// 변이 시험(node 시험): 변이 하나 → 그 자리를 실제로 지나간 시험만 빠른 것부터, 처음 실패하면 "잡음"
+//   사용: node mut-node.js <작업 바탕(S)> <계획 json {파일: 개수}> <결과 jsonl> <사본,사본,…> [씨앗]
+const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process'), T = require('./tests.js'), RN = require('./run-node.js'), gen = require('./mutate.js');
+const [S, PLAN, OUT, WS, SEED = '613'] = process.argv.slice(2), NM = S + '/node_modules', acorn = require(NM + '/acorn'), walk = require(NM + '/acorn-walk'), F = S + '/fx', COV = S + '/covnode', BASE = S + '/base';
+const COPY = { 'js/clean-make-core.js': 1, 'js/chatparse.js': 1, 'js/seocho-ct.js': 1, 'js/rooms.js': 1 }, twin = f => COPY[f] ? 'supabase/functions/_shared/' + path.basename(f) : null;
+const cov = {}; for (const t of T) { const p = `${COV}/${t.n}.json`; cov[t.n] = {}; for (const q of [p, ...fs.readdirSync(COV).filter(x => x.startsWith(t.n + '.') && x !== t.n + '.json').map(x => COV + '/' + x)]) if (fs.existsSync(q)) { const o = JSON.parse(fs.readFileSync(q)); for (const f in o) (cov[t.n][f] = cov[t.n][f] || []).push(o[f]); } }
+const bm = {}, bits = (n, f) => { const k = n + '|' + f; if (k in bm) return bm[k]; const L = [f, twin(f)].flatMap(z => (z && cov[n][z]) || []); if (!L.length) return bm[k] = null; const a = new Uint8Array(fs.statSync(path.join(BASE, f)).size); L.forEach(v => { for (let i = 0; i < v.length; i += 2) a.fill(1, v[i], v[i + 1]); }); return bm[k] = a; };
+const hit = (n, f, p) => { const a = bits(n, f); return !!a && a[p] === 1; };
+const base = {}; fs.readFileSync(S + '/base-node.tsv', 'utf8').split('\n').forEach(l => { const [n, , s] = l.split(' '); base[n] = +s; });
+let sd = +SEED; const rnd = () => (sd = (sd * 1103515245 + 12345) % 2147483648) / 2147483648;
+const plan = JSON.parse(fs.readFileSync(PLAN)), jobs = [], stat = {}, done = new Set(fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).id) : []);
+// 글자를 맞춰 보는 시험(원본 = 사본 · na/ 원본)은 뜻을 보는 시험이 아니라 맨 뒤에, 그것만 잡으면 따로 셈
+// SLOW: 오래 걸리는 시험은 1차에서 빼고(SKIP_SLOW=1) 못 잡은 것만 2차(ONLY_SLOW=1)로 다시 본다
+const SLOWT = new Set(['settle-verdict-test', 'settle-fuzz-short', 'settle-wings-test']), skip = process.env.SKIP_SLOW, only = process.env.ONLY_SLOW;
+const TEXT = new Set(['settle-parity', 'gsheet-push-build', 'gsheet-bundle-test', 'resv-bundle-test']);
+for (const f in plan) { const src = fs.readFileSync(path.join(BASE, f), 'utf8'), L = gen(src, f, acorn, walk).map(m => Object.assign(m, { key: f })); L.forEach(m => { m.id = f + '#' + m.id.split('#')[1]; });
+  const C = L.map(m => [m, T.filter(t => hit(t.n, f, m.s)).map(t => t.n)]), cv = C.filter(x => x[1].length); stat[f] = { made: L.length, covered: cv.length }; for (let i = cv.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cv[i], cv[j]] = [cv[j], cv[i]]; }
+  // 연산 종류가 한쪽으로 쏠리지 않게: 종류마다 돌아가며 뽑음
+  const by = {}; cv.forEach(x => (by[x[0].op] = by[x[0].op] || []).push(x)); const ks = Object.keys(by), pick = []; while (pick.length < Math.min(plan[f], cv.length)) for (const k of ks) { if (by[k].length && pick.length < plan[f]) pick.push(by[k].pop()); } pick.forEach(x => jobs.push(x)); }
+fs.writeFileSync(OUT.replace(/jsonl$/, 'stat.json'), JSON.stringify(stat, null, 1)); for (let i = jobs.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [jobs[i], jobs[j]] = [jobs[j], jobs[i]]; }
+if (only) { const P = {}; fs.readFileSync(only, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).forEach(x => { if (x.st === '못 잡음' && x.slow) P[x.id] = 1; }); for (let z = jobs.length - 1; z >= 0; z--) if (!P[jobs[z][0].id]) jobs.splice(z, 1); }
+const todo = jobs.filter(x => !done.has(x[0].id)); console.log('만든', Object.values(stat).reduce((a, b) => a + b.made, 0), '지나가는', Object.values(stat).reduce((a, b) => a + b.covered, 0), '돌릴', todo.length); const kills = {}; let i = 0, k = 0; const t0 = Date.now();
+const put = (w, f, src) => { fs.writeFileSync(path.join(w, f), src); if (twin(f)) fs.writeFileSync(path.join(w, twin(f)), src); if (f === 'js/seocho-ct.js') try { execFileSync('node', [w + '/tools/deploy/gsheet-push-build.js', w], { stdio: 'ignore' }); } catch (e) {} };
+Promise.all(WS.split(',').map(async w => { w = S + '/' + w; while (i < todo.length) { const [m, ts] = todo[i++], src = fs.readFileSync(path.join(BASE, m.file), 'utf8'), mu = src.slice(0, m.s) + m.r + src.slice(m.e); let st = '못 잡음', by = '', ran = []; const a = Date.now();
+  put(w, m.file, mu); const kk = m.file + '|' + m.fn; const rank = n => (TEXT.has(n) ? 1e6 : 0) + (base[n] || 1) / (1 + 3 * ((kills[kk] || {})[n] || 0));
+  for (const n of ts.filter(n => skip ? !SLOWT.has(n) : only ? SLOWT.has(n) : true).sort((x, y) => rank(x) - rank(y))) { const r = await RN.run(T.find(t => t.n === n), w, F, '', Math.max(15, (base[n] || 1) * 10)); ran.push(n); if (r.rc !== 0) { st = r.rc === 'T' ? '잡음(멈춤)' : TEXT.has(n) ? '글자 비교만 잡음' : '잡음'; by = n; (kills[kk] = kills[kk] || {})[n] = (kills[kk][n] || 0) + 1; break; } }
+  put(w, m.file, src); if (m.file === 'js/seocho-ct.js') fs.copyFileSync(BASE + '/tools/gsheet-push/Code.gs', w + '/tools/gsheet-push/Code.gs'); fs.appendFileSync(OUT, JSON.stringify(Object.assign(m, { st, by, ran: ran.length, slow: skip && st === '못 잡음' ? ts.filter(n => SLOWT.has(n)).length : 0, t: Date.now() - a })) + '\n'); if (++k % 200 === 0) console.log(k, ((Date.now() - t0) / 1000).toFixed(0) + '초'); } })).then(() => console.log('끝', k, ((Date.now() - t0) / 1000).toFixed(0) + '초'));

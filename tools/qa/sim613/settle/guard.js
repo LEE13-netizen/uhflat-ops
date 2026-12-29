@@ -1,0 +1,3 @@
+// 찾은 문제 4(Settle.gs resTok이 끝없이 돎)에 시험이 갇히지 않게 — 읽어 들인 글에만 횟수 한도를 넣어 오류로 끝낸다(저장소 파일은 그대로). node -r guard.js …
+const fs = require('fs'), rf = fs.readFileSync;
+fs.readFileSync = function (f, ...a) { const r = rf.call(fs, f, ...a); if (!/Settle\.gs$/.test(String(f))) return r; const s = String(r), n = s.replace(/\n      salt\+\+;\n/, "\n      salt++; if (salt > 3000) throw new Error('RESTOK_HANG');\n"); if (n === s) throw new Error('guard: resTok 자리를 못 찾음'); return n; };

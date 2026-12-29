@@ -101,4 +101,8 @@ const mk = (rooms, stays) => ({ today: TODAY, to: D(80), rooms, stays });
   }
   console.log("  전수 비교 3,000문제: 답 있음 " + hitN + " · 없음 " + none + " · 가장 많이 옮긴 답 " + maxk + "건 · 건수별 " + JSON.stringify(cnt));
 }
+{ // 진행 체크(2026-12-29 시뮬레이션에서 찾음)
+  // 진행 체크: 맞바꾼 예약이 더 길어도 · 날짜가 같으면 모름
+  const A = { a: [["2026-06-08", "2026-06-10"]], b: [["2026-06-08", "2026-06-13"]] }, K = T.mark(A, [{ from: "a", to: "b", s: "2026-06-08", e: "2026-06-10", lead: true }, { from: "b", to: "a", s: "2026-06-08", e: "2026-06-13" }]), Z = { a: A.b, b: A.a };
+  ok(K.every(m => !T.moved(m, A[m.to], A[m.from]) && T.moved(m, Z[m.to], Z[m.from])), "맞바꾼 예약이 더 길어도 체크"); const E = { a: A.a, b: A.a }; ok(T.mark(E, [{ from: "a", to: "b", s: "2026-06-08", e: "2026-06-10", lead: true }, { from: "b", to: "a", s: "2026-06-08", e: "2026-06-10" }]).every(m => m.see === ""), "날짜가 같은 맞바꾸기는 모름으로"); }
 console.log("tetris-test: " + (n - bad) + "/" + n + (bad ? " 실패" : " 통과")); process.exit(bad ? 1 : 0);

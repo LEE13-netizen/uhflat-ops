@@ -121,9 +121,16 @@
     G0.forEach(L => put(L, "from", "to")); G0.slice().reverse().forEach(L => put(L, "to", "from")); if (key() !== first) bad.push("되돌린 뒤 다름");
     return { ok: !bad.length, bad };
   }
-  // 진행 체크: 직원이 예약표를 고친 뒤 연동된 stays에서 그 이동이 보이는가 → done | wait
-  function progress(p, stays) { const has = (r, s, e) => ((stays || {})[r] || []).some(x => x[0] <= s && x[1] >= e); return p.steps.map(m => has(m.to, m.s, m.e) && !has(m.from, m.s, m.e) ? "done" : "wait"); }
+  // 진행 체크: 직원이 예약표를 고친 뒤 연동된 날짜에서 그 이동이 보이는가. 옮긴 자리에 들어온 다른 예약을 옛 예약으로 잘못 보지 않게, 시작할 때의 날짜와 다 고친 뒤의 날짜를 견줘 무엇을 볼지 미리 정한다
+  //   see: t = 새 방에 나타나야 함 · f = 옛 방에서 없어져야 함 · "" = 날짜가 같은 예약끼리 바꿔서 날짜로는 알 수 없음(직원이 직접 누름). a0 = 손님의 원래 입실일
+  const nTo = (L, m) => (L || []).filter(x => !x[2] && x[1] === m.e && (m.lead ? x[0] <= m.s && x[0] >= m.a0 : x[0] === m.s)).length, nFrom = (L, m) => (L || []).filter(x => !x[2] && x[1] === m.e && x[0] === m.a0).length;
+  function mark(stays, steps) {
+    const A = {}, get = r => A[r] || (A[r] = ((stays || {})[r] || []).slice()), L = steps.map(m => { const g = m.lead && ((stays || {})[m.from] || []).find(x => !x[2] && x[0] <= m.s && x[1] === m.e); return Object.assign({}, m, { a0: g ? g[0] : m.s }); });
+    L.forEach(m => { const a = get(m.from), i = a.findIndex(x => !x[2] && x[0] === m.a0 && x[1] === m.e); if (i >= 0) a.splice(i, 1); if (m.a0 < m.s) a.push([m.a0, m.s]); }); L.forEach(m => get(m.to).push([m.s, m.e]));
+    return L.map(m => { const t0 = nTo((stays || {})[m.to], m), t1 = nTo(A[m.to], m), f0 = nFrom((stays || {})[m.from], m), f1 = nFrom(A[m.from], m); return Object.assign(m, { see: (t1 > t0 ? "t" : "") + (f1 < f0 ? "f" : ""), nt: t1, nf: f1 }); });
+  }
+  const moved = (m, to, from) => !!m.see && (m.see.indexOf("t") < 0 || nTo(to, m) >= m.nt) && (m.see.indexOf("f") < 0 || nFrom(from, m) <= m.nf);
 
-  OPS.Tetris = { find, kind, plan, verify, replay, progress, day, iso, LONG, MAX };
+  OPS.Tetris = { find, kind, plan, verify, replay, mark, moved, day, iso, LONG, MAX };
   if (typeof module !== "undefined" && module.exports) module.exports = OPS.Tetris;
 })(typeof window !== "undefined" ? window : globalThis);

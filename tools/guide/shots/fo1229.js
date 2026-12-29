@@ -1,0 +1,35 @@
+// 프론트 책 2026-12-29 판 그림: 청소표 퇴실 줄 [⋯] · 룸체인지 방 찾기 · 객실 구조 (모두 지어낸 자료)
+const fs=require('fs'),QA=(process.env.R||'/home/user/uhflat-ops')+'/tools/qa/',S=process.env.S,BK=process.env.BK||S+'/../bk/';
+const cut=(f,a)=>{const s=fs.readFileSync(QA+f,'utf8').replace(/require\('\.\//g,`require('${QA}`);return s.slice(0,s.indexOf(a))};
+const J=[],only=process.env.ONLY;const job=(n,f)=>{if(!only||only===n)J.push([n,f])};
+const {chromium}=require('playwright');
+const clip=async(p,name,L,pad=4,o={})=>{const b=await p.evaluate(([L])=>{const E=L.map(s=>[...document.querySelectorAll(s)].filter(x=>x.getClientRects().length)).flat();const R=E.map(x=>x.getBoundingClientRect());return{x:Math.min(...R.map(r=>r.left)),y:Math.min(...R.map(r=>r.top)),r:Math.max(...R.map(r=>r.right)),b:Math.max(...R.map(r=>r.bottom))}},[L]);
+ await p.screenshot({path:BK+name+'.png',clip:{x:Math.max(0,b.x-pad),y:Math.max(0,b.y-pad),width:b.r-b.x+2*pad,height:Math.min(b.b-b.y+2*pad,o.h||9999)}});console.log('SHOT',name,b)};
+const hit=(p,s)=>p.locator(s).filter({visible:true}).first().evaluate(e=>{e.style.setProperty('outline','2.5px solid #111','important');e.style.setProperty('outline-offset','2px','important')});
+module.exports={cut,job,clip,hit,BK};
+// ① 청소표
+const CT=eval('(()=>{'+cut('ui-ctrow.js','const look = p')+';return{start,I}})()');
+job('row',async b=>{const {ctx,page:p}=await CT.start(b,{w:390,h:844,phone:true,theme:'day'});
+ for(const [n,out] of [[1105,'row-co'],[1001,'row-pre']]){const id=CT.I(n);await p.evaluate(id=>{document.querySelector(`[data-ctroom="${id}"]`).scrollIntoView({block:'center'})},id);await p.waitForTimeout(300);
+  if(n===1001){await hit(p,`[data-ctroom="${id}"] .ctmb`);}
+  await clip(p,out,[`[data-ctroom="${id}"] tr[data-ctrow]`],3);}
+ {const g=await p.evaluate(()=>{const b=[...document.querySelectorAll('[data-ctroom] button')].find(x=>x.getClientRects().length&&/^보냄/.test(x.textContent.trim())&&/요청 전/.test(x.closest('[data-ctroom]').textContent));const r=b.closest('[data-ctroom]');r.scrollIntoView({block:'center'});b.style.setProperty('outline','2.5px solid #111','important');b.style.setProperty('outline-offset','2px','important');return r.dataset.ctroom});await p.waitForTimeout(400);await clip(p,'row-sent',[`[data-ctroom="${g}"]`],3);}
+ const id=CT.I(1001);await p.locator(`[data-ctroom="${id}"] .ctmb`).click();await p.waitForTimeout(500);await p.evaluate(id=>{document.querySelector(`[data-ctroom="${id}"]`).scrollIntoView({block:'center'})},id);await p.waitForTimeout(300);
+ await clip(p,'row-open',[`[data-ctroom="${id}"]`],3);console.log(await p.evaluate(id=>document.querySelector(`[data-ctroom="${id}"]`).innerText,id));
+ await p.locator(`[data-ctroom="${id}"] .ctmb`).click();await p.waitForTimeout(300);const x=CT.I(1108);await p.locator(`[data-ctroom="${x}"] .ctmb`).click();await p.waitForTimeout(400);await p.locator(`[data-ctroom="${x}"] [data-svc="ext"]`).click();await p.waitForTimeout(900);console.log('WARN',await p.evaluate(()=>(document.querySelector('#warnDlg[open]')||{}).innerText));console.log('EXT',await p.evaluate(id=>{const g=document.querySelector(`[data-ctroom="${id}"]`),t=document.getElementById('toast')||{};return (g?g.innerText:'없음')+' / '+(t.innerText||'')+' / '+[...document.querySelectorAll('[role=status],.toast')].map(x=>x.innerText).join('|').slice(0,400)},CT.I(1108)));
+ await p.evaluate(id=>{const g=document.querySelector(`[data-ctroom="${id}"]`);g&&g.scrollIntoView({block:'center'})},CT.I(1108));await p.waitForTimeout(3500);await clip(p,'row-ext',[`[data-ctroom="${id}"]`],3);
+ await p.evaluate(id=>{const x=document.createElement('i');x.dataset.room=id;document.getElementById('view').append(x);x.click()},CT.I(1108));await p.waitForTimeout(700);await p.screenshot({path:BK+'_extdlg.png'});await ctx.close()});
+// ② 룸체인지
+const rm=cut('ui-roommove.js',"  const ST = {").replace(/\(async \(\) => \{\s*const b = await chromium\.launch\(\),/,'const mk=b=>{const ').replace(/seed0 = JSON[^;]*?'utf8'\)\)/,m=>m);
+const RM=eval('(()=>{'+rm+';return{go,B,C,E,X,A}};return mk})()');
+job('rc',async b=>{const {go,B,C,E,X,A}=RM(b),me=[[-1,5]],ST={[A]:'연박'},vp={width:390,height:1300};
+ let o=await go({[A]:me,[B]:[],[C]:[[6,9]],[E]:[]},ST,vp);await o.p.evaluate(()=>{localStorage.setItem('opsFrameUi:theme','day');document.documentElement.dataset.theme='light'});await o.rc();await o.why('facility');await o.p.waitForTimeout(500);await o.p.evaluate(()=>document.activeElement.blur());console.log(await o.txt());await hit(o.p,'.rmv [data-rcroom=save]');await clip(o.p,'rc-find',['.rmv'],2);
+ await o.hit('.rmno input[type=radio]');await o.p.locator('#rcRmToNo').fill(X.split('-')[1]);await o.hit('[data-rcroom="save"]');console.log('WARN',await o.warn());await clip(o.p,'rc-warn',['#warnDlg'],0);await o.p.locator('#warnDlg [data-warn="0"]').click();
+ await o.p.locator('.rmv [name=rmPick]').first().click();await o.p.waitForTimeout(300);await o.hit('[data-rcroom="save"]');await o.p.waitForTimeout(900);console.log('AFTER',await o.p.evaluate(()=>document.getElementById('dlgBody').innerText.slice(0,900)));await o.p.screenshot({path:BK+'_rcafter.png'});await o.ctx.close();
+ o=await go({[A]:me,[B]:[[2,4]],[C]:[[5,9],[0,1]],[E]:[[3,5]]},Object.assign({[C]:'입실'},ST),vp);await o.p.evaluate(()=>{localStorage.setItem('opsFrameUi:theme','day');document.documentElement.dataset.theme='light'});await o.rc();await o.why('guest');await o.p.waitForTimeout(400);console.log(await o.txt());await hit(o.p,'[data-rmv=start]');await clip(o.p,'rc-plan',['.rmv'],2);await o.hit('[data-rmv="start"]');await o.p.waitForTimeout(900);console.log(await o.txt());await clip(o.p,'rc-check',['.rmv'],2);await o.ctx.close()});
+// ③ 객실 구조
+const RP=eval('(()=>{'+cut('ui-room-plan.js','const sw = page')+';return{boot,tab}})()');
+job('plan',async b=>{const {ctx,page:p}=await RP.boot(b,{role:'fo',mobile:true});await RP.tab(p,'rplan');await p.waitForTimeout(700);await p.screenshot({path:BK+'_plist.png'});console.log(await p.evaluate(()=>document.getElementById('view').innerText.slice(0,600)));
+ await p.locator('[data-rpno="1203"]').first().click();await p.waitForFunction(()=>{const s=OPS.RoomPlan.S,g=document.getElementById('rpGl');return s.no&&g&&g.querySelector('canvas')&&document.getElementById('rpMsg').hidden},null,{timeout:90000,polling:300});await p.waitForTimeout(1500);await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(300);await p.screenshot({path:BK+'_proom.png',fullPage:true});await p.locator('.rpstage').screenshot({path:BK+'plan-room.png'});await p.locator('.rphd').screenshot({path:BK+'plan-head.png'});
+ await p.evaluate(()=>{const x=document.createElement('i');x.dataset.room='main-1203';document.getElementById('view').append(x);x.click()});await p.waitForTimeout(700);console.log('DLG',await p.evaluate(()=>[...document.querySelectorAll('#dlg button')].map(x=>x.textContent.trim()).join('|')));await ctx.close()});
+if(require.main===module)(async()=>{const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']});for(const [n,f] of J)try{await f(b)}catch(e){console.log('ERR',n,e.stack.slice(0,700))}await b.close()})();

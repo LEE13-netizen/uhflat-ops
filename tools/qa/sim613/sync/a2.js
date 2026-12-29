@@ -2,7 +2,7 @@
 const L = require('./lib.js'), Wd = require('./world.js'), P = require('../db/pg.js'), { rng, add, C, RM, CT, gs, diff } = L;
 const NY = '2027-01-01', FN = y => '01. ' + y + ' [가짜] 예약표', iso = ms => new Date(ms).toISOString(), at = s => Date.parse(s + '+09:00');
 const [, , SV, S0, N, VERB] = process.argv; const log = (...a) => VERB && console.log(...a);
-const parse = (W, rooms, y, T, from) => JSON.parse(JSON.stringify(gs.resvParse_(Wd.render(W, rooms, y, from && add(T, -45) < from ? from : add(T, -45), add(T, 91), { from }), T, 7, true)));
+const parse = (W, rooms, y, T, from) => JSON.parse(JSON.stringify(gs.resvParse_(Wd.render(W, rooms, y, from && add(T, -45) < from ? from : add(T, -45), add(T, 91), { from, gapCols: +process.env.GAP || 0 }), T, 7, true)));
 async function sync(c, X, now, stepErr) {
   await P.svc(c); const T = C.kstDate(now); const files = X.files(), pick = C.pickFile(files, now); if (!pick.ok) return { st: 'pick ' + pick.code };
   const st = (await c.query("select file_id,file_modified,hold_at from public.sync_state where source='resv'")).rows[0]; const two = pick.parts.length > 1, tag = two ? pick.tag2 : pick.tag;
@@ -16,7 +16,7 @@ async function sync(c, X, now, stepErr) {
   if (!(days[T] && days[T].rooms) && !yRooms) { const h = (await c.query("select hold_at,hold_diff from public.sync_state where source='resv'")).rows[0]; if (h && h.hold_at) held = { diff: h.hold_diff }; }
   const res = C.compute({ stays, hid, nowMs: now, prop: inp.prop, days, busy: inp.busy, yRooms, held, yr: null, file: { id: pick.file.id, name: pick.file.name, modified: tag }, ROOMS: RM, CT });
   const p = Object.assign({}, res.apply, { ms: 1, why: 'push' }); let g = null; const seen = p.hold ? null : res.seen;
-  if (!(two && p.hold)) { if (X.err === 'guest') { X.err = ''; p.file.modified += '|g'; } else g = (await c.query('select public.guest_put_sync($1,$2,$3) j', [JSON.stringify(res.guests), 'SEOCHO', JSON.stringify(seen)])).rows[0].j; }
+  if (!(two && p.hold)) { if (X.err === 'guest') { X.err = ''; p.file.modified += '|g'; } else g = (await c.query('select public.guest_put_sync($1,$2,$3) j', [JSON.stringify(res.guests), 'SEOCHO', seen && JSON.stringify(seen)])).rows[0].j; }
   if (p.hold) p.file.modified += '|h';
   const ar = (await c.query('select public.gsheet_apply_resv($1) j', [JSON.stringify(p)])).rows[0].j;
   return { st: ar.hold ? 'hold' : 'ok', g, res, own, warn, T };
@@ -71,7 +71,8 @@ async function one(c, seed) {
   }
   return { bad, hist, syncs, W };
 }
-(async () => { const c = await P.open(+SV); await P.users(c); const cnt = {}, ex = {}; let n = 0, sy = 0; const t0 = Date.now();
-  for (let s = +S0; s < +S0 + +N; s++) { let R; try { R = await one(c, s); } catch (e) { await c.query('rollback').catch(() => {}); R = { bad: [['THROW', e.message.slice(0, 120), (e.where || e.stack || '').slice(0, 200)]], hist: [], syncs: 0 }; } n++; sy += R.syncs; if (VERB) { console.log(R.hist.join('\n')); console.log(R.bad); }
+module.exports = { sync, parse };
+if (require.main === module) (async () => { const c = await P.open(+SV); await P.users(c); const cnt = {}, ex = {}; let n = 0, sy = 0; const t0 = Date.now();
+  for (let s = +S0; s < +S0 + +N && require('../lim.js').ok(s - +S0); s++) { let R; try { R = await one(c, s); } catch (e) { await c.query('rollback').catch(() => {}); R = { bad: [['THROW', e.message.slice(0, 120), (e.where || e.stack || '').slice(0, 200)]], hist: [], syncs: 0 }; } n++; sy += R.syncs; if (VERB) { console.log(R.hist.join('\n')); console.log(R.bad); }
     const seen = new Set(); R.bad.forEach(b => { const k = b[0] === 'THROW' ? b[0] + b[1] : b[0]; if (seen.has(k)) return; seen.add(k); cnt[k] = (cnt[k] || 0) + 1; ex[k] = ex[k] || []; if (ex[k].length < 6) ex[k].push(s); }); }
   console.log(JSON.stringify({ timelines: n, syncs: sy, ms: Date.now() - t0 })); for (const k in cnt) console.log(cnt[k], k, ex[k].join(',')); process.exit(); })();

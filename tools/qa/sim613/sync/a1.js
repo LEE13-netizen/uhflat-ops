@@ -33,6 +33,6 @@ function one(seed, opt) {
 }
 module.exports = { one };
 if (require.main === module) { const [s0, n, mode, TT] = [+process.argv[2] || 1, +process.argv[3] || 100, process.argv[4], process.argv[5]]; const cnt = {}, ex = {}; let sims = 0, chk = 0; const t0 = Date.now();
-  for (let s = s0; s < s0 + n; s++) { let R; try { R = one(s, { skip: !process.env.ALL, mode: mode && mode !== '-' ? mode : undefined, T: TT }); } catch (e) { R = { bad: [['THROW', e.message.slice(0, 80)]] }; } sims++; if (R.W) chk += Object.keys(R.W.rooms).length;
+  for (let s = s0; s < s0 + n && require('../lim.js').ok(s - s0); s++) { let R; try { R = one(s, { skip: !process.env.ALL, mode: mode && mode !== '-' ? mode : undefined, T: TT }); } catch (e) { R = { bad: [['THROW', e.message.slice(0, 80)]] }; } sims++; if (R.W) chk += Object.keys(R.W.rooms).length;
     R.bad.forEach(b => { const k = [b[0], (R.T || '').slice(5), R.mode, ...(b[0] === 'state' ? b.slice(1, 4) : b[0] === 'name' ? b.slice(1, 3) : b[0] === 'THROW' || b[0] === 'pick' ? [b[1]] : [])].join(' | '); cnt[k] = (cnt[k] || 0) + 1; (ex[k] = ex[k] || []).length < 2 && ex[k].push(s + ':' + b.slice(1).join(' ')); }); }
   console.log(JSON.stringify({ sims, rooms: chk, ms: Date.now() - t0 })); Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 60).forEach(([k, v]) => console.log(v, k, ' e.g.', ex[k][0])); }

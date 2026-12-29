@@ -29,13 +29,14 @@ function cellsOf(b, from) {
 const RED = { style: 'SOLID', color: { red: 1 } };
 // 방별 예약 → 구글 응답 JSON. tabYear = 탭 이름의 해, lo~hi = 날짜 칸
 function render(W, rooms, tabYear, lo, hi, o) {
-  o = o || {}; const s0 = ser(lo), n = ser(hi) - s0 + 1, sheets = [];
+  o = o || {}; const s0 = ser(lo), n = ser(hi) - s0 + 1, sheets = [], GAP = o.gapCols || 0;   // gapCols: 실제 구글처럼 앞 날짜 열은 받지 않았지만 자리는 있고, 합친 칸은 범위 밖 시작도 그대로 온다
   for (const [b, nm] of [['main', '본관'], ['annex', '신관']]) { const nos = W.nos[b]; if (!nos.length) continue;
     const rowData = [{ values: [] }, { values: [] }], merges = [], C0 = 3; const hv = []; hv[0] = S('동'); hv[1] = S('호수'); hv[2] = S('객실명'); for (let i = 0; i < n; i++) hv[C0 + i] = N(s0 + i); rowData.push({ values: fill(hv) });
     nos.forEach((no, k) => { const R = 3 + k, v = []; v[0] = S('A'); v[1] = N(+no); v[2] = S('Type ' + (k % 5));
-      (rooms[b + '-' + no] || []).forEach(x => { (x.raw || cellsOf(x, o.from)).forEach(c => { if (c.e < lo || c.s > hi) return; const a = Math.max(ser(c.s), s0) - s0, z = Math.min(ser(c.e), s0 + n - 1) - s0; const cell = c.txt ? S(c.txt) : N(c.v); if (c.cm) cell.note = c.cm; if (c.mR || (c.mL && a === z)) br(cell); v[C0 + a] = Object.assign(v[C0 + a] || {}, cell); if (c.mL) { v[C0 + z] = v[C0 + z] || {}; br(v[C0 + z]); } if (z > a) merges.push({ startRowIndex: R, endRowIndex: R + 1, startColumnIndex: C0 + a, endColumnIndex: C0 + z + 1 }); }); });
+      (rooms[b + '-' + no] || []).forEach(x => { (x.raw || cellsOf(x, o.from)).forEach(c => { if (c.e < lo || c.s > hi) return; const a = Math.max(ser(c.s), s0) - s0, z = Math.min(ser(c.e), s0 + n - 1) - s0; const cell = c.txt ? S(c.txt) : N(c.v); if (c.cm) cell.note = c.cm; if (c.mR || (c.mL && a === z)) br(cell); v[C0 + a] = Object.assign(v[C0 + a] || {}, cell); if (c.mL) { v[C0 + z] = v[C0 + z] || {}; br(v[C0 + z]); } if (z > a) merges.push({ startRowIndex: R, endRowIndex: R + 1, startColumnIndex: C0 + GAP + (GAP ? Math.max(ser(c.s) - s0, -GAP) : a), endColumnIndex: C0 + GAP + (GAP ? ser(c.e) - s0 : z) + 1 }); }); });
       rowData.push({ values: fill(v) }); });
-    sheets.push({ properties: { title: tabYear + '(' + nm + ')' }, merges, data: [{ startRow: 0, startColumn: 0, rowData, rowMetadata: rowData.map((_, i) => (o.hid && o.hid.has(b + '-' + nos[i - 3]) ? { hiddenByUser: true } : {})) }] }); }
+    if (GAP) { rowData.forEach((x, i) => { x.cut = x.values.splice(C0); }); }
+    sheets.push({ properties: { title: tabYear + '(' + nm + ')' }, merges, data: (GAP ? [{ startRow: 0, startColumn: C0 + GAP, rowData: rowData.map(x => { const v = { values: x.cut }; delete x.cut; return v; }) }] : []).concat([{ startRow: 0, startColumn: 0, rowData, rowMetadata: rowData.map((_, i) => (o.hid && o.hid.has(b + '-' + nos[i - 3]) ? { hiddenByUser: true } : {})) }]) }); }
   return { sheets };
 }
 const S = t => ({ effectiveValue: { stringValue: t } }), N = v => ({ effectiveValue: { numberValue: v } }), br = c => { c.userEnteredFormat = { borders: { top: RED, bottom: RED } }; }, fill = v => Array.from(v, x => x || {});

@@ -5,7 +5,7 @@ const D0 = ['2026-12-28', '2026-12-29', '2026-12-31', '2027-01-01', '2027-02-26'
 const add = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); const nights = (a, b) => { const o = []; for (let d = a; d < b; d = add(d, 1)) o.push(d); return o; };
 let cnt = { n: 0, none: 0, fit: 0, plan: 0, no: 0, over: 0, moves: 0 }, bad = {}; const t0 = Date.now();
 const B = (k, s, x) => { bad[k] = (bad[k] || 0) + 1; if (bad[k] <= 3) console.log('BAD', k, 'seed', s, x || ''); };
-const LIM = +(process.env.SEC || 50) * 1000; for (let s = +A; s < +A + +N && Date.now() - t0 < LIM; s++) {
+const LIM = +(process.env.SEC || 50) * 1000; for (let s = +A; s < +A + +N && require('../lim.js').ok(s - +A) && Date.now() - t0 < LIM; s++) {
   const R = rng(s), ri = (a, b) => a + Math.floor(R() * (b - a + 1)), today = D0[ri(0, D0.length - 1)], span = small ? 7 : ri(10, 60);
   const rooms = {}, stays = {}, block = {}, ready = {}, inn = {}, fixed = {}, soft = {}; const types = small ? 2 : ri(1, 6), nR = small ? ri(3, 5) : ri(6, 60), dens = 0.3 + R() * 0.7;
   for (let i = 0; i < nR; i++) { const b = R() < 0.5 ? 'main' : 'annex', id = b + '-' + (200 + i); rooms[id] = { b, type: R() < 0.03 ? '' : 'T' + ri(1, types) + (R() < 0.1 ? ' ' : ''), cap: ri(1, 4) }; if (R() < 0.05) block[id] = '중지'; if (R() < 0.3) ready[id] = ['insp', 'cleaning', 'dirty', 'dueout'][ri(0, 3)]; if (R() < 0.05) { const a = add(today, ri(-2, span)); soft[id] = [[a, add(a, ri(1, 4))]]; }

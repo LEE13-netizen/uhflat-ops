@@ -1,0 +1,13 @@
+// 613 정산 시뮬레이션에서 찾은 것의 가장 짧은 재현(지어낸 값) — node repro.js <저장소> <xlsx 모듈>
+const [, , ROOT, XM] = process.argv, path = require('path'), X = require(XM), F = require(path.resolve(ROOT, 'tools/qa/settle-fuzz-lib.js'))(ROOT, X), L = F.L, w = F.world(), A = 'EA9999', m = L.memo, MO = ['2026-11', '2026-12', '2027-01'];
+const book = (main, misc) => ({ main, annex: [[301, '2026-11-20', 1, '소유주', null, null], [301, '2026-12-20', 1, '소유주', null, null], [301, '2027-01-20', 1, '소유주', null, null]], misc: misc || {}, start: '2026-11-01', days: 92 });
+const run = (B, rows, M) => { F.clearReg(); const s = F.sheetOf(B, MO), f = [L.file('아고다.xlsx', rows)], r = w.SettleDaily.run(f, 0, s); w.SettleMonth.load(f, s, null, 0); return { r, m: w.SettleMonth.month(M || '2026-12', 0), s }; };
+const say = (t, y) => console.log(`${t}\n   일일 ${y.r.status} · ${y.r.problems.map(p => p.date + ' ' + p.roomText + ' ' + p.sheetAmount + '↔' + p.platformAmount + ' ' + p.reason.slice(0, 90)).join(' / ') || y.r.J.why || '-'}\n   월 ${y.m.status} · ${y.m.problems.map(p => p.checkin + ' ' + p.rooms + ' ' + p.sheet + '↔' + p.plat + ' ' + p.why.slice(0, 90)).join(' / ') || y.m.J.why || '-'}`);
+// 1. 특이사항을 적은 뒤 예약표 금액이 또 달라짐
+{ const R = [['1800000001', 90000, '2026-12-05', '2026-12-06']], a = run(book([[501, '2026-12-05', 1, 80000, A, m('1800000001')]]), R), p = a.r.problems[0], I = [{ id: '1', kind: 'daily', occurred_on: p.date, room: w.SettleIssues.roomKey(p.roomText), res_last4: w.SettleIssues.last4(p.resNo), amount_before: 80000, cause: '시험', created_at: '2026-12-06T00:00:00Z' }], b = run(book([[501, '2026-12-05', 1, 30000, A, m('1800000001')]]), R), day = r => w.SettleDayState.of({ d: '2026-12-05', r, bld: 'all', issues: I, direct: [] }).text;
+  console.log(`1. 특이사항(그때 80,000원)을 적은 날 = 「${day(a.r)}」 → 예약표가 30,000원으로 또 바뀜(파일 90,000원) = 「${day(b.r)}」`); }
+// 2. 12월 체크인 파일(마지막 예약이 1/3까지 묵음) + 파일에 없는 1/2 방 두 개짜리 정상 예약
+say('2. 12월 파일 + 1/2에 방 두 개로 적은 정상 예약(1월 파일에 들어 있을 예약)', run(book([[501, '2026-12-01', 1, 50000, A, m('1800000002')], [502, '2026-12-30', 2, 40000, A, m('1800000003')], [502, '2027-01-01', 3, 60000, A, m('1800000003')], [503, '2027-01-02', 1, 70000, A, m('1800000004')], [504, '2027-01-02', 1, 70000, A, m('1800000004')]]), [['1800000002', 50000, '2026-12-01', '2026-12-02'], ['1800000003', 100000, '2026-12-30', '2027-01-04']]));
+// 3. 원 아래 소수가 예약표 · 파일에 똑같이
+say('3. 예약표 · 파일 모두 90,000.5원', run(book([[501, '2026-12-05', 1, 90000.5, A, m('1800000005')]]), [['1800000005', 90000.5, '2026-12-05', '2026-12-06']]));
+say('3-1. 예약표 90,000.4원 · 파일 90,000원', run(book([[501, '2026-12-05', 1, 90000.4, A, m('1800000005')]]), [['1800000005', 90000, '2026-12-05', '2026-12-06']]));

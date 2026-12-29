@@ -6,6 +6,16 @@
   //   손으로 적던 "v0.23"은 없앴다(버전은 한 곳). 배포본이 아니면(시험 페이지 · 내 컴퓨터) "dev".
   OPS.VERSION = typeof G.OPS_REL === "string" && /^\d+\.\d{2}$/.test(G.OPS_REL) ? "v" + G.OPS_REL : "dev";
 
+  // 읽기 시간 제한(한 곳, 2026-12-29): 노트북이 잠들거나 망이 바뀌면 요청이 끝나지 않아 "읽는 중" 표시가 풀리지 않고, 새로고침할 때까지 다시 읽지 않았다.
+  //   답이 없으면 요청을 끊고 Error("timeout")(code "TIMEOUT")를 던진다 → 부르는 쪽은 망이 끊긴 때와 같게 다룬다. 읽기에만 쓴다(저장은 끊어도 서버에 닿았을 수 있음)
+  OPS.READ_MS = 15000;
+  OPS.readT = async (q, ms) => {
+    const c = typeof AbortController === "function" ? new AbortController() : null; let t;
+    if (c && q && typeof q.abortSignal === "function") q = q.abortSignal(c.signal);
+    const late = new Promise((_, no) => { t = setTimeout(() => { try { if (c) c.abort(); } catch (e) {} no(Object.assign(new Error("timeout"), { code: "TIMEOUT" })); }, ms || OPS.READ_MS); });
+    try { return await Promise.race([q, late]); } finally { clearTimeout(t); }
+  };
+
   // 현재 지점·설정 값(설정 화면에서 바뀜)
   OPS.CTX = { propertyId: "p1", propertyName: "", dayStart: "07:00", nightStart: "22:00", pwDept: "FM" };
 

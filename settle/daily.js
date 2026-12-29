@@ -57,6 +57,34 @@
     return "bad";
   }
 
+  // 결정 601 ③(무작위 시험 4번): 여러 칸으로 적은 예약인데 번호가 틀리거나 없으면 엔진이 찾은 칸 하나의 금액만 견줘 없는 차이(또는 틀린 차이)를 말했다 → 이미 불일치인 줄의 금액 · 글만 그 예약의 칸을 모두 더해 바로잡는다(판정은 그대로)
+  //   함께 볼 칸 = 같은 가짜 번호, 또는 둘 다 번호가 없는 같은 방 · 같은 플랫폼의 이어진 칸. 파일의 숙박을 날마다 같은 수로 빈틈없이 덮을 때만 더한다(짐작하지 않음)
+  function joinCells(E, recon, tol, parts) {
+    if (!parts || !parts.length) return; const K = c => E.findChannelDef(c) || c || "", iso = x => (/^\d{4}-\d{2}-\d{2}/.test(String(x)) ? String(x).slice(0, 10) : fmtD(x ? E.excelSerialToDate(x) : null)), add = d => new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10), won = v => Math.round(v).toLocaleString("ko-KR");
+    const F = new Map(), C = new Map(), rmOf = r => String(r.room == null ? "" : r.room).split(/\s*[·,]\s*/).filter(Boolean).map(x => E.normRoom(x));
+    E.state().platformFilesData.forEach(en => { if (!en.needsPassword) (en.rows || []).forEach(x => { if (x.__dupOf || x.amount === null || x.amount === undefined || !x.checkin || !x.checkout) return; const g = { ch: K(en.channelType), a: Number(x.__netSB !== undefined && x.__netSB !== null ? x.__netSB : x.amount) || 0, ci: iso(x.checkin), co: iso(x.checkout), cx: !!x.cancelled }; [...new Set([x.resNo, x.resNoFull].filter(Boolean).map(E.normKey))].forEach(k => (F.get(k) || F.set(k, []).get(k)).push(g)); }); });
+    parts.forEach(p => ((p.payload && p.payload.nights) || []).forEach(n => { if (n[2] !== "sold") return; const ad = String(n[6] || n[0]).slice(0, 10), rm = E.normRoom(n[1]), k = rm + "|" + ad, c = C.get(k) || C.set(k, { k, rm, ad, room: n[1], ch: n[4] ? K(String(n[4]).trim()) : "", tok: n[8] || "", a: 0, N: [] }).get(k); c.a += Number(n[3]) || 0; c.N.push(String(n[0]).slice(0, 10)); }));
+    const all = [...C.values()], rowAt = new Map(); recon.forEach(r => { if (num(r.sheetAmount) !== null) rmOf(r).forEach(x => { const k = x + "|" + fmtD(r.date); (rowAt.get(k) || rowAt.set(k, []).get(k)).push(r); }); });
+    const gone = new Set();
+    recon.forEach(r => { if (gone.has(r) || !r.resNo || r.__res || r.__dates || r.status === "예약번호 고치기" || kindOf(r) !== "bad") return; const key = E.normKey(r.resNo);
+      let P = F.get(key) || []; if (P.some(x => !x.cx)) P = P.filter(x => !x.cx); if (new Set(P.map(x => x.ch)).size > 1) return; const cx = P.length && P[0].cx, tot = P.reduce((t, x) => t + x.a, 0);
+      if (num(r.sheetAmount) === null) { if (r.status === "시트미기재" && !cx && P.length > 1 && recon.filter(q => q.resNo && E.normKey(q.resNo) === key).length === 1) { r.platformAmount = tot; } return; }   // 같은 번호 · 같은 금액 줄이 여럿인데 한 줄로만 나온 것
+      const own = [...new Set(rmOf(r).map(x => C.get(x + "|" + fmtD(r.date))))]; if (!own.length || own.some(x => !x)) return; const a0 = own[0];
+      let set; if (P.length) { const ci = P.map(x => x.ci).sort()[0], co = P.map(x => x.co).sort().pop(); if (!(ci < co)) return;
+        set = all.filter(c => own.includes(c) || c.ad >= ci && c.ad < co && (a0.tok ? c.tok === a0.tok || !c.tok && own.some(o => o.rm === c.rm) && (c.ch === a0.ch || c.ch === P[0].ch) : !c.tok && own.some(o => o.rm === c.rm) && (c.ch === a0.ch || c.ch === P[0].ch)));
+        const cnt = {}; set.forEach(c => c.N.forEach(d => { cnt[d] = (cnt[d] || 0) + 1; })); const n0 = cnt[ci]; let d = ci; for (; d < co; d = add(d)) if (!n0 || cnt[d] !== n0) return; if (Object.keys(cnt).some(x => x < ci || x >= co)) return;
+      } else { if (r.status !== "플랫폼미확인" || !a0.tok) return; set = own.slice(); let end = add(a0.N.slice().sort().pop()); for (let c; (c = all.find(x => x.ad === end && x.tok === a0.tok && !set.includes(x)));) { set.push(c); end = add(c.N.slice().sort().pop()); } }   // 파일에 없는 예약 = 같은 번호로 이어진 칸
+      if (set.length < 2) return; const S = set.reduce((t, c) => t + c.a, 0), rest = [];
+      for (const c of set) for (const q of rowAt.get(c.k) || []) if (q !== r && !gone.has(q)) { if (q.__prev || q.__nop || q.__edge || kindOf(q) === "ok" || q.resNo && E.normKey(q.resNo) !== key && !(a0.tok && c.tok === a0.tok)) return; if (!rest.includes(q)) rest.push(q); }
+      const same = P.length && !cx && Math.abs(S - tot) <= Math.max(0.5, tol || 0); if (!same && P.length && !cx && new Set(set.map(c => c.rm)).size > 1) return;   // 여러 방 = 합이 맞을 때만(같은 예약을 두 방에 적은 것 · 번호 하나로 적은 두 예약은 줄마다 따로 보여야 함)
+      if (same && r.status === "값불일치") return;   // 돈이 맞는데 엔진이 값이 다르다고 한 줄은 까닭이 따로 있으므로 손대지 않음
+      if (!rest.length && Math.abs(S - num(r.sheetAmount)) < 0.5 && (cx || !P.length || num(r.platformAmount) !== null && Math.abs(num(r.platformAmount) - tot) < 0.5)) return;
+      const soft0 = /금액도 차이/.test(r.basis || ""); r.sheetAmount = S; if (P.length && !cx) { r.platformAmount = tot; r.diff = S - tot; } r.room = [...new Set(set.filter(c => c.ad === fmtD(r.date)).map(c => String(c.room)))].join("·"); r.__dates = [...new Set(set.map(c => c.ad))].filter(x => x !== fmtD(r.date));
+      r.basis = String(r.basis || "").replace(/ \/ 금액도 차이 [^/]*?\(시트 [^)]*\)/, soft0 && !same ? ` / 금액도 차이 ${S - tot > 0 ? "+" : ""}${won(S - tot)}원(시트 ${won(S)} ↔ 플랫폼 ${won(tot)})` : "") + ` · 예약표 ${set.length}칸을 더해 견줌`;
+      rest.forEach(q => gone.add(q)); });
+    if (gone.size) for (let i = recon.length - 1; i >= 0; i--) if (gone.has(recon[i])) recon.splice(i, 1);
+  }
+
   // 2026-12-24 11월 실제 자료(계산 엔진은 그대로, 줄의 판정만):
   //   ① 한 예약을 두 칸(달마다)으로 나눠 적었고 같은 번호의 취소된 옛 줄이 파일에 있으면 엔진이 칸마다 따로 맞춰 「값불일치 + 취소건」이 됐다
   //      → 그 번호의 칸 합 = 살아 있는 파일 줄 합이고 모든 칸이 그 숙박 안이면 「일치」
@@ -214,6 +242,7 @@
     const recon = (missM.size ? d.reconciled.filter(r => !(missM.has(fmtD(r.date).slice(0, 7)) && num(r.sheetAmount) === null)) : d.reconciled).map(r => Object.assign({}, r));
     if (oneDay) { const F = new Set(); E.state().platformFilesData.forEach(en => (en.rows || []).forEach(x => [x.resNo, x.resNoFull].forEach(k => k && F.add(E.normKey(k))))); for (let i = recon.length - 1; i >= 0; i--) if (fmtD(recon[i].date) > oneDay && !(recon[i].resNo && F.has(E.normKey(recon[i].resNo))) && num(recon[i].platformAmount) === null) recon.splice(i, 1); }   // 다음 날 이후는 이 파일의 예약을 나눠 적은 뒤 칸만 남긴다(그 예약의 합계에 필요)
     fixCells(E, recon, tolerance || 0, useSync ? sync.parts : G.SettleCover ? G.SettleCover.partsOf(E) : null, resShown);
+    joinCells(E, recon, tolerance || 0, useSync ? sync.parts : G.SettleCover ? G.SettleCover.partsOf(E) : null);
     // 하루치 파일 + 그날의 칸이 앞날부터 묵던 예약을 이어 적은 것(같은 예약의 바로 전날 밤이 예약표에 있음) → 그날 체크인이 아니라 이 파일에 없는 것이 맞다(결정 601 ③). 체크인한 날 · 월 정산에서 본다
     if (oneDay && useSync) { const N = [].concat(...sync.parts.map(p => (p.payload && p.payload.nights) || [])).filter(n => n[2] === "sold" && n[8]), y = fmtD(new Date(Date.parse(oneDay + "T00:00:00Z") - 864e5)), was = new Set(N.filter(n => String(n[0]).slice(0, 10) === y).map(n => n[8]));
       recon.forEach(r => { if (!r.fromSheet || r.status !== "플랫폼미확인" || r.__nop || r.__edge || num(r.platformAmount) !== null || fmtD(r.date) !== oneDay || kindOf(r) !== "skip" || r.note) return; const rm = E.normRoom(r.room), t = N.filter(n => String(n[0]).slice(0, 10) === oneDay && E.normRoom(n[1]) === rm);

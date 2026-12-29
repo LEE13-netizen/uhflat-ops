@@ -380,7 +380,7 @@ details.opt{margin-top:var(--sp-3)}
     let sheet = null, sheetFrom = "", sheetTo = "", sheetAt = 0, memoHas = null;
     try {
       const M = R().monthsFor(W), ps = [];
-      const take = async ym => { const rows = (await S.api.sheetRead(ym) || []).filter(r => r && r.payload); rows.forEach(r => { ps.push({ ym, bld: r.bld, payload: r.payload }); const t = Date.parse(r.synced_at || "") || 0; if (t > sheetAt) sheetAt = t; }); return rows.length; };
+      const take = async ym => { const rows = (await S.api.sheetRead(ym, ["base", "memo"]) || []).filter(r => r && r.payload); rows.forEach(r => { ps.push({ ym, bld: r.bld, payload: r.payload }); const t = Date.parse(r.synced_at || "") || 0; if (t > sheetAt) sheetAt = t; }); return rows.length; };
       for (const ym of M.base) await take(ym);
       // 2026-12-25: 예약표는 달이 바뀌면 한 예약을 두 칸으로 나눠 적는다 → 걸친 달도 읽어 잇는다. 없거나 못 읽으면 거기까지(그 예약은 「확인 못 함」)
       if (ps.length) for (const ym of M.more) { let n = 0; try { n = await take(ym); } catch (e) { n = 0; } if (!n) break; }

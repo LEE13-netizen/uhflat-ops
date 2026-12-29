@@ -512,3 +512,19 @@ table.ct td.ctwho{overflow-wrap:normal;word-break:keep-all}
   table.ct.haspw thead tr,table.ct.haspw tr[data-ctrow]{grid-template-columns:minmax(5.9em,auto) 4.4em minmax(0,auto) minmax(min-content,1fr)}
 }
 @media print{.ctpwc,.ctpw{display:none!important}}   /* 종이에는 비번을 남기지 않음 */
+/* 2026-12-29 결정 596: 구글 청소표 메모 글(web/sheet-memo.js). 접힌 때 한 줄(룸메이드 카드 두 줄), 누르면 줄바꿈 그대로 전부 */
+.shm{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:13px;line-height:1.4;text-align:left;vertical-align:middle}
+button.shm{min-height:44px;cursor:pointer}
+.shm .shmt{flex:none;font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 5px;white-space:nowrap}
+.shm .shmx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shm .shmb{flex:none;font-size:12px;color:var(--muted);white-space:nowrap}
+.shm.open{align-items:flex-start}
+.shm.open .shmx{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}
+button.shm.open{padding:8px 0}
+table.ct td.ctmemoc>.shm{max-width:34em;margin-right:6px}
+.shm.fs{grid-column:1/-1;flex:1 1 100%;display:flex;font-size:15px;margin-top:2px;padding-top:8px;border-top:1px solid var(--line)}
+.shm.fs{width:100%;box-sizing:border-box}
+.shm.fs .shmx{flex:1}
+.ctsubi>.shm{flex:1 1 100%;order:9}
+.shm.fs:not(.open) .shmx{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere}
+.shm.room{display:flex;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-ctl);font-size:14px}

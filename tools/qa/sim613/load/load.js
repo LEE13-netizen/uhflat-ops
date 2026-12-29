@@ -6,8 +6,9 @@ const pgdir = process.env.SIM_PG, pgport = +process.env.SIM_PGPORT, db = process
 let sd = SEED; const R = () => { sd |= 0; sd = sd + 0x6D2B79F5 | 0; let t = Math.imul(sd ^ sd >>> 15, 1 | sd); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const wait = ms => new Promise(r => setTimeout(r, Math.max(0, ms))), q = (L, p) => { if (!L.length) return null; L = L.slice().sort((a, b) => a - b); return +L[Math.min(L.length - 1, Math.floor(L.length * p))].toFixed(1); };
 const st = L => ({ n: L.length, avg: +(L.reduce((a, b) => a + b, 0) / (L.length || 1)).toFixed(1), p50: q(L, .5), p95: q(L, .95), p99: q(L, .99), max: q(L, 1) });
+process.on('uncaughtException', () => {}); process.on('unhandledRejection', () => {});
 (async () => {
-  const adm = new Client({ host: pgdir, port: pgport, user: 'postgres', database: db }); await adm.connect(); const rt = new Client({ host: pgdir, port: pgport, user: 'postgres', database: db }); await rt.connect(); const mon = new Client({ host: pgdir, port: pgport, user: 'postgres', database: db }); await mon.connect();
+  const adm = new Client({ host: pgdir, port: pgport, user: 'postgres', database: db, application_name: 'keep' }); await adm.connect(); const rt = new Client({ host: pgdir, port: pgport, user: 'postgres', database: db, application_name: 'keep' }); await rt.connect(); const mon = new Client({ host: pgdir, port: pgport, user: 'postgres', database: db, application_name: 'keep' }); await mon.connect();
   const V0 = Date.parse(W.TODAY + 'T10:00:00+09:00'); let off = V0 - Date.now(); setClock(pgdir, V0); const now = () => Date.now() + off;
   await adm.query(`create or replace function public.sim_walrus(t text, k jsonb, us text[]) returns int language plpgsql as $f$ declare u text; n int := 0; h int; w text; begin
      select string_agg(format('%I::text = %L', key, value), ' and ') into w from jsonb_each_text(k);

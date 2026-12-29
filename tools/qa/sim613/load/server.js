@@ -10,7 +10,7 @@ const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const id = s => '"' + String(s).replace(/"/g, '""') + '"';
 module.exports = async function start({ port, db, pgdir, pgport, rnd = Math.random, max = 8, headless }) {
   const pg = { host: pgdir, port: pgport, user: 'postgres', database: db };
-  const pool = new Pool({ ...pg, max, connectionTimeoutMillis: headless ? 10000 : 0 }); pool.on('error', () => {});
+  const pool = new Pool({ ...pg, max, connectionTimeoutMillis: headless ? 10000 : 0 }); pool.on('error', () => {}); pool.on('connect', c => c.on('error', () => {}));
   const srv = { fault: {}, writes: [], errs: [], blobs: new Map(), pool, reqs: 0, users: new Map(), socks: new Set() };
   const token = u => b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: u.id, role: 'authenticated', aud: 'authenticated', email: u.email, app_metadata: u.app || {}, exp: 4102444800, iat: 1700000000, session_id: u.id }) + '.x';
   const claims = req => { const t = (req.headers.authorization || '').replace(/^Bearer /, ''); try { return JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()); } catch (e) { return { role: 'anon' }; } };

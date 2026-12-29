@@ -104,8 +104,9 @@ const all = [...s.file.ranges.head, ...s.file.ranges.data];
 ok(s.file.status === "need" && all.every((a: string) => /^'청소표\((본관|신관)\)'!/.test(a)) && !all.some((a: string) => /!(P|Q|R)13|!E13|!M13|!N13|!O13|!A(6|7|8|9|10|11):/.test(a)), "file: 바뀐 파일 → 읽을 칸 = 두 탭 · 허용 열만(비번 · 연락처 · 6~11행 없음)");
 ok(s.data?.status === "ok" && !!ap && ap.date === today && ap.why === "push", "data: 해석 · 저장 1번(why = push) — " + JSON.stringify(s.data));
 ok(ap && ap.set.assign["main-208"] === "박가짜 / 최가짜" && ap.set.requests["main-208"].from === "11:00", "운영 주소: 실제 담당 이름 그대로(이름 바꾸기 꺼짐)");
-const pj = JSON.stringify(ap);
-ok(!Object.values(fx.secret).some((v: any) => pj.includes(String(v))) && !/정비 부탁|수건 4장|퇴실 완료|문자 주세요|\(연락처\)/.test(pj), "DB에 넘긴 값: 비번 · 연락처 · 메모 글 없음(시간대만)");
+const pj = JSON.stringify({ ...ap, set: { ...ap.set, memoTxt: {} } }), mt = ap.set.memoTxt || {};
+ok(!Object.values(fx.secret).some((v: any) => pj.includes(String(v))) && !/정비 부탁|수건 4장|퇴실 완료|문자 주세요|\(연락처\)/.test(pj), "DB에 넘긴 값: 비번 · 연락처 없음 · 메모 글은 memoTxt에만");
+ok(Object.keys(mt).length > 0 && !Object.values(fx.secret).some((v: any) => JSON.stringify(mt).includes(String(v))), "메모 글(0118 · 결정 596): " + Object.keys(mt).length + "실, 비번 · 연락처 칸 값 없음");
 ok(!googleCalled, "서버는 구글을 부르지 않음(보내기 방식)");
 
 // 2) 같은 수정 시각 → 시트 안 읽음

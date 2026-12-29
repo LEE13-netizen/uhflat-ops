@@ -519,6 +519,11 @@ button.shm{min-height:44px;cursor:pointer}
 .shm .shmx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shm .shmb{flex:none;font-size:12px;color:var(--muted);white-space:nowrap}
 .shm.open{align-items:flex-start}
+.shm .shmen{display:none}
+html[lang="en"] .shm{flex-wrap:wrap}
+html[lang="en"] .shm .shmx{flex:1 1 0;min-width:6em}
+html[lang="en"] .shm .shmen{display:block;flex:1 0 100%;font-size:14px;font-weight:600;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.shm .shmen i{font-style:normal;white-space:nowrap;font-weight:400;color:var(--muted)}
 .shm.open .shmx{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}
 button.shm.open{padding:8px 0}
 table.ct td.ctmemoc>.shm{max-width:34em;margin-right:6px}

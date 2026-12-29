@@ -1,0 +1,9 @@
+// 화면 확인 12: 프론트가 재실 요청 칸을 열어 둔 사이 키핑이 [청소 완료] → 프론트가 그 칸에서 [저장] → 완료 기록이 남나, 경고가 뜨나 (가짜 자료)
+const { open, chromium, openStayReq } = require('../../../ui-common.js'); const D = '2026-12-02';
+(async () => { const b = await chromium.launch(); const { page, log } = await open(b, { role: 'fo', time: D + 'T14:00:00+09:00' });
+  const id = await page.evaluate(D => { const T = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[D]; return Object.keys(T.rooms).find(k => k.startsWith('main') && T.rooms[k].stay === '연박'); }, D);
+  console.log(id, '요청 칸 열림', await openStayReq(page, id)); await page.evaluate(id => { document.getElementById('rf-' + id).value = '15:00'; document.getElementById('rt-' + id).value = '16:00'; }, id);
+  const rec = () => page.evaluate(([D, id]) => { const s = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc'))[D + '__' + id] || {}; return JSON.stringify({ done: s.done && s.done.by, reply: s.reply && s.reply.type, log: (s.log || []).map(l => l.act) }); }, [D, id]);
+  await page.evaluate(async ([D, id]) => { const g = window.__guardRole; window.__guardRole = 'HK'; await OPS.Svc.done(D, id, null, { role: 'HK', name: '가메이', uid: 'u-h' }, '4', '4', { kind: '재실청소', type: '가짜' }); window.__guardRole = g; }, [D, id]); await page.waitForTimeout(+(process.env.WAIT || 800)); console.log('키핑 완료 뒤', await rec());
+  console.log('칸 아직 있음', await page.evaluate(id => { const x = document.querySelector(`#dlg [data-svc="req"][data-id="${id}"]`), t = document.getElementById('dlgBody').innerText.replace(/\s+/g, ' '); if (x) x.click(); return (x ? x.innerText : '없음') + ' | 창 글에 완료 표시: ' + (/완료/.test(t) ? t.match(/.{0,25}완료.{0,15}/)[0] : '없음'); }, id)); await page.waitForTimeout(700);
+  console.log('경고:', await page.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? d.innerText : '없음'; }), '\n저장 뒤', await rec()); console.log(log.slice(0, 3)); await b.close(); })();

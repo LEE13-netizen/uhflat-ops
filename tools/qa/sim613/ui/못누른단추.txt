@@ -1,0 +1,345 @@
+button#auditCsv
+button#clClearAll
+button#clearNo
+button#clearYes
+button#errByCsv
+button#gLegacy
+button#gSuBack
+button#langBtn
+button#loungeSend
+button#sideBtnTeamCfg[data-admin,data-tab=teamcfg]
+button#sizeBtn
+button#staffAttrAliasSave
+button#staffAttrCsv
+button#staffAttrRerun
+button#staffAttrReset
+button#staffAttrRun
+button#whoBtn
+button#xferClear
+button.btn.main|Post the changes
+button.btn.main|다시 보내기
+button.btn.main|단가 Save
+button.btn.main|저장 중…
+button.btn.sm|고정 메모 저장
+button[data-acdre]
+button[data-ad]
+button[data-chdel]
+button[data-chleft]
+button[data-chph,data-chphm]
+button[data-chphre]
+button[data-ebq]
+button[data-id,data-svc=foack]
+button[data-insprevert]
+button[data-ipbre]
+button[data-ld]
+button[data-lock,data-open]
+button[data-lostseen]
+button[data-pinopen]
+button[data-rlretry]
+button[data-srq]
+button[data-stagemenu]
+button[data-subld]
+button[data-tpcand]
+button[data-x]
+input#auditFrom
+input#auditTo
+input#avn-annex-roll[data-avn]
+input#avn-main-detergent[data-avn]
+input#avn-main-tissue[data-avn]
+input#crFrom
+input#crTo
+input#dOther
+input#dn-smyazuf#unila#x
+input#dn-smyb#ajjnv#qk
+input#dn-smyb#bgrzmje#
+input#dn-smyb#dljckhgrn
+input#dn-smyb#nvsb#
+input#dn-smyb#pqxv#yjnu#
+input#dn-smybm#gafu#b#cq
+input#dn-smyboxbz#q#f#ws
+input#dn-smyboxcxxuwxku#
+input#dn-smyboxekzp#na#n
+input#dn-smyboxjd#utg#xr
+input#dn-smyboxm#jo#xd#s
+input#dn-smybr#y#dcjind
+input#dn-smyd#o#f#v#tn#
+input#dn-smyfzajhg#dzntt
+input#errByFrom
+input#gSuName
+input#gatePin
+input#lwp-dc
+input#lwp-from
+input#lwp-large
+input#lwp-mq
+input#lwp-ms
+input#lwp-pc
+input#lwp-small
+input#lwp-ts
+input#ntcTo
+input#sb-annex
+input#sb-main
+input#sd-annex
+input#sd-main
+input#ss-annex
+input#ss-main
+input#staffAttrFrom
+input#staffAttrTo
+input#stkNote-annex-in[data-stknote]
+input#stkNote-main-count[data-stknote]
+input#stkq-annex-count-dcq[data-stkq]
+input#stkq-annex-count-dcs[data-stkq]
+input#stkq-annex-count-dfq[data-stkq]
+input#stkq-annex-count-dfs[data-stkq]
+input#stkq-annex-count-large[data-stkq]
+input#stkq-annex-count-mcq[data-stkq]
+input#stkq-annex-count-mcs[data-stkq]
+input#stkq-annex-count-pc[data-stkq]
+input#stkq-annex-count-pdq[data-stkq]
+input#stkq-annex-count-small[data-stkq]
+input#stkq-annex-in-dcq[data-stkq]
+input#stkq-annex-in-dcs[data-stkq]
+input#stkq-annex-in-dfq[data-stkq]
+input#stkq-annex-in-dfs[data-stkq]
+input#stkq-annex-in-large[data-stkq]
+input#stkq-annex-in-mcq[data-stkq]
+input#stkq-annex-in-mcs[data-stkq]
+input#stkq-annex-in-pdq[data-stkq]
+input#stkq-annex-in-pds[data-stkq]
+input#stkq-annex-in-small[data-stkq]
+input#stkq-main-count-dcq[data-stkq]
+input#stkq-main-count-dcs[data-stkq]
+input#stkq-main-count-dfq[data-stkq]
+input#stkq-main-count-mcq[data-stkq]
+input#stkq-main-count-pc[data-stkq]
+input#stkq-main-count-pdq[data-stkq]
+input#stkq-main-count-pds[data-stkq]
+input#stkq-main-count-small[data-stkq]
+input#stkq-main-in-dcq[data-stkq]
+input#stkq-main-in-dcs[data-stkq]
+input#stkq-main-in-large[data-stkq]
+input#stkq-main-in-mcs[data-stkq]
+input#stkq-main-in-pdq[data-stkq]
+input#stkq-main-in-pds[data-stkq]
+input#stkq-main-in-small[data-stkq]
+input#tpS_기존[data-slot]
+input#tpS_새[data-slot]
+input#tpS_시간[data-slot]
+input.|#
+input.|#-#-#
+input.|daily
+input.|days
+input.|manualStays
+input.|memo
+input.|req
+input.|stock
+input.|가가가가가가가가가가가가가가가가가가가가
+input.|강키핑
+input.|김프론
+input.|김하나
+input.|박책임
+input.|손님 짐 보관 부탁
+input.|이부장
+input.|한프론
+input[data-rmv]
+select#auditColl
+select#auditWho
+select#staffAttrBasis
+select#staffAttrKind
+select.|모두
+select.|모두 Front Housekeeping En
+select.|모두 윤시설 정하우스 김프론 최메이드
+select.|모두 윤시설 조시설 박책임 한프론 최메이드 
+select.|모두 윤시설 조시설 오오너 최메이드 박책임 
+select.|모두 윤시설 조시설 정하우스 김프론
+select.|모두 윤시설 조시설 정하우스 최메이드 김프론
+summary.nx-qh|Next to do # tasks · wor
+summary.sech|답할 것(손님 아직 있음) #
+summary.sech|청소 완료 #
+summary.sech|청소 중(퇴실 확인~인스펙 대기) #
+summary.sech|퇴실 전 #
+summary.|윙스 대조 · 안내 · 목록에 없는 손님
+summary.|청소표에 있는데 청소 기록이 없는 방 #실
+summary.|표기 연결표 (아이디·줄임 이름 → 직원 이
+summary.|프론트가 대신 처리한 일 #
+td.ctgoc|#:#~#:# · # min ✎
+td.ctgoc|#:#~#:# · #분 인스펙 끝
+td.ctgoc|Check-out #:# · No arriv
+td.ctgoc|Check-out #:# ✎ Start cl
+td.ctgoc|Check-out #:#(Housekeepi
+td.ctgoc|Check-out #:#(SYSTEM OWN
+td.ctgoc|Extended ✎ Enter request
+td.ctgoc|No arrival today
+td.ctgoc|No arrival today Guest l
+td.ctgoc|OK Start cleaning
+td.ctgoc|Start #:# Cleaned
+td.ctgoc|Start #:# · No arrival t
+td.ctgoc|Start #:# ✎ Cleaned
+td.ctgoc|Under repair # · Not che
+td.ctgoc|Under repair · Can fix t
+td.ctgoc|VIP ✎ 요청 입력
+td.ctgoc|VIP ✎ 퇴실 완료
+td.ctgoc|done #:# · no time
+td.ctgoc|end #:# · no time Guest 
+td.ctgoc|✎ Guest left · Start
+td.ctgoc|✎ 저장 중…
+td.ctgoc|✎ 확인 청소 시작
+td.ctgoc|끝 #:# · 시간 없음 퇴실 확인·시작
+td.ctgoc|수리 중 # · 시설 확인 전 · 오늘 입실
+td.ctgoc|수리 중 # · 시설 확인 전 ✎
+td.ctgoc|수리 중 # · 시설 확인 전 ✎ 요청 입력
+td.ctgoc|수리 중 # · 시설 확인 전 ✎ 퇴실 완료
+td.ctgoc|수리 중 · 시설 확인 전
+td.ctgoc|수리 중 · 시설 확인 전 ✎
+td.ctgoc|수리 중 · 시설 확인 전 ✎ 요청 입력
+td.ctgoc|수리 중 · 시설 확인 전 ✎ 퇴실 완료
+td.ctgoc|수리 중 · 시설 확인 전 ✎ 퇴실 확인·시
+td.ctgoc|수리 중 · 시설 확인 전 ✎ 확인 청소 시
+td.ctgoc|수리 중 · 시설 확인 전 청소 시작
+td.ctgoc|수리 중 · 오늘 가능 ✎ 요청 입력
+td.ctgoc|수리 중 · 오늘 가능 ✎ 청소 시작
+td.ctgoc|수리 중 · 조치 불가 · 예정일 모름 ✎ 
+td.ctgoc|수리 중 · 조치 불가 ✎ 요청 입력
+td.ctgoc|시작 #:# · 레이트 #:# 청소 끝
+td.ctgoc|시작 #:# ✎ 요청 입력
+td.ctgoc|시작 #:# ✎ 청소 완료
+td.ctgoc|시작 #:# 청소 끝
+td.ctgoc|시작 #:# 청소 완료
+td.ctgoc|연장 ✎ 요청 입력
+td.ctgoc|오늘 입실 없음
+td.ctgoc|완료 #:# · 시간 없음
+td.ctgoc|완료 #:# · 시간 없음 ✎
+td.ctgoc|입실 #:# ✎ 퇴실 완료
+td.ctgoc|저장 중…
+td.ctgoc|조치함 ✎ 요청 입력
+td.ctgoc|퇴실 #:# · 레이트 #:# 확인 청소 시
+td.ctgoc|퇴실 #:# · 오늘 입실 없음 ✎ 청소 시
+td.ctgoc|퇴실 #:# ✎ 확인 청소 시작
+td.ctgoc|퇴실 #:#(SYSTEM OWNER) · 오
+td.ctgoc|퇴실 #:#(키핑) · 오늘 입실 없음 ✎ 
+td.ctgoc|퇴실 #:#(키핑) · 오늘 입실 없음 확인
+td.ctgoc|퇴실 #:#(키핑) ✎ 확인 청소 시작
+td.ctgoc|프론트 답 기다리는 중 ✎ 퇴실 확인·시작
+td.ctgoc|프론트 답 기다리는 중 퇴실 확인·시작
+td.ctgoc|확인
+td.ctgoc|확인 퇴실 확인·시작
+td.ctkc.past|Full
+td.ctkc.past|재실청소
+td.ctkc.past|전체재실
+td.ctm.ctmemoc|# 생수 # # 휴지 # # 수건 #
+td.ctm.ctmemoc|# 생수 #병
+td.ctm.ctmemoc|#:#
+td.ctm.ctmemoc|<b>굵게</b><img src=x oner
+td.ctm.ctmemoc|⏰ #:#~ #
+td.ctm.ctmemoc|⏰ #:#~ 가가가가가가가가가가가가가가가가가
+td.ctm.ctmemoc|⏰ #:#~#:# # 수건 #장 # 휴지
+td.ctm.ctmemoc|⏰ #:#~#:# #호 에어컨 소음
+td.ctm.ctmemoc|⏰ #:#~#:# O'Reilly "따옴표"
+td.ctm.ctmemoc|⏰ #:#~#:# 재실청소 + 쓰레기 수거 
+td.ctm.ctmemoc|⏰ #:#~#:# 😀👍🏽 완료했어요 ?
+td.ctm.ctmemoc|⏰ No cleaning ✎
+td.ctm.ctmemoc|⏰ 청소 X ✎
+td.ctm.ctmemoc|비번 [가림]
+td.ctm.ctmemoc|생수 #병 #
+td.ctm.ctmemoc|손님 짐 보관 부탁
+td.ctm.ctmemoc|😀👍🏽 완료했어요 🧹
+td.ctm.ctnc|#-#-# Text by hand
+td.ctm.ctnc|#-#-# 문자 직접
+td.ctm.ctnc|Cleaned 보냄
+td.ctm.ctnc|Saving…
+td.ctm.ctnc|✓ 라인 #:# 취소
+td.ctm.ctnc|✓ 위챗 #:# 취소
+td.ctm.ctnc|저장 중…
+td.ctm.ctnc|청소 완료 보냄
+td.ctm.ctsh|#
+td.ctm.ctsh|—
+td.ctm.ctsh|가 타입
+td.ctno.ctsh|# 가 타입
+td.ctwho|Cleaning sheet대로 (나메이드) 
+td.ctwho|Cleaning sheet대로 (남메이드) 
+td.ctwho|Cleaning sheet대로 (다메이드) 
+td.ctwho|Cleaning sheet대로 (없음) Un
+td.ctwho|가메이드 Cleaning sheet와 다름
+td.ctwho|강키핑 Cleaning sheet와 다름
+td.ctwho|나메이드 Cleaning sheet와 다름
+td.ctwho|남메이드 Cleaning sheet와 다름
+td.ctwho|다메이드 청소표와 다름
+td.ctwho|서키핑 Cleaning sheet와 다름
+td.ctwho|없음 청소표와 다름
+td.ctwho|정하우스 Cleaning sheet와 다름
+td.ctwho|정하우스 청소표와 다름
+td.ctwho|청소표대로 (남메이드) 담당 없음 강키핑 남
+td.ctwho|최메이드 Cleaning sheet와 다름
+td.|○ Guest still in Waiting
+td.|○ Not out yet PIN given
+td.|○ Not out yet Under repa
+td.|○ 레이트 #:#
+td.|○ 레이트 #:# 수리 중 · 시설 확인 전
+td.|○ 레이트 #:# 오늘 입실 없음
+td.|○ 못 들어감 손님이 거절 #:#
+td.|○ 손님 아직 있음 수리 중 · 시설 확인 
+td.|○ 손님 아직 있음 키핑 #:#
+td.|○ 손님 아직 있음 프론트 답 기다리는 중 
+td.|○ 요청 전 Extended
+td.|○ 요청 전 Start #:#
+td.|○ 요청 전 Under repair · Ca
+td.|○ 요청 전 VIP
+td.|○ 요청 전 VIP ✓ · 연장
+td.|○ 요청 전 수리 중 # · 조치 불가
+td.|○ 요청 전 수리 중 · 시설 확인 전
+td.|○ 요청 전 수리 중 · 시설 확인 전 · 
+td.|○ 요청 전 수리 중 · 오늘 가능
+td.|○ 요청 전 수리 중 · 조치 불가
+td.|○ 요청 전 수리 중 · 조치 불가 · 예정
+td.|○ 요청 전 시작 #:#
+td.|○ 요청 전 조치함
+td.|○ 퇴실 전 VIP
+td.|○ 퇴실 전 비번 제공
+td.|○ 퇴실 전 수리 중 # · 시설 확인 전
+td.|○ 퇴실 전 수리 중 # · 시설 확인 전 
+td.|○ 퇴실 전 수리 중 · 오늘 가능
+td.|○ 퇴실 전 수리 중 · 오늘 가능 · 오늘
+td.|○ 퇴실 전 수리 중 · 조치 불가
+td.|○ 퇴실 전 수리 중 · 조치 불가 · 오늘
+td.|○ 퇴실 전 입실 #:#
+td.|○레이트 #:#
+td.|○손님 아직 있음
+td.|◎ 인스펙 대기 #:#~#:# · #분
+td.|◎ 인스펙 대기 #:#~#:# · #분 · 
+td.|◎ 인스펙 대기 끝 #:# · 시간 없음
+td.|◎To inspect
+td.|◎인스펙 대기
+td.|● Checked out Check-out 
+td.|● To clean Under repair 
+td.|● 청소 대기 VIP
+td.|● 청소 대기 수리 중 # · 시설 확인 전
+td.|● 청소 대기 수리 중 · 오늘 가능
+td.|● 청소 대기 수리 중 · 조치 불가
+td.|● 청소 대기 조치함
+td.|● 퇴실 완료 퇴실 #:# · 오늘 입실 없
+td.|● 퇴실 완료 퇴실 #:#(SYSTEM OW
+td.|● 퇴실 완료 퇴실 #:#(키핑)
+td.|● 퇴실 완료 퇴실 #:#(키핑) · 오늘 
+td.|●#-day clean
+td.|●#일 점검
+td.|●Checked out
+td.|◐ Cleaning Start #:#
+td.|◐ Cleaning Start #:# · N
+td.|◐ 청소 중 수리 중 · 시설 확인 전 · 
+td.|◐ 청소 중 수리 중 · 오늘 가능 · 시작
+td.|◐Cleaning
+td.|✓ 입실 가능
+td.|✓ 입실 가능 #:#~#:# · #분
+td.|✓ 청소 완료 #:#~#:# · #분
+td.|✓ 청소 완료 수리 중 · 시설 확인 전 ·
+td.|✓Cleaned
+td.|✓청소 완료
+td.|✕ No cleaning
+td.|✕ 청소 X
+textarea#crMemo
+textarea#fm-annex-#
+textarea#fm-main-#
+textarea#inspPaste
+textarea#staffAttrAlias
+textarea#stkPasteIn[data-stkpaste]
+textarea#tplEditBox
+textarea.|

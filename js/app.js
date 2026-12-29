@@ -1974,7 +1974,7 @@
   }
   function withFix(b, f) {
     const ask = b.stay === "연박" && !!(b.ask || (b.flags || []).some(x => ASK_RE.test(x)));
-    if (!f || (f.v !== "out" && f.v !== "stay")) return ask ? Object.assign({}, b, { ask: true }) : b;
+    if (!f || (f.v !== "out" && f.v !== "stay")) return ask ? Object.assign({}, b, { ask: true }) : b.cut && b.stay === "퇴실·입실" ? Object.assign({}, b, { apart: true }) : b;   // apart(결정 613): 월 경계에서 다른 손님으로 끊은 방, 아직 확정 전
     if (!ask && !b.cut) return b;   // 예약표가 바뀌어 더는 해당 없는 확정은 쓰지 않는다
     const flags = (b.flags || []).filter(x => !ASK_RE.test(x));
     if (f.v === "out" && ask) { const o = Object.assign({}, b, { stay: "퇴실·입실", clean: "객실청소", sameDayIn: true, cleanFromSheet: false, ask: false, fix: f, flags }); delete o.day; return o; }
@@ -1998,11 +1998,11 @@
     if (!canStayFix()) { flash("연박인지 퇴실인지는 프론트가 확정합니다."); return; }
     if (pastBlock()) return;   // [web] 2026-12-09 결정 96
     const cur = roomState(id, T);
-    if (!cur || !(cur.ask || cur.fix || cur.shs || cur.shAsk)) { flash(`${r.no}호는 확정할 것이 없습니다(예약표가 바뀌었을 수 있습니다).`); return; }
+    if (!cur || !(cur.ask || cur.fix || cur.shs || cur.shAsk || cur.apart)) { flash(`${r.no}호는 확정할 것이 없습니다(예약표가 바뀌었을 수 있습니다).`); return; }
     if (cur.fix && cur.fix.v === v) return;
     // 확정을 바꾸는데 이미 그 방의 퇴실 완료·청소 기록이 있으면 기록이 엇갈린다(예: 재실 청소 완료가 "입실 가능"으로 읽힘) → 막고 이유를 알린다
     const sv = st.svc[id] || {};
-    if ((cur.fix && (sv.co || sv.start || sv.cleaned || sv.done)) || ((cur.shs || cur.shAsk) && (sv.cleaned || sv.done))) { flash(`${r.no}호는 이미 퇴실 완료·청소 기록이 있어 확정을 바꿀 수 없습니다. 청소 단계를 먼저 되돌린 뒤 바꿔 주십시오(키핑·관리자).`); return; }
+    if ((cur.fix && (sv.co || sv.start || sv.cleaned || sv.done)) || ((cur.shs || cur.shAsk || cur.apart) && (sv.cleaned || sv.done))) { flash(`${r.no}호는 이미 퇴실 완료·청소 기록이 있어 확정을 바꿀 수 없습니다. 청소 단계를 먼저 되돌린 뒤 바꿔 주십시오(키핑·관리자).`); return; }
     const a = actor(), f = { v, at: Date.now(), by: a.name || "", uid: a.uid || "", role: a.role };
     stayFixLast = { at: Date.now(), id };
     try {
@@ -2028,6 +2028,7 @@
     if (s.exs) return `<div class="askbox ok"><b>투숙 중 — 연장한 방</b><span class="sub" style="margin:0">예약표는 아직 ${esc(stayName(s.exs))}입니다. 오늘은 재실로 청소합니다. 예약표에도 연장을 적어 주십시오.</span>${s.exs === "퇴실·입실" && !s.sheetOverRes ? `<span class="rhwarn" role="alert">오늘 들어올 예약이 있던 방입니다 — 다른 손님이면 새 방을 정해 주십시오.</span>` : ""}${canStayFix() && !pastLock() ? `<div class="acts" style="margin:6px 0 0"><button type="button" class="btn" data-svc="unext" data-id="${esc(id)}">연장 취소</button></div>` : ""}</div>`;
     if (s.shAsk) return `<div class="askbox"><b>예약표는 퇴실, 청소표는 ${kd}</b><span class="sub" style="margin:0">손님이 더 묵으면 [연박 맞음]을 눌러 주십시오. 나가는 손님이면 그대로 퇴실 완료를 누르면 됩니다.</span>${bt("stay", "연박 맞음")}</div>`;
     if (s.shs) return `<div class="askbox ok"><b>투숙 중 — 이어 묵는 방</b><span class="sub" style="margin:0">예약표는 ${esc(stayName(s.shs))}, 청소표는 ${kd} — 같은 손님이 이어 묵는 방으로 봅니다${s.fix ? " · " + esc(fixWho(s.fix)) + " 확정" : ""}.</span>${shDiff(id) ? `<span class="rhwarn" role="alert">어제 손님과 오늘 손님의 성함이 다릅니다 — 정말 같은 손님인지 확인해 주십시오.</span>` : ""}${bt("out", "실제 퇴실")}</div>`;
+    if (s.apart) return `<div class="askbox"><b>오늘 손님이 바뀌는 방</b><span class="sub" style="margin:0">달이 바뀌며 예약자가 달라 퇴실 → 입실로 봅니다. 같은 손님이 이어 묵으면 [연박 맞음]을 눌러 주십시오.</span>${bt("stay", "연박 맞음")}</div>`;
     if (!(s.ask || s.fix)) return "";
     if (s.ask) return `<div class="askbox"><b>연박 확인 필요</b><span class="sub" style="margin:0">예약표는 이어져 있지만 앞뒤 예약의 성함이 다릅니다. 확정하기 전에는 키핑 정비 목록에 올라가지 않습니다.</span>
       ${canStayFix() ? `<div class="acts" style="margin:6px 0 0"><button type="button" class="btn main" data-stayfix="out" data-id="${esc(id)}">실제 퇴실</button><button type="button" class="btn main" data-stayfix="stay" data-id="${esc(id)}">연박 맞음</button></div>

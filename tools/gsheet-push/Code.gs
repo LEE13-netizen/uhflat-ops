@@ -2594,11 +2594,17 @@ if (sameIds(a, b).length) return false;
 if (a.cco && a.cco > b.s || b.cci && b.cci < b.s) return false;
 return a.cco === b.s && b.cci === b.s;
 }
+const SPLIT_FROM = "2027-01-01";
+function otherGuest(a, b) {
+if (!a || !b || b.s < SPLIT_FROM || b.s.slice(8) !== "01" || b.ext || a.txt || b.txt || !a.ids || !b.ids) return false;
+const no = x => x.ids.some(k => k[0] === "b");
+return no(a) && no(b) && namesDiffer(a, b) && !sameIds(a, b).length;
+}
 function isLinked(a, b) {
 if (b.brk) return false;   // [web] 2026-12-04 프론트가 "실제 퇴실"로 확정한 칸(성함이 다른 연박) — 앞 예약과 잇지 않는다 → 그날 퇴실·입실, 숙박 일수·청소 주기는 새 손님 입실일부터
 if (b.ext) return true;
 if (a.txt && b.txt && txtKey(a.txt) === txtKey(b.txt)) return true;
-return b.s.slice(8) === "01" && (!b.ch || !a.ch || b.ch === a.ch) && !monthSplitApart(a, b);
+return b.s.slice(8) === "01" && (!b.ch || !a.ch || b.ch === a.ch) && !monthSplitApart(a, b) && !otherGuest(a, b);
 }
 function stayStart(room, cell) {
 let cur = cell, hops = 0;

@@ -86,6 +86,7 @@ node "$QA/svc-stage-test.js" "$ROOT" > "$W/svc-stage.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/svc-stage.log"
 say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-050)"
 node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
+node "$QA/save-sure-test.js" "$ROOT" || FAIL=1   # 2026-12-30 결정 615 저장은 됐는데 답만 못 받은 때(두 번 저장 · 틀린 실패 글 0)
 node "$QA/webpush-test.js" "$ROOT" || FAIL=1   # 2026-12-18 웹 푸시 암호화 · VAPID(0035, supabase/functions/_shared/webpush.js)
 node "$QA/push-kind-test.js" "$ROOT" || FAIL=1   # 2026-12-24 DB가 보내는 알림 종류 · 칸을 push-send가 모두 받음(chat-deliveries 거절되던 것)
 bash "$QA/apt-cache-test.sh" || FAIL=1   # 2026-12-24 GitHub 점검 webkit 작업의 우분투 패키지 캐시(깨진 파일 버리기 · 없을 때 새로 받기)

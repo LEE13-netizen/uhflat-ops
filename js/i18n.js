@@ -95,7 +95,7 @@
     ["퇴실", "Check-out"], ["입실", "Check-in"], ["연박", "Stay-over"], ["공실", "Vacant"], ["재실", "In-house"], ["예상", "est."],
     // 키핑 청소 화면
     ["오늘 할 청소", "Today's cleaning"], ["지금 할 청소가 없습니다.", "Nothing to clean now."], ["아직 없습니다.", "None yet."], 
-    ["아직 손님 있음 → 프론트에 알림", "Guest still inside → tell Front"], ["프론트 답 기다리는 중", "Waiting for Front"], ["알림)", "sent)"],
+    ["호 손님 아직 있음 — 키핑이 기다립니다 → 레이트 · 연장 · 퇴실 완료로 답해 주세요", " guest still inside — Housekeeping is waiting → answer: late check-out, extension or checked out"], ["아직 손님 있음 → 프론트에 알림", "Guest still inside → tell Front"], ["프론트 답 기다리는 중", "Waiting for Front"], ["알림)", "sent)"],
     ["당일 입실 퇴실 → 퇴실 → 재실 시간순 → 요청만. 깜빡이는 줄은 새로 들어온 내용이니 확인을 눌러 주십시오.", "Same-day check-in rooms first → check-outs → stay-overs by time → requests only. Press OK on highlighted rows (new info)."],
     ["프론트가 퇴실 완료를 누르면 위 목록으로 올라갑니다. 방문했는데 손님이 있으면 알림을 눌러 주십시오. 프론트가 레이트·연장으로 답하면 여기 표시됩니다.", "When Front marks checked out, the room moves up to the list. If a guest is still inside, press the alert. Front's late/extension reply shows here."],
     ["실은 아직 목록에 없습니다.", " rooms not listed yet."], ["키핑 확인", "HK OK"], ["키핑 미확인", "HK not seen"], ["요청:", "Request:"], ["추가:", "Note:"],

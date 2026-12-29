@@ -58,11 +58,8 @@
   }
 
   // 키핑이 "손님 아직 있음"을 알렸는데 프론트가 아직 답(레이트·연장·퇴실 완료)을 안 한 퇴실 객실
-  function foNeeds(row) {
-    const s = row.s || {};
-    if (row.type !== "out" || !s.stillIn || s.stillIn.why || s.co || s.ext || s.done) return false;
-    return !(s.late && s.late.at > s.stillIn.at);
-  }
+  const askFo = s => !!(s && s.stillIn && !s.stillIn.why && !s.co && !s.ext && !s.done && !(s.late && s.late.at > s.stillIn.at));   // 기록만으로(알림 풍선 · 소리도 같은 판정)
+  function foNeeds(row) { return row.type === "out" && askFo(row.s); }
 
   // 키핑이 아직 확인하지 않은 새 내용이 있는가(깜빡임 대상)
   function hkNeedsAck(row) {
@@ -301,7 +298,7 @@
   // [web] 2026-12-18 결정 326 = 가: 채팅 글로 넣은 재실 요청은 그 글 번호(cm)를 함께 남긴다 — 청소표 「채팅」 표시 · 누르면 그 글. 숫자만(글 본문 · 손님 정보 없음)
   const chatRef = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? { cm: n } : {}; };
   OPS.Svc = {
-    sid, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),

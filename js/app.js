@@ -3716,14 +3716,18 @@
   const pastLock = () => pastLockOf(st.rdate);
   const pastBlock = () => { if (!pastLock()) return false; flash(PAST_LOCK_MSG); return true; };   // 누름 처리 맨 앞: 지난 화면(그려 둔 단추 · 엔터 저장)이 쓰지 못하게
   const pastNote = () => pastLock() ? `<p class="plock" role="status"><b>이틀 전 날짜는 보기만</b> — 고칠 것은 부서장이 「감사 로그」에서 되돌립니다</p>` : "";
+  const svcToday = d => d === OPS.ymd(Date.now());
   function svcSubscribe() {
     if (st.svcDate === st.rdate || !Store.backend) return;
     if (st.svcUnsub) { try { st.svcUnsub(); } catch (e) {} }
     st.svcDate = st.rdate; st.svc = {}; st.svcGot = "";
     st.svcUnsub = Store.watchWhere(COL.roomSvc, "date", st.rdate, list => {
-      const o = {}; list.forEach(x => { if (x.roomId) o[x.roomId] = x; }); st.svc = o; gMark(); st.svcGot = st.svcDate;   // svcGot = 이 날짜 청소 기록을 한 번이라도 받았다(배정 변경 표시의 기준을 그 전에 만들지 않게)
-      if (st.tab === "svc" || st.tab === "board" || st.tab === "center" || st.tab === "dash" || st.tab === "ctl" || st.openRoomId || fieldSimple() || (OPS.Avail && OPS.Avail.moved())) soon(); else avRefresh();   // [web] 운영 상황판도 · 2026-12-27 회수 확인할 방이 바뀌면(558) · 2026-12-21 R7 단순 화면(불러오는 중 → 내 방)
+      const o = {}; list.forEach(x => { if (x.roomId) o[x.roomId] = x; }); st.svc = o; gMark(); const ask = svcToday(st.svcDate) && incomingStill(list); st.svcGot = st.svcDate;   // svcGot = 이 날짜 청소 기록을 한 번이라도 받았다(배정 변경 표시의 기준을 그 전에 만들지 않게)
+      if (st.tab === "svc" || st.tab === "board" || st.tab === "center" || st.tab === "dash" || st.tab === "ctl" || st.openRoomId || fieldSimple() || (OPS.Avail && OPS.Avail.moved()) || ask) soon(); else avRefresh();   // [web] 운영 상황판도 · 2026-12-27 회수 확인할 방이 바뀌면(558) · 2026-12-21 R7 단순 화면(불러오는 중 → 내 방)
     }, e => flash("청소 기록 동기화 오류: " + (e && e.message || e)));
+    // 2026-12-29 다른 날짜를 보는 중에도 오늘 「손님 아직 있음」은 프론트에 알린다
+    if (st.svcNowUnsub) { try { st.svcNowUnsub(); } catch (e) {} st.svcNowUnsub = null; }
+    if (st.role === "FO" && !svcToday(st.rdate)) st.svcNowUnsub = Store.watchWhere(COL.roomSvc, "date", OPS.ymd(Date.now()), list => { incomingStill(list); }, () => {});
     // [web] 어제 기록도 함께(어제 입실 가능까지 못 간 퇴실 객실을 오늘 화면에 띄우려고). 오늘을 볼 때만
     if (st.svcPrevUnsub) { try { st.svcPrevUnsub(); } catch (e) {} st.svcPrevUnsub = null; }
     st.svcPrev = {};
@@ -9184,7 +9188,7 @@
   }
   // [web] 2026-11-29 다른 부서에서 온 업무: 강한 표시(맨 위 빨간 줄 · 아래 알림 · 진동). 처음 불러온 것은 알리지 않고, 그 뒤 새로 온 것만.
   //   줄은 우리 부서가 확인(열기·확인·처리)할 때까지 남는다
-  const inSeen = { tasks: null, deliv: null, lost: null, end: null };
+  const inSeen = { tasks: null, deliv: null, lost: null, end: null, still: null };
   // 우리 부서로 온 것(다른 부서가 보냄) + 우리가 보낸 것의 완료 보고(다른 부서가 끝냄)만. 남의 부서끼리 주고받은 것은 넣지 않는다
   const incomingFor = r => st.tasks.filter(t => t.fromDept && t.toDept && t.fromDept !== t.toDept && Core.needsAck(t, r) && ((t.toDept === r && t.status !== "완료 대기") || (t.fromDept === r && t.status === "완료 대기")));
   // ---------- [web] 2026-12-07 앱 안 알림 소리(3단계 · CLAUDE.md 2026-12-06 대표 결정) ----------
@@ -9248,6 +9252,19 @@
     toast(`${multiB() ? (d.building || "") + " " : ""}${d.no || ""}호 ${d.fail ? "못 함" : "일부만"} · ${OPS.Desk.line(d)} — ${(d.fail ? z.why : z.note) || ""} → 손님께 다시 안내${fresh.length > 1 ? ` (외 ${fresh.length - 1}건)` : ""}`.replace(/\s+/g, " "), "hot"); buzz();
   }
   // [web] 2026-12-28 맡긴 업무가 [완료 보고]로 돌아오면 요청 부서에 풍선 + 소리: [완료 확인]을 눌러야 끝나는데 띠 · 메뉴 숫자로만 보였다. 처음 불러온 것은 알리지 않는다
+  // 2026-12-29 대표 결정(원문 "소리와 풍선 넣기"): 키핑이 [아직 손님 있음 → 프론트에 알림]을 누르면 프론트에 풍선 + 소리. 전에는 위 띠의 「답할 것」 숫자만 바뀌었다(이날 답까지 23분 걸린 방이 있었음).
+  //   처음 불러온 것은 소리 없이 띠에만. 잠긴 동안 온 것은 풀린 뒤 알린다. 돌려주는 값 = 답할 방이 바뀌었나(화면을 다시 그릴지)
+  function incomingStill(list) {
+    try {
+      if (st.role !== "FO" || st.locked) return false;
+      const now = new Map(list.filter(s => s.roomId && OPS.Svc.askFo(s)).map(s => [s.id, s.stillIn.at])), was = inSeen.still; inSeen.still = now;
+      if (!was) return false;
+      const M = (st.master && st.master.rooms) || {};
+      const fresh = list.filter(s => now.has(s.id) && was.get(s.id) !== now.get(s.id) && s.stillIn.role !== "FO" && M[s.roomId] && (!bScoped() || inBD(M[s.roomId], scopeB()))).sort((a, b) => b.stillIn.at - a.stillIn.at);
+      if (fresh.length) { const r = M[fresh[0].roomId]; toast(`${multiB() ? r.building + " " : ""}${r.no}호 손님 아직 있음 — 키핑이 기다립니다 → 레이트 · 연장 · 퇴실 완료로 답해 주세요${fresh.length > 1 ? ` (외 ${fresh.length - 1}건)` : ""}`, "hot"); buzz(); }
+      return fresh.length > 0 || was.size !== now.size;
+    } catch (e) { return false; }
+  }
   function incomingReport(list) {
     const now = list.filter(t => t.status === "완료 대기"), was = inSeen.rep; inSeen.rep = new Set(now.map(t => t.id));
     if (!was || st.locked) return;

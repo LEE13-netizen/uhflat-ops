@@ -1,0 +1,16 @@
+// 채팅 해석: 수량이 늘거나 줄지 않는지. 정답(호수 · 품목 · 수)을 먼저 정해 글로 쓰고 → 해석과 비교. 다르면 「확인 필요」여야 함. node chatq.js <시작 씨앗> <초>
+const L = require('./lib.js'), P = require(L.ROOT + '/js/chatparse.js'), [, , A, SEC] = process.argv;
+const IT = { water: ['생수', '물', 'water'], big: ['바스 타월', '큰 수건', '바스타월'], small: ['페이스 타월', '작은 수건'], roll: ['롤휴지', '휴지'], pillow: ['베개'], blanket: ['이불'] };
+const KO = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'], U = { water: ['병', '개'], big: ['장', '개'], small: ['장', '개'], roll: ['개', '롤'], pillow: ['개'], blanket: ['개', '장'] }, rooms = ['main-1713', 'main-1203', 'main-807', 'annex-1405', 'annex-913', 'main-1207'];
+const END = [' 부탁드려요', ' 주세요', ' 요청', '', ' 부탁합니다~', ' 가져다주세요!!', ' plz'], SEP = [', ', ' ', ' / ', '\n', ' 그리고 ', ' + ', '랑 '];
+const NOISE = [s => s, s => s, s => s, s => s.normalize('NFD'), s => L.FW(s), s => s.replace(/ /g, '\u00a0'), s => '\u200b' + s, s => s.replace(/(\d)/, '\u200b$1'), s => s.replace(/ /g, '  '), s => s + ' 🙏', s => s + ' 감사합니다', s => '안녕하세요 ' + s];
+const out = {}; let n = 0, good = 0; const t0 = Date.now(), note = (k, s, x) => { const o = out[k] = out[k] || { n: 0, x: [] }; o.n++; if (o.x.length < 4) o.x.push(s + ': ' + x); };
+const NOFD = process.argv[4]; for (let s = +A; Date.now() - t0 < SEC * 1000; s++) { const r = L.rng(s), rm = r.pick(rooms), no = rm.split('-')[1], ids = r.shuf(Object.keys(IT)).slice(0, r.i(1, 3)), want = {}; let nn;
+  const body = ids.map(id => { const q = r.p(0.8) ? r.i(1, 9) : r.pick([10, 12, 20, 35, 99, 100, 250]); want[id] = q; const u = r.pick(U[id]), w = r.pick(IT[id]); nn = q <= 10 && r.p(0.25) ? KO[q] + ' ' + u : r.pick([q + u, q + ' ' + u, q + '', 'x' + q]); return w + (r.p(0.15) ? '' : ' ') + nn; }).join(r.pick(SEP));
+  let ni = Math.floor(r() * NOISE.length); if (ni === 3 && !NOFD) ni = 0; const txt = NOISE[ni](r.pick([no + '호 ', no + ' ', (rm[0] === 'm' ? '본관 ' : '신관 ') + no + '호 ']) + body + r.pick(END)); n++;
+  let g; try { g = P.parseMany ? P.parseMany(txt, { rooms, bld: rm.split('-')[0] }) : P.parse(txt, { rooms, bld: rm.split('-')[0] }); } catch (e) { note('★오류 ' + e.message, s, txt); continue; }
+  const G = Array.isArray(g) ? g : g.list || g.parts || [g], got = {}; G.forEach(x => (x.items || []).forEach(i => { got[i.id] = (got[i.id] || 0) + i.qty; })); const chk = G.some(x => x.need) || G.some(x => x.kind === 'none') || !G.length;
+  const same = JSON.stringify(Object.entries(want).sort()) === JSON.stringify(Object.entries(got).sort()) && G.every(x => x.room === no);
+  if (same) { good++; continue; } const dq = Object.keys(want).filter(k => got[k] !== want[k]).map(k => (got[k] === undefined ? '빠짐' : got[k] < want[k] ? '줄어듦' : '늘어남')), ex = Object.keys(got).filter(k => !(k in want)).length ? ['없던 품목'] : [];
+  note((chk ? '확인 필요로 막음' : '★조용히 다름') + ' · ' + [...new Set(dq.concat(ex))].join('+') + ' · 잡음' + ni, s, JSON.stringify(txt) + ' → ' + JSON.stringify(got) + ' 정답 ' + JSON.stringify(want) + ' ' + G.map(x => x.kind + ':' + (x.need || '') + ':' + x.room).join()); }
+console.log('돌린 수', n, '맞음', good); Object.entries(out).sort((a, b) => (b[0][0] === '★') - (a[0][0] === '★') || b[1].n - a[1].n).forEach(([k, v]) => console.log(' ', v.n, k, '\n     ', v.x.slice(0, k[0] === '★' ? 4 : 1).join('\n      ')));

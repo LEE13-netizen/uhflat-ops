@@ -2,7 +2,7 @@
 //   쓰는 법: node undo.js <DB 번호> <초>
 const D = require('./db.js'), L = require('./lib.js'), K = +process.argv[2] || 1, SEC = +process.argv[3] || 20, r = L.rng(K * 777), out = {};
 const note = (k, x) => { const o = out[k] = out[k] || { n: 0, x: [] }; o.n++; if (o.x.length < 2) o.x.push(String(x).slice(0, 700)); };
-const eq = (a, b) => JSON.stringify(sort(a)) === JSON.stringify(sort(b)), sort = v => (Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sort(v[k])])) : v === undefined ? null : v);
+const eq = (a, b) => JSON.stringify(sort(a)) === JSON.stringify(sort(b)), sort = v => (Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] != null).map(k => [k, sort(v[k])])) : v === undefined ? null : v);
 const st = who => ({ at: 1e12 + r.i(1, 1e9), by: '시험' + who, uid: D.U[who] });
 const VAL = { roomSvc: { co: () => st('FOH'), ext: () => st('FOH'), prio: () => r.pick([true, null]), reply: () => ({ type: r.pick(['time', 'refuse', 'none']), from: '11:00', to: '13:00', at: r.i(1, 1e9) }), start: () => st('FOH'), cleaned: () => Object.assign(st('FOH'), { kind: '객실청소', ln: { large: r.i(0, 9), small: r.i(0, 9) }, dirty: r.p(0.5) }), done: () => Object.assign(st('FOH'), { kind: '객실청소' }), asg: () => '직원' + r.i(1, 9) }, tpl: { title: () => '제목' + r.i(1, 99), cat: () => r.pick(['입실', '투어']), body: () => ({ all: { ko: '글' + r.i(1, 99) + '\n둘째' } }), pin: () => r.pick([1, 2, null]), hidden: () => r.p(0.5) }, settings: { stayCycle: () => r.i(2, 5), opt: () => ({ a: r.i(1, 9), b: { c: [r.i(1, 9), { d: '값' + r.i(1, 9) }] } }) } };
 async function main() {

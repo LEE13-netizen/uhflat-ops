@@ -1,0 +1,6 @@
+// 최소 재현: 템플릿을 10번 고친 뒤에는 되돌리기가 거절되는지. node undo10.js <DB 번호>
+const D = require('./db.js'); (async () => { const c = await D.conn('ops' + (process.argv[2] || 1)); await c.query('begin'); const id = 'fz10x'; let ed = [];
+  const save = async (o) => { await D.who(c, D.U.OWN); await c.query('select public.ops_merge($1,$2,$3::jsonb)', ['tpl', id, JSON.stringify(o)]); await c.query('reset role'); return (await c.query("select max(id) i from private.biz_audit where col='tpl' and doc_id=$1", [id])).rows[0].i; };
+  await save({ title: '안내0', cat: '입실', body: { all: { ko: '글0' } }, edits: [], hidden: false, reviewed: true });
+  for (let i = 1; i <= 12; i++) { ed = [{}, ...((await c.query("select data from public.ops_docs where col=$1 and id=$2", ["tpl", id])).rows[0].data.edits || [])].slice(0, 10); const a = await save({ title: '안내' + i, edits: ed }); await c.query('savepoint s'); await D.who(c, D.U.OWN); let r = '됨'; try { await c.query('select public.audit_undo($1,true)', [a]); } catch (e) { r = '거절: ' + e.message; } await c.query('rollback to s'); await c.query('reset role'); console.log(i + '번 고친 뒤(이력 ' + ed.length + ') 되돌리기 →', r); }
+  await c.query('rollback'); await c.end(); })().catch(e => { console.log('실패', e.message); process.exit(1); });

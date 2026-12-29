@@ -78,6 +78,7 @@ node "$QA/avail-test.js" || FAIL=1   # 2026-12-27 「오늘 가능」 셈(결정
 node "$QA/tetris-test.js" || FAIL=1   # 2026-12-29 룸체인지 방 찾기 · 예약 테트리스 계산(595)
 node "$QA/tetris-sweep.js" all 3 4 0 1 || FAIL=1   # 방 3 × 4밤의 모든 배치 × 정답지(많이 돌리는 법은 파일 머리말)
 node "$QA/tetris-sweep.js" mix 10000 1 || FAIL=1
+node "$QA/tetris-life.js" best 8 1 || FAIL=1   # 가장 나은 자리를 고르는지 정답지와 견줌
 node "$QA/tetris-life.js" life 8 1 || FAIL=1   # 호텔을 날마다 굴림(하자 · 냄새 · 정비 전 · 새 예약 · 고치다 멈춤)
 node "$QA/tetris-abuse.js" junk 20000 1 || FAIL=1   # 망가진 예약 자료(겹침 · 뒤집힌 날짜 · 빈값)를 넣어도 멈추지 않고 겹치는 방을 권하지 않는지
 say "3-1. 저장 창구: 바꾼 칸만 저장한 뒤 화면 사본 유지(전수 검사 ERR-004)"

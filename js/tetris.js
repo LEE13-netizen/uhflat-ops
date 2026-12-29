@@ -7,7 +7,7 @@
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
   const DC = {}, IC = {}, day = s => DC[s] || (DC[s] = Math.round(Date.parse(s + "T00:00:00Z") / 864e5)), iso = n => IC[n] || (IC[n] = new Date(n * 864e5).toISOString().slice(0, 10));
-  const LONG = 14, MAX = 5, MS = 800, WANT = 3;            // 장박(이 박수부터 옮기지 않음) · 옮기는 건수 상한 · 계산 시간 상한(ms) · 보일 안의 수 — 바꾸는 곳은 여기 한 줄
+  const LONG = 14, MAX = 5, MS = 800, WANT = 3, TUNE = 250;            // 장박(이 박수부터 옮기지 않음) · 옮기는 건수 상한 · 계산 시간 상한(ms) · 보일 안의 수 · 더 나은 자리를 고르는 시간(ms) — 바꾸는 곳은 여기 한 줄
   const CLEAN = { insp: 1, cleaning: 2, dirty: 3, dueout: 4 };   // 먼저 청소하면 되는 방의 순서(끝에 가까운 것부터)
   const hit = (a, s, e) => a.s < e && s < a.e;
 
@@ -29,16 +29,20 @@
   function kind(S, a, b) { const x = S.rooms[a], y = S.rooms[b], o = { from: tname(x), to: tname(y), why: "" }; if (!same(S, a, b)) o.why = !o.from || !o.to ? "unknown" : (y.cap || 0) && (y.cap || 0) < (x.cap || 0) ? "small" : "type"; return o; }
   const gap = (L, s, e) => { let a = 9, b = 9; L.forEach(o => { if (o.e <= s) a = Math.min(a, s - o.e); if (o.s >= e) b = Math.min(b, o.s - e); }); return a + b; };   // 앞뒤 빈틈 — 작을수록 딱 맞는 자리
 
+  // 빈틈 손해(2026-12-29 대표 "가장 합리적인 방향으로 테트리스가 되어야하는데"): 이어진 빈 밤을 길이의 제곱으로 세어, 옮긴 뒤 얼마나 줄었나. 긴 빈자리를 잘게 쪼개면 크고 딱 맞는 틈을 메우면 작다
+  const sq = (L, t, end) => { let c = t, n = 0; L.slice().sort((a, b) => a.s - b.s).forEach(o => { if (o.s > c) n += (o.s - c) * (o.s - c); c = Math.max(c, o.e); }); return end > c ? n + (end - c) * (end - c) : n; };
+  const last = (S, M) => { let e = S.to ? day(S.to) : 0; if (!e) M.all.forEach(o => { e = Math.max(e, o.e); }); return Math.max(e, M.t + 30); };
+
   // 손님의 남은 박수가 통째로 비는 방. fit = 바로 됨 · clean = 청소만 끝나면 됨(많아야 3곳)
   function find(S, rq) {
     const M = build(S), g = guest(M, rq), s = day(rq.from), out = { fit: [], clean: [], nights: 0, to: "", beyond: false, none: !g, unknown: Object.keys(S.rooms).filter(r => okRoom(S, r) && !cls(S, r)).length, peers: Object.keys(S.rooms).filter(r => r !== rq.room && okRoom(S, r) && same(S, rq.room, r)).length };   // unknown = 타입을 몰라 뺀 방 수 · peers = 같은 타입의 다른 방 수
     if (!g) return out;
     out.to = iso(g.e); out.nights = g.e - s; out.beyond = !!S.to && g.e > day(S.to);
-    const now = s === M.t;
+    const now = s === M.t, end = last(S, M);
     Object.keys(S.rooms).forEach(r => { if (r === rq.room || !okRoom(S, r)) return; if (!same(S, rq.room, r) || M.by[r].some(o => hit(o, s, g.e))) return;
-      const st = now ? ((S.ready || {})[r] || "ready") : "ready", x = { room: r, gap: gap(M.by[r], s, g.e), ready: st, note: soft(S, r, s, g.e) };
+      const st = now ? ((S.ready || {})[r] || "ready") : "ready", x = { room: r, gap: gap(M.by[r], s, g.e), loss: sq(M.by[r], M.t, end) - sq(M.by[r].concat({ s, e: g.e }), M.t, end), ready: st, note: soft(S, r, s, g.e) };
       (st === "ready" ? out.fit : out.clean).push(x); });
-    const ord = (a, b) => a.note - b.note || a.gap - b.gap || (a.room < b.room ? -1 : 1);
+    const ord = (a, b) => a.note - b.note || a.loss - b.loss || a.gap - b.gap || (a.room < b.room ? -1 : 1);
     out.fit.sort(ord); out.clean = out.clean.sort((a, b) => a.note - b.note || (CLEAN[a.ready] || 9) - (CLEAN[b.ready] || 9) || ord(a, b)).slice(0, 3);
     return out;
   }
@@ -48,19 +52,25 @@
     const F = find(S, rq), t0 = Date.now(), lim = rq.ms || MS, max = rq.max || MAX, out = Object.assign({}, F, { plans: [], done: true, tried: 0, near: [], split: null });
     if (F.none || F.fit.some(x => !x.note)) return out;   // 바로 되는 방이 특이사항 방뿐이면 옮기는 길도 함께 찾는다
     const M = build(S), g = guest(M, rq), s = day(rq.from), by = M.by, ids = Object.keys(S.rooms).filter(r => okRoom(S, r));
-    const cand = {}, rooms = r0 => cand[r0] || (cand[r0] = ids.filter(r => r !== r0 && same(S, r0, r)));
+    const end = last(S, M), was = {}, base = {}, cand = {}, rooms = r0 => cand[r0] || (cand[r0] = ids.filter(r => r !== r0 && same(S, r0, r)));
     by[g.r] = by[g.r].filter(o => o !== g); if (g.s < s) by[g.r].push({ r: g.r, s: g.s, e: s, fix: true });
+    ids.concat(g.r).forEach(r => { base[r] = by[r]; was[r] = sq(by[r], M.t, end); });
     const shut = rq.oldOk ? "" : g.r;                       // 하자로 비운 방에는 다른 예약을 넣지 않는다(이미 있던 뒤 예약은 그대로)
-    const me = { r: g.r, s, e: g.e, lead: 1 }; let over = false;
+    const me = { r: g.r, s, e: g.e, lead: 1 }; let over = false, tight = false;
+    // 이동 건수가 같은 안의 순서: 오늘 오는 손님을 적게 옮김 → 고칠 방이 적음 → 빈틈 손해가 적음 → 달을 걸친 예약이 적음 → 늦게 올 손님
+    const score = m => { const T1 = {}; let td = 0, ed = 0, soon = 1e9, loss = 0; m.forEach(o => { T1[o.at] = 1; T1[o.r] = 1; if (!o.lead) { if (o.s === M.t) td++; soon = Math.min(soon, o.s - M.t); } if (iso(o.s).slice(0, 7) !== iso(o.e - 1).slice(0, 7)) ed++; });
+      const R = Object.keys(T1); R.forEach(r => { if (r === shut) return; const out1 = m.filter(o => o.r === r && !o.lead).map(o => o.s + "|" + o.e), L = base[r].filter(o => out1.indexOf(o.s + "|" + o.e) < 0).concat(m.filter(o => o.at === r)); loss += was[r] - sq(L, M.t, end); });
+      return [m.length, td, R.length, loss, ed, -soon]; };
+    const less = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
     const clash = (r, x) => { if (soft(S, r, x.s, x.e)) return null; const c = []; for (const o of by[r]) if (hit(o, x.s, x.e)) { if (o.fix || o.at) return null; c.push(o); } return c; };
     const free = x => { for (const r of rooms(x.r)) if (r !== shut && !by[r].some(o => hit(o, x.s, x.e)) && !soft(S, r, x.s, x.e)) return true; return false; };
     function go(q, rem, moved, sink) {                      // q = 갈 곳을 정해야 할 예약들
       if (!q.length) return sink(moved);
-      if ((++out.tried & 255) === 0 && Date.now() - t0 > lim) { over = true; return true; }
+      if ((++out.tried & 255) === 0 && Date.now() - (tight || t0) > (tight ? TUNE : lim)) { if (!tight) over = true; return true; }
       if (!rem) for (const x of q) if (!free(x)) return false;
       const x = q[q.length - 1], rest = q.slice(0, -1), L = [];
-      for (const r of rooms(x.r)) { if (r === shut) continue; const c = clash(r, x); if (c && c.length <= rem) L.push([c.length, r, c]); }
-      L.sort((a, b) => a[0] - b[0]);
+      for (const r of rooms(x.r)) { if (r === shut) continue; const c = clash(r, x); if (c && c.length <= rem) L.push([c.length, r, c, c.length ? 0 : sq(by[r], M.t, end) - sq(by[r].concat(x), M.t, end)]); }
+      L.sort((a, b) => a[0] - b[0] || a[3] - b[3]);
       for (const [n, r, c] of L) { const keep = by[r]; by[r] = keep.filter(o => c.indexOf(o) < 0); const y = { r: x.r, s: x.s, e: x.e, at: r }; by[r].push(y);
         const stop = go(rest.concat(c), rem - n, moved.concat(y), sink); by[r] = keep; if (stop) return true; }
       return false;
@@ -68,17 +78,16 @@
     const now = s === M.t;
     // 같은 타입 안에서만 옮기므로 밤마다 빈방 수는 그대로다 → 손님이 묵을 밤 가운데 빈방이 하나도 없는 밤이 있으면 어떻게 옮겨도 안 된다(바로 거름). full = 그 밤들(화면에 까닭으로 보임)
     const L0 = shut ? rooms(g.r) : rooms(g.r).concat(g.r); out.full = []; for (let d = s; d < g.e; d++) if (L0.every(q => soft(S, q, d, d + 1) || by[q].some(o => hit(o, d, d + 1)))) out.full.push(iso(d));
-    for (let k = 1; k <= max && !over && !out.full.length && out.plans.length < WANT; k++) for (const r of rooms(g.r)) {
-      if (now && ((S.ready || {})[r] || "ready") !== "ready") continue;
-      if (out.plans.some(p => p.to === r)) continue;
-      const c = clash(r, me); if (!c || !c.length || c.length > k) continue;
-      const keep = by[r]; by[r] = keep.filter(o => c.indexOf(o) < 0); const y = { r: g.r, s, e: g.e, at: r, lead: 1 }; by[r].push(y); let got = null;
-      go(c, k - c.length, [y], m => { if (m.length !== k + 1) return false; got = m.slice(); return true; }); by[r] = keep;
-      if (got) out.plans.push(pack(S, r, got, k, M.t)); if (over) break;
-      if (out.plans.length >= WANT * 4) break;
+    // 방마다 옮기는 건수가 가장 적은 안을 찾고(찾기), 같은 건수 안에서 더 나은 자리가 있는지 마저 본다(고르기 — 시간이 다 되면 그때까지의 가장 나은 안)
+    const found = [], had = {}, run = (r, k, sink) => { const c = clash(r, me); if (!c || !c.length || c.length > k) return; const keep = by[r]; by[r] = keep.filter(o => c.indexOf(o) < 0); const y = { r: g.r, s, e: g.e, at: r, lead: 1 }; by[r].push(y); go(c, k - c.length, [y], m => m.length === k + 1 && sink(m)); by[r] = keep; };
+    for (let k = 1; k <= max && !over && !out.full.length && found.length < WANT; k++) for (const r of rooms(g.r)) {
+      if (had[r] || (now && ((S.ready || {})[r] || "ready") !== "ready")) continue;
+      run(r, k, m => { found.push({ r, k, m: m.slice(), v: score(m) }); had[r] = 1; return true; }); if (over) break;
     }
+    if (found.length) { tight = Date.now(); found.sort((a, b) => less(a.v, b.v) ? -1 : less(b.v, a.v) ? 1 : 0).forEach(f => run(f.r, f.k, m => { const v = score(m); if (less(v, f.v)) { f.v = v; f.m = m.slice(); } return false; })); out.tuned = Date.now() - tight <= TUNE; }
+    found.sort((a, b) => less(a.v, b.v) ? -1 : less(b.v, a.v) ? 1 : 0).forEach(f => { const p = pack(S, f.r, f.m, f.k, M.t); p.loss = f.v[3]; p.rooms = f.v[2]; out.plans.push(p); });
     out.done = !over; out.ms = Date.now() - t0;
-    out.plans = out.plans.filter(p => verify(S, p).ok).sort((a, b) => a.moves.length - b.moves.length || a.edge - b.edge || b.soon - a.soon).slice(0, WANT);
+    out.plans = out.plans.filter(p => verify(S, p).ok).slice(0, WANT);
     if (!out.plans.length) near(S, rq, out, g, s);
     return out;
   }

@@ -23,7 +23,8 @@
   }
   // 두 엔진(일일 · 월)이 같은 예약을 말하나: 예약번호 뒤 4자리가 같으면 같은 예약, 번호가 없으면 같은 날 · 겹치는 방
   const nums = r => String(r || "").split(/\s*[·,]\s*/).map(x => x.replace(/[^0-9]/g, "")).filter(Boolean);
-  const same = (a, b) => (a.l4 && b.l4 ? a.l4 === b.l4 : a.d === b.d && nums(a.room).some(x => nums(b.room).includes(x)));
+  //   뒤 4자리가 같아도 날짜도 다르고 방도 하나도 안 겹치면 다른 예약(결정 601 ③, 10번)
+  const same = (a, b) => (a.l4 && b.l4 ? a.l4 === b.l4 && (a.d === b.d || !nums(a.room).length || !nums(b.room).length || nums(a.room).some(x => nums(b.room).includes(x))) : a.d === b.d && nums(a.room).some(x => nums(b.room).includes(x)));
   // 「플랫폼 파일에 없음」이 사실은 지난달 파일을 봐야 하는 예약인가(2026-12-24 11월 실제 자료 — 달을 넘겨 묵는 예약이 매달 거짓 불일치로 나왔다)
   //   o = { ci 예약표의 첫 날, room, ch, M 보는 달, parts 예약표 묶음, chKey } → 찾을 달("10월") 또는 ""
   //   2026-12-24(실제 자료 2차): 지난달 예약표로 확인되면(칸이 지난달에 시작 · 전날 같은 방 · 같은 플랫폼, 다른 예약번호가 아님) 파일이 언제부터 들었는지와 상관없이 「지난달부터 묵은 예약」 — 파일에 지난달 체크인 줄이 섞여 있어도 매달 1일이 거짓 불일치로 나오지 않게

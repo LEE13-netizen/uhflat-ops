@@ -2120,7 +2120,7 @@
       const hot = ts.some(t => t.priority === "긴급");
       return `<div class="isu-c ${hot ? "hot" : ""}">
         <div class="isu-h"><span class="isu-n">${multiB() ? `<small>${esc(r.building)}</small>` : ""}${esc(r.no)}</span><span class="isu-t">${esc(r.type || "")}${r.dong ? " · " + esc(r.dong) + "동" : ""}</span></div>
-        <div class="isu-s">${s && s.stay ? (s.nsc ? `<span class="chip warn">노쇼 · 예약표 확인</span>` : s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>`) : `<span class="chip">상태 없음</span>`}${s && s.clean && !s.nsc ? `${kindChip(s.clean)}${s.cleanFromSheet || !KIND_CLS[s.clean] ? "" : `<span class="w" style="display:inline">예상</span>`}` : ""}${s && s.flags && s.flags.length ? `<span class="chip warn" title="${esc(s.flags.join(" / "))}">확인 ${s.flags.length}</span>` : ""}</div>
+        <div class="isu-s">${s && s.stay ? (s.nsc ? `<span class="chip warn">노쇼 · 예약표 확인</span>` : s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayWord(s))}</span>`) : `<span class="chip">상태 없음</span>`}${s && s.clean && !s.nsc ? `${kindChip(s.clean)}${s.cleanFromSheet || !KIND_CLS[s.clean] ? "" : `<span class="w" style="display:inline">예상</span>`}` : ""}${s && s.flags && s.flags.length ? `<span class="chip warn" title="${esc(s.flags.join(" / "))}">확인 ${s.flags.length}</span>` : ""}</div>
         ${ts.length ? `<ul class="rtasks">${ts.slice(0, 3).map(t => `<li><a href="#${esc(st.role.toLowerCase())}" data-open="${esc(t.id)}"><span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${esc(t.title)}</a><span class="w">${esc(OPS.deptName(t.toDept))} · ${esc(t.status)}${Core.isOverdue(t) ? " · 기한 초과" : ""}</span></li>`).join("")}${ts.length > 3 ? `<li class="w">외 ${ts.length - 3}건</li>` : ""}</ul>` : `<div class="w">열린 업무 없음</div>`}
       </div>`;
     };
@@ -2459,14 +2459,17 @@
   //   · 청소 유형은 청소가 남은 방에 색 꼬리표(2026-12-05 청소표 단어 · 색) · 청소 단계는 아래 띠 그대로 · 읽어 주는 글(aria-label)은 전체 문장 유지
   // [web] 2026-12-04 그날 밤 공실 = 원래 빈 방(공실) + 그날 나가고 들어올 예약이 없는 방(퇴실). 연장(하루 더) · 확인 필요 · 비판매 · 판매 중지는 아니다.
   //       전에는 "공실"만 세어, 만실에 가까운 날(빈 방이 전부 "퇴실")에는 팔 수 있는 방이 0으로 보였다. 직접 추가 예약 · 재업로드로 입실이 생기면 "퇴실·입실"이 되어 바로 빠진다
-  const vacOf = (id, s) => !!s && !s.ask && (s.stay === "공실" || (s.stay === "퇴실" && !((st.svc[id] || {}).ext))) && !nsOf(id) && !oooOf(id);
+  // [web] 2026-12-29 질문 606(대표 답 대기): 예약표에 「객실보수」처럼 적힌 밤 = 아무도 안 묵지만 팔 수 없는 방 → 공실이 아니라 그 글자를 그대로 보인다(낱말 목록은 js/rooms.js BLK_FLAG 한 곳)
+  const blkOf = s => { const f = s && (s.flags || []).find(x => OPS.Rooms.BLK_FLAG.test(x)); return f ? f.slice(7) : ""; };
+  const stayWord = s => s.stay === "공실" && blkOf(s) || stayName(s.stay);
+  const vacOf = (id, s) => !!s && !s.ask && !blkOf(s) && (s.stay === "공실" || (s.stay === "퇴실" && !((st.svc[id] || {}).ext))) && !nsOf(id) && !oooOf(id);
   // [web] 2026-12-04 "오늘 밤 공실"(팔 수 있는 방)은 프론트가 확인하는 일 → 프론트 · 관리 화면에만 보인다. 키핑 · 시설 화면은 전과 같다(칸 글자 "퇴실", 분류 "공실").
   //       화면 표시만 가르는 것이고 권한 장치가 아니다(객실 상태 자료는 모든 부서가 읽는다). 표시하는 곳은 모두 이 함수 하나를 거친다
   const showVac = () => (st.role === "FO" || OPS.isMgr(st.role)) && (!OPS.Auth || !!OPS.Auth.owner || OPS.Auth.dept === "FO" || OPS.isMgr(OPS.Auth.dept));
   const outVac = (id, s) => !!s && s.stay === "퇴실" && showVac() && vacOf(id, s);   // 나간 뒤 비는 방
   const nightVac = (id, s) => showVac() && vacOf(id, s);   // [web] 2026-12-10 객실 판 ①: 오늘 밤 비는 방(빈 방 + 들어올 예약 없이 나가는 방) — 빗금 무늬(프론트 · 관리)
   const nightLbl = () => (st.rdate === OPS.ymd(Date.now()) ? "오늘" : "이날") + " 밤 공실";
-  const stayFull = (s, ov) => !s || !s.stay ? "" : s.ask ? "연박인지 퇴실인지 확인 필요" : ov ? "퇴실 · " + nightLbl() + "(들어올 예약 없음)" : stayName(s.stay);   // 설명 글·읽어 주는 글
+  const stayFull = (s, ov) => !s || !s.stay ? "" : s.ask ? "연박인지 퇴실인지 확인 필요" : ov ? "퇴실 · " + nightLbl() + "(들어올 예약 없음)" : stayWord(s);   // 설명 글·읽어 주는 글
   // [web] 2026-12-10 현황판 객실 판 ①(대표 지시 2026-12-09 14:20 · 14:33 UTC, 설계 docs/현황판-객실판-설계.md 3-1 · 3-2 · 6장 ③):
   //   판의 칸 = 손님 상태 셋만(투숙 중 · 퇴실 · 공실) + 꼬리표(오늘 입실 · 확인 필요). 청소 표기(청소 유형 · 요청 시간 · 단계 띠)는 「청소 · 재실」 표로만.
   //   기준 = 실제 행동: 퇴실 처리(co) 전 = 퇴실, 뒤 = 공실. [입실](0054)을 누르기 전까지 오늘 들어올 방은 "공실 · 입실 대기"(성함 없음 — 결정 157).
@@ -2532,6 +2535,7 @@
     const ready = !vipWait && (x ? !!(x.s && x.s.done) || (x.type !== "out" && !OPS.Svc.hkTodo(x)) : true);
     if (p === "noshow" && s.nsc) return { k: "free", w: "노쇼", tag: "예약표 확인", p, ready: null, nsc: s.nsc };   // A27: 다음 날부터 — 공실로 세지 않음(287)
     const k = PHASE[p][0];
+    const bw = k === "free" && blkOf(s); if (bw) return ready ? { k, w: bw, tag: "", p, ready: null, blk: bw } : { k, w: BS_WORD[k], tag: bw, p, ready };   // 질문 606: 정비가 남았으면 정비 전 + 글자
     if (p === "in" && !ready) return { k, w: "입실 · " + (x && FP_STARTED.has(OPS.Svc.status(x)) ? "정비 중" : "정비 전"), tag: "", p, ready: null };   // 2026-12-23 재검수 A19: [그래도 입실]한 방 — 초록만 보이면 정비가 남은 것을 모름
     return { k, w: p === "in" ? "입실 완료" : BS_WORD[k], tag: PHASE[p][1] || (k === "in" && preOf(id) ? "예약표 전" : ""), p, ready: k === "free" || k === "out" ? ready : null };
   }
@@ -3101,7 +3105,7 @@
       if (stay === "퇴실" || stay === "퇴실·입실") add("c-out", id);
       if (stay === "입실" || stay === "퇴실·입실") add("c-in", id);
       if (stay === "연박" && !s.nsc) add("c-stay", id);
-      if (showVac() ? vacOf(id, s) : stay === "공실") add("c-free", id);   // [web] 2026-12-04 그날 밤 공실(빈 방 + 나가고 들어올 예약 없는 방. 비판매 · 판매 중지 · 연장은 세지 않는다)
+      if (showVac() ? vacOf(id, s) : stay === "공실" && !blkOf(s)) add("c-free", id);   // [web] 2026-12-04 그날 밤 공실(빈 방 + 나가고 들어올 예약 없는 방. 비판매 · 판매 중지 · 연장은 세지 않는다)
       if (openFm(id).length) add("c-defect", id);
     });
     rows.forEach(x => {
@@ -7264,7 +7268,7 @@
   //   2026-12-02 칸의 빨간 테두리는 없앰(빨강 = 청소 대기 신호등과 겹쳐 헷갈림). 프론트 위쪽 "퇴실 시간 지남 N"과 칸 설명 글로만 알린다
   const coLate = (x, date) => { if (!x || x.type !== "out" || date !== OPS.ymd(Date.now())) return false; const s = x.s || {}; if (s.co || s.ext || s.done) return false;
     const d = new Date(), m = d.getHours() * 60 + d.getMinutes(); if (m < 11 * 60) return false; return !(s.late && s.late.time && m < OPS.Svc.windowStart(s.late.time)); };
-  const stgOf = (id, x, s) => (nsOf(id) && !softNs(id)) || oooOf(id) ? "ns" : x ? ((cleanStage(x) || {}).k || "free") : s && s.stay === "입실" ? (vipDoc(id) && !((st.svc[id] || {}).vipOk) ? "chk" : "ok") : "free";
+  const stgOf = (id, x, s) => (nsOf(id) && !softNs(id)) || oooOf(id) ? "ns" : x ? ((cleanStage(x) || {}).k || "free") : blkOf(s) ? "ns" : s && s.stay === "입실" ? (vipDoc(id) && !((st.svc[id] || {}).vipOk) ? "chk" : "ok") : "free";
 
   // ---------- [web] 우클릭·길게 누르기로 청소 단계 바꾸기(키핑만) + 되돌리기 ----------
   // 청소 단계를 바꿀 수 있는 사람: 키핑과 관리자(관리자 화면·지배인)
@@ -7506,6 +7510,7 @@
     if (!bs) return { k: "none", w: "기록 없음", bs };   // 그날 예약표 줄이 없는 방
     if (bs.k === "in") return { k: bsCin(bs) ? "cin" : "stay", w: bs.tag === "확인 필요" ? bs.tag : bs.w, bs };
     if (bs.k === "out") return { k: "out", w: bs.p === "rcout" ? bs.w : "퇴실", bs };
+    if (bs.blk) return { k: "ooo", w: bs.blk, bs };   // 질문 606: 판매 중지와 같은 회색
     if (bs.nsc) return { k: "vac", w: "노쇼 · 예약표 확인", bs };   // A27
     if (!bs.ready) return x && FP_STARTED.has(OPS.Svc.status(x)) ? { k: "ing", w: "정비 중", bs } : { k: "out", w: "정비 전", bs };
     return bs.tag === "입실 대기" ? { k: "rdy", w: "입실 대기", bs } : { k: "vac", w: "공실", bs };
@@ -7537,7 +7542,7 @@
     const no = f + sfx, id = OPS.Rooms.roomId(b, no), r = C.M.rooms[id];
     if (!r) return `<div class="fpc other" style="${pos}" aria-hidden="true"><span class="fpn">${esc(no)}</span>${C.ops ? `<span class="fpoth">타 운영사</span>` : ""}</div>`;   // 우리 객실 = OPS 객실 목록(property) 한 곳. 운영판은 흐린 호수 + 「타 운영사」(264 · 2026-12-18 대표 지시 — 우리 공실과 헷갈리지 않게)
     const S = C.stOf(id), ts = C.by.get(id) || [], hot = C.hotIds.has(id), need = C.needIds.has(id);
-    const nm = fpName(bsName(id, S.bs)), flag = hot ? "긴급" : need ? "미확인" : S.ooo ? "판매 중지" : nsOf(id) ? "비판매" : "", oooT = S.k === "ooo" || S.ooo ? `<span class="fpstg">${S.ooo && C.hkStg && C.hkStg(id) ? esc(C.hkStg(id)) + " · " : ""}판매 중지</span>` : "";
+    const nm = fpName(bsName(id, S.bs)), flag = hot ? "긴급" : need ? "미확인" : S.ooo ? "판매 중지" : nsOf(id) ? "비판매" : "", oooT = S.k === "ooo" || S.ooo ? `<span class="fpstg">${S.ooo && C.hkStg && C.hkStg(id) ? esc(C.hkStg(id)) + " · " : ""}${S.k === "ooo" ? esc(S.w) : "판매 중지"}</span>` : "";
     const prevK = fpSeen.get(id); fpSeen.set(id, S.k);
     const cls = ["fpc", "s-" + S.k, prevK && prevK !== S.k && fpSeenDate === st.rdate ? "chg" : "", st.fpK && st.fpK !== S.k ? "dim" : "", S.ooo ? "ooot" : "", hot ? "hot" : "", need ? "need" : "", C.meHK && isMine(id, C.meHK) ? "mine" : "", C.q && no.startsWith(C.q) ? "hit" : ""].filter(Boolean).join(" ");
     let stg = C.hkStg ? C.hkStg(id) : ""; if (C.quiet && ({ out: "퇴실 완료", ing: "청소 중", rdy: "입실 가능" })[S.k] === stg) stg = "";   // 「현황판 크게」: 상태와 같은 뜻인 청소 단계는 겹쳐 적지 않음(한 칸 한 이름 — 「정비 전」만). 인스펙 대기 · VIP 인스펙 · 손님 아직 있음처럼 더 알려 주는 단계는 그대로(341)
@@ -7661,7 +7666,7 @@
     const cnt = {}; blds.forEach(b => Object.values(M.rooms).filter(r => r.b === b.id).forEach(r => { const k = C.stOf(OPS.Rooms.roomId(b.id, r.no)).k; cnt[k] = (cnt[k] || 0) + 1; }));
     const left = b => Object.values(M.rooms).filter(r => r.b === b && ["out", "ing"].includes(C.stOf(OPS.Rooms.roomId(b, r.no)).k)).length;   // 남은 방 = 퇴실 · 정비 전 + 정비 중
     const oldV = st.tab === "board" ? `<span class="fpold sub">예전 보기 <button type="button" class="lnk" data-bmode="grid" aria-pressed="false">블록</button> · <button type="button" class="lnk" data-bmode="plan" aria-pressed="false">층</button> · <button type="button" class="lnk" data-bmode="stack" aria-pressed="false">건물 전체</button></span>` : "";   // 예전 보기(블록 · 층 · 건물 전체) — 기능 그대로, 자리만
-    const legend = `<div class="fpsum" role="group" aria-label="상태 — 누르면 그 상태 방만 진하게">${FP_KEYS.map(k => `<button type="button" class="s-${k}" data-fpk="${k}" aria-pressed="${st.fpK === k}" aria-label="${FP_LBL[k]} ${cnt[k] || 0}실"><span class="fpsl"><i></i><span class="fpll">${FP_LBL[k]}</span><span class="fpls">${FP_SHORT[k]}</span></span><b class="num">${cnt[k] || 0}</b></button>`).join("")}</div>${st.fpK ? `<p class="sub fpkon">흐린 칸 = 「${esc(FP_LBL[st.fpK] || "")}」이 아닌 방 · <button type="button" class="lnk" data-fpk="${esc(st.fpK)}">거르기 풀기</button></p>` : ""}<div class="fpline">${fpLamp()}${cnt.ooo ? `<button type="button" class="lnk fpoooN" data-fpk="ooo" aria-pressed="${st.fpK === "ooo"}"><span>판매 중지 <b class="num">${cnt.ooo}</b>실</span></button>` : ""/* B1: 위 6칸에 세지 않는 방 */}${phone ? "" : `<ul class="cclg fpedge" aria-label="색 뜻">${ccLg(["hot", "job", "oth"])}</ul>${oldV}`}${fpTypeOk() && !phone ? `<button type="button" class="fptype" data-fptype aria-pressed="${fpTypeOn()}">타입 보기</button>` : ""}</div>`;
+    const legend = `<div class="fpsum" role="group" aria-label="상태 — 누르면 그 상태 방만 진하게">${FP_KEYS.map(k => `<button type="button" class="s-${k}" data-fpk="${k}" aria-pressed="${st.fpK === k}" aria-label="${FP_LBL[k]} ${cnt[k] || 0}실"><span class="fpsl"><i></i><span class="fpll">${FP_LBL[k]}</span><span class="fpls">${FP_SHORT[k]}</span></span><b class="num">${cnt[k] || 0}</b></button>`).join("")}</div>${st.fpK ? `<p class="sub fpkon">흐린 칸 = 「${esc(FP_LBL[st.fpK] || "")}」이 아닌 방 · <button type="button" class="lnk" data-fpk="${esc(st.fpK)}">거르기 풀기</button></p>` : ""}<div class="fpline">${fpLamp()}${cnt.ooo ? `<button type="button" class="lnk fpoooN" data-fpk="ooo" aria-pressed="${st.fpK === "ooo"}"><span>${Object.keys(M.rooms).some(id => (C.stOf(id).bs || {}).blk) ? "못 파는 방" : "판매 중지"} <b class="num">${cnt.ooo}</b>실</span></button>` : ""/* B1: 위 6칸에 세지 않는 방 */}${phone ? "" : `<ul class="cclg fpedge" aria-label="색 뜻">${ccLg(["hot", "job", "oth"])}</ul>${oldV}`}${fpTypeOk() && !phone ? `<button type="button" class="fptype" data-fptype aria-pressed="${fpTypeOn()}">타입 보기</button>` : ""}</div>`;
     if (phone) {
       // 322 = 가: 휴대폰 = 보기 전용 축소판 — 층 줄(번호 없는 작은 배치도 + 정비 끝 n/m), 누르면 그 층이 펼쳐짐(펼친 모양 = 결정 262). 판 위에 상태 바꾸는 단추 없음, 방을 누르면 아래 카드 → 객실 창
       return `<section class="card fpw ops"><div class="fptop" id="fpTop">${legend}</div>${blds.map(bd => {
@@ -8557,7 +8562,7 @@
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>
       ${demo ? `<p class="demo">예시 객실입니다. 실제 객실을 등록하면 이 자리에 그 객실 정보가 나옵니다.</p>` : ""}
       <h3>${multiB() ? esc(r.building) + " " : ""}${esc(r.no)}호 <span class="meta" style="font-weight:400">${esc(r.type || "")}${r.dong ? " · " + esc(r.dong) + "동" : ""}</span></h3>
-      <div class="rs">${s && s.stay ? (s.nsc ? `<span class="chip warn">노쇼 · 예약표 확인</span>` : s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>${!demo && outVac(id, s) ? `<span class="chip free">${esc(nightLbl())} · 들어올 예약 없음</span>` : ""}`) : ""}${s && s.clean && !s.nsc && !svx && !s.ask ? `${kindChip(s.clean)}${s.cleanFromSheet || !KIND_CLS[s.clean] ? "" : `<span class="w" style="display:inline">예상</span>`}` : ""}${s && s.flags && s.flags.length ? s.flags.map(f => `<span class="chip warn">${esc(f)}</span>`).join("") : ""}${demo ? "" : roomFlagChips(id)}</div>
+      <div class="rs">${s && s.stay ? (s.nsc ? `<span class="chip warn">노쇼 · 예약표 확인</span>` : s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayWord(s))}</span>${!demo && outVac(id, s) ? `<span class="chip free">${esc(nightLbl())} · 들어올 예약 없음</span>` : ""}`) : ""}${s && s.clean && !s.nsc && !svx && !s.ask ? `${kindChip(s.clean)}${s.cleanFromSheet || !KIND_CLS[s.clean] ? "" : `<span class="w" style="display:inline">예상</span>`}` : ""}${s && s.flags && s.flags.length ? s.flags.map(f => `<span class="chip warn">${esc(f)}</span>`).join("") : ""}${demo ? "" : roomFlagChips(id)}</div>
       ${demo ? "" : roomFlagLine(id)}
       ${pl ? pastNote() : demo ? "" : stayFixBox(id, s)}
       ${demo ? "" : smRoom(id, svx)}

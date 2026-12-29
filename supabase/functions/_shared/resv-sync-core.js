@@ -221,6 +221,7 @@
   function compute(ctx) {
     const R = ctx.ROOMS, T0 = kstDate(ctx.nowMs), T1 = addDays(T0, 1), stays = ctx.stays;
     R.hiddenFrom(ctx.hid, stays);                                  // 숨긴 행(readFile 안에서 하던 것) — masterFrom 전에
+    R.takeBlocks(stays);                                           // 질문 606: 못 파는 밤(객실보수 등)은 투숙이 아니라 표기로
     R.dropMiss(stays);                                             // 결정 475: Miss = 그날 밤 빈방(파일 올리기와 같은 함수)
     const bm = R.bmapOf(ctx.prop), lm = { main: {}, annex: {} };
     const days = ctx.days || {}, history = {}, breaks = {};

@@ -20,7 +20,7 @@ if (!m) return "";
 const k = m[1];
 return /고다/.test(k) ? "아고다" : /트립/.test(k) ? "트립" : /다트래블|디다/.test(k) ? "디다" : /비엔비|에어비앤비/.test(k) ? "에어비앤비" : k;
 };
-const OCC_TXT = /^(VIP|UHC|마케팅|본사|CELL|하자발생|무료숙박권|Miss)(?![A-Za-z0-9가-힣])/i;
+const OCC_TXT = /^(VIP|UHC|마케팅|본사|CELL|하자발생|무료숙박권|Miss|VVIP|소유주|단기투숙|객실보수|준비중|신규인수|인수완료|오픈예정|배정불가)(?![A-Za-z0-9가-힣])/i;
 const txtKey = t => (String(t || "").match(OCC_TXT) || [ "" ])[0].toUpperCase();
 const BLDG = {
 main: "본관",

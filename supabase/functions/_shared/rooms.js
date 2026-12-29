@@ -72,6 +72,7 @@
       let hidden = null;
       try { await need("jszip"); hidden = await this.readHidden(bytes, stays); } catch (e) { hidden = null; }
       this.dropMiss(stays);   // 결정 475: Miss = 빈방
+      this.takeBlocks(stays);   // 질문 606: 못 파는 밤
       return { kind: "reservation", fileName: file.name, stays, borders, hidden, wb: styles ? wb : undefined };
     },
 
@@ -81,6 +82,16 @@
     //   부르는 곳 = 예약표 파일 읽기(readFile) · 예약표 연동 서버(resv-sync-core compute) 두 곳. 여러 번 불러도 같다.
     //   예외: Miss(이어진 Miss 포함) 바로 앞 칸과 바로 뒤 칸이 같은 예약번호 = 묵는 중간에 낀 것 → 지우지 않는다(지금처럼 "실제 투숙 · 빈방 확인" 표시).
     //   UHC · VIP 등 다른 표기는 그대로. 돌려주는 값: { main|annex: { drop: 지운 칸 수, keep: 남긴 칸 수 } }
+    // [web] 2026-12-29 질문 606(대표 답 대기): 아무도 묵지 않지만 팔 수도 없는 밤(객실보수 등, 예약표 점유율 수식과 같은 글자). 전에는 빈방으로 읽었다.
+    //   투숙 칸으로 두면 연박 · 재실 청소가 생기므로 칸에서 빼서 R.blk = [[날짜, 끝난 다음 날, 글자]]로 옮긴다. 두 번 불러도 같다.
+    //   → 그날 상태 = 공실 + 표시 "예약표 표기 객실보수", 투숙 기간에는 표기(셋째 값 1). 새 저장 칸 없음. VVIP · 소유주 · 단기투숙은 사람이 묵으므로 VIP처럼 투숙 칸 그대로
+    BLK_FLAG: /^예약표 표기 (객실보수|준비중|신규인수|인수완료|오픈예정|배정불가)/,
+    takeBlocks(stays) {
+      ["main", "annex"].forEach(src => Object.values(((stays || {})[src] || {}).rooms || {}).forEach(R => Object.keys(R.cells || {}).forEach(k => {
+        const c = R.cells[k]; if (!c.txt || !this.BLK_FLAG.test("예약표 표기 " + c.txt)) return;
+        (R.blk = R.blk || []).push([c.s, this.addDays(c.e, 1), c.txt]); delete R.cells[k];
+      })));
+    },
     dropMiss(stays) {
       const out = {}, isMiss = c => /^miss$/i.test(String((c && c.txt) || "").trim());   // 글자가 정확히 Miss인 칸만("Miss Kim" 같은 글은 지금처럼 확인 표시) — 운영 12/9~23의 Miss 칸은 모두 이 꼴
       const books = c => (c.ids || []).filter(k => k[0] === "b").concat(c.g && c.g.resNo ? ["r" + c.g.resNo] : []);
@@ -198,10 +209,10 @@
         const S = stays && stays[src];
         if (!S) return;
         Object.entries(S.rooms).forEach(([no, R]) => {
-          const id = roomId(b, no);
-          if (out[id]) return;
+          const id = roomId(b, no), bk = (R.blk || []).find(x => x[0] <= T && T < x[1]), bf = bk ? ["예약표 표기 " + bk[2]] : [];
+          if (out[id]) { if (bk) out[id].flags = bf.concat(out[id].flags).slice(0, 3); return; }   // 오늘 나가고 그 밤부터 못 파는 방
           const c = R.cells[T];
-          out[id] = c ? { stay: "입실", clean: "", flags: c.txt ? ["예약표 표기 " + c.txt] : [] } : { stay: "공실", clean: "", flags: [] };
+          out[id] = c ? { stay: "입실", clean: "", flags: c.txt ? ["예약표 표기 " + c.txt] : [] } : { stay: "공실", clean: "", flags: bf };
         });
       });
       return out;
@@ -239,6 +250,7 @@
           });
           // [web] 표기 칸(UHC·Miss 등)은 이어진 날마다 기간이 하나씩 생겨 겹친다(실데이터: 한 객실 188건) → 겹치거나 맞닿은 것을 하나로 합친다
           const res = list.filter(x => x.length === 2), mk = list.filter(x => x.length === 3).sort((a, c) => a[0].localeCompare(c[0]) || a[1].localeCompare(c[1]));
+          (R.blk || []).forEach(x => { if (x[1] >= from && x[0] <= to) mk.push([x[0], x[1], 1]); }); if (R.blk) mk.sort((a, c) => a[0].localeCompare(c[0]) || a[1].localeCompare(c[1]));
           const merged = [];
           mk.forEach(x => { const l = merged[merged.length - 1]; if (l && x[0] <= l[1]) { if (x[1] > l[1]) l[1] = x[1]; } else merged.push(x.slice()); });
           const all = res.concat(merged).sort((a, c) => a[0].localeCompare(c[0]));

@@ -153,6 +153,8 @@ ok(fk.every(r => !/가짜|Fake/.test(r.name || '') && (!r.resNo || /^TEST/.test(
     { dong: 'A', no: 316, stays: [mk({ s: '2026-12-06', n: 3, res: '700100209' }), { s: '2026-12-09', n: 1, txt: 'Miss' }] },                                                       // ⑤ 오늘 퇴실 · 오늘 밤 Miss
     { dong: 'A', no: 317, stays: [G1, { s: '2026-12-08', n: 2, txt: 'Miss' }] },                                                                                                  // ⑤ 어젯밤 · 오늘 밤 Miss
     { dong: 'A', no: 318, stays: [{ s: '2026-12-08', n: 3, txt: 'UHC' }] }, { dong: 'A', no: 319, stays: [{ s: '2026-12-08', n: 3, txt: 'VIP' }] },                                  // ⑥ 다른 표기
+    { dong: 'A', no: 321, stays: [{ s: '2026-12-08', n: 4, txt: '객실보수' }] }, { dong: 'A', no: 322, stays: [mk({ s: '2026-12-06', n: 3, res: '700100220' }), { s: '2026-12-09', n: 2, txt: '배정불가' }] },   // 606 못 파는 밤 · 오늘 나가고 그 밤부터 못 팖
+    { dong: 'A', no: 323, stays: [{ s: '2026-12-08', n: 3, txt: 'VVIP' }] }, { dong: 'A', no: 324, stays: [{ s: '2026-12-05', n: 4, txt: '준비중' }, mk({ s: '2026-12-09', n: 2, res: '700100221' })] },   // 사람이 묵는 표기 · 못 파는 밤 다음 오늘 입실
     { dong: 'A', no: 320, stays: [mk({ s: '2026-11-28', n: 2, res: '700100210' }), { s: '2026-11-30', n: 1, txt: 'Miss' }, mk({ s: '2026-12-01', n: 12, res: '700100211' })] }];     // 월말 밤 Miss + 1일 시작(월 나뉨으로 이어 붙이던 꼴)
   const keepS = wb.Sheets['2026(본관)']; wb.Sheets['2026(본관)'] = build('2026(본관)', rm);
   const wire2 = JSON.parse(JSON.stringify(GS.resvParse_(api(), T, 7, false))), pr = { buildings: prop.buildings, rooms: {} };
@@ -168,10 +170,16 @@ ok(fk.every(r => !/가짜|Fake/.test(r.name || '') && (!r.resNo || /^TEST/.test(
   ok(st(316) === '퇴실/객실청소' && st(317) === '공실/' && D1['main-316'].stay === '공실' && D1['main-317'].stay === '공실', '475 ⑤ 오늘 밤 Miss = 공실(오늘 퇴실 방은 퇴실) · 다음 날도 퇴실 청소가 또 생기지 않음');
   ok(st(318) === '연박/전체재실' && D['main-319'].stay === '연박' && /VIP/.test(D['main-319'].flags.join()), '475 ⑥ UHC(매일 전체재실) · VIP 표기는 그대로');
   ok(D['main-320'].stay === '연박' && D['main-320'].day === 8 && g(320) === '2026-12-01~2026-12-13', '475 월말 밤 Miss 뒤 1일 시작 예약 → 입실일 12/1 그대로(월 나뉨으로 이어 붙이지 않음)');
+  const fl = n => D['main-' + n].flags.join('/');
+  ok(st(321) === '공실/' && fl(321) === '예약표 표기 객실보수' && sp(321) === '[["2026-12-08","2026-12-12",1]]' && D1['main-321'].stay === '공실' && !key(321) && !g(321), '606 객실보수 = 공실 + 그 글자(연박 · 재실 청소 · 손님 줄 없음), 투숙 기간에는 표기로 남아 방 찾기가 빈방으로 보지 않음 — ' + st(321) + ' ' + fl(321) + ' ' + sp(321));
+  ok(st(322) === '퇴실/객실청소' && D['main-322'].flags[0] === '예약표 표기 배정불가' && D1['main-322'].stay === '공실' && D1['main-322'].clean === '', '606 오늘 나가고 그 밤부터 배정불가 → 퇴실 청소 + 표시, 다음 날 퇴실 청소가 또 생기지 않음 — ' + st(322) + ' ' + fl(322));
+  ok(D['main-323'].stay === '연박' && /VVIP/.test(fl(323)), '606 VVIP(소유주 · 단기투숙)는 사람이 묵으므로 VIP처럼 투숙 중 — ' + st(323));
+  ok(st(324) === '입실/' && !fl(324) && g(324) === '2026-12-09~2026-12-11', '606 못 파는 밤 다음 날 들어오는 손님 = 오늘 입실만(퇴실·입실 아님)');
+  { const a = CT.readStays(wb); RM.dropMiss(a); RM.takeBlocks(a); const j = JSON.stringify(a); RM.takeBlocks(a); ok(j === JSON.stringify(a) && JSON.stringify(RM.dayFrom(a, T, lm0, bmF, {}, {})) === JSON.stringify(D), '606 파일 올리기 = 연동 서버 결과 · 두 번 불러도 같음'); }
   const bare = CORE.clean(wire2.stays), RM0 = Object.assign({}, RM, { dropMiss() {} }), o0 = CORE.compute({ stays: bare, hid: {}, nowMs: NOW, prop: pr, days: {}, busy: [], file: {}, ROOMS: RM0, CT }).apply.days[T];
   ok(o0['main-313'].stay === '퇴실·입실' && o0['main-311'].stay === '연박', '475 고치기 전에는 313 = 퇴실·입실 · 311 = 연박이었음(이 시험이 그 차이를 봄)');
-  const f2 = CT.readStays(wb), n1 = RM.dropMiss(f2), s1 = JSON.stringify(f2), n2 = RM.dropMiss(f2);
-  ok(n1.main.drop === 8 && n1.main.keep === 1 && n2.main.drop === 0 && JSON.stringify(f2) === s1 && JSON.stringify(RM.dayFrom(f2, T, lm0, bmF, {}, {})) === JSON.stringify(D), '475 파일 올리기(readStays → dropMiss) = 연동 서버 결과 · 두 번 불러도 같음 — 지움 ' + n1.main.drop + ' · 남김 ' + n1.main.keep);
+  const f2 = CT.readStays(wb), n1 = RM.dropMiss(f2), s1 = JSON.stringify(f2), n2 = RM.dropMiss(f2), s2 = JSON.stringify(f2) === s1; RM.takeBlocks(f2);
+  ok(n1.main.drop === 8 && n1.main.keep === 1 && n2.main.drop === 0 && s2 && JSON.stringify(RM.dayFrom(f2, T, lm0, bmF, {}, {})) === JSON.stringify(D), '475 파일 올리기(readStays → dropMiss) = 연동 서버 결과 · 두 번 불러도 같음 — 지움 ' + n1.main.drop + ' · 남김 ' + n1.main.keep);
   ok(/await need\("jszip"\); hidden = [^\n]*\n\s*this\.dropMiss\(stays\)/.test(fs.readFileSync(ROOT + '/js/rooms.js', 'utf8')), '475 파일 읽기(readFile)가 dropMiss를 부름');
   const y = { main: { rooms: { '1': { cells: { '2026-12-31': { s: '2026-12-31', e: '2026-12-31', txt: 'Miss' }, '2027-01-01': { s: '2027-01-01', e: '2027-01-03', txt: '', ch: '' } } }, '2': { cells: { '2026-12-31': { s: '2026-12-31', e: '2026-12-31', txt: 'Miss Kim' }, a: { s: '2027-01-01', e: '2027-01-01', txt: 'Missing' } } } } } };
   RM.dropMiss(y); ok(Object.keys(y.main.rooms['1'].cells).join() === '2027-01-01' && CT.stayStart(y.main.rooms['1'], y.main.rooms['1'].cells['2027-01-01']) === '2027-01-01' && Object.keys(y.main.rooms['2'].cells).length === 2, '475 해를 넘는 밤(12/31 Miss)도 같음 · "Miss Kim" · "Missing"은 지우지 않음');

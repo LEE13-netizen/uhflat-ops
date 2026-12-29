@@ -46,6 +46,7 @@ async function episode(browser, adm, seed) {
   const fresh = () => c.stale ? 0 : srv.pool.query("update sync_state set last_ok_at = now(), last_try_at = now() where source in ('clean','resv')").catch(() => {}); await fresh(); const fi = setInterval(fresh, 20000);
   let bad = '', cur = null; const lay = {}; let faultLeft = 0, off = false, stuck = 0, away = 0, last = null, slow = [], ended = '';
   const heap = async () => { const s = await P.ctx.newCDPSession(P.page); await s.send('HeapProfiler.collectGarbage'); await s.send('Performance.enable'); const m = Object.fromEntries((await s.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value])); await s.detach(); return { step, mb: +(m.JSHeapUsedSize / 1e6).toFixed(1), nodes: m.Nodes, lis: m.JSEventListeners, docs: m.Documents }; }; const heaps = [];
+  if (process.env.SIM_GO) { const L = process.env.SIM_GO.split(','); await P.page.goto(`http://127.0.0.1:${port}/${L[seed % L.length]}`).catch(() => {}); await sleep(1500); }
   while (step < c.steps && Date.now() < T_END) {
     if (bad && cur) cur.bad++; bad = ''; cur = null; step++; st.steps++; let act = '', passive = false, clickSig = '', faultBefore = srv.faulted || 0, nf = P.netfail.length, w0 = srv.writes.length, e0 = srv.errs.length, dbl = false;
     try {
@@ -56,7 +57,7 @@ async function episode(browser, adm, seed) {
       if (!L.length) { if (++stuck === 4) { rec('stuck', (last && last.ctx) || '?', '누를 것이 0개인 채 약 2초', { last }); ended = 'stuck'; break; } await sleep(500); continue; } stuck = 0;
       if (L.some(x => x.p === 1) && r() < .93) { const IN = L.filter(x => x.p !== -1); if (IN.length) L.splice(0, L.length, ...IN); }
       for (const x of L) if (x.p !== -1) av[scr() + '|' + x.sig] = 1; const q = r(); let target = null;
-      if (last && last.path && !/^\/(index\.html)?$/.test(last.path)) { if (++away > 25) { away = 0; await P.page.goto(`http://127.0.0.1:${port}/?env=prod`).catch(() => {}); trail.push('업무 화면으로 이동'); await sleep(900); last = null; continue; } } else away = 0;
+      if (last && last.path && !/^\/(index\.html)?$/.test(last.path)) { if (++away > (process.env.SIM_GO ? 400 : 25)) { away = 0; await P.page.goto(`http://127.0.0.1:${port}/?env=prod`).catch(() => {}); trail.push('업무 화면으로 이동'); await sleep(900); last = null; continue; } } else away = 0;
       if (c.two && !P.t2 && step === 15) { P.mk = true; P.t1 = P.page; P.t2 = await P.tab().catch(() => null); P.mk = false; if (!P.t2) P.t2 = P.t1; act = '같은 계정으로 두 번째 탭 엶'; st.tabs++; P.page = P.t2; last = null; trail.push(act); continue; }
       if (P.t2 && P.t2 !== P.t1 && q > .97) { P.page = P.page === P.t1 ? P.t2 : P.t1; await P.page.bringToFront().catch(() => {}); last = null; trail.push('(탭 바꿈)'); continue; }
       if (c.perm === step) { st.perm++; const how = pick(['lead', 'home_b', 'dept', 'off']); await srv.pool.query({ lead: 'update profiles set lead = not coalesce(lead, false) where user_id = $1', home_b: "update profiles set home_b = case when home_b = 'main' then 'annex' else 'main' end where user_id = $1", dept: "update profiles set dept_id = (select id from departments where code = 'FM' limit 1) where user_id = $1", off: 'update profiles set active = false where user_id = $1' }[how], [user.id]).catch(e => trail.push('권한 바꾸기 실패 ' + e.message)); trail.push('(OWNER가 이 계정을 바꿈: ' + how + ')'); c.perm = -1; }

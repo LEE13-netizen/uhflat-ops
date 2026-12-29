@@ -136,7 +136,7 @@ module.exports = async function start({ port, db, pgdir, pgport, rnd = Math.rand
     if (req.method === 'OPTIONS') return out(204);
     if (!/^\/(rest|auth|functions|storage)\/v1\//.test(p)) {
       const f = path.join(ROOT, p.endsWith('/') ? p + 'index.html' : p); if (!f.startsWith(ROOT)) return out(403);
-      try { let b = cache[f]; if (!b) { b = fs.readFileSync(f); if (f.endsWith('web/config.js')) b = Buffer.from(b.toString().replace(/https:\/\/vtlzettgvppkjrvipvyj\.supabase\.co/, 'http://127.0.0.1:' + port).replace(/https:\/\/vgdavojjtfchdlfzngtk\.supabase\.co/, 'http://127.0.0.1:1')); if (f === path.join(ROOT, 'index.html')) b = Buffer.from(b.toString().replace(/^.*fonts\.googleapis\.com.*$/gm, '')); cache[f] = b; }
+      try { let b = cache[f]; if (!b) { b = fs.readFileSync(f); if (f.endsWith('web/config.js')) b = Buffer.from(b.toString().replace(/const local = [^;]+;/, 'const local = false;   /* 시험: 주소에 env가 없어도 이 서버 */').replace(/https:\/\/vtlzettgvppkjrvipvyj\.supabase\.co/, 'http://127.0.0.1:' + port).replace(/https:\/\/vgdavojjtfchdlfzngtk\.supabase\.co/, 'http://127.0.0.1:1')); if (f === path.join(ROOT, 'index.html')) b = Buffer.from(b.toString().replace(/^.*fonts\.googleapis\.com.*$/gm, '')); cache[f] = b; }
         return out(200, b, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'max-age=3600' }); } catch (e) { return out(404, 'not found'); }
     }
     srv.reqs++;

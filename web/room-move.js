@@ -32,15 +32,20 @@
   const free = (M, r) => { const x = (M.S.stays[r] || []).filter(y => y[0] >= M.f.to).map(y => y[0]).sort()[0]; return x ? md(x) + "까지 비어 있음" : "뒤 예약 없음"; };
   const CL = { insp: "인스펙 대기", cleaning: "청소 중", dirty: "정비 전", dueout: "퇴실 전" };
   const radio = (r, h, on) => `<li${on ? ' class="on"' : ""}><label><input type="radio" name="rmPick" value="${esc(r)}"${on ? " checked" : ""}><span class="rmt"><b>${h[0]}</b> <span>${h[1]}</span></span></label></li>`;
-  const manual = (on, open) => `<li class="rmno${on ? " on" : ""}"><label><input type="radio" name="rmPick" value=""${on ? " checked" : ""}><span class="rmt"><b class="s">다른 호수 직접 적기</b></span></label><div class="rmnof"${on || open ? "" : " hidden"}>${H.roomPick(F.no)}</div></li>`;
+  const manual = (on, open) => `<li class="rmno${on ? " on" : ""}"><label><input type="radio" name="rmPick" value=""${on ? " checked" : ""}><span class="rmt"><b class="s">다른 호수 직접 적기</b></span></label><div class="rmnof"${on || open ? "" : " hidden"}>${H.roomPick(F.no, F.b)}</div></li>`;
   const act = (main, side) => `<div class="go">${main}${side || ""}<button type="button" class="btn" data-rcroom="cancel" data-id="${esc(F.id)}">취소</button></div>`;
   const HAND = `<button type="button" class="btn" data-rmv="hand">호수 직접 적기</button>`;
   const saveBtn = r => `<button type="button" class="btn main" data-rcroom="save" data-id="${esc(F.id)}">${r ? esc(no(r)) + "호로 룸체인지" : "룸체인지 등록"}</button>`;
   const step = (m, i, cls, end) => `<li class="${cls}"><span class="n">${cls === "done" ? CK : i + 1}</span><div><b>${esc(no(m.from))} → ${esc(no(m.to))}</b> <span class="${m.lead ? "me" : ""}">${m.s === H.today() ? "오늘" : md(m.s)}~${md(m.e)} · ${nights(m)}박${m.lead ? " · 이 손님" : ""}${m.year ? ` · <em>${m.s.slice(0, 4)} · ${m.e.slice(0, 4)} 두 파일</em>` : ""}${m.swap ? ` · <em>맞바꾸기 — 같은 표시끼리 함께</em>` : ""}</span></div>${end || "<i></i>"}</li>`;
 
+  // 적는 중에 창이 다시 그려져도(다른 직원의 저장) 커서를 쓰던 칸으로. 값은 F에서 다시 그린다
+  function hold() {
+    const a = doc && doc.activeElement; if (!a || !a.id || !a.closest(".rmv")) return; const sel = a.selectionStart == null ? null : [a.selectionStart, a.selectionEnd];
+    queueMicrotask(() => { const n = doc.getElementById(a.id), now = doc.activeElement; if (!n || n === a || (now && now !== doc.body && now.id !== "dlg")) return; n.focus({ preventScroll: true }); if (sel) try { n.setSelectionRange(sel[0], sel[1]); } catch (e) {} });
+  }
   // 객실 창 [룸체인지] 안
   function box(id) {
-    if (F.id !== id) F = { id };
+    if (F.id !== id) F = { id }; else hold();
     const P = plan(id); if (P) return check(P);
     const M = calc(), f = M.f, head = `<label class="f">사유(꼭 고름)<select id="rcRmWhy" required>${H.whyOpts(F.why)}</select></label>`, foot = `<label class="f">메모(하자 내용 등)<input id="rcRmMemo" maxlength="80" placeholder="손님 이름 · 연락처는 적지 마세요" value="${esc(F.memo || "")}"></label>`;
     const at = H.resv(), src = `<p class="q">${at ? "예약표 " + esc(at) + " 자료로 찾았습니다. " : ""}분홍 칸과 「고정」 메모는 OPS가 모릅니다. 예약표에서 한 번 봐 주세요.${f.unknown ? ` 타입을 몰라 뺀 방 ${f.unknown}실.` : ""}</p>`;
@@ -117,6 +122,7 @@
     doc.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-rmv]"); if (!b || !H) return; if (b.type !== "checkbox") e.preventDefault(); click(b); });
     doc.addEventListener("change", e => { const t = e.target; if (!H || !t.closest || !t.closest(".rmv")) return;
       if (t.name === "rmPick") { F.pick = t.value; again(); if (!t.value) { const n = doc.getElementById("rcRmToNo"); if (n) n.focus(); } }
+      else if (t.id === "rcRmToB") F.b = t.value;
       else if (t.id === "rcRmWhy") { const a = own(F.why); F.why = t.value; if (own(F.why) !== a) { F.alt = 0; again(); } } });
     doc.addEventListener("input", e => { const t = e.target; if (!H || !t.closest || !t.closest(".rmv")) return; if (t.id === "rcRmMemo") F.memo = t.value;
       if (t.id === "rcRmToNo") { F.no = t.value; if (F.pick !== "") { F.pick = ""; const r = t.closest("li").querySelector('[name="rmPick"]'); if (r) r.checked = true; } } });

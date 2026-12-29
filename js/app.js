@@ -8797,7 +8797,7 @@
     block: id => (st.excl || {})[id] ? "운영 제외" : oooOf(id) ? "판매 중지" : openFm(id).some(t => t.priority === "긴급") ? "긴급 하자" : "",
     stage: id => ({ notready: "dirty", cleaning: "cleaning", inspwait: "insp", vipwait: "insp" })[(roomWarn(id, "rcto").find(w => ["notready", "cleaning", "inspwait", "vipwait"].includes(w.k)) || {}).k] || "",
     moved: () => Object.keys(st.svc || {}).map(id => svcDay(id)).filter(d => d && d.rmChg && d.rmChg.live && d.rmChg.to).map(d => d.rmChg.to),
-    bld: id => bName(String(id).split("-")[0]) || "", roomPick: v => roomPick("rcRmTo", boardM(), v ? { no: v, b: String(st.openRoomId || "").split("-")[0] } : { b: String(st.openRoomId || "").split("-")[0] }),
+    bld: id => bName(String(id).split("-")[0]) || "", roomPick: (v, b) => roomPick("rcRmTo", boardM(), { no: v || "", b: b || String(st.openRoomId || "").split("-")[0] }),
     register: rcGo, again: id => openRoom(id || st.openRoomId, true), open: id => openRoom(id, true), close: id => { st.rcOpen = null; openRoom(id, true); },
     ask: (id, n) => warnAsk({ room: id, act: "rcstop", go: "그만두기", no: "닫기", q: "룸체인지 등록은 그대로 남고, 순서 목록만 지웁니다. 그만둘까요?", ws: [{ k: "rcstop", ko: n ? `예약 ${n}건은 이미 예약표에서 옮겼습니다. 남은 것을 하지 않으면 방이 겹칠 수 있습니다.` : "아직 예약표를 고치지 않았습니다.", en: "The list will be removed." }] }),
     askClean: async id => { const r = boardM().rooms[id]; await Core.createTask({ kind: "clean", title: `${r.no}호 먼저 청소해 주세요 — 룸체인지 대기`, detail: "프론트가 룸체인지 손님을 위해 요청", room: r.no, building: r.b, roomId: id, toDept: "HK", priority: "주의" }, actor()); } });

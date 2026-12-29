@@ -70,7 +70,7 @@ const dlg = p => p.evaluate(() => {
       const rc = async why => {
         await p.locator('#dlgBody [data-rcroom="open"]').click(); await p.waitForTimeout(500);
         const opts = await p.evaluate(() => [...document.querySelectorAll('#rcRmWhy option')].map(o => o.value + '=' + o.textContent.trim()));
-        await p.evaluate(([no, w]) => { const i = document.getElementById('rcRmToNo'); i.value = no; i.dispatchEvent(new Event('input', { bubbles: true })); const sb = document.getElementById('rcRmToB'); if (sb) { sb.value = 'main'; sb.dispatchEvent(new Event('change', { bubbles: true })); } document.getElementById('rcRmWhy').value = w; }, [FREE.split('-')[1], why]);
+        await p.evaluate(([no, w]) => { const i = document.getElementById('rcRmToNo'); i.value = no; i.dispatchEvent(new Event('input', { bubbles: true })); const sb = document.getElementById('rcRmToB'); if (sb) { sb.value = 'main'; sb.dispatchEvent(new Event('change', { bubbles: true })); } { const y = document.getElementById('rcRmWhy'); y.value = w; y.dispatchEvent(new Event('change', { bubbles: true })); } }, [FREE.split('-')[1], why]);
         await p.locator('#dlgBody [data-rcroom="save"]').click(); await p.waitForTimeout(1200);
         const n1 = await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}'));
         let add = []; for (let k = 0; k < 8; k++) {   // 업무 저장이 늦게 닿을 수 있어 잠깐 기다려 봄(업무가 없는 사유는 끝까지 0이어야 함)
@@ -100,7 +100,7 @@ const dlg = p => p.evaluate(() => {
       // 2026-12-21 리허설 R8: 새 방이 오늘 퇴실 · 정비 전이면 결과 줄에 "정비 전 방 — 키핑 확인 필요"(막지는 않음). 빈 방이면 그 줄 없음
       { const OUT = ids.find(k => /퇴실/.test(rooms[k].stay || '') && k !== ST);
         await p.locator('#dlgBody [data-rcroom="open"]').click(); await p.waitForTimeout(500);
-        await p.evaluate(no => { const i = document.getElementById('rcRmToNo'); i.value = no; i.dispatchEvent(new Event('input', { bubbles: true })); const sb = document.getElementById('rcRmToB'); if (sb) { sb.value = 'main'; sb.dispatchEvent(new Event('change', { bubbles: true })); } document.getElementById('rcRmWhy').value = 'guest'; }, OUT.split('-')[1]);
+        await p.evaluate(no => { const i = document.getElementById('rcRmToNo'); i.value = no; i.dispatchEvent(new Event('input', { bubbles: true })); const sb = document.getElementById('rcRmToB'); if (sb) { sb.value = 'main'; sb.dispatchEvent(new Event('change', { bubbles: true })); } { const y = document.getElementById('rcRmWhy'); y.value = 'guest'; y.dispatchEvent(new Event('change', { bubbles: true })); } }, OUT.split('-')[1]);
         const wInfo = () => p.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? { t: d.innerText.replace(/\s+/g, ' '), go: (d.querySelector('[data-warn="1"]') || {}).textContent || '' } : null; });
         // 2026-12-22 리허설 B1: 객실 창 길도 등록 전에 결정 420 경고 창(옛 도구 길과 같은 문구) — [취소] = 등록 0 · 업무 0, [그래도 등록] = 등록
         const nT0 = Object.keys(await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}'))).length;

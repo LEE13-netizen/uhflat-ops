@@ -27,7 +27,7 @@ async function start(b, { role = 'fo', w = 1440, h = 900, theme = 'day', en, pho
   const shut = () => p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
   await shut(); await p.evaluate(() => document.querySelector('[data-tab="svc"]').click()); await p.waitForTimeout(700); await shut();
   await p.evaluate(() => { const c = document.querySelector('[data-svcb="main"]'); if (c) c.click(); }); await p.waitForTimeout(400);
-  if (wide) { await p.addStyleTag({ content: `table.ct,table.ct *{font-family:'DejaVu Sans','Noto Sans CJK KR',sans-serif!important;letter-spacing:.03em!important}` }); await p.waitForTimeout(200); }   // 글꼴이 넓은 기기(기기 · 점검 기계마다 폭이 다름)
+  if (wide) { await p.addStyleTag({ content: `table.ct,table.ct *{font-family:'DejaVu Sans','Noto Sans CJK KR',sans-serif!important;letter-spacing:.03em!important}` }); await p.waitForTimeout(100); await p.evaluate(() => dispatchEvent(new Event('resize'))); await p.waitForTimeout(400); }   // 글꼴이 넓은 기기(기기 · 점검 기계마다 폭이 다름)
   return r;
 }
 const look = p => p.evaluate(() => { const vis = e => e.getClientRects().length > 0, t = document.querySelector('table.ct'), card = document.getElementById('ctCard').getBoundingClientRect(), rows = [...t.querySelectorAll('tbody[data-ctroom]')];
@@ -44,7 +44,7 @@ const shot = async (p, name) => { if (!SHOT) return; await p.evaluate(() => scro
 const jobs = [];
 for (const [w, theme, en, wide] of [[1280, 'day'], [1440, 'day'], [1440, 'night'], [1920, 'day'], [1280, 'day', 1], [1440, 'night', 1], [1280, 'day', 1, 1], [1440, 'night', 1, 1]]) jobs.push(async b => { const { ctx, page: p, log } = await start(b, { w, theme, en, wide }), v = await look(p), L = `${w} ${theme === 'day' ? '주간' : '다크'}${en ? ' 영어' : ''}${wide ? ' 넓은 글꼴' : ''}`;
   const H = en ? v.nomemo : v.hs; rec(`① ${L}: ${en ? '청소표 메모 없는 방은' : '모든 방'} 줄 높이가 같음(60px 이하)`, v.n > 50 && H.length === 1 && H[0] <= 60, `${v.n}실 · 높이 ${H} · 전체 ${v.hs} ${v.tall}`);   // 영어는 원문 + 영어 줄이 다 보이는 것이 먼저(608) → 메모 있는 방만 늘어날 수 있다
-  if (wide) { console.log(`[알림] ${L}: 표 폭 · 겹침은 전부터 있던 것(고치지 않음, 실패로 세지 않음) — 카드 밖 ${v.wide}px · 겹침 ${v.hit.length}`); await ctx.close(); return; }   // 영어 + 아주 넓은 글꼴은 줄 높이만 지킨다(메모 영어 줄이 접히던 것, 2026-12-29)
+
   rec(`① ${L}: 표가 카드 안 · 화면 옆 넘침 0 · 작은 단추 0 · 겹침 0`, v.wide <= 0 && !v.slide && v.over <= 0 && !v.small.length && !v.hit.length, JSON.stringify(v)); rec(`② ${L}: 메모 칸에 상태 · 업무 단추 없음`, v.memoBtn === 0, v.memoBtn);
   rec(`${L}: 화면 오류 0`, !log.length, log.join('/')); await shot(p, `pc-${w}${theme === 'night' ? '-dark' : ''}${en ? '-en' : ''}`); await ctx.close(); });
 for (const [w, theme, en, wide] of [[390, 'day'], [390, 'night', 1], [360, 'day', 1], [390, 'day', 0, 1], [360, 'day', 0, 1], [360, 'day', 1, 1]]) jobs.push(async b => { const { ctx, page: p, log } = await start(b, { w, h: 844, theme, en, phone: true, wide }), v = await look(p), L = `휴대폰 ${w}${en ? ' 영어' : ''}${wide ? ' · 넓은 글꼴' : ''}`;

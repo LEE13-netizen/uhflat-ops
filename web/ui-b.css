@@ -545,6 +545,7 @@ html[lang="en"] table.ct .shm .shmen{font-size:12px;line-height:16px}
   .ctml{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
   .ctml>*{flex:none;margin:0}
   table.ct .ctml>:is(.ctx,.shm,.ctmemo:not(.none)){flex:0 1 auto;min-width:4.5em;max-width:none;line-height:15px}
+  table.ct .ctml>.ctreq{flex:0 1 auto;min-width:4.5em;white-space:normal;line-height:15px}   /* 요청 시각도 칸이 좁으면 줄을 바꾼다 — 전에는 ✎가 진행 칸을 덮음 */
   table.ct .ctml>.shm.lng{font-size:12px;line-height:15px}   /* 15 × 3줄 + 위아래 여백 = 54 */
   html[lang="en"] table.ct .ctml>.shm,html[lang="en"] table.ct .ctml>.shm .shmen{line-height:15px}
   table.ct .ctml>.shm~.ctmemo.none{min-width:28px;padding:0}   /* 빈 ✎는 좁게(높이 44 그대로) — 글이 그만큼 더 들어감 */

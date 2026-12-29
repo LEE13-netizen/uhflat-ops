@@ -1,0 +1,9 @@
+// 화면이 받은 모음 = DB인지(번호 전부)와 받는 시간.  SIM_ROOT=앱 node same.js DB...
+const W = require('./world.js'), start = require('./server.js'), { open } = require('./page.js'), { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); let PORT = +process.env.PORT0; for (const db of process.argv.slice(2)) { const srv = await start({ port: ++PORT, db, pgdir: process.env.SIM_PG, pgport: +process.env.SIM_PGPORT }); W.USERS.forEach(u => srv.users.set(u.id, u)); srv.gzip = true; srv.log = [];
+  const P = await open(b, srv, PORT, W.USERS.find(u => u.key === 'fo'), { time: W.TODAY + 'T10:00:00+09:00', w: 1440, h: 900 }), p = P.page, G = () => srv.log.filter(x => x.p === 'ops_docs' && x.m === 'GET' && !/updated_at=gte/.test(x.q || ''));
+  let n = -1; for (let i = 0; i < 40; i++) { const L = G(); if (L.length === n && L.every(x => x.ms != null)) break; n = L.length; await new Promise(r => setTimeout(r, 1500)); }
+  const L = G(), t0 = Math.min(...L.map(x => x.t)), t1 = Math.max(...L.map(x => x.t + (x.ms || 0))), cols = ['tasks', 'taskEvents', 'deliveries', 'handovers', 'handoffs', 'roomDays', 'lostFound', 'daySnap'];
+  const got = await p.evaluate(async cols => { const o = {}; for (const c of cols) o[c] = await new Promise(r => { OPS.Store.watch(c, l => r(l.map(x => x.id).sort().join())); }); return o; }, cols); let bad = 0, rows = 0; for (const c of cols) { const ids = (await srv.pool.query('select id from ops_docs where col=$1', [c])).rows.map(r => r.id).sort(); rows += ids.length; if (ids.join() !== got[c]) bad++; }
+  console.log(db, JSON.stringify({ 요청수: L.length, 다받기까지초: +((t1 - t0) / 1000).toFixed(1), 서버일한초: +(L.reduce((a, x) => a + (x.ms || 0), 0) / 1000).toFixed(1), 하루기록ms: L.filter(x => /roomSvc/.test(x.q) && !/col=in/.test(x.q)).map(x => Math.round(x.ms)).join('/'), 모음다름: bad, 줄: rows })); await P.ctx.close(); }
+  process.exit(0); })().catch(e => { console.error(e); process.exit(1); });

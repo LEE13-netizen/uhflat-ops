@@ -4,6 +4,7 @@
 //   ③ 결제 문구 붙여 넣기 → 금액 · 통화 자동(USD 1,234.50) · 원은 소수 없음(255)
 //   ④ PDF(인쇄) · Word 문서에 값 · 파일 이름에 손님 이름 없음(252) · 감사 기록 = 객실 · 통화 · 금액 · 형식만(253)
 //   ⑨ 손님 이메일 · 연락처(2026-12-26 대표 지시): 늘 보이는 칸 · 연락처 자동 · 빈칸은 빈 줄(숙소 값으로 대신 안 함) · 긴 값 안 잘림 · 저장 안 됨
+//   ⑩ 0원 · [메일로 보내기](2026-12-29 대표 결정 610): 0을 직접 넣었을 때만 · 휴대폰 공유 창 · PC 메일 쓰기 창 · 값이 바뀌면 옛 PDF 버림 · 주소 저장 안 됨
 //   ⑤ 키핑 · 공용 PIN: [인보이스] 없음(254) · ⑥ 360 넘침 없음 · 이 기기 저장에 손님 값 없음
 // 이름 · 번호 · 발행처 값은 모두 지어낸 값이다. 서버 함수는 화면 안 가짜.
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
@@ -192,7 +193,7 @@ const FAKE = (o) => {
     await p.evaluate(() => { window.__guardRole = ''; window.OPS.Auth = Object.assign({}, window.OPS.Auth, { owner: false }); });
     await roomWin(p, id); await p.waitForTimeout(300); await clickInv(p, id);
     const btn = await p.evaluate(() => [...document.querySelectorAll('#invDlg [data-invgo]')].map(b => b.dataset.invgo + ':' + b.textContent.trim()).join('|'));
-    rec('⑧ 단추 = [PDF 저장] · [인쇄] · [Word 받기](원본 양식 연결은 기본 꺼짐)', btn === 'pdf:PDF 저장|print:인쇄|word:Word 받기', btn);
+    rec('⑧ 단추 = [PDF 저장] · [메일로 보내기] · [인쇄] · [Word 받기](원본 양식 연결은 기본 꺼짐)', btn === 'pdf:PDF 저장|mail:메일로 보내기|print:인쇄|word:Word 받기', btn);
     const ph = await p.evaluate(() => document.querySelector('[data-ik="phone"]').value);
     rec('⑧ 숙소 설정에 옛 기본값(dContact)이 있어도 연락처 = 손님 번호', ph === '010-0000-1111', ph);
     await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '150000'; e.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('[data-invgo="pdf"]').click(); });
@@ -236,7 +237,7 @@ const FAKE = (o) => {
     await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '100'; e.dispatchEvent(new Event('input', { bubbles: true })); window.__fnMode = 'off'; document.querySelector('[data-invgo="gpdf"]').click(); });
     await p.waitForTimeout(400);
     const f3 = await p.evaluate(() => ({ b: window.__fn[2] && window.__fn[2].body, btn: [...document.querySelectorAll('#invDlg [data-invgo]')].map(b => b.dataset.invgo), msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '' }));
-    rec('⑦ 값을 고치면 새로 만듦(값 보냄) · 연결 꺼짐(off)이면 예비 [화면 인쇄] 단추로 바뀌고 이유 한 줄', f3.b && f3.b.v && !f3.b.fileId && f3.btn.join(',') === 'pdf,print,word' && /원본 양식 연결이 아직 준비되지 않았습니다/.test(f3.msg), JSON.stringify(f3.btn) + ' ' + f3.msg);
+    rec('⑦ 값을 고치면 새로 만듦(값 보냄) · 연결 꺼짐(off)이면 예비 [화면 인쇄] 단추로 바뀌고 이유 한 줄', f3.b && f3.b.v && !f3.b.fileId && f3.btn.join(',') === 'pdf,mail,print,word' && /원본 양식 연결이 아직 준비되지 않았습니다/.test(f3.msg), JSON.stringify(f3.btn) + ' ' + f3.msg);
     await ctx.close(); }
   // ⑨ 손님 이메일 · 연락처
   { const { ctx, p } = await open('fo', {});
@@ -289,6 +290,60 @@ const FAKE = (o) => {
     rec('⑨ 손님 줄이 여러 건: 이름 · 예약번호 · 연락처 빈칸 + 안내 한 줄 · 숙박 날짜(예약표) · 호수는 그대로', !!d1 && d1.name === '' && d1.resNo === '' && d1.phone === '' && d1.ci === '2026-11-29' && d1.co === '2026-12-05' && d1.no === '1215' && /손님 줄이 여러 건 — 이름과 예약번호를 직접 넣으세요/.test(d1.txt) && d1.over === 0, d1 && JSON.stringify([d1.name, d1.resNo, d1.phone, d1.ci, d1.co, d1.no]));
     await type('phone', ''); await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '1000'; e.dispatchEvent(new Event('input', { bubbles: true })); window.__pr = 0; document.querySelector('[data-invgo="print"]').click(); });
     const d2 = await inv(p); rec('⑨ 손님 줄이 여러 건 · 이름을 안 넣으면 발행 막음', (await p.evaluate(() => window.__pr)) === 0 && /먼저 채워 주세요: 손님 이름/.test(d2.txt), '');
+    await ctx.close(); }
+  // ⑩ 0원 인보이스 · 메일로 보내기(결정 610)
+  { const { ctx, p } = await open('fo', {});
+    await upload(p); const id = await id15of(p);
+    await p.evaluate(() => { window.__guardRole = 'MG'; window.OPS.Auth = Object.assign({}, window.OPS.Auth, { owner: true }); });
+    await p.evaluate(() => window.OPS_SET.save({ invoice: { name: 'FAKE & HOTEL #1', addr: 'FAKE ADDR', ceo: 'FAKE CEO', bizNo: '000-00-00000' } }));
+    await p.evaluate(() => { window.__guardRole = ''; window.OPS.Auth = Object.assign({}, window.OPS.Auth, { owner: false }); });
+    await p.evaluate(() => { window.__pr = 0; window.print = () => { window.__pr++; }; window.__act = []; window.__mm = window.matchMedia.bind(window);
+      window.html2canvas = async () => { if (window.__slow) await window.__slow; return { width: 700, height: 900, toDataURL: () => 'data:image/jpeg;base64,AA' }; };
+      window.jspdf = { jsPDF: function () { this.addImage = () => {}; this.output = () => new Blob(['%PDF-1.3 fake'], { type: 'application/pdf' }); } };
+      HTMLAnchorElement.prototype.click = function () { window.__act.push(this.download ? 'dl:' + this.download : this.getAttribute('href')); };
+      window.__touch = on => { window.matchMedia = q => /coarse/.test(q) ? { matches: on } : window.__mm(q); }; window.__touch(false);
+      window.__clip = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async v => { window.__clip.push(v); } } }); });
+    await roomWin(p, id); await p.waitForTimeout(300); await clickInv(p, id);
+    const put = (q, v) => p.evaluate(([q, v]) => { const e = document.querySelector('#invDlg ' + q); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, [q, v]);
+    const amt = (v, i) => put(`[data-li="${i || 0}"] [data-lk="amt"]`, v), hit = q => p.evaluate(q => document.querySelector('#invDlg ' + q).click(), q), cur = v => p.evaluate(v => { const s = document.getElementById('invCur'); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+    const issue = async () => { const n = await p.evaluate(() => window.__pr); await hit('[data-invgo="print"]'); await p.waitForTimeout(60); return p.evaluate(n => ({ ok: window.__pr === n + 1, msg: (document.querySelector('#invDlg .invmsg') || {}).textContent, doc: ((document.querySelector('#invPrint .tp') || {}).textContent || ''), tot: document.getElementById('invTotal').textContent }), n); };
+    const one = {}; for (const v of ['', '0', ' 0 ', '0.00', '-0', '-5', 'free', '0abc', '0.4']) { await amt(v); one[v] = await issue(); }
+    rec('⑩ 금액: 0 · 0.00만 0원으로 발행, 빈칸 · 음수 · 글자 · 반올림 0은 막고 이유 한 줄', ['0', ' 0 ', '0.00'].every(k => one[k].ok && one[k].doc === 'Total Amount:KRW0' && one[k].tot === 'KRW 0') && ['', '-0', '-5', 'free', '0abc', '0.4'].every(k => !one[k].ok && /먼저 채워 주세요: .*금액\(무료면 0\)/.test(one[k].msg)), JSON.stringify(Object.entries(one).map(([k, v]) => [k, v.ok])));
+    rec('⑩ 아직 안 넣은 금액은 "KRW —"(0원과 구분)', one[''].tot === 'KRW —', one[''].tot);
+    await cur('USD'); await amt('0'); const us = await issue(); await cur('KRW'); rec('⑩ 달러 0 = USD 0.00', us.ok && us.doc === 'Total Amount:USD0.00', us.doc);
+    const nz = await p.evaluate(() => window.__g.notes[window.__g.notes.length - 1]); rec('⑩ 감사 기록 금액 0', nz.p.n === 0 && nz.p.target === 'USD', JSON.stringify(nz));
+    await hit('[data-invadd]'); const two = []; for (const [a, c] of [['', ''], ['0', ''], ['0', '0'], ['100', ''], ['10', '-10'], ['0', '-5'], ['0', 'x'], ['0', '700']]) { await amt(a); await amt(c, 1); two.push([(await issue()).ok, await p.evaluate(() => document.getElementById('invTotal').textContent)]); }
+    rec('⑩ 여러 줄: 모두 비면 막음 · 0이 하나라도 있고 나머지가 빈칸이면 0원 · 서로 지워 0 · 음수 · 글자는 막음', JSON.stringify(two.map(x => x[0])) === JSON.stringify([false, true, true, true, false, false, false, true]) && two[7][1] === 'KRW 700', JSON.stringify(two));
+    await hit('[data-invdel="1"]'); await p.evaluate(() => { const t = document.getElementById('invPaste'); t.value = 'Total 0 KRW complimentary'; t.dispatchEvent(new Event('change', { bubbles: true })); }); await amt('');
+    rec('⑩ 결제 문구의 0은 짐작해 넣지 않음', (await p.evaluate(() => { const t = document.getElementById('invPaste'); t.dispatchEvent(new Event('change', { bubbles: true })); return document.querySelector('[data-lk="amt"]').value; })) === '', '');
+    // 메일: PC
+    const box = () => p.evaluate(() => { const b = document.getElementById('invMail'); return { on: !!b, txt: b ? b.innerText : '', msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '', act: window.__act.slice(), mail: (window.__g.notes || []).filter(n => n.p.fmt === 'mail'), btn: b ? b.querySelector('[data-invsend]').textContent : '', main: [...document.querySelectorAll('#invDlg .btn.main')].filter(e => !e.closest('details')).map(e => e.textContent.trim()) }; });
+    await amt('0'); await hit('[data-invgo="mail"]'); await p.waitForTimeout(100); const m0 = await box();
+    rec('⑩ 메일: 이메일이 비면 막고 이유 한 줄(파일도 안 만듦)', !m0.on && !m0.act.length && /먼저 채워 주세요: 손님 이메일/.test(m0.msg), m0.msg);
+    const AD = "o'brien+a&b=c?d#%@mail.example.invalid"; await put('[data-ik="email"]', AD); await hit('[data-invgo="mail"]'); await p.waitForTimeout(200); const m1 = await box();
+    rec('⑩ PC: PDF를 받고 「아직 보내지 않았습니다」 + 다음 단추 하나 · 붙이라는 안내', m1.on && m1.act.join() === 'dl:Invoice_1215_20261129.pdf' && /아직 보내지 않았습니다/.test(m1.txt) && /파일은 저절로 붙지 않습니다/.test(m1.txt) && m1.btn === '메일 쓰기 창 열기' && m1.main.join() === '메일 쓰기 창 열기', JSON.stringify([m1.act, m1.main]));
+    await hit('[data-invsend]'); await p.waitForTimeout(100); const m2 = await box(), u = m2.act[1] || '', dec = await p.evaluate(u => { const x = new window.URL(u), q = {}; x.search.slice(1).split('&').forEach(s => { const i = s.indexOf('='); q[s.slice(0, i)] = decodeURIComponent(s.slice(i + 1)); }); return { to: decodeURIComponent(x.pathname), q, hash: x.hash }; }, u);
+    rec('⑩ PC 메일 창: 받는 사람(특수문자 그대로) · 제목 · 본문 = 숙소 이름 · 입퇴실만', /^mailto:/.test(u) && dec.to === AD && !dec.hash && Object.keys(dec.q).join() === 'subject,body' && dec.q.subject === 'Invoice - FAKE & HOTEL #1 (2026/11/29 ~ 2026/12/05)' && /Dear Guest,\r\n/.test(dec.q.body), JSON.stringify(dec));
+    rec('⑩ 주소(URL)에 손님 이름 · 예약번호 · 연락처 · 금액 없음', ![NM[0], RN[0], '0000-1111', 'KRW'].some(x => decodeURIComponent(u).includes(x)), '');
+    rec('⑩ "보냈습니다"라고 쓰지 않음 · 감사 기록 mail 1줄(주소 없음)', !/보냈습니다/.test(m2.txt + m2.msg) && /\[보내기\]를 눌러야 갑니다/.test(m2.msg) && m2.mail.length === 1 && !JSON.stringify(m2.mail).includes('example'), m2.msg);
+    await hit('[data-invlang="ko"]'); await hit('[data-invsend]'); await hit('[data-invcopy]'); await p.waitForTimeout(80); const m3 = await box();
+    rec('⑩ 한국어로 바꾸면 한국어 메일 · [주소 복사] · 다시 열어도 기록은 1줄', /%EC%95%88%EB%85%95/.test(m3.act[2]) && (await p.evaluate(() => window.__clip.join())) === AD && m3.mail.length === 1, '');
+    // 값이 바뀌면 옛 PDF를 버림
+    await amt('5000'); const m4 = await box(); rec('⑩ 금액을 고치면 만들어 둔 PDF를 버리고 다시 누르라고 알림', !m4.on && /값이 바뀌었습니다/.test(m4.msg), m4.msg);
+    await p.evaluate(() => { window.__slow = new Promise(r => { window.__go = r; }); }); await hit('[data-invgo="mail"]'); await p.waitForTimeout(60); await amt('7000'); await p.evaluate(() => { window.__go(); window.__slow = null; }); await p.waitForTimeout(150); const m5 = await box();
+    rec('⑩ 만드는 사이 값을 고치면 그 PDF는 쓰지 않음', !m5.on && /만드는 사이 값이 바뀌었습니다/.test(m5.msg) && m5.act.length === 3, m5.msg);
+    // 휴대폰: 공유 창
+    await p.evaluate(() => { window.__touch(true); window.__sh = []; window.__shMode = 'x'; navigator.canShare = o => !!(o.files && o.files[0]); navigator.share = async o => { window.__sh.push({ f: o.files[0].name, t: o.files[0].type, title: o.title, text: o.text }); if (window.__shMode) { const e = new Error('x'); e.name = window.__shMode === 'x' ? 'AbortError' : 'NotAllowedError'; throw e; } }; window.__g.notes = []; window.__act = []; });
+    await hit('[data-invgo="mail"]'); await p.waitForTimeout(200); const s0 = await box();
+    rec('⑩ 휴대폰: 「PDF 준비됨」 뒤 누를 때만 공유 창(아이폰) · 파일은 따로 안 받음 · 받는 사람은 안 채워진다고 밝힘', s0.on && s0.btn === '메일 앱 고르기' && !s0.act.length && !(await p.evaluate(() => window.__sh.length)) && !s0.mail.length && /받는 사람은 저절로 채워지지 않습니다/.test(s0.txt), s0.btn);
+    for (const w of [390, 360, 320]) { await p.setViewportSize({ width: w, height: 780 }); await p.waitForTimeout(80); const s = await inv(p), h = await p.evaluate(() => [...document.querySelectorAll('#invMail button')].every(b => b.getBoundingClientRect().height >= 44)); rec(`⑩ ${w}: 준비됨 칸 넘침 0 · 단추 44`, s.over === 0 && h, s.over); }
+    await hit('[data-invsend]'); await p.waitForTimeout(80); const s1 = await box(); rec('⑩ 공유 창을 그냥 닫으면 기록 없음 · 다시 누를 수 있음', s1.on && !s1.mail.length && /다시 누르면 열립니다/.test(s1.msg), s1.msg);
+    await p.evaluate(() => { window.__shMode = ''; }); await hit('[data-invsend]'); await p.waitForTimeout(80); const s2 = await box(), sh = await p.evaluate(() => window.__sh[1]);
+    rec('⑩ 공유: PDF 파일 1개 + 제목 · 글 · 기록 mail 1줄 · "보냈습니다" 없음', sh.f === 'Invoice_1215_20261129.pdf' && sh.t === 'application/pdf' && /^Invoice - /.test(sh.title) && !sh.text.includes(NM[0]) && s2.mail.length === 1 && !/보냈습니다/.test(s2.msg), s2.msg);
+    await p.evaluate(() => { window.__shMode = 'no'; }); await hit('[data-invsend]'); await p.waitForTimeout(80); const s3b = await box(); rec('⑩ 공유가 막히면 파일을 받고 메일 쓰기 창 방식으로', s3b.act.join() === 'dl:Invoice_1215_20261129.pdf' && s3b.btn === '메일 쓰기 창 열기', JSON.stringify(s3b.act));
+    await p.evaluate(() => { navigator.canShare = undefined; window.__act = []; }); await amt('8000'); await hit('[data-invgo="mail"]'); await p.waitForTimeout(150); const s4 = await box(); rec('⑩ 공유를 지원하지 않는 휴대폰 = PC와 같은 방식', s4.btn === '메일 쓰기 창 열기' && s4.act.length === 1, s4.btn);
+    const st = await p.evaluate(m => { const L = []; for (const T of [localStorage, sessionStorage]) for (let i = 0; i < T.length; i++) L.push(T.getItem(T.key(i))); return (L.join('') + JSON.stringify(window.__g.calls)).includes(m); }, AD); rec('⑩ 이메일은 이 기기 저장 · 서버 부름에 없음', !st, '');
+    await hit('[data-invclose]'); await clickInv(p, id); const z = await box(); rec('⑩ 닫았다 열면 준비된 PDF 없음', !z.on, '');
     await ctx.close(); }
   for (const [tag, auth] of [['pin', { kind: 'legacy' }], ['hk', { dept: 'HK', allowed: ['HK'], uid: 'u-hk', name: '시험키' }]]) {
     const { ctx, p } = await open('fo', {}); await upload(p); await p.evaluate(a => { window.OPS.Auth = Object.assign({}, window.OPS.Auth, a); if (window.OPS.Guest.clear) window.OPS.Guest.clear(); }, auth);

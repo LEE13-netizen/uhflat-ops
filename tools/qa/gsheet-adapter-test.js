@@ -122,6 +122,11 @@ ok(!JSON.stringify([wbM, adL]).includes(P.memoPhone) && JSON.stringify(wbM).incl
   const src = (f, re) => { const m = re.exec(require('fs').readFileSync(ROOT + '/' + f, 'utf8')); return m ? new Function('v', m[1]) : null; };
   const A = src('settle/clean-calc.js', /const memoMd = v => \{(.*)\};\n/), B = src('tools/gsheet-push/Settle.gs', /function csMd_\(v\) \{(.*)\}\n/); let bad = 0; for (let v = 45990; v < 46800; v++) if (A(v) !== AD.memoMd(v) || B(v) !== AD.memoMd(v)) bad++;
   ok(bad === 0 && AD.memoMd(ser(11, 15)) === '11-15', '날짜 → 시간 되돌리기: 정산 두 곳(파일 · 구글)과 같은 답'); }
+// 결정 596(0118): 청소표에 있는 호수끼리 띄어 쓴 메모는 보일 글에서 가리지 않음 — 판정에 쓰는 값은 예전 규칙 그대로
+{ const row = (no, m) => { const r = Array(18).fill(''); r[4] = 'A'; r[5] = no; r[6] = '1B'; r[7] = '재실청소'; r[8] = m; return r; }, mk = (rows, at) => ({ range: "'청소표(본관)'!" + at, values: rows });
+  const wbR = AD.toWorkbook({ valueRanges: [mk([head['청소표(본관)']], 'A12:R12'), mk([row(301, '301 302 방 옮김'), row(302, '13-21 301'), row(303, '010 0000 0000\n수건 4장'), row(304, '1301 9999')], 'A13:R16')] }, XLSX), L = CT.learnFromCleanSheet(wbR), x = globalThis.OPS.Rooms.cleanFrom(L, bm).memoTxt;
+  ok(x['main-301'] === '301 302 방 옮김' && x['main-302'] === '13-21 301' && x['main-303'] === '(연락처)\n수건 4장' && x['main-304'] === '(연락처)', '메모 글: 호수 둘 · 시간 + 호수는 그대로, 전화는 가림 ' + JSON.stringify(x));
+  ok(!JSON.stringify([wbR, L]).includes('010 0000') && L.requests.main['302'] && L.requests.main['302'].from === '13:00', '전화는 해석 전에 가려짐 · 요청 시간은 예전 그대로'); }
 const patch = AD.patchOf(aC), pj = JSON.stringify(Object.assign({}, patch, { memoTxt: {} }));
 const memoBits = ['정비 부탁', '수건 4장', '고정', '퇴실 완료', '※확인', '문자 주세요', '(연락처)', '손님폰', '전체 12/1'];
 ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,cleanType,date,memoFlag,memoTxt,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests · cleanType · memoFlag)에 메모 글이 없음 — 시간대 · 1만');

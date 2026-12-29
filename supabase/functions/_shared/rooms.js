@@ -249,12 +249,17 @@
     },
 
     // [web] 2026-12-29 결정 596(0118): 청소표 메모 글을 저장 · 보이기 전에 다듬는 곳(한 곳). 카드 · 전화(8자리부터) · 이메일 · 비번 꼴을 가리고 1,000자까지. 손님 이름은 가려낼 수 없다
+    //   호수 둘("1901 1902") · 시간 + 호수("13-21 1208")는 전화가 아니다: 띄어 쓴 토막이 모두 청소표에 있는 호수(rooms) · 시간 범위 · 호수 뒤 수량이면 그대로. 010 · 국가번호 · 하이픈 번호는 가림
     SHEET_MEMO_MAX: 1000,
-    sheetMemo(v) {
+    maskTel(v, rooms) {
+      const has = n => !!rooms && (rooms.has ? rooms.has(n) : rooms.includes(n));
+      return String(v).replace(/\+?\d[\d\- ().]{6,}\d/g, m => { if (m.replace(/\D/g, "").length < 8) return m; let n = 0;
+        const fine = m.trim().split(/ +/).every(t => /^\d{3,4}$/.test(t) && has(t) ? ++n : /^\d{1,2}-\d{1,2}$/.test(t) || (n > 0 && /^[1-9]\d?$/.test(t))); return fine && n ? m : "(연락처)"; });
+    },
+    sheetMemo(v, rooms) {
       const END = "\n… (뒤는 청소표에서)";
-      const t = String(v == null ? "" : v).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, " ")
+      const t = this.maskTel(String(v == null ? "" : v).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, " "), rooms)
         .replace(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/g, "(이메일)")
-        .replace(/\+?\d[\d\- ().]{6,}\d/g, m => m.replace(/\D/g, "").length < 8 ? m : "(연락처)")
         .replace(/(비밀번호|비번|도어락|패스워드|password|passcode|pw|(?:door|room)\s*code|출입\s*코드|도어\s*코드)(\s*(?:은|는)?\s*[:：=]?\s*)[0-9*#]{3,}/gi, "$1$2[가림]")
         .replace(/(\d{3,4}\s*호\s*[:：]\s*)\d{4,6}(?!\d)/g, "$1[가림]").replace(/(^|[^\d])\d{4,6}\*/g, "$1[가림]")
         .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -278,8 +283,8 @@
       const types = {};
       ["main", "annex"].forEach(src => Object.entries((learned.master || {})[src] || {}).forEach(([no, m]) => { if (m && m.label && learned.kinds[src] && learned.kinds[src][no]) types[roomId(bm[src], no)] = String(m.label).slice(0, 40); }));
       // [web] 2026-12-18 결정 194 = 가(0060): 청소표 메모 칸에 글이 있는 방 = 1 · 2026-12-29 결정 596(0118): 가린 글 = memoTxt(서버 연동만 저장)
-      const memoFlag = {}, memoTxt = {};
-      ["main", "annex"].forEach(src => Object.entries((learned.memo || {})[src] || {}).forEach(([no, v]) => { const id = roomId(bm[src], no), t = this.sheetMemo(v); memoFlag[id] = 1; if (t) memoTxt[id] = t; }));
+      const memoFlag = {}, memoTxt = {}, nos = new Set([].concat(...["main", "annex"].map(b => Object.keys(learned.kinds[b] || {}).concat(Object.keys((learned.master || {})[b] || {})))));
+      ["main", "annex"].forEach(src => Object.entries((learned.memo || {})[src] || {}).forEach(([no, v]) => { const id = roomId(bm[src], no), t = this.sheetMemo(v, nos); memoFlag[id] = 1; if (t) memoTxt[id] = t; }));
       return { date, kinds: out, assign, requests, types, memoFlag, memoTxt, master: learned.master };
     },
 

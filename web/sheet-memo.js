@@ -3,7 +3,7 @@
    표가 아직 없거나(0118 전) 못 읽으면 예전 화면 그대로. 사람이 쓴 글이라 번역하지 않는다(data-noi18n). */
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
-  const SM = { C: new Map(), read: null, on: null };   // read = 시험에서 바꿔 끼움 · on = 도착하면 부름(app.js가 넣음)
+  const SM = { C: new Map(), read: null, on: null, ok: false };   // read = 시험에서 바꿔 끼움 · on = 도착하면 부름(app.js가 넣음)
   const RETRY = 60e3, TTL = 10 * 60e3;
   const read = d => SM.read ? SM.read(d) : OPS.SB && OPS.SB.from ? OPS.SB.from("clean_sheet_memo").select("room_id, txt").eq("date", d).then(({ data, error }) => { if (error) throw error; return data; }) : null;
   SM.want = (d, stamp) => {
@@ -11,7 +11,7 @@
     if (c && (c.busy || (c.err ? now - c.at < RETRY : c.stamp === stamp && now - c.at < TTL))) return;
     let p; try { p = read(d); } catch (e) { p = Promise.reject(e); } if (!p) return;
     const e = { at: now, stamp, busy: true, m: c ? c.m : {} }; SM.C.set(d, e);
-    Promise.resolve(p).then(L => { const m = {}; (L || []).forEach(x => { if (x && x.txt) m[x.room_id] = String(x.txt); }); const chg = JSON.stringify(m) !== JSON.stringify(e.m); e.m = m; return chg; }, () => { e.err = true; return false; })
+    Promise.resolve(p).then(L => { const m = {}; (L || []).forEach(x => { if (x && x.txt) m[x.room_id] = String(x.txt); }); const chg = JSON.stringify(m) !== JSON.stringify(e.m); e.m = m; SM.ok = true; return chg; }, () => { e.err = true; return false; })
       .then(chg => { e.busy = false; e.at = Date.now(); if (chg && SM.on) SM.on(d); });
     if (SM.C.size > 8) SM.C.delete(SM.C.keys().next().value);
   };

@@ -123,6 +123,9 @@
       const kind = Object.keys(sh.head).find(L => sh.head[L] === "청소");
       maskCols[n] = new Set([sh.memo, kind].filter(Boolean).map(colNum));
     });
+    // 보일 메모 글(raw, 결정 596): 판정용 v는 예전 규칙 그대로 두고, 청소표에 있는 호수끼리 띄어 쓴 것만 가리지 않은 글을 따로 싣는다
+    const nos = new Set(); ((resp && resp.valueRanges) || []).forEach(v => { const p = parseRange(v.range), sh = layout.sheets[p.sheet], L = sh && Object.keys(sh.head).find(x => sh.head[x] === "호수"); if (L) (v.values || []).forEach(row => { const n = String((row || [])[colNum(L) - p.c] ?? "").trim(); if (/^\d{3,4}$/.test(n)) nos.add(n); }); });
+    const RM = G.OPS && G.OPS.Rooms;
     const wb = { SheetNames: [], Sheets: {} };
     const ensure = n => { if (!wb.Sheets[n]) { wb.SheetNames.push(n); wb.Sheets[n] = { _er: 0, _ec: 0 }; } return wb.Sheets[n]; };
     ((resp && resp.valueRanges) || []).forEach(v => {
@@ -134,6 +137,7 @@
         const r = p.r + i, c = p.c + j, sh = layout.sheets[p.sheet];
         if (typeof val === "number" && sh.memo && c === colNum(sh.memo) && r >= sh.hdr) val = memoMd(val) || memoHm(val) || val;
         const cell = typeof val === "number" ? { t: "n", v: val } : typeof val === "boolean" ? { t: "b", v: val } : { t: "s", v: maskCols[p.sheet].has(c) ? maskPhone(val) : String(val) };
+        if (cell.t === "s" && sh.memo && c === colNum(sh.memo) && RM && RM.maskTel) { const raw = RM.maskTel(val, nos).trim(); if (raw !== cell.v.trim()) cell.raw = raw; }
         ws[XLSX.utils.encode_cell({ r, c })] = cell;
         if (r > ws._er) ws._er = r; if (c > ws._ec) ws._ec = c;
       }));

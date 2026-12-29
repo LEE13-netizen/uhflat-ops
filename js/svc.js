@@ -45,7 +45,6 @@
       if (s.reply.type === "none") return "무응답·청소 없음";
     }
     if (row.type === "out") {
-      if (s.ext) return "연장·청소 없음";
       if (s.done) return "입실 가능";
       if (s.cleaned) return "인스펙 대기";
       if (s.start) return "청소 중";
@@ -58,11 +57,8 @@
   }
 
   // 키핑이 "손님 아직 있음"을 알렸는데 프론트가 아직 답(레이트·연장·퇴실 완료)을 안 한 퇴실 객실
-  function foNeeds(row) {
-    const s = row.s || {};
-    if (row.type !== "out" || !s.stillIn || s.stillIn.why || s.co || s.ext || s.done) return false;
-    return !(s.late && s.late.at > s.stillIn.at);
-  }
+  const askFo = s => !!(s && s.stillIn && !s.stillIn.why && !s.co && !s.ext && !s.done && !(s.late && s.late.at > s.stillIn.at));   // 기록만으로(알림 풍선 · 소리도 같은 판정)
+  function foNeeds(row) { return row.type === "out" && askFo(row.s); }
 
   // 키핑이 아직 확인하지 않은 새 내용이 있는가(깜빡임 대상)
   function hkNeedsAck(row) {
@@ -70,7 +66,7 @@
     if (s.done) return false;
     const ackAt = (s.hkAck && s.hkAck.at) || 0;
     if (row.type === "stay") return stayWork(s) && s.reply.at > ackAt;
-    if (row.type === "out") return !s.ext && Math.max(s.co ? s.co.at : 0, s.co && s.memo ? s.memo.at : 0, s.prio ? s.prio.at : 0, s.late ? s.late.at : 0, s.redo && !s.cleaned ? s.redo.at : 0) > ackAt && (!!s.co || !!s.late || !!s.prio);
+    if (row.type === "out") return Math.max(s.co ? s.co.at : 0, s.co && s.memo ? s.memo.at : 0, s.prio ? s.prio.at : 0, s.late ? s.late.at : 0, s.redo && !s.cleaned ? s.redo.at : 0) > ackAt && (!!s.co || !!s.late || !!s.prio);
     return false;
   }
 
@@ -95,7 +91,7 @@
     const s = row.s || {};
     if (s.done) return false;
     { const z = noEnt(row); if (z && z.why === "refuse") return false; }   // 554: 손님이 거절 = 오늘 청소 없음(손님이 "안 함"이라고 한 방과 같게). 방해 금지 · 안에 계심은 남은 일 그대로
-    return row.type === "out" ? !!s.co && !s.ext : stayWork(s) || forceDue(row) || (!!row.mis && row.kind === "객실청소");   // [web] 2026-12-09 결정 116: 청소표가 객실청소인 방은 예약표가 달라도 키핑 일감
+    return row.type === "out" ? !!s.co : stayWork(s) || forceDue(row) || (!!row.mis && row.kind === "객실청소");   // [web] 2026-12-09 결정 116: 청소표가 객실청소인 방은 예약표가 달라도 키핑 일감
   }
   // [web] 장기 투숙 점검: 체크인 후 N일째마다(설정, 기본 7일) 요청이 없어도 전체 청소. 손님이 청소를 거절했으면 제외
   function forceDue(row) {
@@ -180,7 +176,8 @@
       // [web] 2026-12-09 대표 결정 116 = 가: 청소 화면 · 청소 정산은 청소표 종류 그대로, 프론트의 퇴실 · 재실 판단(줄의 흐름 type)은 예약표.
       //   예약표와 청소표가 다르면 줄 흐름은 예약표대로 두고 종류(kind = 표시 · 완료 기록 · 정산)만 청소표로 + mis 표시("청소표와 예약표 다름")
       const sk = st.sheetOverRes ? st.clean : "";
-      if (st.stay === "퇴실" || st.stay === "퇴실·입실") { const row = { id, r, type: "out", kind: STAY_KINDS.has(sk) ? sk : "객실청소", sameDayIn: st.stay === "퇴실·입실", s }; if (STAY_KINDS.has(sk)) row.mis = 1; const rl = date ? ruleFor(ruleMap, id, date) : null; if (rl) row.rule = rl; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm; out.push(row); }   // [web] 저장된 sameDayIn은 예전 오류값일 수 있어 숙박 상태로만 판단
+      // 2026-12-29 대표 지시 602: [연장]한 방은 화면(app.js byExt)이 이미 "연박"으로 바꿔 준다 → 여기 남은 퇴실 줄은 퇴실 완료 · 입실 · 노쇼 기록이 먼저인 방이라 연장 표시를 보지 않는다(줄이 사라지지 않게)
+      if (st.stay === "퇴실" || st.stay === "퇴실·입실") { const row = { id, r, type: "out", kind: STAY_KINDS.has(sk) ? sk : "객실청소", sameDayIn: st.stay === "퇴실·입실", s: s.ext ? Object.assign({}, s, { ext: null }) : s }; if (STAY_KINDS.has(sk)) row.mis = 1; const rl = date ? ruleFor(ruleMap, id, date) : null; if (rl) row.rule = rl; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm; out.push(row); }   // [web] 저장된 sameDayIn은 예전 오류값일 수 있어 숙박 상태로만 판단
       else if (sk === "객실청소") { const row = { id, r, type: "stay", kind: "객실청소", base: "객실청소", day: st.day, force: false, s, mis: 1 }; const rule = date ? ruleFor(ruleMap, id, date) : null; if (rule) row.rule = rule; out.push(row); }   // 예약표는 퇴실이 아닌데 청소표는 객실청소
       else if (STAY_KINDS.has(st.clean) || st.stay === "연박") {
         // [web] 직접 바꾼 종류가 있으면 그것, 점검일이면 전체 청소
@@ -188,7 +185,7 @@
         const n = +(OPS.CTX && OPS.CTX.forceDays) || 7, force = typeof st.day === "number" && st.day >= n && st.day % n === 0 && !(rule && rule.chk7 === false);
         const base = s.kindSet && s.kindSet.kind ? s.kindSet.kind : force ? "전체재실" : STAY_KINDS.has(st.clean) ? st.clean : "재실청소";
         const kind = reqFull(s) ? "전체재실" : base;   // [web] 2026-12-04 요청 종류 "전체 정비" → 전체 청소. base = 요청을 빼고 본 종류(입력 칸의 "정비" 이름)
-        const row = { id, r, type: "stay", kind, base, day: st.day, force, s }; if (rule) row.rule = rule; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm;
+        const row = { id, r, type: "stay", kind, base, day: st.day, force, s }; if (st.exs) { row.exs = st.exs; if (s.late || s.prio) row.s = Object.assign({}, s, { late: null, prio: null }); } if (rule) row.rule = rule; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm;
         out.push(row);
       }
     });
@@ -301,7 +298,7 @@
   // [web] 2026-12-18 결정 326 = 가: 채팅 글로 넣은 재실 요청은 그 글 번호(cm)를 함께 남긴다 — 청소표 「채팅」 표시 · 누르면 그 글. 숫자만(글 본문 · 손님 정보 없음)
   const chatRef = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? { cm: n } : {}; };
   OPS.Svc = {
-    sid, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),
@@ -378,7 +375,7 @@
       if (!/^\d{1,2}:\d{2}$/.test(time || "")) throw new Error("레이트 체크아웃 시각을 골라 주십시오.");
       return write(date, id, cur, { late: by(actor, { time }) }, actor, "레이트 " + time);
     },
-    ext: (date, id, cur, actor, on) => write(date, id, cur, { ext: on ? by(actor) : null }, actor, on ? "연장(오늘 청소 없음)" : "연장 취소"),
+    ext: (date, id, cur, actor, on) => write(date, id, cur, { ext: on ? by(actor) : null }, actor, on ? "연장(재실로 바뀜)" : "연장 취소"),   // 글은 "연장("으로 시작해야 한다 — 채팅 자동 글 규칙(DB 0075 19번 '^연장\(')
     // 프론트: 이 객실 먼저(입실 시각)
     prio: (date, id, cur, actor, time) => write(date, id, cur, { prio: time ? by(actor, { time }) : null }, actor, time ? "우선 준비 " + time : "우선 해제"),
     // 키핑: 퇴실 객실 진행 단계

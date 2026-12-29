@@ -27,12 +27,12 @@ module.exports = w => {
     Object.keys(B.o).forEach(id => { const s = S.col('roomSvc').get(T + '__' + id) || {}, r = (day.rooms || {})[id] || {}, ck = (day.cleanSheet || {})[id], v = B.o[id], fix = day['fix:' + id];
       const guestIn = s.ci ? !0 : /^퇴실/.test(r.stay) ? !s.co : r.stay === '연박'; const shown = ['due', 'in', 'stay', 'ask'].includes(v.ph);
       const d = JSON.stringify({ id, sheet: r.stay, ck, ph: v.ph, bw: v.bw, svc: Object.keys(strip(s)), log: (s.log || []).slice(0, 5).map(l => l.act) });
-      if (guestIn && !shown && !(v.ph === 'noshow')) O.report('손님 있는데 빈방', `예약표 ${r.stay} · 청소표 ${ck || '-'} · 기록 ${Object.keys(strip(s)).filter(k => ['co', 'ci', 'ns', 'ext', 'late', 'done', 'start', 'cleaned', 'rmChg'].includes(k)).sort()} → ${v.ph}`, d);
-      if (!guestIn && shown) O.report('빈방인데 손님 있음', `예약표 ${r.stay} · 청소표 ${ck || '-'} · 기록 ${Object.keys(strip(s)).filter(k => ['co', 'ci', 'ns', 'ext', 'late', 'done', 'start', 'cleaned', 'rmChg'].includes(k)).sort()} → ${v.ph}`, d);
+      if (guestIn && !shown && s.ci && ['공실', '퇴실', undefined, ''].includes(r.stay)) O.report('입실한 방인데 예약표에서 예약이 빠져 빈방', `예약표 ${r.stay || '-'} · 완료 ${!!s.done && (s.done.at < s.ci.at ? '입실 전 것' : '입실 뒤')} → ${v.ph} · 단계 ${v.stg || v.st || '-'}`, d); else if (guestIn && !shown && !(v.ph === 'noshow')) O.report('손님 있는데 빈방', `예약표 ${r.stay} · 청소표 ${ck || '-'} · 기록 ${Object.keys(strip(s)).filter(k => ['co', 'ci', 'ns', 'ext', 'rmChg'].includes(k)).sort()} · 확정 ${(fix || {}).v || '-'} → ${v.ph}`, d);
+      if (!guestIn && shown) O.report('빈방인데 손님 있음', `예약표 ${r.stay} · 청소표 ${ck || '-'} · 기록 ${Object.keys(strip(s)).filter(k => ['co', 'ci', 'ns', 'ext', 'rmChg'].includes(k)).sort()} · 확정 ${(fix || {}).v || '-'} → ${v.ph}`, d);
       // 나간 방인데 정비가 안 끝났으면 목록에 있어야 한다
-      if (s.co && !s.done && !s.ext && !v.type) O.report('청소할 방이 목록에 없음', `예약표 ${r.stay || '-'} · 청소표 ${ck || '-'} · 기록 ${Object.keys(strip(s)).sort()}`, d);
+      if (s.co && !s.done && !s.ext && !v.type) O.report('청소할 방이 목록에 없음', `예약표 ${r.stay || '-'} · 화면 ${v.ph} · 단계 ${s.cleaned ? '인스펙 전' : s.start ? '청소 중' : '청소 전'}`, d);
       if (s.done && v.type === 'out' && /재실/.test(s.done.kind || '') && ck !== '재실청소' && ck !== '전체재실') O.report('재실 청소 완료가 입실 가능으로 읽힘', `${s.co ? '퇴실 처리 뒤' : '퇴실 처리 전'} · 청소표 ${ck || '-'} · 단계 ${v.st}`, d);
-      else if (s.done && !s.co && v.type === 'out') O.report('퇴실 처리 없이 입실 가능', `기록 ${Object.keys(strip(s)).sort()}`, d);
+      else if (s.done && !s.co && v.type === 'out') { const LG = (s.log || []).map(l => l.act), c = LG.some(x => /퇴실 완료 취소/.test(x)) ? '퇴실 완료를 취소한 뒤 청소 단계가 남음' : (s.cleaned || s.start) && LG.some(x => /청소 시작|퇴실 확인/.test(x)) ? '퇴실 처리 전에 시작(경고 지나감)' : !s.start && !s.cleaned ? '시작 기록 없이 완료만' : '그 밖'; O.report('퇴실 처리 없이 입실 가능', c + ' · 예약표 ' + r.stay, d); }
       if (/준비|입실 완료|입실 대기/.test(v.bw) && 0) O.report('', '', ''); });
     w.V = V; if (O.more) await O.more(V, T, day);
   };

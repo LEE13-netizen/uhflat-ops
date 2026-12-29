@@ -96,6 +96,7 @@
     const md = scrub(wb).md || {};
     const E = CL(), tn = wb.SheetNames.find(n => /^정산$/.test(String(n).trim()) && wb.Sheets[n]), pk = tn ? G.OPS.Settle.cleanTab.pick(wb.Sheets[tn], E, G.XLSX) : null;   // 같은 날짜 표가 두 벌인 정산 탭: 나눈 표 하나만(js/settle/clean-tab.js)
     if (pk) wb.Sheets[tn] = pk.ws;
+    wb.SheetNames.filter(n => /^청소표\s*\(\s*신관\s*\)$/.test(String(n).trim())).forEach(n => G.OPS.Settle.cleanTab.names(wb.Sheets[n], "annex", G.XLSX));
     const r = E.readWorkbook(wb); BL.forEach(b => { const n = wb.SheetNames.find(x => new RegExp("^청소표\\s*\\(\\s*" + (b === "main" ? "본관" : "신관") + "\\s*\\)$").test(String(x).trim())); if (n) G.OPS.Settle.cleanTab.omit(wb.Sheets[n], r[b], G.XLSX); });   // 완료 칸 「누락」(결정 515)
     const msgs = [], warn = [];
     if (pk && (pk.odd.main.length || pk.odd.annex.length)) warn.push(`정산 탭 모양 확인: 청소 · 전체 · 재실을 나눈 표를 하나로 정하지 못한 날 ${new Set(pk.odd.main.concat(pk.odd.annex)).size}일은 정산 탭 숫자를 읽지 않았습니다`);
@@ -274,7 +275,7 @@
     const t = sv(raw); if (!t) return null; const B = CL().BLDG;
     if (b === "main") { const k = t.replace(/\(.*?\)/g, "").replace(/\s+/g, "").toUpperCase(); return B.main.types.includes(k) ? k : null; }
     const AC = { FS: "Family Suite", FT: "Family Twin", ST: "Standard Twin", SD: "Studio Double" };
-    const code = (t.match(/^[A-Za-z]{2}/) || [""])[0].toUpperCase(); if (AC[code]) return AC[code];
+    const code = (CT().sdName(t).match(/^[A-Za-z]{2}/) || [""])[0].toUpperCase(); if (AC[code]) return AC[code];
     return B.annex.types.find(x => t.replace(/\s+/g, "").toLowerCase().startsWith(x.replace(/\s+/g, "").toLowerCase())) || null;
   }
   function bOf(id, master) { const r = master && master.rooms && master.rooms[id]; const b = (r && r.b) || String(id || "").split("-")[0]; return b === "main" || b === "annex" ? b : null; }

@@ -1,0 +1,173 @@
+audit_list(jsonb) | 거절 | 공용PIN-키핑 공용PIN-프론트 관리직원 룸메이드 시설직원 안쓰는계정 프론트직원 프론트책임 하우스맨
+audit_list(jsonb) | 통과 | OWNER 관리부서장 다른지점OWNER 시설부서장 키핑부서장 프론트부서장
+audit_logins(jsonb) | 거절 | 공용PIN-키핑 공용PIN-프론트 관리직원 룸메이드 시설직원 안쓰는계정 프론트직원 프론트책임 하우스맨
+audit_logins(jsonb) | 통과 | OWNER 관리부서장 다른지점OWNER 시설부서장 키핑부서장 프론트부서장
+audit_logout(text) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+audit_mine(jsonb) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+audit_mine(jsonb) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+audit_note(text,jsonb) | 거절 | 안쓰는계정
+audit_note(text,jsonb) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+audit_undo(bigint,boolean) | 거절 | 공용PIN-키핑 공용PIN-프론트 관리직원 룸메이드 시설직원 안쓰는계정 프론트직원 프론트책임 하우스맨
+audit_undo(bigint,boolean) | 통과 | OWNER 관리부서장 다른지점OWNER 시설부서장 키핑부서장 프론트부서장
+chat_delete(bigint) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+chat_delete(bigint) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_dict_add(text,text,text) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+chat_dict_add(text,text,text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+chat_dict_preview(text) | 거절 | 안쓰는계정
+chat_dict_preview(text) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_dict_remove(bigint) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+chat_dict_remove(bigint) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+chat_link(bigint,text,text,smallint) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+chat_link(bigint,text,text,smallint) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_need() | 거절 | 안쓰는계정
+chat_need() | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_parse_edit(bigint,jsonb) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+chat_parse_edit(bigint,jsonb) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_photo_set(bigint,text[]) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+chat_photo_set(bigint,text[]) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_pin(bigint,boolean) | 거절 | 공용PIN-키핑 공용PIN-프론트 관리직원 룸메이드 시설직원 안쓰는계정 프론트직원 프론트책임 하우스맨
+chat_pin(bigint,boolean) | 통과 | OWNER 관리부서장 다른지점OWNER 시설부서장 키핑부서장 프론트부서장
+chat_read(bigint) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_ref_status(bigint[]) | 거절 | 안쓰는계정
+chat_ref_status(bigint[]) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_send(text,text,uuid[],bigint,jsonb) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+chat_send(text,text,uuid[],bigint,jsonb) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_sos_ack(bigint) | 거절 | 안쓰는계정
+chat_sos_ack(bigint) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_sos_end(bigint,text) | 거절 | 안쓰는계정
+chat_sos_end(bigint,text) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_sos_list() | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_sos_reopen(bigint) | 거절 | 안쓰는계정
+chat_sos_reopen(bigint) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+chat_sos_send(text,text,text) | 거절 | 안쓰는계정
+chat_sos_send(text,text,text) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+clean_make_request(date) | 거절 | 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+clean_make_request(date) | 통과 | OWNER 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+clean_make_seen(date) | 거절 | 공용PIN-키핑 공용PIN-프론트 관리직원 룸메이드 시설부서장 시설직원 안쓰는계정 프론트직원 프론트책임 하우스맨
+clean_make_seen(date) | 통과 | OWNER 관리부서장 다른지점OWNER 키핑부서장 프론트부서장
+clean_memo_set(text,text) | 거절 | 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 안쓰는계정 프론트부서장 프론트직원 프론트책임 하우스맨
+clean_memo_set(text,text) | 통과 | OWNER 다른지점OWNER 키핑부서장
+clean_sheet_done(date,date,text,text) | 거절 | 안쓰는계정
+clean_sheet_done(date,date,text,text) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+door_pw_bulk(jsonb) | 거절 | 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 안쓰는계정 하우스맨
+door_pw_bulk(jsonb) | 통과 | OWNER 다른지점OWNER 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임
+door_pw_can() | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+door_pw_list() | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 안쓰는계정 하우스맨
+door_pw_list() | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임
+door_pw_set(text,text) | 거절 | 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 안쓰는계정 하우스맨
+door_pw_set(text,text) | 통과 | OWNER 다른지점OWNER 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임
+gsheet_resv_confirm() | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+gsheet_resv_confirm() | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_board(date) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_board(date) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_contacts(date,date) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_contacts(date,date) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_first_can() | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+guest_first_cancel(text) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_first_cancel(text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_first_move(text,date,text) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_first_move(text,date,text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_first_put(jsonb) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_first_put(jsonb) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_first_same(text) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_first_same(text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_get(text,date) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_get(text,date) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_heavy() | 거절 | 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+guest_heavy() | 통과 | OWNER 다른지점OWNER
+guest_list(date) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_list(date) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_log_list(date,date) | 거절 | 공용PIN-키핑 공용PIN-프론트 관리직원 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+guest_log_list(date,date) | 통과 | OWNER 관리부서장 다른지점OWNER
+guest_move(text,date,text) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_move(text,date,text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_note_board(date) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+guest_note_board(date) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+guest_note_set(text,date,text,integer) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_note_set(text,date,text,integer) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_put(jsonb,integer) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_put(jsonb,integer) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_put_many(jsonb,text) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_put_many(jsonb,text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_recon(date,date) | 거절 | 공용PIN-키핑 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_recon(date,date) | 통과 | OWNER 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+guest_search(text,date,date,text,text,integer) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+guest_search(text,date,date,text,text,integer) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+linen_loss_list(date,date) | 거절 | 안쓰는계정
+linen_loss_list(date,date) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+notice_ack(bigint) | 거절 | 안쓰는계정
+notice_ack(bigint) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+notice_list(boolean) | 거절 | 안쓰는계정
+notice_list(boolean) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+notice_off(bigint) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+notice_off(bigint) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+notice_put(bigint,text,text,text,date,date,bigint,timestamp with time zone) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+notice_put(bigint,text,text,text,date,date,bigint,timestamp with time zone) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+notice_reads_of(bigint) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+ops_login_cfg() | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+ops_merge(text,text,jsonb,integer) | 거절 | 다른지점OWNER 안쓰는계정
+ops_merge(text,text,jsonb,integer) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+ops_merge_if(text,text,jsonb,jsonb,integer) | 거절 | 다른지점OWNER 안쓰는계정
+ops_merge_if(text,text,jsonb,jsonb,integer) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+ops_patch(text,text,jsonb) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+papa_act(bigint,text,text) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+papa_act(bigint,text,text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+papa_can() | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+papa_get(bigint) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+papa_get(bigint) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+papa_list(date,date) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+papa_list(date,date) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+papa_pick_list(bigint) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+papa_pick_list(bigint) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+parcel_add(jsonb) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+parcel_add(jsonb) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+parcel_end(uuid[],text) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+parcel_end(uuid[],text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+parcel_find(text) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+parcel_find(text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+parcel_link(uuid,jsonb) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+parcel_link(uuid,jsonb) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+parcel_list() | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+parcel_list() | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+parcel_photo(uuid) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+parcel_photo(uuid) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+parcel_room(text) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+parcel_room(text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+parcel_shot(uuid) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+parcel_shot(uuid) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+parcel_shot_done(uuid) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+parcel_shot_done(uuid) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+parcel_undo(uuid) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+parcel_undo(uuid) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+push_coverage() | 거절 | 공용PIN-키핑 공용PIN-프론트 관리직원 룸메이드 시설직원 안쓰는계정 프론트직원 프론트책임 하우스맨
+push_coverage() | 통과 | OWNER 관리부서장 다른지점OWNER 시설부서장 키핑부서장 프론트부서장
+push_my_subs() | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+push_opened(bigint) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+push_subscribe(text,text,text,text) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+push_subscribe(text,text,text,text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+push_unsubscribe(text) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+push_vapid_public() | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+settle_clean_read(text) | 거절 | 공용PIN-키핑 룸메이드 시설부서장 시설직원 안쓰는계정 하우스맨
+settle_clean_read(text) | 통과 | OWNER 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 키핑부서장 프론트부서장 프론트직원 프론트책임
+settle_sheet_checks(date) | 거절 | 공용PIN-키핑 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+settle_sheet_checks(date) | 통과 | OWNER 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+settle_sheet_parts(text,text[],jsonb) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+settle_sheet_parts(text,text[],jsonb) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+settle_sheet_read(text) | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+settle_sheet_read(text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+settle_sheet_salt() | 거절 | 공용PIN-키핑 공용PIN-프론트 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+settle_sheet_salt() | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 프론트부서장 프론트직원 프론트책임
+stock_chat_confirm(bigint) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+stock_chat_confirm(bigint) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+stock_chat_status(bigint[]) | 거절 | 안쓰는계정
+stock_chat_status(bigint[]) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+stock_chat_undo(bigint) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+stock_chat_undo(bigint) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+stock_fix(bigint,integer,text,text) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+stock_fix(bigint,integer,text,text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+stock_item_put(text,text,text,boolean) | 거절 | 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 안쓰는계정 프론트직원
+stock_item_put(text,text,text,boolean) | 통과 | OWNER 다른지점OWNER 키핑부서장 프론트부서장 프론트책임 하우스맨
+stock_moves_list(date,date) | 거절 | 안쓰는계정
+stock_moves_list(date,date) | 통과 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+stock_put(text,text,jsonb,text) | 거절 | 공용PIN-키핑 공용PIN-프론트 안쓰는계정
+stock_put(text,text,jsonb,text) | 통과 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨

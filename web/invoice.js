@@ -7,6 +7,7 @@
    - 발행처(숙소 이름 · 주소 · 대표자 · 사업자번호 등) = 설정 settings/main.invoice 한 곳(원칙 4). 고치는 사람 = SYSTEM OWNER(서버 규칙 0032).
      2026-12-26 대표 지시 "인보이스에 고객님 메일이랑 연락처 넣는 칸 필요함": 「E-Mail Address」 · 「Contact No.」 = 손님 값.
      연락처는 객실 창에 이미 보이는 그 손님 값으로 채우고(없으면 빈칸), 이메일은 직접 입력. 둘 다 어디에도 저장하지 않는다
+   - 2026-12-29 대표 결정 610 = 가: 0원(무료 투숙)은 0을 직접 넣었을 때만 발행 · [메일로 보내기] = PDF를 만들고 메일 앱을 열어 줌(OPS가 보내지 않음, 받는 사람 주소는 저장 안 함)
    - 통화(255 = 가): 목록에서 고름, 원 · 엔 · 동 소수 없음 · 그 밖 둘째 자리, 환산 없음 */
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
@@ -115,9 +116,20 @@
       company: issuer().dCompany || "", account: issuer().dAcct || "", addr: issuer().dAddr || "", cur: "KRW", paste: "",
       lines: [{ date: ci && co ? `${ymdS(ci)} ~ ${ymdS(co)}` : "", desc: n ? `Accommodation (${n} night${n > 1 ? "s" : ""})` : "Accommodation", amt: "" }]
     };
-    S.msg = ""; S.info = ""; S.dl = null; S.busy = false; S.gOff = !(gCan() && issuer().gdoc); S.setOpen = owner() && !NEED.every(k => issuer()[k]);
+    S.msg = ""; S.info = ""; S.dl = null; S.mail = null; S.busy = false; S.gOff = !(gCan() && issuer().gdoc); S.setOpen = owner() && !NEED.every(k => issuer()[k]);
     draw(); const d = dlg(); if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
     const f = d.querySelector("#invPaste"); if (f) f.focus();
+  }
+  // [web] 2026-12-29 대표 결정 610 = 가("인보이스 0원 가능 (무료 투숙 건도 있음 )"): 합계 0원은 직원이 0을 직접 넣었을 때만(빈칸 · 다른 글자 · +/− 상쇄 · 반올림 0은 막음)
+  const typed = () => (S.d ? S.d.lines.map(l => String(l.amt).trim()).filter(Boolean) : []);
+  const amtOk = T => { const t = typed(); return T > 0 || (T === 0 && t.length > 0 && t.every(x => /^0+([.,]0+)?$/.test(x))); };
+  const totalTxt = () => S.d.cur + " " + (typed().length ? fmt(total(), S.d.cur) : "—");   // 아직 안 넣음과 0원을 구분
+  function lack(T) {   // 발행 전 빠진 것(두 양식 길이 같이 씀)
+    const D = S.d, why = [];
+    if (!String(D.name).trim()) why.push("손님 이름");
+    if (!amtOk(T)) why.push("금액(무료면 0)");
+    if (D.lines.some(l => String(l.amt).trim() && !isFinite(num(l.amt, D.cur)))) why.push("금액 모양(숫자만)");
+    return why;
   }
   const total = () => (S.d ? round(S.d.lines.reduce((s, l) => s + (isFinite(num(l.amt, S.d.cur)) ? num(l.amt, S.d.cur) : 0), 0), S.d.cur) : 0);
 
@@ -141,7 +153,7 @@
     d.innerHTML = `<div class="invbox">
       <div class="invhead"><h3>인보이스 만들기</h3><button type="button" class="btn sm" data-invclose="1">닫기</button></div>
       ${D.dup ? `<p class="rhwarn" role="alert">손님 줄이 여러 건 — 이름과 예약번호를 직접 넣으세요(입실 · 퇴실 날짜도 확인).</p>` : ""}
-      <p class="sub">${D.dup ? "객실은 채웠습니다." : "손님 · 예약 · 객실은 예약자 정보에서 채웠습니다."} <b>금액 · 통화</b>를 넣고(손님 이메일은 필요할 때만) → [PDF 저장](파일) 또는 [인쇄].</p>
+      <p class="sub">${D.dup ? "객실은 채웠습니다." : "손님 · 예약 · 객실은 예약자 정보에서 채웠습니다."} <b>금액 · 통화</b>를 넣고(무료 투숙은 0) → [PDF 저장] · [메일로 보내기] · [인쇄] 가운데 하나.</p>
       ${iss}${setBox}
       <div class="invpaste"><label>결제 문구 붙여 넣기(선택)<textarea id="invPaste" rows="3" maxlength="4000" placeholder="예: Total paid USD 1,234.50 — 붙여 넣으면 금액 · 통화를 찾아 아래에 넣습니다" data-noi18n>${esc(D.paste)}</textarea></label>
         ${S.info ? `<p class="invinfo" role="status">${esc(S.info)}</p>` : ""}</div>
@@ -156,15 +168,16 @@
       <div class="invcur"><label>통화<select id="invCur">${CUR.map(c => `<option value="${c[0]}"${c[0] === D.cur ? " selected" : ""}>${esc(c[1])}</option>`).join("")}</select></label>
         <span class="sub">${dec(D.cur) ? "소수 둘째 자리까지" : "소수 없음"} · 환산하지 않습니다</span></div>
       <div class="invlines">${rows}${D.lines.length < MAXL ? `<button type="button" class="btn sm" data-invadd="1">+ 줄 추가</button>` : ""}</div>
-      <p class="invtotal">Total Amount <b id="invTotal" data-noi18n>${esc(D.cur)} ${esc(fmt(total(), D.cur))}</b></p>
+      <p class="invtotal">Total Amount <b id="invTotal" data-noi18n>${esc(totalTxt())}</b></p>
       ${S.msg ? `<p class="invmsg" role="status">${esc(S.msg)}</p>` : ""}
       ${S.dl ? `<p class="invdl"><a class="btn" href="${esc(S.dl.url)}" download="${esc(S.dl.name)}" data-noi18n>${esc(S.dl.name)} 다시 받기</a></p>` : ""}
-      ${S.gOff ? `<div class="acts"><button type="button" class="btn main" data-invgo="pdf"${S.busy ? " disabled" : ""}>PDF 저장</button><button type="button" class="btn" data-invgo="print">인쇄</button><button type="button" class="btn sm" data-invgo="word">Word 받기</button></div>`
+      ${mailBox()}
+      ${S.gOff ? `<div class="acts"><button type="button" class="btn${S.mail ? "" : " main"}" data-invgo="pdf"${S.busy ? " disabled" : ""}>PDF 저장</button><button type="button" class="btn" data-invgo="mail"${S.busy ? " disabled" : ""}>메일로 보내기</button><button type="button" class="btn" data-invgo="print">인쇄</button><button type="button" class="btn sm" data-invgo="word">Word 받기</button></div>`
         : `<div class="acts"><button type="button" class="btn main" data-invgo="gpdf"${S.busy ? " disabled" : ""}>원본 양식 PDF 받기</button><button type="button" class="btn" data-invgo="gdocx"${S.busy ? " disabled" : ""}>원본 양식 Word 받기</button></div>`}
       <p class="sub">손님 이름 · 예약번호 · 이메일 · 연락처 · 파일은 OPS에 저장하지 않습니다. 발행했다는 사실(객실 · 통화 · 금액)만 감사 기록에 남습니다.</p>
     </div>`;
   }
-  function refreshTotal() { const t = document.getElementById("invTotal"); if (t && S.d) t.textContent = S.d.cur + " " + fmt(total(), S.d.cur); }
+  function refreshTotal() { const t = document.getElementById("invTotal"); if (t && S.d) t.textContent = totalTxt(); }
 
   // ── 문서(A4 한 장) ───────────────────────────────────────
   // R = 문서 뿌리 선택자: Word 파일은 body, 화면 인쇄는 #invPrint(이 페이지 안 인쇄 전용 칸)
@@ -280,7 +293,8 @@
       if (G.addEventListener) G.addEventListener("afterprint", back);
       try { G.print(); } finally { setTimeout(back, 60e3); }
     },
-    async pdf(name) {
+    async pdf(name) { IO.saveBlob(await IO.pdfBlob(), name); },
+    async pdfBlob() {
       await libs();
       const box = document.createElement("div"); box.id = "invPdf"; box.setAttribute("aria-hidden", "true");
       box.style.cssText = "position:fixed;left:-10000px;top:0;width:" + (PAGE_W + 2) + "mm;background:#fff";
@@ -292,9 +306,14 @@
         let w = PAGE_W, h = cv.height * w / cv.width;
         const maxH = 297 - 12.7 * 2; if (h > maxH) { w = w * maxH / h; h = maxH; }   // 한 장에 맞춤
         doc.addImage(cv.toDataURL("image/jpeg", 0.95), "JPEG", PDF_X, 12.7, w, h);
-        IO.saveBlob(doc.output("blob"), name);
+        return doc.output("blob");
       } finally { box.remove(); }
     },
+    // 메일 쓰기 창: 이 기기의 메일 앱(또는 Gmail을 기본으로 정한 브라우저)을 연다. mailto는 파일을 붙이지 못한다
+    mail(url) { const a = document.createElement("a"); a.href = url; a.style.display = "none"; (document.getElementById("invDlg") || document.body).appendChild(a); a.click(); a.remove(); },
+    // 휴대폰 공유 창에 파일을 넘길 수 있는지(PC의 공유 창에는 메일이 없는 일이 많아 PC는 늘 메일 쓰기 창)
+    canShare(file) { try { return !!(G.matchMedia && G.matchMedia("(pointer:coarse)").matches && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; } },
+    share: o => navigator.share(o),
     saveBlob(blob, name) {
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.rel = "noopener"; a.style.display = "none";
       (document.getElementById("invDlg") || document.body).appendChild(a); a.click();
@@ -310,13 +329,12 @@
 
   function go(kind) {
     const D = S.d; if (!D) return;
-    const I = issuer(), miss = NEED.filter(k => !I[k]), T = total(), why = [];
-    if (miss.length) why.push("발행처 정보");
-    if (!String(D.name).trim()) why.push("손님 이름");
-    if (!(T > 0)) why.push("금액");
-    if (D.lines.some(l => String(l.amt).trim() && !isFinite(num(l.amt, D.cur)))) why.push("금액 모양(숫자만)");
+    const I = issuer(), miss = NEED.filter(k => !I[k]), T = total(), why = (miss.length ? ["발행처 정보"] : []).concat(lack(T));
+    if (kind === "mail" && !String(D.email).trim()) why.push("손님 이메일");
     if (why.length) { S.msg = `먼저 채워 주세요: ${why.join(" · ")}`; draw(); return; }
     // 기록 · 안내 줄을 먼저 그린 뒤, 같은 클릭 처리 안에서 바로 내보낸다(Safari: 누른 직후여야 인쇄 · 내려받기 허용)
+    dropMail();
+    if (kind === "mail") { mailGo(T); return; }
     if (kind === "pdf") { pdfGo(T); return; }
     try { if (OPS.Audit) OPS.Audit.note("invoice", { kind: "invoice", room: D.room, target: D.cur, n: T, fmt: kind }); } catch (e) {}
     S.msg = kind === "word" ? `✓ Word 파일을 받았습니다(${fileName("doc")}) — 메일 · 메신저로 손님에게 보내세요.` : "✓ 인쇄 창을 열었습니다 — 프린터로 인쇄하거나 「PDF로 저장」을 고르세요.";
@@ -334,6 +352,74 @@
       S.msg = `✓ PDF 파일을 받았습니다(${fileName("pdf")}) — 손님에게 보내거나 열어서 인쇄하세요. (아이폰: 공유 → 파일에 저장)`;
     } else S.msg = "PDF 도구를 불러오지 못했습니다(인터넷 확인) — [인쇄]를 누르고 「PDF로 저장」을 고르면 같은 파일이 됩니다.";
     draw();
+  }
+
+  // ── [메일로 보내기](2026-12-29 대표 결정 610 = 가 "메일 앱으로 열기") ──────────────────
+  //   OPS는 메일을 보내지 않는다: PDF를 만들고 메일 앱을 열어 줄 뿐, 보내기는 직원이 메일 앱에서 누른다 → "보냈습니다"라고 쓰지 않는다.
+  //   두 번 누름인 까닭: PDF를 만드는 몇 초 뒤에는 아이폰이 공유 창을 막는다(누른 직후에만 열림) → ① PDF 만들기 ② 준비되면 메일 열기
+  //   휴대폰 = 공유 창에 PDF를 넘김(받는 사람은 못 채움 → [주소 복사]) · PC = PDF를 내려받고 메일 쓰기 창(받는 사람 · 제목 · 본문 채움, 파일은 직접 붙임)
+  //   제목 · 본문은 주소(URL)에 들어가므로 숙소 이름 · 입퇴실만(손님 이름 · 예약번호 · 금액 없음). 이메일 · 파일은 저장하지 않는다
+  const MAILT = {   // 메일 글 한 곳
+    en: { l: "English", s: (h, d) => `Invoice - ${h}${d ? ` (${d})` : ""}`, b: (h, d) => `Dear Guest,\n\nPlease find attached the invoice for your stay${d ? ` (${d})` : ""} at ${h}.\nIf anything needs to be corrected, please reply to this email.\n\nBest regards,\n${h}` },
+    ko: { l: "한국어", s: (h, d) => `인보이스 - ${h}${d ? ` (${d})` : ""}`, b: (h, d) => `안녕하세요, ${h}입니다.\n\n숙박${d ? `(${d})` : ""} 인보이스를 첨부해 드립니다.\n고칠 내용이 있으면 이 메일로 답장해 주세요.\n\n감사합니다.\n${h}` }
+  };
+  function mailText() {
+    const D = S.d, d = D.ci && D.co ? `${ymdS(D.ci)} ~ ${ymdS(D.co)}` : "", t = MAILT[S.mail.lang], h = String(issuer().name || "").trim();
+    return { to: String(D.email).trim(), subject: t.s(h, d), body: t.b(h, d) };
+  }
+  const mailUrl = m => `mailto:${encodeURIComponent(m.to).replace(/%40/g, "@")}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body.replace(/\n/g, "\r\n"))}`;
+  const mailKey = () => JSON.stringify([S.d, issuer()]);
+  // 값을 고치면 만들어 둔 PDF는 옛 값이다 → 버린다(틀린 인보이스를 보내지 않게)
+  function dropMail(say) {
+    if (!S.mail) return;
+    S.mail = null; const b = document.getElementById("invMail"); if (b) b.remove();
+    if (say) { S.msg = "값이 바뀌었습니다 — [메일로 보내기]를 다시 누르세요."; const m = document.querySelector("#invDlg .invmsg"); if (m) m.textContent = S.msg; }
+  }
+  function mailBox() {
+    const M = S.mail; if (!M) return "";
+    return `<section class="invmail" id="invMail" aria-label="메일로 보내기">
+        <p class="invmailh">${M.share ? "PDF 준비됨 — 아직 보내지 않았습니다" : "PDF 받음 — 아직 보내지 않았습니다"}</p>
+        ${mailOdd(S.d.email) ? `<p class="invwarn" role="alert">이메일 모양이 이상합니다 — 주소를 확인하세요.</p>` : ""}
+        <div class="invto"><span class="sub">받는 사람</span><b data-noi18n>${esc(String(S.d.email).trim())}</b><button type="button" class="btn sm" data-invcopy="1">주소 복사</button></div>
+        <div class="seg invseg" role="group" aria-label="메일 글 언어"><span class="sub">메일 글</span>${Object.keys(MAILT).map(k => `<button type="button" data-invlang="${k}" aria-pressed="${M.lang === k}" data-noi18n>${MAILT[k].l}</button>`).join("")}</div>
+        <p class="invhow">${M.share ? "① [주소 복사] → ② [메일 앱 고르기] → 메일 앱에서 받는 사람에 붙여 넣고 [보내기]. 받는 사람은 저절로 채워지지 않습니다."
+          : `① [메일 쓰기 창 열기] → ② 받은 파일 <b data-noi18n>${esc(M.file.name)}</b>를 메일에 끌어다 붙이고 [보내기]. 파일은 저절로 붙지 않습니다.`}</p>
+        <button type="button" class="btn main" data-invsend="1">${M.share ? "메일 앱 고르기" : "메일 쓰기 창 열기"}</button>
+        ${M.share ? "" : `<p class="sub">창이 안 열리면 [주소 복사] 뒤 쓰는 메일(Gmail 등)에서 새 메일을 여세요.</p>`}
+      </section>`;
+  }
+  function mailShow() { draw(); const b = document.querySelector("#invMail [data-invsend]"); if (b) { b.focus({ preventScroll: true }); document.getElementById("invMail").scrollIntoView({ block: "nearest" }); } }
+  function mailNote(M, T) { if (M.noted) return; M.noted = true; try { if (OPS.Audit) OPS.Audit.note("invoice", { kind: "invoice", room: S.d.room, target: S.d.cur, n: T, fmt: "mail" }); } catch (e) {} }
+  async function mailGo(T) {
+    if (S.busy) return;
+    const D = S.d, key = mailKey(), name = fileName("pdf");
+    S.busy = true; S.msg = "PDF 만드는 중…"; draw();
+    let blob = null; try { blob = await IO.pdfBlob(); } catch (e) {}
+    S.busy = false; if (S.d !== D) return;   // 그 사이 창을 닫거나 다른 손님을 엶
+    if (!blob) { S.msg = "PDF 도구를 불러오지 못했습니다(인터넷 확인) — 잠시 뒤 다시 누르세요."; draw(); return; }
+    if (mailKey() !== key) { S.msg = "만드는 사이 값이 바뀌었습니다 — [메일로 보내기]를 다시 누르세요."; draw(); return; }
+    const file = new File([blob], name, { type: "application/pdf" });
+    S.mail = { file, T, share: IO.canShare(file), lang: /[가-힣]/.test(D.name) ? "ko" : "en" };
+    S.msg = "";
+    if (!S.mail.share) { IO.saveBlob(blob, name); mailNote(S.mail, T); }
+    mailShow();
+  }
+  async function mailSend() {
+    const M = S.mail; if (!M || M.open) return;
+    const m = mailText();
+    if (!M.share) { IO.mail(mailUrl(m)); S.msg = `메일 쓰기 창을 열었습니다 — ${M.file.name}를 붙이고 메일에서 [보내기]를 눌러야 갑니다.`; setTimeout(() => { if (S.mail === M) mailShow(); }, 0); return; }
+    M.open = true; let r = "";
+    try { await IO.share({ files: [M.file], title: m.subject, text: m.body }); } catch (e) { r = e && e.name === "AbortError" ? "x" : "err"; }
+    M.open = false; if (S.mail !== M) return;
+    if (!r) mailNote(M, M.T);
+    if (r === "err") { M.share = false; IO.saveBlob(M.file, M.file.name); mailNote(M, M.T); }   // 공유가 막힌 휴대폰 → PC와 같은 방식
+    S.msg = r === "x" ? "공유 창을 닫았습니다 — 다시 누르면 열립니다." : r ? "공유 창을 열지 못해 PDF를 이 기기에 받았습니다 — 아래 순서로 보내세요." : "고른 앱으로 넘겼습니다 — 그 앱에서 받는 사람을 넣고 [보내기]를 눌러야 갑니다.";
+    mailShow();
+  }
+  async function mailCopy(b) {
+    let ok = false; const v = String(S.d.email).trim();
+    try { await navigator.clipboard.writeText(v); ok = true; } catch (e) {}
+    b.textContent = ok ? "✓ 복사함" : "복사 안 됨 — 길게 눌러 복사";
   }
 
   // ── 원본 양식(구글 문서) 경로 — 대표 결정 260 = 가(2026-12-17 "기존 폼 그대로 사용해야하는데 그냥 그대로 입력값만 넣고 저장하거나 출력가능하게") ──
@@ -354,10 +440,7 @@
   }
   async function gGo(f) {
     const D = S.d; if (!D || S.busy) return;
-    const T = total(), why = [];
-    if (!String(D.name).trim()) why.push("손님 이름");
-    if (!(T > 0)) why.push("금액");
-    if (D.lines.some(l => String(l.amt).trim() && !isFinite(num(l.amt, D.cur)))) why.push("금액 모양(숫자만)");
+    const T = total(), why = lack(T);
     if (why.length) { S.msg = `먼저 채워 주세요: ${why.join(" · ")}`; draw(); return; }
     const v = gValues(), key = JSON.stringify(v);
     const body = { room: D.room, date: D.date, fmt: f };
@@ -418,11 +501,15 @@
   // ── 이벤트 ───────────────────────────────────────────────
   if (typeof document !== "undefined") {
     document.addEventListener("click", e => {
-      const t = e.target.closest && e.target.closest("[data-inv],[data-invclose],[data-invadd],[data-invdel],[data-invgo]"); if (!t) return;
+      const t = e.target.closest && e.target.closest("[data-inv],[data-invclose],[data-invadd],[data-invdel],[data-invgo],[data-invsend],[data-invcopy],[data-invlang]"); if (!t) return;
       if (t.dataset.inv) { e.preventDefault(); open(t); return; }
       if (!S.d) return;
       e.preventDefault();
-      if (t.dataset.invclose) { const d = dlg(); if (d.open) d.close(); S.d = null; if (S.dl) { try { URL.revokeObjectURL(S.dl.url); } catch (x) {} S.dl = null; } const pb = document.getElementById("invPrint"); if (pb) pb.remove(); return; }   // 인쇄 칸의 손님 값도 함께 지움
+      if (t.dataset.invclose) { const d = dlg(); if (d.open) d.close(); S.d = null; S.mail = null; if (S.dl) { try { URL.revokeObjectURL(S.dl.url); } catch (x) {} S.dl = null; } const pb = document.getElementById("invPrint"); if (pb) pb.remove(); return; }   // 인쇄 칸의 손님 값도 함께 지움
+      if (t.dataset.invsend) { mailSend(); return; }
+      if (t.dataset.invcopy) { mailCopy(t); return; }
+      if (t.dataset.invlang) { if (S.mail) { S.mail.lang = t.dataset.invlang; mailShow(); } return; }
+      if (t.dataset.invadd || t.dataset.invdel != null) dropMail();
       if (t.dataset.invadd) { if (S.d.lines.length < MAXL) S.d.lines.push({ date: "", desc: "", amt: "" }); draw(); return; }
       if (t.dataset.invdel != null) { S.d.lines.splice(+t.dataset.invdel, 1); draw(); return; }
       if (t.dataset.invgo === "gpdf" || t.dataset.invgo === "gdocx") { gGo(t.dataset.invgo === "gpdf" ? "pdf" : "docx"); return; }
@@ -431,13 +518,14 @@
     document.addEventListener("input", e => {
       if (!S.d || !e.target.closest || !e.target.closest("#invDlg")) return;
       const el = e.target;
+      if (el.dataset.ik || el.dataset.lk) dropMail(true);
       if (el.dataset.ik) { S.d[el.dataset.ik] = el.value; if (el.dataset.ik === "email") { const w = document.getElementById("invMailW"); if (w) w.hidden = !mailOdd(el.value); } return; }
       if (el.dataset.lk) { const i = +el.closest("[data-li]").dataset.li; S.d.lines[i][el.dataset.lk] = el.value; if (el.dataset.lk === "amt") refreshTotal(); return; }
       if (el.id === "invPaste") S.d.paste = el.value;
     });
     document.addEventListener("change", e => {
       if (!S.d || !e.target.closest || !e.target.closest("#invDlg")) return;
-      if (e.target.id === "invCur") { S.d.cur = e.target.value; draw(); return; }
+      if (e.target.id === "invCur") { dropMail(); S.d.cur = e.target.value; draw(); return; }
       if (e.target.id === "invPaste") readPaste(e.target.value);
       if (e.target.id === "invLogo" && e.target.files && e.target.files[0]) saveLogo(e.target.files[0]);
     });
@@ -446,7 +534,7 @@
     document.addEventListener("submit", e => { if (e.target && e.target.id === "invSetForm") { e.preventDefault(); saveIssuer(e.target); } });
   }
   function readPaste(v) {
-        S.d.paste = v;
+        dropMail(); S.d.paste = v;
         const p = parse(v);
         if (p.cur) S.d.cur = p.cur;
         if (p.amount != null) S.d.lines[0].amt = String(p.amount);
@@ -454,5 +542,5 @@
         draw();
   }
 
-  G.OPS_INV = { cleanType, btn, parse, num, fmt, IO, docHtml: w => (S.d ? docHtml(w) : ""), state: () => S.d };
+  G.OPS_INV = { cleanType, btn, parse, num, fmt, IO, docHtml: w => (S.d ? docHtml(w) : ""), mailUrl, state: () => S.d };
 })(typeof window !== "undefined" ? window : globalThis);

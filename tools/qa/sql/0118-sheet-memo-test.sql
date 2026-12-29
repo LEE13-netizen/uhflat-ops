@@ -13,7 +13,7 @@ create or replace function pg_temp.put(p_set jsonb, p_del jsonb, p_f jsonb) retu
     'changes', (select jsonb_agg(jsonb_build_object('room', x, 'fields', '["memoTxt"]'::jsonb)) from jsonb_array_elements_text(p_f) x), 'file', '{"id":"T","name":"시험","modified":"m"}'::jsonb, 'ms', 1, 'why', 'button')) $$;
 grant execute on all functions in schema pg_temp to authenticated;
 do $t$
-declare out text := ''; f int := 0; n int := 0; d date := (now() at time zone 'Asia/Seoul')::date; u uuid; r record; s text; t1 timestamptz; ids jsonb := '{}'; a0 bigint;
+declare out text := ''; f int := 0; n int := 0; d date := (now() at time zone 'Asia/Seoul')::date; u uuid; r record; s text; t1 text; ids jsonb := '{}'; a0 bigint;
 begin
   select coalesce(max(id), 0) into a0 from private.biz_audit;
   for r in select * from (values ('fo', 'FO', true), ('hk', 'HK', true), ('fm', 'FM', true), ('off', 'HK', false)) v(k, dp, act) loop
@@ -24,7 +24,7 @@ begin
   end loop;
   insert into public.clean_sheet_memo (date, room_id, txt) values (d - 400, 'main-9901', '오래된글'), (d - 300, 'main-9901', '남길글');
   perform pg_temp.put('{"memoTxt":{"main-9901":"가짜지시하나\n둘째 줄","main-9902":"가짜둘"}}', '{}', '["main-9901","main-9902"]');
-  select at into t1 from public.clean_sheet_memo where date = d and room_id = 'main-9902';
+  select ctid::text into t1 from public.clean_sheet_memo where date = d and room_id = 'main-9902';
 
   for r in select * from (values
     ('글이 줄바꿈 그대로 들어감', (select txt from public.clean_sheet_memo where date = d and room_id = 'main-9901') = E'가짜지시하나\n둘째 줄'),
@@ -38,8 +38,8 @@ begin
     ('예전 서버 함수가 보내는 모양(메모 글 없음)도 그대로 받음', private.clean_sheet_keys_ok('{"set":{"memoFlag":{"main-9901":1},"requests":{}},"del":{"memoFlag":[]}}'))
   ) v(k, ok) loop n := n + 1; if r.ok is not true then f := f + 1; out := out || ' / 실패: ' || r.k; end if; end loop;
 
-  perform pg_sleep(0.02); perform pg_temp.put('{"memoTxt":{"main-9902":"가짜둘"}}', '{"memoTxt":["main-9901"]}', '["main-9901"]');
-  n := n + 1; if exists (select 1 from public.clean_sheet_memo where date = d and room_id = 'main-9901') or (select at from public.clean_sheet_memo where date = d and room_id = 'main-9902') <> t1 then f := f + 1; out := out || ' / 실패: 지우기 · 같은 글이면 시각 그대로'; end if;
+  perform pg_temp.put('{"memoTxt":{"main-9902":"가짜둘"}}', '{"memoTxt":["main-9901"]}', '["main-9901"]');
+  n := n + 1; if exists (select 1 from public.clean_sheet_memo where date = d and room_id = 'main-9901') or (select ctid::text from public.clean_sheet_memo where date = d and room_id = 'main-9902') <> t1 then f := f + 1; out := out || ' / 실패: 지우기 · 같은 글이면 안 씀'; end if;
   perform pg_temp.put('{"cleanSheet":{}}', '{}', '["main-9901"]');
   n := n + 1; if not exists (select 1 from public.clean_sheet_memo where date = d and room_id = 'main-9902') then f := f + 1; out := out || ' / 실패: 메모를 안 보내면 그대로'; end if;
 

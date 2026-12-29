@@ -74,19 +74,20 @@
    function renderNow() {
      const slidL = slidNow();
      rbFix();
-@@ -12202,6 +12232,11 @@
+@@ -12202,6 +12232,12 @@
    });
  
    // ---------- 동작 ----------
 +  // 업무 창 글 칸에 쓴 것이 있으면 상태를 바꾸기 전에 먼저 남긴다
 +  async function cmtFirst(t) {
 +    const i = st.openId === t.id && $("dlg").open ? $("cmtText") : null, v = i ? i.value.trim() : ""; if (!v) return;
-+    await Core.comment(t, v, actor()); if ($("cmtText") && $("cmtText").value.trim() === v) $("cmtText").value = "";
++    i.value = "";   // 먼저 비움 — 두 번 눌러도 한 번만 남는다. 못 남기면 글을 돌려놓고 상태도 바꾸지 않는다
++    try { await Core.comment(t, v, actor()); } catch (e) { if ($("cmtText") && !$("cmtText").value) $("cmtText").value = v; throw e; }
 +  }
    async function doMove(id, to, btn) {
      const t = st.tasks.find(x => x.id === id);
      if (!t) return;
-@@ -12215,7 +12250,7 @@
+@@ -12215,7 +12251,7 @@
      if (btn) btn.disabled = true;
      const ph = (to === "완료 대기" || to === "완료") && t.status === "진행 중" && st.openId === id && $("dlg").open ? st.fsPhoto : null;   // [web] 2026-12-09 완료 사진: 업무 창에서 고른 사진만(카드의 빠른 단추는 사진 없이)
      try {

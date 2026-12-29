@@ -9,15 +9,17 @@ const LIB = fs.readFileSync(path.join(__dirname, 'inpage.js'), 'utf8');
 const sleep = ms => new Promise(r => setTimeout(r, ms)), digits = s => String(s).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'UUID').replace(/\d+/g, '#');
 const TEXTS = ['1203 생수 3병', '1507호 변기 막혔어요', '902 수건 2장 1507 휴지', '생수 0병 1203', '1203 생수 -3병', '1203 생수 1.5병', '9999 생수 2병', '1003 이불 하나', '803호 에어컨 소음', ' ', '😀👍🏽 완료했어요 🧹', '가'.repeat(400), 'A very long english sentence that keeps going '.repeat(8), '1203\t생수\t2\n1507\t휴지\t1\n902\t수건\t3', '<b>굵게</b><img src=x onerror=alert(1)>', "O'Reilly \"따옴표\" \\ %_", '0', '-1', '3', '12', '1.5', '99999999999', '1430', '25:99', '11~15', '1203', '203', '0203', '김하나', '손님 짐 보관 부탁', 'ㅇㅇ', '감사합니다', '비번 1234*', '가습기 요청'];
 const all = {}, cov = {}; for (const f of fs.readdirSync(OUT)) if (/^cov-/.test(f)) { try { const o = JSON.parse(fs.readFileSync(OUT + '/' + f)); for (const k in o) all[k] = (all[k] || 0) + o[k]; } catch (e) {} }
-const st = { clicks: 0, steps: 0, eps: 0, types: 0, dbl: 0, back: 0, reload: 0, others: 0, faults: 0, clock: 0, byRole: {} };
+const st = { clicks: 0, steps: 0, eps: 0, types: 0, dbl: 0, back: 0, reload: 0, others: 0, faults: 0, clock: 0, byRole: {}, scr: {}, tabs: 0, perm: 0, saveKill: {} };
+const av = {}, covS = {};   // 화면에 나온 단추 · 실제로 누른 단추(직급|화면|단추)
 const seen = {}; const out = fs.createWriteStream(`${OUT}/w${w}.jsonl`, { flags: 'a' });
-const stat = () => { fs.writeFileSync(`${OUT}/stat-w${w}-${process.pid}.json`, JSON.stringify({ ...st, sigs: Object.keys(cov).length, at: new Date().toISOString() })); };
+const stat = () => { fs.writeFileSync(`${OUT}/stat-w${w}-${process.pid}.json`, JSON.stringify({ ...st, sigs: Object.keys(cov).length, at: new Date().toISOString() })); fs.writeFileSync(`${OUT}/press-w${w}-${process.pid}.json`, JSON.stringify({ av, pr: covS })); };
 const ROLES = [['fo', 3], ['fohead', 2], ['folead', 1], ['maid', 3], ['house', 2], ['hkhead', 3], ['fm', 2], ['fmhead', 1.5], ['owner', 2], ['shared', 1], ['sharedhk', .6], ['hkhead2', .5], ['maid2', 1]];
 const TIMES = ['2026-12-31T08:05:00+09:00', '2026-12-31T10:00:00+09:00', '2026-12-31T13:20:00+09:00', '2026-12-31T15:30:00+09:00', '2026-12-31T19:10:00+09:00', '2026-12-31T23:40:00+09:00'];
 function cfg(seed) {
   const r = rng(seed * 7919 + 13), pick = L => L[Math.floor(r() * L.length)]; let x = r() * ROLES.reduce((a, b) => a + b[1], 0), role = 'fo'; for (const [k, p] of ROLES) { if ((x -= p) <= 0) { role = k; break; } }
   const field = /maid|house|^fm$/.test(role), mobile = r() < (field ? .88 : .3), v = mobile ? pick([[360, 740], [390, 780], [430, 900], [390, 430]]) : pick([[1280, 720], [1440, 900], [1440, 900], [1920, 1080]]);   // 390x430 = 휴대폰 자판이 올라온 높이
   const c = { seed, role, mobile, w: v[0], h: v[1], lang: r() < (field ? .4 : .15) ? 'en' : '', theme: r() < .35 ? 'day' : '', size: r() < .15, time: pick(TIMES), steps: r() < .07 ? 1500 : 220, faulty: r() < .4, stale: r() < .15, fh: r() < .4 };
+  c.two = r() < .15; c.perm = r() < .15 ? 20 + Math.floor(r() * 120) : 0;
   for (const kv of (process.env.SIM_SET || '').split(',').filter(Boolean)) { const [k, z] = kv.split('='); c[k] = /^\d+$/.test(z) ? +z : z === 'false' ? false : z === 'true' ? true : z; } return c;
 }
 let SRV = null;
@@ -27,9 +29,9 @@ async function episode(browser, adm, seed) {
   const srv = SRV = await start({ port, db, pgdir, pgport, rnd: r }); W.USERS.forEach(u => srv.users.set(u.id, u));
   const user = W.USERS.find(u => u.key === c.role), others = W.USERS.filter(u => !u.shared && u.key !== c.role);
   let clockAt = Date.parse(c.time), P, typedLast = '', trail = [], step = 0, n0 = Date.now();
-  const rec = (type, sig, detail, x) => { const k = type + '|' + digits(sig).slice(0, 160); seen[k] = (seen[k] || 0) + 1; if (seen[k] > 6) return; out.write(JSON.stringify({ type, sig: digits(sig).slice(0, 200), n: seen[k], seed, step, role: c.role, dev: (c.mobile ? 'm' : 'pc') + c.w + 'x' + c.h, lang: c.lang || 'ko', theme: c.theme || 'night', size: c.size, time: c.time, detail, trail: trail.slice(-22), ...x }) + '\n'); if (seen[k] <= 2 && /reject|false-ok|double|lost|broken|stuck|pii|covered|hscroll|freeze|num-diff/.test(type) && P) P.page.screenshot({ path: `${OUT}/${type}-${seed}-${step}.png`, timeout: 4000 }).catch(() => {}); };
+  const scr = () => c.role + '|' + String((last && last.ctx) || '첫 화면').replace(/ » .*/, m => ' » 창').replace(/\d+/g, '#').slice(0, 60); const rec = (type, sig, detail, x) => { if (!/clip|small|en-ko|EP|tool|heap/.test(type)) bad = type; const k = type + '|' + digits(sig).slice(0, 160); seen[k] = (seen[k] || 0) + 1; if (seen[k] > 6) return; out.write(JSON.stringify({ type, sig: digits(sig).slice(0, 200), n: seen[k], seed, step, role: c.role, dev: (c.mobile ? 'm' : 'pc') + c.w + 'x' + c.h, lang: c.lang || 'ko', theme: c.theme || 'night', size: c.size, time: c.time, detail, trail: trail.slice(-22), ...x }) + '\n'); if (seen[k] <= 2 && /reject|false-ok|double|lost|broken|stuck|pii|covered|hscroll|freeze|num-diff/.test(type) && P) P.page.screenshot({ path: `${OUT}/${type}-${seed}-${step}.png`, timeout: 4000 }).catch(() => {}); };
   const boot = async () => { P = await open(browser, srv, port, user, { ...c, time: new Date(clockAt).toISOString(), init: LIB }); const pg = P.page;
-    P.ctx.on('page', p => { if (p !== pg) p.close().catch(() => {}); });
+    P.ctx.on('page', p => { if (p !== pg && !P.mk) p.close().catch(() => {}); });
     pg.on('filechooser', async f => { const L = [{ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64') }, { name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2') }, { name: 'empty.xlsx', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from('') }]; trail.push('파일 고르기'); await f.setFiles(L[f.element ? 0 : 0]).catch(() => {}); });
     P.netfail = []; pg.on('requestfailed', q => { if (q.method() !== 'GET' && /127\.0\.0\.1/.test(q.url())) P.netfail.push(q.url().replace(/^.*\/v1\//, '')); }); P.li = 0; };
   await boot(); const D = () => new Date(clockAt + 324e5).toISOString().slice(0, 10);
@@ -42,10 +44,10 @@ async function episode(browser, adm, seed) {
         await q.query('select public.ops_merge(p_col => $1, p_id => $2, p_patch => $3, p_log_max => 20)', ['roomSvc', D() + '__' + id, { [what]: v, date: D(), roomId: id, propertyId: 'p1', updatedAt: by.at, log: [{ at: by.at, by: o.name, uid: o.id, role: o.dept, act: '(시험)' + what }] }]); trail.push(`(다른 직원 ${o.name}: ${no} ${what})`); }
     }); } catch (e) { trail.push('(다른 직원: 거절 ' + String(e.message).slice(0, 40) + ')'); } st.others++; };
   const fresh = () => c.stale ? 0 : srv.pool.query("update sync_state set last_ok_at = now(), last_try_at = now() where source in ('clean','resv')").catch(() => {}); await fresh(); const fi = setInterval(fresh, 20000);
-  const lay = {}; let faultLeft = 0, off = false, stuck = 0, away = 0, last = null, slow = [], ended = '';
+  let bad = '', cur = null; const lay = {}; let faultLeft = 0, off = false, stuck = 0, away = 0, last = null, slow = [], ended = '';
   const heap = async () => { const s = await P.ctx.newCDPSession(P.page); await s.send('HeapProfiler.collectGarbage'); await s.send('Performance.enable'); const m = Object.fromEntries((await s.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value])); await s.detach(); return { step, mb: +(m.JSHeapUsedSize / 1e6).toFixed(1), nodes: m.Nodes, lis: m.JSEventListeners, docs: m.Documents }; }; const heaps = [];
   while (step < c.steps && Date.now() < T_END) {
-    step++; st.steps++; let act = '', passive = false, clickSig = '', faultBefore = srv.faulted || 0, nf = P.netfail.length, w0 = srv.writes.length, e0 = srv.errs.length, dbl = false;
+    if (bad && cur) cur.bad++; bad = ''; cur = null; step++; st.steps++; let act = '', passive = false, clickSig = '', faultBefore = srv.faulted || 0, nf = P.netfail.length, w0 = srv.writes.length, e0 = srv.errs.length, dbl = false;
     try {
       if (c.steps > 1000 && step % 150 === 1) heaps.push(await heap());
       if (faultLeft > 0 && --faultLeft === 0) { srv.fault = {}; if (off) { off = false; await P.ctx.setOffline(false); } trail.push('(인터넷 정상으로)'); }
@@ -53,8 +55,11 @@ async function episode(browser, adm, seed) {
       if (!/^http:\/\/127/.test(P.page.url())) { await P.page.goto(`http://127.0.0.1:${port}/?env=prod`); trail.push('(앱 밖으로 나가서 다시 엶)'); await sleep(900); last = null; continue; }
       if (!L.length) { if (++stuck === 4) { rec('stuck', (last && last.ctx) || '?', '누를 것이 0개인 채 약 2초', { last }); ended = 'stuck'; break; } await sleep(500); continue; } stuck = 0;
       if (L.some(x => x.p === 1) && r() < .93) { const IN = L.filter(x => x.p !== -1); if (IN.length) L.splice(0, L.length, ...IN); }
-      const q = r(); let target = null;
+      for (const x of L) if (x.p !== -1) av[scr() + '|' + x.sig] = 1; const q = r(); let target = null;
       if (last && last.path && !/^\/(index\.html)?$/.test(last.path)) { if (++away > 25) { away = 0; await P.page.goto(`http://127.0.0.1:${port}/?env=prod`).catch(() => {}); trail.push('업무 화면으로 이동'); await sleep(900); last = null; continue; } } else away = 0;
+      if (c.two && !P.t2 && step === 15) { P.mk = true; P.t1 = P.page; P.t2 = await P.tab().catch(() => null); P.mk = false; if (!P.t2) P.t2 = P.t1; act = '같은 계정으로 두 번째 탭 엶'; st.tabs++; P.page = P.t2; last = null; trail.push(act); continue; }
+      if (P.t2 && P.t2 !== P.t1 && q > .97) { P.page = P.page === P.t1 ? P.t2 : P.t1; await P.page.bringToFront().catch(() => {}); last = null; trail.push('(탭 바꿈)'); continue; }
+      if (c.perm === step) { st.perm++; const how = pick(['lead', 'home_b', 'dept', 'off']); await srv.pool.query({ lead: 'update profiles set lead = not coalesce(lead, false) where user_id = $1', home_b: "update profiles set home_b = case when home_b = 'main' then 'annex' else 'main' end where user_id = $1", dept: "update profiles set dept_id = (select id from departments where code = 'FM' limit 1) where user_id = $1", off: 'update profiles set active = false where user_id = $1' }[how], [user.id]).catch(e => trail.push('권한 바꾸기 실패 ' + e.message)); trail.push('(OWNER가 이 계정을 바꿈: ' + how + ')'); c.perm = -1; }
       if (q < .035) { await other(); passive = true; act = '다른 직원'; await sleep(180); }
       else if (q < .06) { act = '뒤로가기'; st.back++; await P.page.evaluate(() => history.back()).catch(() => {}); await sleep(200); if (!/127\.0\.0\.1/.test(P.page.url())) { await P.page.goto(`http://127.0.0.1:${port}/?env=prod`); await sleep(800); trail.push('뒤로가기(바깥으로 나가서 다시 엶)'); continue; } }
       else if (q < .072) { act = '새로고침'; st.reload++; await P.page.reload().catch(() => {}); await P.page.waitForFunction(() => window.OPS && OPS.Auth && document.getElementById('gate') && document.getElementById('gate').hidden, null, { timeout: 9000 }).catch(() => {}); await sleep(600); }
@@ -68,7 +73,7 @@ async function episode(browser, adm, seed) {
         const pool = wantT ? txt : L.filter(x => x.k !== 'text' && !(x.t.match(/로그아웃|Log ?out/) && r() < .97)); const PL = pool.length ? pool : L;
         const wt = PL.map(x => 1 / Math.pow(1 + (all[c.role + x.sig] || 0) + (cov[c.role + x.sig] || 0), .6) / Math.sqrt(PL.filter(y => y.sig === x.sig).length)); let z = r() * wt.reduce((a, b) => a + b, 0), j = 0; while (j < wt.length - 1 && (z -= wt[j]) > 0) j++; target = PL[j];
         const p = await ev(i => window.__sim.prep(i), target.i); if (!p) { step--; st.steps--; continue; }
-        cov[c.role + target.sig] = (cov[c.role + target.sig] || 0) + 1; clickSig = target.sig;
+        cov[c.role + target.sig] = (cov[c.role + target.sig] || 0) + 1; covS[scr() + '|' + target.sig] = (covS[scr() + '|' + target.sig] || 0) + 1; clickSig = target.sig;
         if (p.cover && /scrim|backdrop/.test(p.cover)) { if (r() < .5) await P.page.mouse.click(c.w - 6, c.h - 6); trail.push('덮개 밖'); continue; }
         if (p.cover) { await sleep(400); const p2 = await ev(i => window.__sim.prep(i), target.i); if (p2 && p2.cover && !p2.over && p2.rect[0] >= -1 && p2.rect[2] <= c.w + 1 && p2.rect[1] >= -1 && p2.rect[3] <= c.h + 1 && p2.rect[2] > p2.rect[0]) { rec(p2.sos ? 'covered-sos' : 'covered', ((last && last.ctx) || '') + ' :: ' + p2.sig, p2); trail.push('가려짐 ' + p2.sig); } continue; }
         if (target.k === 'text') {
@@ -85,10 +90,10 @@ async function episode(browser, adm, seed) {
           await ev(() => window.__sim.noteTyped()); if (r() < .22) { await P.page.keyboard.press('Enter'); act += ' + Enter'; await ev(() => window.__sim.dropTyped()); }
         } else if (target.k === 'select') { act = '고르기 ' + target.sig; const h = await P.page.evaluateHandle(i => window.__sim.els[i], target.i); const n = await h.evaluate(e => e.options.length); const ix = Math.floor(r() * n); await h.asElement().selectOption({ index: ix }, { timeout: 1500 }).catch(() => {}); }
         else if (target.k === 'file') { act = '파일 칸'; const h = (await P.page.evaluateHandle(i => window.__sim.els[i], target.i)).asElement(); await h.setInputFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2') }).catch(() => {}); }
-        else { act = '누름 ' + target.sig; st.clicks++; await P.page.mouse.click(p.x, p.y, { delay: r() < .4 ? 70 : 0 }); if (r() < .09) { dbl = true; st.dbl++; act = '연타 ' + target.sig; await sleep(20 + r() * 160); await P.page.mouse.click(p.x, p.y); st.clicks++; } }
+        else { const sv = /저장|보내기|등록|완료|시작|입실|퇴실|맞음|적었|Save|Send|Start|Done|Submit/.test(target.t || target.sig) && r() < .16 ? pick(['off', 'reload', 'nav']) : ''; if (sv === 'off' && !faultLeft) { off = true; faultLeft = 4; await P.ctx.setOffline(true); } act = '누름 ' + target.sig + (sv ? { off: ' (누르기 직전 인터넷 끊김)', reload: ' (누르자마자 새로고침)', nav: ' (누르자마자 다른 화면)' }[sv] : ''); if (sv) st.saveKill[sv] = (st.saveKill[sv] || 0) + 1; st.clicks++; await P.page.mouse.click(p.x, p.y, { delay: r() < .4 ? 70 : 0 }); if (r() < .09) { dbl = true; st.dbl++; act = '연타 ' + target.sig; await sleep(20 + r() * 160); await P.page.mouse.click(p.x, p.y); st.clicks++; } if (sv === 'reload') { await sleep(r() * 120); st.reload++; await P.page.reload().catch(() => {}); await sleep(1500); } if (sv === 'nav') { await sleep(r() * 80); await P.page.evaluate(() => { const L = [...document.querySelectorAll('[data-tab]')].filter(e => e.offsetWidth); const d = document.getElementById('dlg'); if (d && d.open) history.back(); else if (L.length) L[Date.now() % L.length].click(); }); } }
         if (p.part) act += ' (일부 가림: ' + p.part + ')';
       }
-      trail.push(act); await sleep(dbl ? 350 : 50 + r() * 110);
+      { const S = st.scr[scr()] = st.scr[scr()] || { n: 0, bad: 0 }; S.n++; cur = S; } trail.push(act); await sleep(dbl ? 350 : 50 + r() * 110);
       const t0 = Date.now(); let po = await ev(() => window.__sim ? window.__sim.post() : null).catch(async e => { if (/SIM_FREEZE/.test(e.message)) throw e; await sleep(700); return ev(() => window.__sim ? window.__sim.post() : null); });
       const dt = Date.now() - t0; slow.push(dt); if (dt > 1500) rec('slow', clickSig || act, { ms: dt });
       if (!po) { last = null; continue; }

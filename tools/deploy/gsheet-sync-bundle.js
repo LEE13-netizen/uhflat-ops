@@ -25,8 +25,8 @@ function trimSeocho(src) {
     ...L.slice(t0, t1 + 1), 'return {', 'learnFromCleanSheet: learnFromCleanSheet,', 'typeLabel: typeLabel', '};', '}();', '})(typeof window !== "undefined" ? window : globalThis);', ''].join('\n');
 }
 function trimRooms(src) {
-  const i = src.indexOf('    // 청소표: 그날 실제 청소 유형'), j = src.indexOf('    // [web] 2026-12-08 0028 예약자 정보'), k = src.indexOf('    // 파일 한 개를 읽어 종류를 판별한다');
-  if (i < 0 || j < i || k < 0 || k > i) die('rooms.js 모양이 예상과 다름 — 이 스크립트를 고친다');
+  const i = src.indexOf('    // [web] 2026-12-29 결정 596(0118): 청소표 메모 글을 저장'), j = src.indexOf('    // [web] 2026-12-08 0028 예약자 정보'), k = src.indexOf('    // 파일 한 개를 읽어 종류를 판별한다');
+  if (i < 0 || j < i || k < 0 || k > i || src.indexOf('    // 청소표: 그날 실제 청소 유형') < i) die('rooms.js 모양이 예상과 다름 — 이 스크립트를 고친다');
   return src.slice(0, k) + src.slice(i, j).trimEnd().replace(/,$/, '') + '\n  };\n})(typeof window !== "undefined" ? window : globalThis);\n';
 }
 

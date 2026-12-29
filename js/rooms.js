@@ -254,7 +254,10 @@
     maskTel(v, rooms) {
       const has = n => !!rooms && (rooms.has ? rooms.has(n) : rooms.includes(n));
       return String(v).replace(/\+?\d[\d\- ().]{6,}\d/g, m => { if (m.replace(/\D/g, "").length < 8) return m; let n = 0;
-        const fine = m.trim().split(/ +/).every(t => /^\d{3,4}$/.test(t) && has(t) ? ++n : /^\d{1,2}-\d{1,2}$/.test(t) || (n > 0 && /^[1-9]\d?$/.test(t))); return fine && n ? m : "(연락처)"; });
+        // 시각 범위("1130-1400" · "11.30-13.00" · "1030 - 1230" · "10-1630")는 앞 < 뒤이고 시 24 · 분 59까지일 때만 시간으로 본다. 앞뒤에 숫자 · 하이픈이 더 붙으면 전화
+        const min = (h, x) => +h > 24 || +(x || 0) > 59 ? -1 : +h * 60 + +(x || 0);
+        const w = m.replace(/(?<![\d+.\-]|\d ?- ?)(\d{1,2})(?:\.?(\d{2}))?\s*-\s*(\d{1,2})(?:\.?(\d{2}))?(?![\d.]|\s*-)/g, (x, a, b, c, d) => { const p = min(a, b), q = min(c, d); if (p < 0 || p >= q) return x; n++; return " T "; });
+        const fine = w.trim().split(/ +/).every(t => t === "T" || /^\d{3,4}$/.test(t) && has(t) ? ++n : /^\d{1,2}-\d{1,2}$/.test(t) || (n > 0 && /^[1-9]\d?$/.test(t))); return fine && n ? m : "(연락처)"; });
     },
     sheetMemo(v, rooms) {
       const END = "\n… (뒤는 청소표에서)";

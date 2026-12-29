@@ -31,8 +31,10 @@ const jobs = {
     await tap(p, 'main-203'); rec('① 다시 누르면 접힘', /펼치기/.test((await cell(p, 'main-203')).t));
     rec('① 펼치기는 저장이 아님 — 「저장되었습니다」가 뜨지 않음', await p.evaluate(async () => { document.querySelector('[data-ctroom="main-203"] button.shm').click(); await OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }).catch(() => 0); await new Promise(r => setTimeout(r, 400)); const t = document.getElementById('opsToast'), s = t ? t.textContent : ''; document.querySelector('[data-ctroom="main-203"] button.shm').click(); return !/고정메모/.test(s); }));
     const d = await cell(p, 'main-206'); rec('② OPS 메모와 같은 줄은 청소표 쪽에서 뺌', /욕실만 정비/.test(d.t) && !/같은 글 한 줄/.test(d.t), d.t);
+    const noisy = () => p.evaluate(() => document.querySelectorAll('.blinkrow, .pend').length + '|' + ((document.getElementById('opsToast') || {}).className || '').replace(/\bon\b/, 'ON')), z0 = await noisy();
     const n0 = await p.evaluate(() => window.__smN); await p.evaluate(([D, at]) => { window.__sm = { 'main-201': '방금 바뀐 가짜 지시' }; return OPS.Store.update('roomDays', D, { src: { clean: { file: '구글 연동', at } } }); }, [D, T('08:05')]); await p.waitForTimeout(900);
     const c1 = await cell(p, 'main-201'), c2 = await cell(p, 'main-203'), n1 = await p.evaluate(() => window.__smN); rec('③ 새로고침 없이 바뀜 · 지운 글은 사라짐 · 읽기는 반영마다 1번', /방금 바뀐/.test(c1.t) && !c2.n && n1 === n0 + 1 && n0 <= 2, `${c1.t} / ${n0}→${n1}`);
+    rec('③ 메모가 들어와도 노란 줄 · 알림이 뜨지 않음', (await noisy()) === z0, z0);
     await p.evaluate(([D, at, L]) => { window.__sm = { 'main-203': L }; return OPS.Store.update('roomDays', D, { src: { clean: { file: '구글 연동', at } } }); }, [D, T('08:06'), LONG]); await p.waitForTimeout(700);
     await p.locator('[data-ctrow="main-203"] .ctroom').click(); await p.waitForTimeout(500); const w = await p.evaluate(() => { const x = document.querySelector('#dlg #smBox .shmx'); return x ? x.textContent : ''; }); rec('④ 객실 창은 접지 않고 전부', w === LONG, w);
     if (SHOT) await p.screenshot({ path: SHOT + '/room.png' });

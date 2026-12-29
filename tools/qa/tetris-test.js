@@ -6,13 +6,12 @@ const D = k => T.iso(T.day("2027-01-01") + k), TODAY = D(0);
 const room = (type, cap, b) => ({ b: b || "main", type: type || "A", cap: cap || 2 });
 const mk = (rooms, stays) => ({ today: TODAY, to: D(80), rooms, stays });
 
-{ // 1. 남은 박수가 통째로 비는 방만 · 같은 타입 먼저 · 딱 맞는 자리 먼저
+{ // 1. 남은 박수가 통째로 비는 방만 · 같은 타입만 · 딱 맞는 자리 먼저
   const S = mk({ r1: room(), r2: room(), r3: room(), r4: room("B", 4), r5: room("C", 1) }, {
     r1: [[D(-1), D(5)]], r2: [[D(3), D(4)]], r3: [[D(-2), D(0)], [D(5), D(7)]], r4: [], r5: [] });
   const f = T.find(S, { room: "r1", from: D(0) });
   ok(f.nights === 5 && f.to === D(5), "남은 박수 5박");
-  ok(f.fit.map(x => x.room).join() === "r3,r4", "3박째 예약이 있는 방 · 작은 방은 뺌: " + f.fit.map(x => x.room));
-  ok(f.fit[0].same && !f.fit[1].same, "같은 타입 먼저");
+  ok(f.fit.map(x => x.room).join() === "r3", "3박째 예약이 있는 방 · 다른 타입(더 큰 방도)은 뺌: " + f.fit.map(x => x.room));
 }
 { // 2. 하루라도 겹치면 안 됨, 퇴실일 = 입실일은 됨
   const S = mk({ r1: room(), r2: room(), r3: room() }, { r1: [[D(0), D(3)]], r2: [[D(2), D(5)]], r3: [[D(3), D(5)]] });
@@ -57,6 +56,12 @@ const mk = (rooms, stays) => ({ today: TODAY, to: D(80), rooms, stays });
 { // 8. 자료 끝을 넘는 투숙은 확인 못 함
   const S = mk({ r1: room(), r2: room() }, { r1: [[D(70), D(90)]], r2: [] });
   ok(T.find(S, { room: "r1", from: D(70) }).beyond === true, "자료 범위 밖");
+}
+{ // 8-1. 같은 타입 안에서만(2026-12-29 대표) · 직접 적은 호수의 경고 까닭(결정 600)
+  const S = mk({ r1: room("A"), r2: room("B", 4), r3: room("A", 2, "annex"), r4: room(" "), r5: room("A ") }, { r1: [[D(-1), D(2)]], r2: [], r3: [], r4: [], r5: [[D(0), D(1)]] }), p = T.plan(S, { room: "r1", from: D(0) });
+  ok(!p.fit.length && !p.plans.length && p.peers === 1 && p.unknown === 1 && p.full.join() === D(0), "다른 타입 · 다른 동 · 타입 모르는 방은 비어 있어도 권하지 않음, 꽉 찬 밤 = 까닭"); ok(!p.near.length && !p.split, "나눠 옮기기도 같은 타입만");
+  ok(["r2", "r3", "r4", "r5"].map(r => T.kind(S, "r1", r).why).join() === "type,type,unknown," && T.kind(S, "r2", "r1").why === "small", "경고 까닭: 다른 타입 · 모름 · 없음(공백만 다름) · 더 작은 방");
+  ok(!T.verify(S, { moves: [{ from: "r1", to: "r2", s: D(0), e: D(2), lead: true }] }).ok, "검사기: 손님 본인도 같은 타입만");
 }
 { // 8-2. 검사기가 실제로 잡는지
   const S = mk({ r1: room(), r2: room() }, { r1: [[D(1), D(3)]], r2: [[D(2), D(4)]] });

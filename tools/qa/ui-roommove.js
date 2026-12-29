@@ -59,6 +59,11 @@ const A = 'main-1002', NO = r => r.split('-')[1];
     await o.stay(to, [L]); rec(/0\/2 끝남/.test(await o.txt()), '④ 예약표를 되돌리면 체크도 풀림'); await o.stay(to, me); await o.stay(A, []); t = await o.txt(); rec(/2\/2 끝남/.test(t) && /모두 고쳤습니다/.test(t) && !/다 끝냈습니다/.test(t), '④ 모두 고침 · 메모와 윙스가 남음', t);
     await o.p.reload(); await o.p.waitForTimeout(900); await o.room(); rec(/2\/2 끝남/.test(await o.txt()), '④ 새로고침해도 남음', await o.txt());
     await o.hit('[data-rmv="memo"]'); await o.hit('[data-rmv="wings"]'); await o.hit('[data-rmv="done"]'); rec(!(await o.txt()), '④ [다 끝냈습니다] = 목록 닫힘'); await o.ctx.close(); }
+  { // ⑦ 연장: 예약표에 새 퇴실일이 없으면 박수를 짐작하지 않는다(오늘 들어올 예약이 겹쳐 있어도) · 적으면 그 박수로 찾음 · 연장한 다른 방은 권하지 않음
+    const o = await go({ [A]: [[-3, 0], [0, 4]], [B]: [], [C]: [[-2, 0]], [E]: [] }, { [A]: '퇴실·입실', [C]: '퇴실' }), ext = (k, v) => o.p.evaluate(async ([D, k, v]) => { const g = window.__guardRole; window.__guardRole = 'FO'; await window.OPS.Store.set('roomSvc', D + '__' + k, { date: D, roomId: k, ext: v ? { at: Date.now(), by: 'x' } : null }); window.__guardRole = g; }, [D, k, v]);
+    await o.rc(); let t = await o.txt(); rec(/오늘 들어올 손님의 4박/.test(t), '⑦ 퇴실 전 방: 누구의 박수인지 밝힘', t);
+    await ext(A, 1); await ext(C, 1); await o.p.waitForTimeout(500); await o.rc(); t = await o.txt(); rec(/연장한 방입니다/.test(t) && !/로 룸체인지/.test(t) && await o.p.locator('#rcRmToNo').isVisible(), '⑦ 연장: 추천하지 않고 직접 적기', t);
+    await o.stay(A, [[-3, 2]]); await o.rc(); t = await o.txt(); rec(/남은 2박/.test(t) && t.includes(NO(B) + '호') && !t.includes(NO(C) + '호'), '⑦ 예약표에 새 퇴실일이 오면 찾음 · 연장한 다른 방은 뺌', t); await o.ctx.close(); }
   { // ⑤ ⑥
     const F = { [A]: me, [B]: [[1, 9]], [C]: [[1, 9]], [E]: [[0, 2], [2, 9]] }, o = await go(F, Object.assign({ [E]: '입실' }, ST)); await o.rc(); let t = await o.txt(); rec(/같은 타입 방이 모두 찼습니다\(12\/3 외 3일\)/.test(t) && /1박까지 됨/.test(t) && !t.includes(NO(X) + '호'), '⑤ 모두 찬 날짜 · 모자란 방', t); await o.ctx.close();
     const u = await go(F, ST, null, s => { s.property.main.rooms[A].sheetType = ''; }); await u.rc(); t = await u.txt(); rec(/타입을 모릅니다/.test(t) && await u.p.locator('#rcRmToNo').isVisible(), '⑤ 타입을 모르면 직접 적기', t); await u.ctx.close();

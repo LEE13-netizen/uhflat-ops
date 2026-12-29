@@ -45,10 +45,12 @@
     const M = calc(), f = M.f, head = `<label class="f">사유(꼭 고름)<select id="rcRmWhy" required>${H.whyOpts(F.why)}</select></label>`, foot = `<label class="f">메모(하자 내용 등)<input id="rcRmMemo" maxlength="80" placeholder="손님 이름 · 연락처는 적지 마세요" value="${esc(F.memo || "")}"></label>`;
     const at = H.resv(), src = `<p class="q">${at ? "예약표 " + esc(at) + " 자료로 찾았습니다. " : ""}분홍 칸과 「고정」 메모는 OPS가 모릅니다. 예약표에서 한 번 봐 주세요.${f.unknown ? ` 타입을 몰라 뺀 방 ${f.unknown}실.` : ""}</p>`;
     const wrap = h => `<div class="rmv rcbox" data-id="${esc(id)}">${head}${h}</div>`, ti = (t, q) => `<strong class="tth">${t}</strong>${q ? `<p class="q">${q}</p>` : ""}`, only = (t, q) => { F.pick = ""; return wrap(ti(t, q) + `<ul>${manual(true)}</ul>${foot}${act(saveBtn(""))}`); };
+    // 연장한 방: 새 퇴실일은 예약표를 고쳐야 안다. 같은 날 들어올 예약이 겹쳐 있으면 그 예약의 박수로 잘못 찾게 되므로 여기서 멈춘다
+    if (H.svc(id).ext && !(M.me && M.me[0] < M.S.today)) return only("연장한 방입니다.", "예약표에 새 퇴실일을 적으면 " + esc(H.wait) + " 뒤에 옮길 방을 찾아 드립니다. 급하면 호수를 직접 적어 주세요.");
     if (f.none) return only("예약표에 오늘 밤 숙박이 없습니다.", "몇 박이 필요한지 몰라 방을 찾지 못합니다. 호수를 직접 적어 주세요.");
     if (!M.typed) return only("이 방의 타입을 모릅니다.", "같은 타입 방을 찾지 못합니다. 호수를 직접 적어 주세요.");
     if (F.mode === "hand") return only(`${esc(no(id))}호에서 옮길 호수`, "같은 타입이 아니면 등록하기 전에 한 번 물어봅니다.");
-    const span = `남은 ${f.nights}박(${md(M.S.today)}~${md(f.to)})`, beyond = f.beyond ? ` ${md(M.S.to)} 뒤의 예약은 아직 몰라 확인하지 못했습니다.` : "";
+    const span = `${M.me && M.me[0] === M.S.today && ["due", "arrive"].includes(H.phase(id)) ? "오늘 들어올 손님의" : "남은"} ${f.nights}박(${md(M.S.today)}~${md(f.to)})`, beyond = f.beyond ? ` ${md(M.S.to)} 뒤의 예약은 아직 몰라 확인하지 못했습니다.` : "";
     if (f.fit.length) {
       const L = f.fit.slice(0, F.more ? 30 : 4); if (F.pick == null || (F.pick && !f.fit.some(x => x.room === F.pick))) F.pick = (f.fit.find(x => !x.note) || { room: "" }).room;
       return wrap(ti(`${esc(no(id))}호에서 옮길 방`, `같은 타입 가운데 ${span}이 통째로 비고 청소가 끝난 방입니다.${beyond}`) + `<ul>${L.map(x => radio(x.room, [esc(no(x.room)) + "호", free(M, x.room) + (x.note ? " · <em>특이사항 — 예약표 확인</em>" : "")], F.pick === x.room)).join("")}${manual(F.pick === "")}</ul>${f.fit.length > L.length ? `<button type="button" class="lnk" data-rmv="more">같은 타입 ${f.fit.length - L.length}실 더 보기</button>` : ""}${src}${foot}${act(saveBtn(F.pick))}`);

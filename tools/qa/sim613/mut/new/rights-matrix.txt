@@ -1,0 +1,268 @@
+함수 audit_list(jsonb) 직원 소유자권한
+함수 audit_logins(jsonb) 직원 소유자권한
+함수 audit_logout(text) 직원 소유자권한
+함수 audit_mine(jsonb) 직원 소유자권한
+함수 audit_note(text,jsonb) 직원 소유자권한
+함수 audit_undo(bigint,boolean) 직원
+함수 chat_ai_done(bigint,text,integer,integer,boolean,text) 서버만 소유자권한
+함수 chat_ai_log(text,bigint,text,text,integer,integer,boolean,text) 서버만 소유자권한
+함수 chat_ai_take(text,uuid,text,bigint) 서버만 소유자권한
+함수 chat_ai_today(text) 서버만 소유자권한
+함수 chat_cfg_init(text) 서버만 소유자권한
+함수 chat_delete(bigint) 직원 소유자권한
+함수 chat_dict_add(text,text,text) 직원 소유자권한
+함수 chat_dict_preview(text) 직원 소유자권한
+함수 chat_dict_remove(bigint) 직원 소유자권한
+함수 chat_fn_secret_ok(text) 서버만 소유자권한
+함수 chat_link(bigint,text,text,smallint) 직원 소유자권한
+함수 chat_need() 직원 소유자권한
+함수 chat_parse_edit(bigint,jsonb) 직원 소유자권한
+함수 chat_photo_set(bigint,text[]) 직원 소유자권한
+함수 chat_pin(bigint,boolean) 직원 소유자권한
+함수 chat_read(bigint) 직원 소유자권한
+함수 chat_ref_status(bigint[]) 직원 소유자권한
+함수 chat_send(text,text,uuid[],bigint,jsonb) 직원 소유자권한
+함수 chat_sos_ack(bigint) 직원 소유자권한
+함수 chat_sos_end(bigint,text) 직원 소유자권한
+함수 chat_sos_list() 직원 소유자권한
+함수 chat_sos_reopen(bigint) 직원 소유자권한
+함수 chat_sos_send(text,text,text) 직원 소유자권한
+함수 clean_make_request(date) 직원 소유자권한
+함수 clean_make_seen(date) 직원 소유자권한
+함수 clean_memo_set(text,text) 직원 소유자권한
+함수 clean_sheet_done(date,date,text,text) 직원 소유자권한
+함수 door_pw_bulk(jsonb) 직원 소유자권한
+함수 door_pw_can() 직원 소유자권한
+함수 door_pw_list() 직원 소유자권한
+함수 door_pw_set(text,text) 직원 소유자권한
+함수 gsheet_apply_clean(jsonb) 서버만 소유자권한
+함수 gsheet_apply_resv(jsonb) 서버만 소유자권한
+함수 gsheet_call_ok(text) 서버만 소유자권한
+함수 gsheet_make_input(date) 서버만 소유자권한
+함수 gsheet_make_mark(jsonb) 서버만 소유자권한
+함수 gsheet_may_trigger(uuid) 서버만 소유자권한
+함수 gsheet_ref_put(jsonb) 서버만 소유자권한
+함수 gsheet_resv_confirm() 직원 소유자권한
+함수 gsheet_resv_input(date) 서버만 소유자권한
+함수 gsheet_resv_mark(jsonb) 서버만 소유자권한
+함수 gsheet_resv_try_start() 서버만 소유자권한
+함수 gsheet_seen_get(date) 서버만 소유자권한
+함수 gsheet_sync_mark(jsonb) 서버만 소유자권한
+함수 gsheet_try_start(text) 서버만 소유자권한
+함수 guest_board(date) 직원 소유자권한
+함수 guest_contacts(date,date) 직원 소유자권한
+함수 guest_first_can() 직원 소유자권한
+함수 guest_first_cancel(text) 직원 소유자권한
+함수 guest_first_move(text,date,text) 직원 소유자권한
+함수 guest_first_put(jsonb) 직원 소유자권한
+함수 guest_first_same(text) 직원 소유자권한
+함수 guest_get(text,date) 직원 소유자권한
+함수 guest_heavy() 직원 소유자권한
+함수 guest_list(date) 직원 소유자권한
+함수 guest_log_list(date,date) 직원 소유자권한
+함수 guest_move(text,date,text) 직원 소유자권한
+함수 guest_note_board(date) 직원 소유자권한
+함수 guest_note_set(text,date,text,integer) 직원 소유자권한
+함수 guest_put(jsonb,integer) 직원 소유자권한
+함수 guest_put_many(jsonb,text) 직원 소유자권한
+함수 guest_put_sync(jsonb,text,jsonb) 서버만 소유자권한
+함수 guest_recon(date,date) 직원 소유자권한
+함수 guest_search(text,date,date,text,text,integer) 직원 소유자권한
+함수 linen_loss_list(date,date) 직원 소유자권한
+함수 login_fail_add(uuid,integer) 서버만 소유자권한
+함수 login_ip_count(text,integer) 서버만 소유자권한
+함수 login_ip_fail_add(text) 서버만 소유자권한
+함수 notice_ack(bigint) 직원 소유자권한
+함수 notice_list(boolean) 직원 소유자권한
+함수 notice_off(bigint) 직원 소유자권한
+함수 notice_put(bigint,text,text,text,date,date,bigint,timestamp with time zone) 직원 소유자권한
+함수 notice_reads_of(bigint) 직원 소유자권한
+함수 ops_login_cfg() 로그인 전+직원 소유자권한
+함수 ops_merge(text,text,jsonb,integer) 직원
+함수 ops_merge_if(text,text,jsonb,jsonb,integer) 직원
+함수 ops_patch(text,text,jsonb) 직원
+함수 ops_reset_archive(uuid,text[]) 서버만 소유자권한
+함수 ops_reset_batches() 서버만 소유자권한
+함수 ops_reset_preview() 서버만 소유자권한
+함수 ops_reset_restore(uuid) 서버만 소유자권한
+함수 ops_touch() 로그인 전+직원
+함수 papa_act(bigint,text,text) 직원 소유자권한
+함수 papa_can() 직원 소유자권한
+함수 papa_get(bigint) 직원 소유자권한
+함수 papa_list(date,date) 직원 소유자권한
+함수 papa_pick_list(bigint) 직원 소유자권한
+함수 papa_put(jsonb) 서버만 소유자권한
+함수 parcel_add(jsonb) 직원 소유자권한
+함수 parcel_end(uuid[],text) 직원 소유자권한
+함수 parcel_find(text) 직원 소유자권한
+함수 parcel_link(uuid,jsonb) 직원 소유자권한
+함수 parcel_list() 직원 소유자권한
+함수 parcel_photo(uuid) 직원 소유자권한
+함수 parcel_purge_done() 서버만 소유자권한
+함수 parcel_purge_take() 서버만 소유자권한
+함수 parcel_room(text) 직원 소유자권한
+함수 parcel_shot(uuid) 직원 소유자권한
+함수 parcel_shot_done(uuid) 직원 소유자권한
+함수 parcel_undo(uuid) 직원 소유자권한
+함수 push_coverage() 직원 소유자권한
+함수 push_log_done(bigint,text,integer) 서버만 소유자권한
+함수 push_log_start(text,uuid,bigint,text,text,text) 서버만 소유자권한
+함수 push_my_subs() 직원 소유자권한
+함수 push_opened(bigint) 직원 소유자권한
+함수 push_subscribe(text,text,text,text) 직원 소유자권한
+함수 push_targets(text,uuid[]) 서버만 소유자권한
+함수 push_unsubscribe(text) 직원 소유자권한
+함수 push_vapid_get() 서버만 소유자권한
+함수 push_vapid_init(text) 서버만 소유자권한
+함수 push_vapid_public() 직원 소유자권한
+함수 settle_clean_list_put(jsonb) 서버만 소유자권한
+함수 settle_clean_put(jsonb) 서버만 소유자권한
+함수 settle_clean_read(text) 직원 소유자권한
+함수 settle_sheet_checks(date) 직원 소유자권한
+함수 settle_sheet_fail(jsonb) 서버만 소유자권한
+함수 settle_sheet_parts(text,text[],jsonb) 직원 소유자권한
+함수 settle_sheet_put(jsonb) 서버만 소유자권한
+함수 settle_sheet_read(text) 직원 소유자권한
+함수 settle_sheet_salt() 직원 소유자권한
+함수 settle_sheet_salt_srv(text) 서버만 소유자권한
+함수 settle_sheet_srv(text,text,text) 서버만 소유자권한
+함수 staff_sessions_end(uuid) 서버만 소유자권한
+함수 stock_chat_confirm(bigint) 직원 소유자권한
+함수 stock_chat_status(bigint[]) 직원 소유자권한
+함수 stock_chat_undo(bigint) 직원 소유자권한
+함수 stock_fix(bigint,integer,text,text) 직원 소유자권한
+함수 stock_item_put(text,text,text,boolean) 직원 소유자권한
+함수 stock_moves_list(date,date) 직원 소유자권한
+함수 stock_put(text,text,jsonb,text) 직원 소유자권한
+방아쇠 chat_dict zz_biz_audit
+방아쇠 chat_links zz_biz_audit
+방아쇠 chat_msgs chat_after_insert chat_sos_ai zz_biz_audit zz_biz_audit_upd
+방아쇠 chat_pins zz_biz_audit
+방아쇠 chat_sos zz_biz_audit
+방아쇠 clean_make zz_biz_audit
+방아쇠 clean_room_ref zz_biz_audit
+방아쇠 guest_info guest_info_first_keep zz_biz_audit
+방아쇠 linen_laundry linen_laundry_guard zz_biz_audit
+방아쇠 linen_log linen_log_guard zz_biz_audit
+방아쇠 na_docs na_docs_guard na_docs_lounge_cascade zz_biz_audit zz_memo_prev
+방아쇠 notice_reads zz_biz_audit
+방아쇠 notices zz_biz_audit
+방아쇠 ops_docs aa_ops_docs_key_lock ops_docs_col_guard ops_docs_first_day ops_docs_first_guard ops_docs_first_guard_d ops_docs_first_guard_i ops_docs_guard ops_docs_guest_co ops_docs_guest_ns ops_docs_na_no_err ops_docs_svc_archive ops_docs_svc_fo ops_docs_svc_guard ops_docs_svc_own ops_docs_touch ops_docs_tpl_guard zy_task_push_end zy_task_push_new zz_biz_audit zz_memo_prev
+방아쇠 papa_rides zz_biz_audit zz_biz_audit_upd
+방아쇠 settle_clean_day zz_biz_audit
+방아쇠 settle_config settle_config_guard settle_config_logger settle_config_stamp zz_biz_audit
+방아쇠 settle_files settle_files_stamp zz_biz_audit
+방아쇠 settle_issues settle_issues_guard zz_biz_audit
+방아쇠 settle_month_close settle_month_close_stamp zz_biz_audit
+방아쇠 settle_results settle_results_stamp zz_biz_audit
+방아쇠 settle_runs settle_runs_stamp zz_biz_audit
+방아쇠 staff_pledges staff_pledges_guard staff_pledges_no_truncate
+방아쇠 stock_chat_ok zz_biz_audit
+방아쇠 stock_items zz_biz_audit
+방아쇠 stock_moves zz_biz_audit
+표 app_settings | - | 공용PIN-키핑 공용PIN-프론트 다른지점OWNER 로그인안함 안쓰는계정
+표 app_settings | 읽 | OWNER 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 audit_logs | - | 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 audit_logs | 읽 | OWNER
+표 auth_guard | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 branches | - | 공용PIN-키핑 공용PIN-프론트 로그인안함 안쓰는계정
+표 branches | 읽 | OWNER 관리부서장 관리직원 다른지점OWNER 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 chat_day | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 chat_day | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 chat_dict | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 chat_dict | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 chat_links | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 chat_links | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 chat_msgs | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 chat_msgs | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 chat_pins | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 chat_pins | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 chat_reads | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 chat_sos | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 chat_sos | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 clean_make | - | 다른지점OWNER 로그인안함 시설부서장 시설직원 안쓰는계정
+표 clean_make | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 clean_room_ref | - | 다른지점OWNER 로그인안함 시설부서장 시설직원 안쓰는계정
+표 clean_room_ref | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 clean_sheet_memo | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 clean_sheet_memo | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 departments | - | 공용PIN-키핑 공용PIN-프론트 다른지점OWNER 로그인안함 안쓰는계정
+표 departments | 읽5 | OWNER 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 feedback | - | 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 feedback | 읽고 | OWNER
+표 guest_info | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 guest_purge_log | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 guest_sync_fail | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 guest_view_log | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 linen_laundry | - | 공용PIN-키핑 공용PIN-프론트 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 프론트직원 하우스맨
+표 linen_laundry | 읽넣 | OWNER 관리부서장 키핑부서장 프론트부서장 프론트책임
+표 linen_log | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 linen_log | 넣 | 공용PIN-키핑 공용PIN-프론트 관리직원 룸메이드 시설부서장 시설직원 프론트직원
+표 linen_log | 읽넣 | OWNER 관리부서장 키핑부서장 프론트부서장 프론트책임 하우스맨
+표 login_ip_fail | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 na_docs | - | 공용PIN-키핑 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+표 na_docs | lounge:읽 loungeReplies:읽 | 공용PIN-프론트 관리부서장 관리직원 프론트부서장 프론트직원 프론트책임
+표 na_docs | teamConfig:읽고지넣 staffAttrConfig:읽고지넣 lounge:읽고지 loungeReplies:읽고지 | OWNER
+표 notice_reads | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 notices | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 notices | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 ops_docs | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 ops_docs | tasks:읽고넣 linenCfg:읽 roomPlan:읽 handovers:읽넣 taskEvents:읽넣 manualStays:읽고지넣 settings:읽고넣 audit:읽고넣 roomSvc:읽고넣 | 공용PIN-키핑 룸메이드 시설부서장 시설직원 하우스맨
+표 ops_docs | tasks:읽고넣 linenCfg:읽고넣 roomPlan:읽 handovers:읽넣 taskEvents:읽넣 manualStays:읽고지넣 settings:읽고넣 audit:읽고넣 roomSvc:읽고넣 | 키핑부서장
+표 ops_docs | tasks:읽고넣 tpl:읽 tplVar:읽 linenCfg:읽 roomPlan:읽 handovers:읽넣 taskEvents:읽넣 manualStays:읽고지넣 settings:읽고넣 audit:읽고넣 roomSvc:읽고넣 | 공용PIN-프론트 관리직원 프론트직원
+표 ops_docs | tasks:읽고넣 tpl:읽 tplVar:읽 naIssue:읽고넣 salesMonth:읽고넣 salesClose:읽넣 naErr:읽고넣 linenCfg:읽 roomPlan:읽 handovers:읽넣 taskEvents:읽넣 manualStays:읽고지넣 settings:읽고넣 audit:읽고넣 roomSvc:읽고넣 | 관리부서장
+표 ops_docs | tasks:읽고넣 tpl:읽 tplVar:읽 salesMonth:읽 salesClose:읽 naErr:읽고넣 linenCfg:읽 roomPlan:읽 handovers:읽넣 taskEvents:읽넣 manualStays:읽고지넣 settings:읽고넣 audit:읽고넣 roomSvc:읽고넣 | 프론트책임
+표 ops_docs | tasks:읽고넣 tpl:읽고넣 tplVar:읽고넣 salesMonth:읽 salesClose:읽 naErr:읽고넣 linenCfg:읽 roomPlan:읽 handovers:읽넣 taskEvents:읽넣 manualStays:읽고지넣 settings:읽고넣 audit:읽고넣 roomSvc:읽고넣 | 프론트부서장
+표 ops_docs | tasks:읽고지넣 tpl:읽고지넣 tplVar:읽고지넣 naIssue:읽고지넣 salesMonth:읽고지넣 salesClose:읽고지넣 naErr:읽고지넣 linenCfg:읽고지넣 roomPlan:읽지 handovers:읽고지넣 taskEvents:읽고지넣 manualStays:읽고지넣 settings:읽고지넣 audit:읽고지넣 roomSvc:읽고지넣 | OWNER
+표 papa_pax | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 papa_rides | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 papa_sync | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 profiles | - | 공용PIN-키핑 공용PIN-프론트 로그인안함 안쓰는계정
+표 profiles | 읽 | 다른지점OWNER
+표 profiles | 읽12 | OWNER 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 push_log | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 push_subs | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 settle_clean_day | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 settle_clean_list | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 settle_config | - | 공용PIN-키핑 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 하우스맨
+표 settle_config | clean_prices:읽 clean_vendor:읽 plat_rules:읽 zz:읽 | 공용PIN-프론트 관리직원 프론트직원
+표 settle_config | expedia_rate:읽 laundry_prices:읽고넣 clean_prices:읽고넣 clean_vendor:읽고넣 plat_rules:읽고넣 zz:읽 | 프론트부서장 프론트책임
+표 settle_config | expedia_rate:읽고넣 laundry_prices:읽고넣 clean_prices:읽고넣 clean_vendor:읽고넣 plat_rules:읽고넣 zz:읽고넣 | OWNER 관리부서장
+표 settle_config | laundry_prices:읽고넣 clean_prices:읽 clean_vendor:읽 plat_rules:읽 zz:읽 | 키핑부서장
+표 settle_config_log | - | 공용PIN-키핑 공용PIN-프론트 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트직원 하우스맨
+표 settle_config_log | 읽 | OWNER 관리부서장 프론트부서장 프론트책임
+표 settle_files | - | 공용PIN-키핑 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+표 settle_files | clean:읽넣 daily:읽넣 | 공용PIN-프론트
+표 settle_files | clean:읽넣 daily:읽넣 month:읽넣 sdb:읽넣 | 관리부서장 프론트부서장 프론트책임
+표 settle_files | clean:읽넣 daily:읽넣 sdb:읽넣 | 관리직원 프론트직원
+표 settle_files | clean:읽지넣 daily:읽지넣 month:읽지넣 sdb:읽지넣 | OWNER
+표 settle_issue_log | - | 공용PIN-키핑 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 하우스맨
+표 settle_issue_log | 읽 | OWNER 공용PIN-프론트 관리부서장 관리직원 키핑부서장 프론트부서장 프론트직원 프론트책임
+표 settle_issues | - | 공용PIN-키핑 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 하우스맨
+표 settle_issues | clean:읽고넣 daily:읽고넣 | 공용PIN-프론트
+표 settle_issues | clean:읽고넣 daily:읽고넣 month:읽고넣 sdb:읽고넣 | OWNER 관리부서장 프론트부서장 프론트책임
+표 settle_issues | clean:읽고넣 daily:읽고넣 sdb:읽고넣 | 관리직원 프론트직원
+표 settle_issues | clean:읽넣 | 키핑부서장
+표 settle_month_close | - | 공용PIN-키핑 공용PIN-프론트 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트직원 하우스맨
+표 settle_month_close | 읽 | 프론트부서장 프론트책임
+표 settle_month_close | 읽넣 | 관리부서장
+표 settle_month_close | 읽지넣 | OWNER
+표 settle_results | - | 공용PIN-키핑 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+표 settle_results | 읽 | OWNER 공용PIN-프론트 관리부서장 관리직원 프론트부서장 프론트직원 프론트책임
+표 settle_runs | - | 공용PIN-키핑 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 하우스맨
+표 settle_runs | clean:읽넣 daily:읽넣 | 공용PIN-프론트
+표 settle_runs | clean:읽넣 daily:읽넣 month:읽넣 sdb:읽넣 | 관리부서장 프론트부서장 프론트책임
+표 settle_runs | clean:읽넣 daily:읽넣 sdb:읽넣 | 관리직원 프론트직원
+표 settle_runs | clean:읽지넣 daily:읽지넣 month:읽지넣 sdb:읽지넣 | OWNER
+표 settle_sheet_month | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 settle_sheet_part | - | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 staff_pledges | - | 공용PIN-키핑 공용PIN-프론트 관리직원 다른지점OWNER 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 staff_pledges | 읽 | OWNER 관리부서장
+표 stock_chat_ok | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 stock_chat_ok | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 stock_items | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 stock_items | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 stock_moves | - | 다른지점OWNER 로그인안함 안쓰는계정
+표 stock_moves | 읽 | OWNER 공용PIN-키핑 공용PIN-프론트 관리부서장 관리직원 룸메이드 시설부서장 시설직원 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨
+표 sync_runs | - | 공용PIN-키핑 로그인안함 룸메이드 시설부서장 시설직원 안쓰는계정
+표 sync_runs | 읽 | OWNER 공용PIN-프론트 관리부서장 관리직원 다른지점OWNER 키핑부서장 프론트부서장 프론트직원 프론트책임 하우스맨

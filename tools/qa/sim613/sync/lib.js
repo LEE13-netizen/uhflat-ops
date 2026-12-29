@@ -2,11 +2,15 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.resolve(__dirname, '../../../..');
 global.window = global;
-for (const f of ['js/seocho-ct.js', 'js/rooms.js', 'supabase/functions/_shared/resv-sync-core.js', 'js/tetris.js', 'js/clean-make-core.js', 'supabase/functions/_shared/clean-adapter.js', 'supabase/functions/_shared/clean-sync-core.js']) { try { require(path.join(ROOT, f)); } catch (e) { console.error('load', f, e.message); } }
+// PATCH(시험 안에서만, 앱 파일은 그대로): 월 경계 이음 고침 후보를 끼운다. srv = 서버 · 화면 쪽만, all = 구글 스크립트까지. PATCH_V = a(번호+성함 다름) · b(a + 아는 표시가 하나라도 같으면 잇기) · c(번호만 다름)
+const LINK0 = 'return b.s.slice(8) === "01" && (!b.ch || !a.ch || b.ch === a.ch) && !monthSplitApart(a, b);';
+const COND = { a: 'namesDiffer(a, b) && !sameBooking(a, b)', b: 'namesDiffer(a, b) && !sameIds(a, b).length', c: '!sameBooking(a, b)' }[process.env.PATCH_V || 'b'];
+const patchCT = t => { if (t.indexOf(LINK0) < 0) throw Error('PATCH 자리 없음'); return t.replace(LINK0, 'if (b.s.slice(8) === "01" && !(a.txt || b.txt) && !(a.cco && a.cco > b.s || b.cci && b.cci < b.s) && a.ids && b.ids && a.ids.some(x => x[0] === "b") && b.ids.some(x => x[0] === "b") && ' + COND + ') return false;\n' + LINK0); };
+for (const f of ['js/seocho-ct.js', 'js/rooms.js', 'supabase/functions/_shared/resv-sync-core.js', 'js/tetris.js', 'js/clean-make-core.js', 'supabase/functions/_shared/clean-adapter.js', 'supabase/functions/_shared/clean-sync-core.js']) { try { if (process.env.PATCH && f === 'js/seocho-ct.js') vm.runInThisContext(patchCT(fs.readFileSync(path.join(ROOT, f), 'utf8'))); else require(path.join(ROOT, f)); } catch (e) { console.error('load', f, e.message); } }
 // Code.gs 를 그대로 올린다(구글 호출은 막힘)
 const store = {}; const gs = vm.createContext({ console: { log() {}, error() {} }, JSON, Math, Date, Object, Array, String, Number, RegExp, Set, Map, Error, parseInt, parseFloat, isFinite, isNaN, encodeURIComponent,
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => store[k] ?? null, setProperty: (k, v) => { store[k] = v; } }) }, Utilities: { getUuid: () => 'x', sleep() {} } });
-vm.runInContext(fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Code.gs'), 'utf8'), gs);
+{ const t = fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Code.gs'), 'utf8'); vm.runInContext(process.env.PATCH === 'all' ? patchCT(t) : t, gs); }
 function rng(seed) { let a = (seed * 2654435761) >>> 0; const r = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   r.i = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1)); r.p = x => r() < x; r.pick = L => L[Math.floor(r() * L.length)]; r.shuf = L => { L = L.slice(); for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } return L; }; return r; }
 const add = OPS.Rooms.addDays, ser = iso => Math.round((Date.parse(iso + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5), diff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);

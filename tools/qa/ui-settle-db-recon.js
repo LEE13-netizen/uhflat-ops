@@ -3,6 +3,7 @@
 //   ② 개인정보: 이름 · 전체 예약번호는 줄을 펼쳤을 때만(장부 볼 사람만), 접으면 화면에서 지움 · 이 기기 저장 · 감사 기록에 없음
 //   ③ [확인함] = 감사 기록(값 없이) 뒤 목록에서 빠지고, 같은 파일을 다시 올려도 빠진 채 · ④ 목록이 비면 대조하지 않음 · 모두 맞으면 정상 완료
 //   ⑤ 휴대폰 폭 · 예약표만 올리면 안내. 가짜 자료만 쓴다(시험판 = 로그인 없는 로컬 주소, 목록은 opsSettleLocal:guestList)
+require((process.env.QA_DIR || __dirname) + '/clock-at.js').pin('2026-12-29T14:00:00+09:00');   // 621: 시험 자료가 2026년 11 · 12월이라 해가 바뀌면 실패하던 것(1월 1일 00:10으로 돌려 찾음)
 const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };

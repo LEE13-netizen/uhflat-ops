@@ -1,5 +1,6 @@
 // 「청소 정산」 이 기기에서 바꾼 값 (2026-12-23 재검수 C18 — [인정 · 제외] · 배달 직접 입력이 표시 없이 복사 · 인쇄 · CSV · 서버 기록에 섞이던 것)
 //   화면은 "이 기기에서 바꾼 값 n건 · 원래 계산 → 지금"을 밝히고 정상 완료를 막음, 서버 기록은 원래 계산만. 저장된 값은 단추를 눌러야만 되돌림. 가짜 자료만 쓴다
+require((process.env.QA_DIR || __dirname) + '/clock-at.js').pin('2026-12-29T14:00:00+09:00');   // 621: 시험 자료가 2026년 11 · 12월이라 해가 바뀌면 실패하던 것(1월 1일 00:10으로 돌려 찾음)
 const { chromium } = require('playwright'), fs = require('fs');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const BASE = process.env.QA_BASE || 'http://127.0.0.1:8765/', W = process.env.S || '.';

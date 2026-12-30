@@ -4,6 +4,7 @@
 //   ③ 월 정산 「예약표 금액」: 월 합계는 그대로 더하고(376 = 가) 옆에 "확인 필요 금액 … 포함" · "검사 범위" 한 줄
 //   ④ 일일 정산: 파일 없이 어제 · 오늘 자체 점검, 18억 칸이 ⑦로 잡힘 ⑤ 휴대폰(390) 넘침 0 ⑥ 화면 오류 0
 //   가짜 자료만(settle-sync-fixture.py → settle-sync-test.js 묶음). 로그인 없는 시험 주소라 연동 자료는 이 기기 저장(opsSettleLocal:sheetSync).
+require((process.env.QA_DIR || __dirname) + '/clock-at.js').pin('2026-12-29T14:00:00+09:00');   // 621: 시험 자료가 2026년 11 · 12월이라 해가 바뀌면 실패하던 것(1월 1일 00:10으로 돌려 찾음)
 const path = require('path'), fs = require('fs'), cp = require('child_process');
 const { chromium } = require('playwright');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };

@@ -1,6 +1,7 @@
 // 「청소 정산」 빠진 방 찾기 (2026-12-22 재검수 C5 — 청소표에 있는데 OPS 완료 기록이 없는 방이 있어도 「정상 완료 · 확인 필요 0건」이던 것)
 //   지난달 한 달을 모두 맞는 가짜 자료로 채운 뒤 하루씩만 바꿔 본다: 정상 = 새 경고 0 · 정상 완료 / 완료 없음 / 종류 다름 / 동 기록 없음 / 거의 없음 한 줄 / 청소표 못 읽음 / 오늘은 진행 중 한 줄
 //   금액 · 건수는 바뀌지 않아야 한다. 가짜 자료만 쓴다
+require((process.env.QA_DIR || __dirname) + '/clock-at.js').pin('2026-12-29T14:00:00+09:00');   // 621: 시험 자료가 2026년 11 · 12월이라 해가 바뀌면 실패하던 것(1월 1일 00:10으로 돌려 찾음)
 const { chromium } = require('playwright');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const BASE = process.env.QA_BASE || 'http://127.0.0.1:8765/', fs = require('fs'), W = process.env.S || '.';

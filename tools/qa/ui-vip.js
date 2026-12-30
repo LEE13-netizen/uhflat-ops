@@ -77,6 +77,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   await p.locator('[data-rdate="2026-12-02"]').first().click(); await p.waitForTimeout(300);
   await room(empty); await tap('#dlg [data-svc="vipclr"]'); const d3 = await doc(empty);
   rec('VIP 해제', d3 && d3.vip === null, `${empty} vip=${JSON.stringify(d3 && d3.vip)} (확인창 ${dlg.some(m => /VIP 지정을 해제/.test(m)) ? '뜸' : '없음'})`);
-  console.log('page errors', errs.slice(0, 3), `pass ${R.filter(r => r.ok).length}/${R.length}`);
+  rec('화면 오류 없음', !errs.length, errs.slice(0, 3).join(' / ') || '0건');
+  console.log(`pass ${R.filter(r => r.ok).length}/${R.length}`);
   await b.close();
 })();

@@ -1,5 +1,6 @@
 // 「DB 명단」 못 읽은 윙스 줄 · 여러 방 줄 · 같은 줄 · 저장 상태 (2026-12-23 재검수 C10 · C22 — 객실 · 날짜가 빈 줄이 조용히 빠지고 「정상 완료」, "3307, 3507"이 33073507호로 복사되던 것)
 //   Ops 판단: 입실일이 오늘까지인데 객실이 빔 = 확인 필요, 내일부터 = "배정 전" 안내만, 날짜 못 읽음 = 늘 확인, 취소 줄은 세지 않음. 저장 상태에 대조 결과도. 가짜 자료만 쓴다
+require((process.env.QA_DIR || __dirname) + '/clock-at.js').pin('2026-12-29T14:00:00+09:00');   // 621: 시험 자료가 2026년 11 · 12월이라 해가 바뀌면 실패하던 것(1월 1일 00:10으로 돌려 찾음)
 const fs = require('fs');
 const { chromium } = require('playwright');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };

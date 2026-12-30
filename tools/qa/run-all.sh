@@ -25,8 +25,8 @@ done
 # 화면 시험 목록 = tools/qa/ui-*.js 전부(이름순). 시험이 아닌 파일 · 따로 돌리는 파일은 그 파일 첫 줄에 "qa:skip 이유"를 적는다
 # (2026-12-08 대표 결정 질문 20 · 화면 PR 대기 줄 개선 ②: 공용 목록 줄을 PR마다 고치다 충돌하던 것을 없앰)
 UI_TESTS=$(cd "$QA" && for f in ui-*.js; do head -1 "$f" | grep -q 'qa:skip' || echo "${f%.js}"; done | LC_ALL=C sort)
-# 전체 항목: base(화면 시험 밖 1~4 · 6~9단계) + 화면 시험 + 로그인 화면 시험 2개(ui-auth-tab · ui-pledge, 진짜 supabase-js로 따로 돈다)
-ALL_ITEMS=$(printf '%s\n' base $UI_TESTS ui-auth-tab ui-pledge | grep . | LC_ALL=C sort)
+# 전체 항목: base(화면 시험 밖 1~4 · 6~9단계) + sql(10단계 서버 규칙 시험, 621) + clock(11단계 base를 여섯 시각으로, 621) + 화면 시험 + 로그인 화면 시험 2개(ui-auth-tab · ui-pledge, 진짜 supabase-js로 따로 돈다)
+ALL_ITEMS=$(printf '%s\n' base clock sql $UI_TESTS ui-auth-tab ui-pledge | grep . | LC_ALL=C sort)
 [ $LIST = 1 ] && { printf '%s\n' "$ALL_ITEMS"; exit 0; }
 if [ -n "$SHARD" ]; then
   case "$SHARD" in [0-9]*/[0-9]*) ;; *) echo "잘못된 --shard 값: $SHARD (예: 2/5)"; exit 2;; esac
@@ -38,6 +38,8 @@ elif [ $SWEEP = 1 ]; then MINE=""
 else MINE="$ALL_ITEMS"; fi
 # Safari 엔진(2026-12-17): 시험 파일이 부르는 playwright.chromium을 webkit으로 바꾸는 미리 싣기
 [ "${QA_BROWSER:-chromium}" = webkit ] && export NODE_OPTIONS="${NODE_OPTIONS:-} --require $QA/browser-pick.js" && echo "브라우저: webkit(Safari 엔진)"
+# 시계 옮기기(결정 621): QA_AT=2026-12-31T23:50:00+09:00 → 시험을 그 시각에 시작한 것처럼(tools/qa/clock-at.js, 여러 시각은 clock-times.sh)
+[ -n "${QA_AT:-}" ] && export NODE_OPTIONS="${NODE_OPTIONS:-} --require $QA/clock-at.js" && echo "시계: $QA_AT 부터"
 mine(){ printf '%s\n' "$MINE" | grep -qx "$1"; }
 done_(){ [ -n "${QA_DONE:-}" ] && echo "$1" >> "$QA_DONE"; true; }
 W="$(mktemp -d)"; mkdir -p "$W/data" "$W/site" "$W/shots"; FAIL=0; T_ALL=$SECONDS
@@ -45,6 +47,9 @@ W="$(mktemp -d)"; mkdir -p "$W/data" "$W/site" "$W/shots"; FAIL=0; T_ALL=$SECOND
 trap 'kill "$(cat "$W/srv.pid" 2>/dev/null)" 2>/dev/null' EXIT
 trap 'exit 130' INT TERM HUP
 say(){ printf '\n== %s\n' "$1"; }
+# 시험 도구를 못 받으면 건너뛰지 않고 실패로 친다(결정 621 — 시험을 안 했는데 "결과: 통과"가 나오지 않게). 내려받기가 잠깐 끊기는 일이 있어 3번까지 다시 시도
+npm_i(){ local i; for i in 1 2 3; do (cd "$W" && timeout 120 npm i "$@" --silent >/dev/null 2>&1) && return 0; [ $i -lt 3 ] && sleep $((i*5)); done; return 1; }
+no_tool(){ echo "[FAIL] 시험 도구를 받지 못해 시험하지 못함: $1"; FAIL=1; }
 [ -n "$SHARD" ] && echo "조각 $SHARD: 항목 $(printf '%s\n' "$MINE" | grep -c .)개 / 전체 $(printf '%s\n' "$ALL_ITEMS" | grep -c .)개"
 [ -n "$PICK" ] && echo "고른 시험만: $PICK  (전체 점검이 아님 — 배포 판정은 GitHub run-all)"
 if mine base; then
@@ -117,12 +122,13 @@ for f in "$QA"/tables/*.js; do   # 확인한 것이 0개여도 실패로 친다
   echo "   $(basename "$f" .js)"; O=$(node "$f" "$ROOT" 2>&1); RC=$?; printf '%s\n' "$O" | tail -30 | sed 's/^/     /'
   [ $RC -eq 0 ] && printf '%s\n' "$O" | grep -qE '^통과 [1-9]' || FAIL=1
 done
+node "$QA/clock-pin-test.js" || FAIL=1   # 화면 시험이 시계를 정해 두는지(621)
 node "$QA/known/run.js" || FAIL=1   # 화면이 필요한 것은 5단계 ui-known
 say "3-4. 외부 스크립트 무결성(SRI): jsDelivr(npm 원본) 주소 · 판 고정 · 해시 = npm 원본(보안 점검 C1)"
 mkdir -p "$W/sri" && node "$QA/sri-test.js" "$ROOT" "$W/sri" > "$W/sri-test.log" 2>&1 || FAIL=1
 grep -E "FAIL|ALL PASS" "$W/sri-test.log"
 say "4. 청소표 담당 읽기"
-if (cd "$W" && npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-00. 구글 청소표 연동(0041) 어댑터: 파일 올리기와 같은 결과 · 받지 않는 칸"; (cd "$W" && cp "$QA/gsheet-adapter-test.js" . && node gsheet-adapter-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-core-test.js" . && node gsheet-core-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-bundle-test.js" . && node gsheet-bundle-test.js "$ROOT") || FAIL=1; node "$QA/gsheet-push-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-make-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-contact-test.js" "$ROOT" | grep -E "FAIL|통과"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/gsheet-ledger-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-budget-test.js" "$ROOT" | grep -E "FAIL|ALL PASS|가장 많은"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/gsheet-push-year-test.js" "$ROOT" | grep -E "FAIL|해 넘김 시험"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/gsheet-invoice-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-yearroll-test.js" "$ROOT" | grep -E "FAIL|해 넘김 시험"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/clean-make-test.js" "$ROOT" || FAIL=1; (cd "$W" && cp "$QA/clean-settle-test.js" . && node clean-settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ]) || FAIL=1; node "$QA/ct-make-test.js" "$ROOT" || FAIL=1; node "$ROOT/tools/deploy/gsheet-push-build.js" "$ROOT" --check || FAIL=1; (cd "$W" && cp "$QA/gsheet-resv-test.js" . && node gsheet-resv-test.js "$ROOT") || FAIL=1; (cd "$W" && node "$QA/resv-bundle-test.js" "$ROOT" "$W") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; say "4-01. 트립닷컴 파일 한 개에 체크인 여러 날 = OPS 월 정산 날짜별 대조(12/15 대표 지적)"; (cd "$W" && cp "$QA/settle-trip-days-test.js" . && node settle-trip-days-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
+if npm_i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz jszip@3.10.1; then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-00. 구글 청소표 연동(0041) 어댑터: 파일 올리기와 같은 결과 · 받지 않는 칸"; (cd "$W" && cp "$QA/gsheet-adapter-test.js" . && node gsheet-adapter-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-core-test.js" . && node gsheet-core-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-bundle-test.js" . && node gsheet-bundle-test.js "$ROOT") || FAIL=1; node "$QA/gsheet-push-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-make-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-contact-test.js" "$ROOT" | grep -E "FAIL|통과"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/gsheet-ledger-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-budget-test.js" "$ROOT" | grep -E "FAIL|ALL PASS|가장 많은"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/gsheet-push-year-test.js" "$ROOT" | grep -E "FAIL|해 넘김 시험"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/gsheet-invoice-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-yearroll-test.js" "$ROOT" | grep -E "FAIL|해 넘김 시험"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/clean-make-test.js" "$ROOT" || FAIL=1; (cd "$W" && cp "$QA/clean-settle-test.js" . && node clean-settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ]) || FAIL=1; node "$QA/ct-make-test.js" "$ROOT" || FAIL=1; node "$ROOT/tools/deploy/gsheet-push-build.js" "$ROOT" --check || FAIL=1; (cd "$W" && cp "$QA/gsheet-resv-test.js" . && node gsheet-resv-test.js "$ROOT") || FAIL=1; (cd "$W" && node "$QA/resv-bundle-test.js" "$ROOT" "$W") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; say "4-01. 트립닷컴 파일 한 개에 체크인 여러 날 = OPS 월 정산 날짜별 대조(12/15 대표 지적)"; (cd "$W" && cp "$QA/settle-trip-days-test.js" . && node settle-trip-days-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else no_tool "xlsx · jszip(4단계 전부)"; fi
 say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
 node "$QA/sameday-test.js" "$ROOT" || FAIL=1
 say "4-2. 성함이 다른 연박 = 확인 필요(예약표 → 확정 → 다시 올리기)"
@@ -130,7 +136,7 @@ node "$QA/stayfix-test.js" "$ROOT" || FAIL=1
 node "$QA/memo-words-test.js" "$ROOT" || FAIL=1; node "$QA/sheet-memo-test.js" "$ROOT" || FAIL=1   # 0118 청소표 메모 글 가림 · 길이 · 같은 줄(결정 596)
 node "$QA/req-latest-test.js" "$ROOT" || FAIL=1   # 0060 재실 요청 시간 더 나중 쪽(결정 197)
 say "4-3. WINGS 명단 ↔ OPS 전체 고객 목록 대조 계산(0050 · 대표 결정 138 = 가)"
-node "$QA/settle-db-recon-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+XLSX_PATH="$W/node_modules/xlsx" node "$QA/settle-db-recon-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "4-4. 정산 연동(결정 270): 구글 안 경로(Settle.gs) = 파일 올리기(엔진 입력 8가지 · 같은 가짜 예약표)"
 python3 "$QA/sales-fixture.py" "$W/stfx" >/dev/null 2>&1 || { echo "[FAIL] 가짜 예약표를 만들지 못함"; FAIL=1; }
 echo "PAPA 시트 줄 해석(545):"; node "$QA/papa-core-test.js" || FAIL=1; node "$QA/gsheet-papa-test.js" "$ROOT" || FAIL=1
@@ -165,10 +171,10 @@ if [ -n "$UI_MINE" ] || [ $SWEEP = 1 ]; then
 say "5. 화면 시나리오"
 if node -e "require('playwright')" 2>/dev/null; then
   if [ -f "$QA/data/stayIndex.json" ]; then cp "$QA/data/stayIndex.json" "$W/data/"; echo "실제 예약 패턴 사용"; else python3 "$QA/gen-stays.py" "$W/data/stayIndex.json"; fi
-  python3 "$QA/seed.py" "$W" >/dev/null
+  python3 "$QA/seed.py" "$W" >/dev/null && python3 "$QA/seed.py" "$W" --left >/dev/null || no_tool "시험 자료(seed.py)"
   # 화면 시험 몇 개(엑셀 · zip 읽기: ui-settle-* · ui-stayfix · ui-tplzip 등)가 4단계에서 받은 xlsx · jszip을 쓴다.
   # 조각으로 돌아 4단계(base)가 이 조각에 없으면 여기서 같은 판을 받는다(전체로 돌 때는 이미 있어 건너뜀)
-  [ -d "$W/node_modules/xlsx" ] && [ -d "$W/node_modules/jszip" ] || (cd "$W" && npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz jszip@3.10.1 --silent >/dev/null 2>&1) || echo "   알림: xlsx · jszip 설치 실패 — 엑셀을 읽는 화면 시험이 실패로 나온다"
+  [ -d "$W/node_modules/xlsx" ] && [ -d "$W/node_modules/jszip" ] || npm_i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz jszip@3.10.1 || no_tool "xlsx · jszip(엑셀을 읽는 화면 시험)"
   ln -s "$ROOT/js" "$W/site/js"; ln -s "$ROOT/web" "$W/site/web"; ln -s "$ROOT/na" "$W/site/na"; ln -s "$ROOT/settle" "$W/site/settle"   # 야간 검수(2026-12-06 OPS 안으로)
   python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys
@@ -240,6 +246,8 @@ PY2
     grep -E "^\[(PASS|FAIL|ERROR|NOTE)\]" "$W/$t.log" | sed 's/ — .*//' | sort | uniq -c | sed 's/^/   /' | head -40
     BAD=$(grep -E "^\[(FAIL|ERROR)\]|^errors" "$W/$t.log" | head -5)
     [ -n "$BAD" ] && { echo "   예상 밖 실패:"; echo "$BAD" | sed 's/^/     /'; FAIL=1; }
+    # 시험이 준비물이 없어 스스로 건너뛴 확인(621) = 전체 점검에서는 실패. 이름을 골라 돌릴 때는 알리기만(작업 환경은 외부 주소가 막힌 곳이 있음) · "화면이 느려"는 그 컴퓨터 속도 몫
+    SKP=$([ "${QA_BROWSER:-chromium}" = chromium ] && grep -E "^(\[NOTE\].*)?건너뜀|^\[NOTE\].*건너뜀" "$W/$t.log" | grep -v "화면이 느려" | head -3); [ -n "$SKP" ] && { echo "   하지 못한 확인:"; echo "$SKP" | sed 's/^/     /'; [ -n "$PICK" ] || FAIL=1; }
   done
   if [ $SWEEP = 1 ]; then
     say "5-0. 전체 자동 점검(직급별 모든 버튼 누르기 — 판정이 아니라 표)"
@@ -248,7 +256,7 @@ PY2
   fi
   export GATE_URL="http://127.0.0.1:$PORT/gate.html"
   if mine ui-auth-tab || mine ui-pledge; then
-  if (cd "$W" && npm i @supabase/supabase-js@2.45.4 --silent >/dev/null 2>&1); then
+  if npm_i @supabase/supabase-js@2.45.4; then
     if mine ui-auth-tab; then
     echo "-- ui-auth-tab(로그인은 이 창에만)"; T0=$SECONDS
     timeout 300 node "$QA/ui-auth-tab.js" "$W/node_modules/@supabase/supabase-js/dist/umd/supabase.js" > "$W/ui-auth-tab.log" 2>&1 || { FAIL=1; grep -q "^\[FAIL\]" "$W/ui-auth-tab.log" || { echo "   시험 중단:"; grep -E "Error|Timeout|at " "$W/ui-auth-tab.log" | head -3 | sed 's/^/     /'; }; }
@@ -262,7 +270,7 @@ PY2
     grep -E "^\[FAIL\]" "$W/ui-pledge.log" | head -5 | sed 's/^/     /'
     done_ ui-pledge; printf '%s\t%s\n' ui-pledge $((SECONDS-T0)) >> "$W/times.tsv"; echo "   ($((SECONDS-T0))초)"
     fi
-  else echo "   건너뜀: supabase-js 설치 불가"; fi
+  else no_tool "supabase-js(ui-auth-tab · ui-pledge)"; fi
   fi
   kill "$(cat "$W/srv.pid")" 2>/dev/null
   say "5-1. 서버 쓰기 규칙(0018·0020·0021)에 걸린 화면 저장"
@@ -271,7 +279,7 @@ PY2
     # 전체 자동 점검만 돌린 때는 표에 남기고 실패로 세지 않는다(모든 버튼을 누르므로 권한 밖 저장 시도도 찾은 것으로 본다)
     if [ $SWEEP = 1 ] && [ -z "$UI_MINE" ]; then grep -o "__guard?[^ ]*" "$W/srv.log" | python3 -c "import sys,urllib.parse; [print(urllib.parse.unquote(l.strip()[8:])) for l in sys.stdin]" | sort | uniq -c > "${SWEEP_OUT:-$QA/out}/sweep-guard${QA_BROWSER:+-$QA_BROWSER}.txt"; else FAIL=1; fi
   else echo "   0건"; fi
-else echo "건너뜀: playwright 없음"; fi
+else no_tool "playwright(화면 시험 전부)"; fi
 fi
 if mine base; then
 T_B2=$SECONDS
@@ -282,11 +290,23 @@ bash "$QA/deploy-release-test.sh" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${
 say "7. 야간 검수 저장 연결(나이트 오딧 2차, DB 규칙 0030 — 서버 모음 · 판 확인 · 로그인 없음 막기)"
 node "$QA/na-store-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "8. 정산 엔진 분리(청소 · DB 변환 · 예약표·플랫폼·월 매출 — na/ 원본과 글자 · 결과가 같은지. 월 매출 실제 대조는 화면 시험 ui-settle-month)"
-(cd "$W" && npm i acorn@8.12.1 acorn-walk@8.3.4 --silent >/dev/null 2>&1) || echo "   알림: acorn 설치 실패 — 예약표·플랫폼 글자 대조가 실패로 나온다"
-ACORN_DIR="$W/node_modules" node "$QA/settle-parity.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|^\[SKIP\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+npm_i acorn@8.12.1 acorn-walk@8.3.4 || no_tool "acorn(예약표 · 플랫폼 글자 대조)"
+ACORN_DIR="$W/node_modules" node "$QA/settle-parity.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "9. 감사 기록 빠뜨림 막기(DB 규칙 0039 — 화면이 저장하는 모음이 모두 감사 등록에 있는지)"
 python3 "$QA/audit-col-check.py" || FAIL=1
 T_BASE=$((T_BASE+SECONDS-T_B2)); done_ base; printf 'base\t%s\n' $T_BASE >> "$W/times.tsv"; echo "   (화면 시험 밖 단계 합계 ${T_BASE}초)"
+fi
+if mine sql; then
+T0=$SECONDS
+say "10. 서버 규칙(SQL) 시험 — 이 컴퓨터 안의 PostgreSQL에 규칙을 모두 올리고 직급별 허용 · 거절 · 자동 삭제(시험 · 운영 DB에 접속하지 않음)"
+bash "$QA/sql/sql-run.sh" || FAIL=1
+done_ sql; printf 'sql\t%s\n' $((SECONDS-T0)) >> "$W/times.tsv"; echo "   ($((SECONDS-T0))초)"
+fi
+if mine clock; then
+T0=$SECONDS
+say "11. 시각에 기대는 시험 막기(621) — 계산 시험 전부를 하루 다섯 시각 + 새해 첫날에 시작한 것처럼(12/30 오후 3시 뒤에만 실패하는 시험이 배포를 막은 뒤)"
+JOBS=4 bash "$QA/clock-times.sh" base || FAIL=1
+done_ clock; printf 'clock\t%s\n' $((SECONDS-T0)) >> "$W/times.tsv"; echo "   ($((SECONDS-T0))초)"
 fi
 [ -n "${QA_TIMES:-}" ] && cp "$W/times.tsv" "$QA_TIMES" 2>/dev/null
 echo "걸린 시간: $((SECONDS-T_ALL))초"

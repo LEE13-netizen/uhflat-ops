@@ -8,6 +8,7 @@
 //   ⑦ 월: 칩은 맨 위 하나(예전 카드 단추 합침) · 「예약표 금액」 본관 + 신관 = 전체
 //   ⑧ 월 파일 뒤: 플랫폼별 본관 + 신관 + 동 모름 = 전체 · 동 화면 판정 · 파일을 올려도 고른 동 그대로
 //   가짜 자료만(settle-sync-fixture.py → settle-sync-test.js 묶음). 연동 자료는 이 기기 저장(opsSettleLocal:sheetSync).
+require((process.env.QA_DIR || __dirname) + '/clock-at.js').pin('2026-12-29T14:00:00+09:00');   // 621: 시험 자료가 2026년 11 · 12월이라 해가 바뀌면 실패하던 것(1월 1일 00:10으로 돌려 찾음)
 const path = require('path'), fs = require('fs'), cp = require('child_process');
 const { chromium } = require('playwright');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };

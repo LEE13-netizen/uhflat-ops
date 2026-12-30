@@ -1,0 +1,101 @@
+# 서버 규칙(SQL) 시험 목록 — sql-run.sh가 읽는다(대표 결정 621 = 가). 칸은 탭: 파일 <TAB> 통과 수 | - | mig <TAB> 까닭
+#   통과 수 = 지금 통과하는 확인 수. 이보다 적게 통과하면(중간에 멈춤 · 확인을 지움) 실패로 친다. 확인을 더했으면 이 수도 올린다.
+#   -   = 이 점검에서 돌리지 않음(까닭을 적는다). 새 .sql 파일을 여기에 적지 않으면 점검이 멈춘다.
+#   mig = 로컬 PostgreSQL에서는 원래 끝까지 올라가지 않는 규칙(Supabase에만 있는 것). 이 밖의 규칙이 멈추면 실패.
+0002_phase1_accounts.sql	mig	vault 스키마가 없음
+0026_revoke_table_ddl_privs.sql	mig	PostgreSQL 16에 maintain 권한이 없음
+0116-papa-fast-local-test.sql	3	
+0115-resv-fast-local-test.sql	5	
+0114-settle-parts-local-test.sql	21	
+0108-guest-resno-test.sql	6	
+0109-papa-local-test.sql	56	
+0107-first-checkin-local-test.sql	56	
+retention-table.js	21	자동 삭제 기한 · 손님 정보 본 기록(결정 613 ⑦)
+guard-table.js	20	서버가 거절해야 하는 저장(결정 613 ⑦)
+0029-sec-bundle-test.sql	42	
+0035-web-push-local-test.sql	15	
+0042-linen-grade-test.sql	37	
+0055-linen-photo-test.sql	11	
+0061-home-building-local-test.sql	16	
+0063-insp-owner-test.sql	8	
+0064-make-input-test.sql	9	
+0065-resv-input-test.sql	9	
+0073-guest-noshow-local-test.sql	7	
+0074-work-chat-local-test.sql	11	
+0075-work-chat-auto-local-test.sql	10	
+0076-work-chat-link-local-test.sql	7	
+0078-work-chat-dict-local-test.sql	4	
+0079-work-chat-arrivals-local-test.sql	6	
+0081-work-chat-pins-local-test.sql	5	
+0082-work-chat-clean-local-test.sql	4	
+0082-work-chat-clean-test.sql	4	
+0088-work-chat-multi-local-test.sql	7	
+0089-notice-ver-local-test.sql	2	
+0090-chat-rooms-bld-test.sql	18	
+0091-guest-note-local-test.sql	12	
+0095-door-pw-test.sql	9	
+0096-linen-flow-test.sql	9	
+0097-chat-qty-999-test.sql	10	
+0098-chat-rooms-ceiling-test.sql	35	
+0099-guest-note-carry-test.sql	13	
+0099-resv-confirm-test.sql	6	
+0100-server-bundle-local-test.sql	16	
+0101-server-more-local-test.sql	11	
+0102-settle-clean-day-local-test.sql	12	
+0103-chat-sos-local-test.sql	20	
+0104-stock-11items-test.sql	5	
+0106-parcel-local-test.sql	47	
+0110-avail-guard-test.sql	20	
+0111-clean-sheet-done-test.sql	19	
+0112-room-plan-local-test.sql	19	
+0113-task-push-local-test.sql	28	
+0117-audit-strip-local-test.sql	4	
+0118-sheet-memo-test.sql	19	
+0120-guest-replace-test.sql	21	
+129-guest-fill-test.sql	6	
+475-miss-note-test.sql	2	
+613-was-local-test.sql	73	
+618-done-local-test.sql	13	
+hub-one-read-local-test.sql	15	
+0028-guest-grade-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0030-na-docs-grade-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0033-settle-grade-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0034-pledge-grade-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0036-settle-kind-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0039-biz-audit-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0042-staging-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0043-settle-viewers-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0044-photo-keep-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0047-audit-mine-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0048-audit-viewers-test.sql	-	시험 DB용으로 쓴 시험이라 로컬 계정으로는 맞지 않음
+0049-work-photos-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0050-guest-book-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0052-audit-viewers-test.sql	-	시험 DB용으로 쓴 시험이라 로컬 계정으로는 맞지 않음
+0054-board-guest-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0055-staging-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0058-guest-search-year-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0059-own-none-test.sql	-	시험 DB용으로 쓴 시험이라 로컬 계정으로는 맞지 않음
+0061-home-building-test.sql	-	시험 DB용으로 쓴 시험이라 로컬 계정으로는 맞지 않음 — 로컬 판: 0061-home-building-local-test.sql
+0066-board-stayover-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0067-laundry-8items-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0068-guest-seen-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0071-guest-contacts-local-test.sql	-	「조회 기록의 칸 이름」 한 줄이 지금 규칙과 다름(0083이 메신저 칸을 더한 것으로 추정)
+0071-guest-contacts-test.sql	-	시험 DB의 시험 계정이 있어야 돎 — 로컬 판: 0071-guest-contacts-local-test.sql
+0074-work-chat-test.sql	-	시험 DB의 시험 계정이 있어야 돎 — 로컬 판: 0074-work-chat-local-test.sql
+0075-work-chat-auto-test.sql	-	시험 DB의 시험 계정이 있어야 돎 — 로컬 판: 0075-work-chat-auto-local-test.sql
+0076-work-chat-link-test.sql	-	시험 DB의 시험 계정이 있어야 돎 — 로컬 판: 0076-work-chat-link-local-test.sql
+0077-work-chat-photos-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0078-work-chat-dict-test.sql	-	시험 DB의 시험 계정이 있어야 돎 — 로컬 판: 0078-work-chat-dict-local-test.sql
+0079-work-chat-arrivals-test.sql	-	시험 DB의 시험 계정이 있어야 돎 — 로컬 판: 0079-work-chat-arrivals-local-test.sql
+0081-work-chat-pins-test.sql	-	시험 DB의 시험 계정이 있어야 돎 — 로컬 판: 0081-work-chat-pins-local-test.sql
+0083-guest-contacts-msg-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0086-audit-logins-test.sql	-	시험 DB용으로 쓴 시험이라 로컬 계정으로는 맞지 않음
+0091-guest-note-test.sql	-	시험 DB의 시험 계정이 있어야 돎 — 로컬 판: 0091-guest-note-local-test.sql
+0092-chat-stock-local-test.sql	-	품목이 0104(재고 11품목)에서 바뀜 — 0104-stock-11items-test.sql이 대신 봄
+0094-chat-photo-20-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0537-settle-notes-grade-test.sql	-	시험 DB의 시험 계정이 있어야 돎
+0537-settle-notes-local-test.sql	-	빈 DB에 표 몇 개만 손으로 넣고 돌리는 시험(파일 머리말)
+554-noentry-test.sql	-	시험 DB용(통과 · 실패 줄이 없어 눈으로 읽음)
+577-insp-all-test.sql	-	시험 DB용(통과 · 실패 줄이 없어 눈으로 읽음)
+613-ready-count.sql	-	시험이 아니라 건수를 세는 읽기 문장
+local-supabase-stub.sql	-	시험이 아니라 Supabase 흉내

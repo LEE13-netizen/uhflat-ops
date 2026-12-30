@@ -26,7 +26,7 @@ reg = set()
 for f in sorted(glob.glob(os.path.join(ROOT, "supabase", "migrations", "*.sql"))):
     reg |= set(re.findall(r"private\.audit_col\(\s*'([A-Za-z]+)'", open(f, encoding="utf-8").read()))
 if not reg:
-    print("   감사 등록(audit_col)이 규칙 파일에 없음 — 0039 전 판이면 건너뜀"); sys.exit(0)
+    print("   실패: 감사 등록(audit_col)을 규칙 파일에서 찾지 못함"); sys.exit(1)
 miss = sorted(n for n in names if n not in reg and n not in NOT_SERVER)
 for n in miss: print(f"   실패: 모음 '{n}'({names[n]})이 감사 등록(private.audit_col)에 없음 — DB 규칙 파일 끝에 한 줄 넣기")
 if not miss: print(f"   화면 모음 {len(names)}개 중 서버 모음 {len([n for n in names if n not in NOT_SERVER])}개 모두 감사 등록됨(등록 {len(reg)}개)")

@@ -1,6 +1,6 @@
 // 시험 자체의 결함: 실패할 수 없는 시험 · 건너뛰어도 통과로 끝나는 시험(결정 613 ⑦). 글자로만 본다(시험을 돌리지 않음)
 const fs = require('fs'), path = require('path');
-module.exports = { id: 'k16', title: '배포 전 점검에 실패할 수 없는 시험 · 건너뛰어도 통과하는 시험이 있음', from: '613-⑦', fixed: false,
+module.exports = { id: 'k16', title: '배포 전 점검에 실패할 수 없는 시험 · 건너뛰어도 통과하는 시험이 있음', from: '613-⑦', fixed: true,
   async run(t) { const Q = t.ROOT + '/tools/qa', R = fs.readFileSync(Q + '/run-all.sh', 'utf8'), L = R.split('\n'), F = {}, add = (k, v) => (F[k] = F[k] || []).push(v), src = n => fs.readFileSync(`${Q}/${n}.js`, 'utf8'); t.pre('점검 스크립트에 시험이 있음', /node "\$QA\/svc-stage-test\.js"/.test(R));
     const run = [...new Set([...R.matchAll(/\$QA\/([\w-]+)\.js/g)].map(m => m[1]))].filter(n => fs.existsSync(`${Q}/${n}.js`) && !/lib|fixture|common/.test(n) && !/^\/\/ qa:skip/.test(src(n)));
     // ① 끝값을 1로 만드는 길이 없는 시험(예외로만 멈춤)

@@ -1,5 +1,6 @@
 // 「청소 정산」 = 구글 청소표(자동, DB 규칙 0102) 기준 화면. 지어낸 자료만 쓴다
 //   청소표가 기본 · OPS 완료 기록은 비교로만 · 「청소표 파일 없음」을 크게 · 정산 탭과 다른 칸 · 준비완료 0원(455) · 드라이브 확인 멈춤 · 규칙 적용 전 = 예전 화면 · 읽기 실패 = 예전 화면 + 알림
+require((process.env.QA_DIR || __dirname) + '/clock-at.js').pin('2026-12-29T14:00:00+09:00');   // 621: 시험 자료가 2026년 11 · 12월이라 해가 바뀌면 실패하던 것(1월 1일 00:10으로 돌려 찾음)
 const { chromium } = require('playwright');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note).slice(0, 700)}`); };
 const BASE = process.env.QA_BASE || 'http://127.0.0.1:8765/';

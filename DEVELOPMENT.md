@@ -60,19 +60,22 @@
 무엇을 고치든 배포 전에 한 번 전체 점검 **"결과: 통과"**. 2026-12-12부터 이 판정은 **GitHub Actions의 점검 "run-all" 성공**이다(PR마다 · main에 합칠 때마다 자동).
 ```
 bash tools/qa/run-all.sh            # 전체(지금처럼 한 번에, 약 1시간)
-bash tools/qa/run-all.sh --shard 2/5  # 5조각 중 2번만(GitHub이 이렇게 5조각을 동시에 돌림)
-bash tools/qa/run-all.sh --list     # 전체 항목 이름(base + 화면 시험)
+bash tools/qa/run-all.sh --shard 2/7  # 7조각 중 2번만(GitHub이 이렇게 7조각을 동시에 돌림)
+bash tools/qa/run-all.sh --list     # 전체 항목 이름(base · clock · sql + 화면 시험)
 bash tools/qa/run-all.sh ui-asg ui-dirty   # 고른 시험만(빠른 확인용 — "결과: 통과" 판정이 아님)
 ```
 
-### GitHub 자동 점검 = 5조각 동시(2026-12-12~)
+### GitHub 자동 점검 = 7조각 동시(2026-12-12~ 5조각, 2026-12-31부터 7조각)
 > (2026-12-12 대표 지시, Ops 5기 채팅 원문 약 07:1x UTC "리스크가 크면, 천천히해도 괜찮고 빠른 반영 괜찮은건 진행" — Ops 질문 213 방안 1 · 2, Ops 해석: 위험이 낮은 1 · 2는 지금 진행) 배경 대표 지적 원문 "지금 ops 사용 전이고 실구동은 10일정도뒤일텐데 메인반영이 늦다보니까 어디까지 진행된건지 바로바로 확인이 안돼" — 화면 PR 하나가 main에 들어가기까지 약 2~2.5시간(작업 세션 run-all 약 1시간 + GitHub run-all 약 1시간).
 
-- `.github/workflows/run-all.yml`이 같은 `run-all.sh`를 `--shard 1/5` ~ `5/5`로 **다른 컴퓨터 5대에서 동시에** 돌린다(조각마다 자기 시험 서버). 점검 결과 이름: `run-all 조각 n/5`.
-- 마지막 점검 **`run-all`**(합치기 판정이 보는 이름 그대로)이 ① 5조각 모두 성공 ② 조각들이 돈 항목을 합친 것 = `run-all.sh --list`(빠진 것 0 · 두 번 돈 것 0)를 확인한다. 하나라도 아니면 실패.
+- `.github/workflows/run-all.yml`이 같은 `run-all.sh`를 `--shard 1/7` ~ `7/7`로 **다른 컴퓨터 7대에서 동시에** 돌린다(조각마다 자기 시험 서버). 점검 결과 이름: `run-all 조각 n/7`.
+- 마지막 점검 **`run-all`**(합치기 판정이 보는 이름 그대로)이 ① 7조각 모두 성공 ② 조각들이 돈 항목을 합친 것 = `run-all.sh --list`(빠진 것 0 · 두 번 돈 것 0)를 확인한다. 하나라도 아니면 실패.
 - 나누기: `tools/qa/shard.py`가 `tools/qa/shard-weights.tsv`(시험마다 걸린 초)로 조각마다 시간이 비슷하게 나눈다. 같은 목록이면 늘 같은 나누기라 겹치거나 빠지는 시험이 없다. **새 화면 시험은 시간표에 없어도 저절로 들어간다**(가운데 값으로 침). 조각 시간이 많이 벌어지면 GitHub 기록 `run-all-times`(시험마다 걸린 초)로 시간표를 갱신한다.
 - 화면 시험 밖 단계(문법 · 시뮬레이션 · 정산 엔진 등 1~4 · 6~9단계)는 항목 이름 `base` 하나로 한 조각에서 돈다.
-- 한 컴퓨터에서 조각 여러 개를 동시에 돌리려면 포트를 바꾼다: `QA_PORT=8766 bash tools/qa/run-all.sh --shard 2/5`(복사한 시험 파일의 주소만 바뀜).
+- **시험 도구를 못 받으면 실패**(2026-12-31 대표 결정 621): xlsx · supabase-js · acorn · playwright · PostgreSQL이 없으면 건너뛰지 않고 "결과: 실패". 화면 시험이 스스로 `[NOTE] … 건너뜀`을 찍어도 전체 점검에서는 실패다(이름을 골라 돌릴 때는 알리기만).
+- **새 시험은 시계를 정한다**: 화면 시험은 `ui-common.js`의 `open`이나 `page.clock.install`(없으면 `clock-pin-test`가 실패로 알림), 계산 시험은 시각을 넘겨주거나 Date를 고정한다. 넣기 전에 여러 시각으로 돌려 보기: `bash tools/qa/clock-times.sh ui-이름`(하루 다섯 시각 + 1월 1일). 계산 시험 전부(`base`)는 항목 `clock`이 점검 때마다 여섯 시각으로 돌린다.
+- **서버 규칙(SQL) 시험** = 항목 `sql`(`tools/qa/sql/sql-run.sh`): 그 컴퓨터 안의 PostgreSQL에 규칙을 모두 올리고 `sql-list.tsv`에 적힌 시험을 돌린다(시험 · 운영 DB에 접속하지 않음). 새 `.sql` 시험을 만들면 그 목록에 통과 수를 적는다 — 안 적으면 실패로 알린다.
+- 한 컴퓨터에서 조각 여러 개를 동시에 돌리려면 포트를 바꾼다: `QA_PORT=8766 bash tools/qa/run-all.sh --shard 2/7`(복사한 시험 파일의 주소만 바뀜).
 
 ### 작업 세션은 "관련 시험만"(2026-12-12~)
 - `bash tools/qa/related.sh` → 최신 origin/main과 비교해 바꾼 파일(커밋 + 아직 커밋 안 한 것)로 관련 시험을 골라 보여 준다. `--run`을 붙이면 바로 돈다. 파일을 직접 줄 수도 있다(`bash tools/qa/related.sh web/laundry.js`).

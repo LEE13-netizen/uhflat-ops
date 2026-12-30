@@ -4,6 +4,7 @@
 //   ③ 월 정산 맨 위 「예약표 금액」: 월 합계 · 본관 · 신관이 계산 묶음(sheet-mode amounts)과 같음, 휴대폰 폭(375)에서 날짜 세로표 · 가로로 밀리지 않음
 //   ④ 연동 자료가 없으면 지금처럼 예약표 파일을 함께 올리라는 안내
 //   가짜 자료만(tools/qa/settle-sync-fixture.py → settle-sync-test.js가 묶음을 만듦). 로그인 없는 시험 주소라 연동 자료는 이 기기 저장(opsSettleLocal:sheetSync)으로 넣는다.
+require((process.env.QA_DIR || __dirname) + '/clock-at.js').pin('2026-12-29T14:00:00+09:00');   // 621: 시험 자료가 2026년 11 · 12월이라 해가 바뀌면 실패하던 것(1월 1일 00:10으로 돌려 찾음)
 const path = require('path'), fs = require('fs'), cp = require('child_process');
 const { chromium } = require('playwright');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };

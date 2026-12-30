@@ -1,5 +1,6 @@
 // 「DB 명단」 취소 · 노쇼 (2026-12-23 대표 결정 470 = 가 · 재검수 C7 — 취소가 「체크인」 + 금액으로 시트에 들어가던 것) + 해가 섞인 복사(A26)
 //   날짜 복사 · 여러 날짜 · 행 복사 · 엑셀 모두: 취소 = 빠짐, 노쇼 = 「노쇼」 + 금액, 모르는 상태 = 그 칸 비움 + 확인, 상태 칸 없음 = 한 줄. 가짜 자료만 쓴다
+require((process.env.QA_DIR || __dirname) + '/clock-at.js').pin('2026-12-29T14:00:00+09:00');   // 621: 시험 자료가 2026년 11 · 12월이라 해가 바뀌면 실패하던 것(1월 1일 00:10으로 돌려 찾음)
 const fs = require('fs');
 const { chromium } = require('playwright');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };

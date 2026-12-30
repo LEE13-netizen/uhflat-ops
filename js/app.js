@@ -9564,9 +9564,9 @@
   }
   function snapCard() {
     const S = snapAuto().slice(-14).reverse(), M = (st.snaps || []).filter(s0 => s0.kind === "manual").length;
-    const t = v => v ? hm(v).split(" ")[1] : "-", m = o => o && o.m != null && o.n >= 3 ? o.m + "분" : `<span class="sub" style="margin:0">표본 ${o ? o.n : 0}</span>`;
+    const t = v => v ? hm(v).split(" ")[1] : "-", m = o => o && o.m != null && (+o.n||0) >= 3 ? (+o.m||0) + "분" : `<span class="sub" style="margin:0">표본 ${o ? (+o.n||0) : 0}</span>`;
     const rows = S.map((s0, i) => { const p = S[i + 1], o = ["FO", "HK", "FM"].reduce((a, d) => a + (+((s0.depts[d]||{}).open)||0), 0), po = p ? ["FO", "HK", "FM"].reduce((a, d) => a + (+((p.depts[d]||{}).open)||0), 0) : null;
-      return `<tr><td>${esc(s0.date.slice(5).replace("-", "/"))}</td><td class="num">${s0.ready}/${s0.out}</td><td class="num">${t(s0.t100)}</td><td class="num">${m(s0.stages.clean)}</td><td class="num">${m(s0.stages.insp)}</td><td class="num">${o}${po == null ? "" : ` <small>(${o - po > 0 ? "+" : ""}${o - po})</small>`}</td><td class="num">${["FO", "HK", "FM"].reduce((a, d) => a + (+((s0.depts[d]||{}).late)||0), 0)}</td><td class="num">${s0.duty.HK || 0}</td></tr>`; }).join("");
+      return `<tr><td>${esc(s0.date.slice(5).replace("-", "/"))}</td><td class="num">${+s0.ready||0}/${+s0.out||0}</td><td class="num">${t(s0.t100)}</td><td class="num">${m(s0.stages.clean)}</td><td class="num">${m(s0.stages.insp)}</td><td class="num">${o}${po == null ? "" : ` <small>(${o - po > 0 ? "+" : ""}${o - po})</small>`}</td><td class="num">${["FO", "HK", "FM"].reduce((a, d) => a + (+((s0.depts[d]||{}).late)||0), 0)}</td><td class="num">${+s0.duty.HK||0}</td></tr>`; }).join("");
     return `<section class="card snapc"><h2>하루 마감 기록 <span class="c">${snapAuto().length}일</span></h2>
       <p class="sub hint">자정이 지나면 켜 있는 기기가 어제 기록을 한 번 저장합니다(추가만, 고칠 수 없음). 열린·지연 업무는 기록 시각 기준. 표본 3건 미만인 소요 시간은 숫자 대신 표본 수.${M ? ` 수동 기록 ${M}건은 표에 넣지 않습니다.` : ""}</p>
       ${st.snapErr && !(st.snaps || []).some(s0 => s0.id === "snap__" + st.snapErr.date) ? `<p class="sub warnt" role="status">${esc(st.snapErr.date.slice(5).replace("-", "/"))} 마감 기록 저장 보류: ${esc(st.snapErr.msg)}. 빈 기록을 남기지 않으려고 저장하지 않았고 10분마다 다시 시도합니다(${esc(hm(st.snapErr.at).split(" ")[1])} 확인).</p>` : ""}

@@ -32,7 +32,8 @@ const cell = (page, id) => page.evaluate(k => {
   // ---------- 키핑 ----------
   const hk = await open(b, { role: 'hk', time: DAY + 'T10:00:00+09:00', keep: ctx });
   const p = hk.page; await go(p, 'svc'); await p.waitForTimeout(600);
-  const finish = async id => { for (const a of ['ack', 'start', 'cleaned', 'done']) { const bt = rowOf(p, id).locator(`[data-svc="${a}"]`); if (await bt.count()) { await bt.first().click(); await p.waitForTimeout(600); } } };
+  // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
+  const finish = async id => { for (const a of ['ack', 'start', 'cleaned', 'done']) { if (a === 'done') await p.clock.fastForward(4 * 60e3); const bt = rowOf(p, id).locator(`[data-svc="${a}"]`); if (await bt.count()) { await bt.first().click(); await p.waitForTimeout(600); } } };
   const chipOf = id => rowOf(p, id).evaluate(r => { const c = r.querySelector('.chip.cs'); return c ? { t: c.textContent.trim(), k: (c.className.match(/\bcs-([a-z]+)/) || [])[1] || '' } : null; });
 
   // 재실: 완료 단추 이름부터

@@ -31,7 +31,8 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   // 2) 퇴실 완료 → 청소 → 인스펙 완료 (프론트·키핑)
   await room(turn); await tap('#dlg [data-svc="co"]'); await closeD();
   await open('hk', '11:00'); await room(turn);
-  for (const a of ['start', 'cleaned', 'done']) { const bt = p.locator(`#dlg [data-svc="${a}"]`); if (await bt.count()) { await tap(`#dlg [data-svc="${a}"]`); if (!(await p.locator('#dlg[open]').count())) await room(turn); } }
+  // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
+  for (const a of ['start', 'cleaned', 'done']) { if (a === 'done') await p.clock.fastForward(4 * 60e3); const bt = p.locator(`#dlg [data-svc="${a}"]`); if (await bt.count()) { await tap(`#dlg [data-svc="${a}"]`); if (!(await p.locator('#dlg[open]').count())) await room(turn); } }
   await closeD();
   const toast = await p.locator('#undoBar').innerText().catch(() => '');
   rec('인스펙 완료 알림 문구(VIP)', /VIP 인스펙 후 입실 가능/.test(toast) && !/입실 가능으로 바꿨습니다/.test(toast), toast.replace(/\s+/g, ' ').slice(0, 80));

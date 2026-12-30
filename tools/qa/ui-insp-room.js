@@ -33,6 +33,7 @@ const CFG = { id: 'insp', on: true, since: D, days: 7, v: 1, zones: [{ id: 'za',
   await P.reload(); await P.waitForTimeout(900);
   const k = P.locator('#lock button:visible', { hasText: '키핑' }).first(); if (await k.count()) { await k.click(); await P.waitForTimeout(500); }
   await closeDlg(P);
+  await P.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능] 경고를 지나게
   await P.evaluate(() => { const x = document.querySelector('[data-workb="main"], [data-duty="start"][data-dutyb="main"]'); if (x) x.click(); }); await P.waitForTimeout(600); await closeDlg(P);
   await P.evaluate(() => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); }); await P.waitForTimeout(800);
   rec('⓪-2 「인스펙 대기 2실」 카드가 보임(하우스맨 · 부서장 전체 화면)', /인스펙 대기 2 ?실/.test(await P.evaluate(() => ((document.getElementById('inspWait') || {}).innerText || '').replace(/\s+/g, ' '))), '');

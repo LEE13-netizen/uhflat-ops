@@ -42,6 +42,7 @@ const press = (p, attrs) => p.evaluate(a => { const b = document.createElement('
   await p.evaluate(async id => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', id, { on: true, roomId: id, why: '가짜 누수', by: '관리', at: Date.now() }); window.__guardRole = g; }, A1);
   await as(p, 'FO', 'checkout', A2, null); await as(p, 'HK', 'start', A2); await as(p, 'HK', 'cleaned', A2, null);
   await task(p, A2, '가짜 전등 고장');
+  await p.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 시설 업무 경고만 보게
   await as(p, 'FO', 'checkout', A3, null); await as(p, 'HK', 'start', A3); await as(p, 'HK', 'cleaned', A3, null); await as(p, 'HK', 'done', A3, '', '', null); await as(p, 'FO', 'checkin', A3);
   await kick(p);
 

@@ -62,6 +62,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     for (let i = 0; i < 5; i++) {
       const r = (await card(p)).rows.find(x => x.id === target.id); steps.push(`${r.go || '-'}(${r.st})`);
       if (!r.go) break;
+      await p.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
       await p.evaluate(id => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); document.querySelector(`#ctCard tr[data-ctrow="${CSS.escape(id)}"] .ctgo`).click(); }, target.id); await p.waitForTimeout(700);
       await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) { const ok = d.querySelector('.btn.main'); if (ok) ok.click(); } }); await p.waitForTimeout(500);
     }

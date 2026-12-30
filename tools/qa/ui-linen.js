@@ -163,6 +163,7 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   rec(`⑤-2 [청소 끝] → 기록 창(더블 = 침구 3품목 들어감) → 베개만 +1 → 청소 끝 도장(넣은 베개 3 · 걷은 베개는 기본 2 그대로, 나머지 기본) — 누름 ${tapsO + 1}번(청소 끝 1 + 다르게 1 + 베개 +1 1 + 이대로 1, 바꾸기 전 8번)`, /이 방 기본 바스 2 · 페이스 2 · 퀸 커버 1 · 베개 커버 2 · 이불 커버 1/.test(dg.t) && d && d.cleaned && d.cleaned.ln === 'edit' && d.cleaned.pc === 3 && d.cleaned.mq === 1 && d.cleaned.tq === 0 && d.cleaned.large === 2 && d.cleaned.rc.pc === 2 && d.cleaned.lnc.m === 'diff' && d.cleaned.lnc.cnt.join() === 'ln.pc' && tapsO === 3 && !d.done, JSON.stringify(d && d.cleaned));
   ro = await rowOf(page, O1);
   rec('⑤-3 인스펙 대기 줄에 청소 끝 때 센 값이 그대로 보임', ro && /바스 2 · 페이스 2 · 퀸 커버 1 · 베개 커버 3 · 이불 커버 1 \(기본과 다름\)/.test(ro.ln), ro ? ro.ln : '');
+  await page.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
   await page.locator(`.srow [data-svc="done"][data-id="${O1}"]`).click(); await page.waitForTimeout(700);
   const reopen = await page.evaluate(() => document.getElementById('dlg').open);
   d = await svcDoc(page, O1);

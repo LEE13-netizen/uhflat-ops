@@ -66,7 +66,8 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
     const chips = id => rowOf(p, id).evaluate(r => [...r.querySelectorAll('.chip')].map(c => c.textContent.trim()).join(','));
     const cx = await chips(X), cy = await chips(Y);
     rec('ERR-026 키핑 줄: 비번 변경 객실에는 "수리 중" 없음 · 진짜 시설 업무 객실에는 있음', !/수리 중/.test(cx) && /수리 중/.test(cy), `비번 변경 객실 [${cx}] · 시설 업무 객실 [${cy}]`);
-    const finish = async id => { for (const a of ['ack', 'start', 'cleaned', 'done']) { const bt = rowOf(p, id).locator(`[data-svc="${a}"]`); if (await bt.count()) { await bt.first().click(); await p.waitForTimeout(600); } } };
+    // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
+    const finish = async id => { for (const a of ['ack', 'start', 'cleaned', 'done']) { if (a === 'done') await p.clock.fastForward(4 * 60e3); const bt = rowOf(p, id).locator(`[data-svc="${a}"]`); if (await bt.count()) { await bt.first().click(); await p.waitForTimeout(600); } } };
     hk.log.length = 0;
     await finish(X);
     const dx = await svcDoc(p, X), barX = await p.locator('#undoBar').innerText().catch(() => '');

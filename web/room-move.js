@@ -20,12 +20,12 @@
       const why = r.hid ? "예약표에서 숨긴 방" : H.block(id) || (p === "ask" ? "확인 필요" : p === "noshow" ? "노쇼" : H.ext(id) ? "연장" : ""); if (why) S.block[id] = why;
       if (p === "due") S.ready[id] = "dueout"; else { const c = H.stage(id); if (c) S.ready[id] = c; } });
     // 오늘 룸체인지로 손님이 들어간 방(예약표가 아직 안 바뀐 동안)은 비어 보여도 뺀다
-    H.moved().forEach(id => { S.block[id] = "룸체인지로 손님이 들어간 방"; });
+    H.moved(F.id).forEach(id => { S.block[id] = "룸체인지로 손님이 들어간 방"; });
     delete S.block[F.id]; return S;
   }
   function calc() {
-    const k = [F.id, F.why && own(F.why), F.mode, F.ms, JSON.stringify(F.fixed || {}), H.stamp()].join("|"); if (memo && memo.k === k && Date.now() - memo.at < 20000) return memo;
-    const S = input(), me = (S.stays[F.id] || []).find(x => !x[2] && x[0] <= S.today && S.today < x[1]), rq = { room: F.id, from: S.today, oldOk: own(F.why), ms: F.ms || 800 };
+    const S = input(), k = [F.id, F.why && own(F.why), F.mode, F.ms, H.stamp(), JSON.stringify([S.fixed, S.block, S.ready, S.inn])].join("|"); if (memo && memo.k === k && Date.now() - memo.at < 20000) return memo;   // 방 상태(다른 룸체인지 · 청소 · 판매 중지)가 바뀌면 바로 다시 찾는다
+    const me = (S.stays[F.id] || []).find(x => !x[2] && x[0] <= S.today && S.today < x[1]), rq = { room: F.id, from: S.today, oldOk: own(F.why), ms: F.ms || 800 };
     const f = T.find(S, rq), p = !f.none && !f.fit.length && (!f.clean.length || F.mode === "plan") ? T.plan(S, rq) : null;
     return memo = { k, at: Date.now(), S, f, p, me, typed: !!ty(H.rooms()[F.id]) };
   }
@@ -57,8 +57,8 @@
     if (F.mode === "hand") return only(`${esc(no(id))}호에서 옮길 호수`, "같은 타입이 아니면 등록하기 전에 한 번 물어봅니다.");
     const span = `${M.me && M.me[0] === M.S.today && ["due", "arrive"].includes(H.phase(id)) ? "오늘 들어올 손님의" : "남은"} ${f.nights}박(${md(M.S.today)}~${md(f.to)})`, beyond = f.beyond ? ` ${md(M.S.to)} 뒤의 예약은 아직 몰라 확인하지 못했습니다.` : "";
     if (f.fit.length) {
-      const L = f.fit.slice(0, F.more ? 30 : 4); if (F.pick == null || (F.pick && !f.fit.some(x => x.room === F.pick))) F.pick = (f.fit.find(x => !x.note) || { room: "" }).room;
-      return wrap(ti(`${esc(no(id))}호에서 옮길 방`, `같은 타입 가운데 ${span}이 통째로 비고 청소가 끝난 방입니다.${beyond}`) + `<ul>${L.map(x => radio(x.room, [esc(no(x.room)) + "호", free(M, x.room) + (x.note ? " · <em>특이사항 — 예약표 확인</em>" : "")], F.pick === x.room)).join("")}${manual(F.pick === "")}</ul>${f.fit.length > L.length ? `<button type="button" class="lnk" data-rmv="more">같은 타입 ${f.fit.length - L.length}실 더 보기</button>` : ""}${src}${foot}${act(saveBtn(F.pick))}`);
+      const L = f.fit.slice(0, F.more ? 30 : 4); const lost = F.pick && !f.fit.some(x => x.room === F.pick) ? F.pick : ""; if (lost) F.lost = lost; if (F.pick == null || lost) F.pick = (f.fit.find(x => !x.note) || { room: "" }).room;
+      return wrap(ti(`${esc(no(id))}호에서 옮길 방`, `같은 타입 가운데 ${span}이 통째로 비고 청소가 끝난 방입니다.${beyond}`) + (F.lost ? `<p class="w" role="status">고르셨던 ${esc(no(F.lost))}호는 그 사이 쓸 수 없게 되어 뺐습니다. 방을 다시 봐 주세요.</p>` : "") + `<ul>${L.map(x => radio(x.room, [esc(no(x.room)) + "호", free(M, x.room) + (x.note ? " · <em>특이사항 — 예약표 확인</em>" : "")], F.pick === x.room)).join("")}${manual(F.pick === "")}</ul>${f.fit.length > L.length ? `<button type="button" class="lnk" data-rmv="more">같은 타입 ${f.fit.length - L.length}실 더 보기</button>` : ""}${src}${foot}${act(saveBtn(F.pick))}`);
     }
     if (f.clean.length && F.mode !== "plan") {
       if (!f.clean.some(x => x.room === F.pick)) F.pick = f.clean[0].room; const n = no(F.pick), hand = HAND;
@@ -78,19 +78,21 @@
   }
 
   // ---------- 예약표에서 고칠 순서(이 기기에만 저장) ----------
-  const KEY = "rcPlan"; const all = () => { let L = []; try { L = JSON.parse(H.mem.get(KEY, "[]")); } catch (e) {} return Array.isArray(L) ? L.filter(p => p && p.at > Date.now() - 7 * 864e5) : []; }, put = L => H.mem.set(KEY, JSON.stringify(L));
+  const KEY = "rcPlan", okStep = m => m && [m.from, m.to, m.s, m.e].every(x => typeof x === "string") && /^\d{4}-\d\d-\d\d$/.test(m.s) && /^\d{4}-\d\d-\d\d$/.test(m.e); let ram = null;   // ram = 이 기기에 저장이 안 될 때(공간 없음 · 막힘) 화면이 켜져 있는 동안만
+  const all = () => { let L = ram; if (!L) try { L = JSON.parse(H.mem.get(KEY, "[]")); } catch (e) {} return Array.isArray(L) ? L.filter(p => p && p.at > Date.now() - 7 * 864e5 && Array.isArray(p.steps) && p.steps.length && p.steps.every(okStep)) : []; },   // 모양이 깨진 줄은 없는 것으로(창이 안 열리지 않게)
+    put = L => { const v = JSON.stringify(L); H.mem.set(KEY, v); ram = H.mem.get(KEY, "[]") === v ? null : L; };
   const plan = id => all().find(p => p.room === id) || null;
   // 다 고쳐졌나: 새 방에 그 날짜의 숙박이 있고, 옛 방에는 없음. 이 손님은 새 방에 그 기간을 덮는 숙박이 있으면(칸을 나눠 적든 통째로 옮기든)
-  function moved(m) { const A = H.sheet(m.to), B = H.sheet(m.from); return m.lead ? A.some(x => x[0] <= m.s && x[1] >= m.e) && !B.some(x => x[0] <= m.s && x[1] >= m.e) : A.some(x => x[0] === m.s && x[1] === m.e) && !B.some(x => x[0] === m.s && x[1] === m.e); }
-  function sync(p) { let ch = 0; p.steps.forEach(m => { const ok = moved(m); if (ok && !m.ok) { m.ok = Date.now(); ch = 1; } else if (!ok && m.ok) { m.ok = 0; ch = 1; } }); if (ch) put(all().map(x => x.room === p.room ? p : x)); return p; }
+  function moved(m) { if (m.see != null) return OPS.Tetris.moved(m, H.sheet(m.to), H.sheet(m.from)); const A = H.sheet(m.to), B = H.sheet(m.from); return m.lead ? A.some(x => x[0] <= m.s && x[1] >= m.e) && !B.some(x => x[0] <= m.s && x[1] >= m.e) : A.some(x => x[0] === m.s && x[1] === m.e) && !B.some(x => x[0] === m.s && x[1] === m.e); }
+  function sync(p) { let ch = 0; p.steps.forEach(m => { if (m.see === "") return; const ok = moved(m); if (ok && !m.ok) { m.ok = Date.now(); ch = 1; } else if (!ok && m.ok) { m.ok = 0; ch = 1; } }); if (ch) put(all().map(x => x.room === p.room ? p : x)); return p; }
   function check(p) {
     sync(p); const n = p.steps.filter(m => m.ok).length, N = p.steps.length, cur = p.steps.findIndex(m => !m.ok), end = n === N;
     return `<div class="rmv rcbox" data-id="${esc(p.room)}"><strong class="tth">${end ? "예약표를 모두 고쳤습니다." : `예약표에서 ${cur + 1}번을 고쳐 주세요`} <span>${n}/${N} 끝남</span></strong>
       <p class="q">${end ? "윙스와 메모만 확인하면 끝입니다." : `고치면 ${esc(H.wait)} 뒤에 저절로 체크됩니다. 순서대로 하면 겹치지 않습니다.`}</p>
-      <ol>${p.steps.map((m, i) => step(m, i, m.ok ? "done" : i === cur ? "now on" : "", m.ok ? `<i class="t">${esc(H.hm(m.ok))}</i>` : "")).join("")}</ol>
+      <ol>${p.steps.map((m, i) => step(m, i, m.ok ? "done" : i === cur ? "now on" : "", m.see === "" ? `<button type="button" class="btn sm" data-rmv="did" data-i="${i}" aria-pressed="${!!m.ok}">${m.ok ? "✓ " + esc(H.hm(m.ok)) : "고쳤음"}</button>` : m.ok ? `<i class="t">${esc(H.hm(m.ok))}</i>` : "")).join("")}</ol>${p.steps.some(m => m.see === "" && !m.ok) ? `<p class="w">날짜가 같은 예약끼리 바꾸면 OPS가 알아볼 수 없습니다. 고친 뒤 [고쳤음]을 눌러 주세요.</p>` : ""}
       <label class="ck"><input type="checkbox" data-rmv="memo"${p.memo ? " checked" : ""}><span><b>메모 확인</b> 옮기는 예약의 메모에 고정 · 고층 · 저층 · 객실 이동이 있는지 봤습니다.</span></label>
       <label class="ck"><input type="checkbox" data-rmv="wings"${p.wings ? " checked" : ""}><span><b>윙스 배정</b> ${N}건도 바꿨습니다. OPS는 윙스를 바꾸지 못합니다.</span></label>
-      <p class="q">이 순서는 이 기기에만 남습니다. 교대할 때는 [고칠 순서 복사]로 채팅에 붙여 주세요.</p>
+      ${ram ? `<p class="w" role="status">이 기기에 저장하지 못했습니다. 화면을 닫으면 사라집니다. 지금 [고칠 순서 복사]를 눌러 채팅에 붙여 주세요.</p>` : `<p class="q">이 순서는 이 기기에만 남습니다. 교대할 때는 [고칠 순서 복사]로 채팅에 붙여 주세요.</p>`}
       <div class="go">${end && p.memo && p.wings ? `<button type="button" class="btn main" data-rmv="done">다 끝냈습니다</button>` : `<button type="button" class="btn main" data-rmv="copy">고칠 순서 복사</button>`}<button type="button" class="btn" data-rmv="stop">그만두기</button></div></div>`;
   }
   const text = p => `[예약표에서 고칠 순서] ${H.bld(p.room)}\n` + p.steps.map((m, i) => `${i + 1}. ${no(m.from)} → ${no(m.to)} ${md(m.s)}~${md(m.e)} ${nights(m)}박${m.lead ? " (룸체인지 손님)" : ""}${m.year ? " · " + m.s.slice(0, 4) + " · " + m.e.slice(0, 4) + " 두 파일" : ""}${m.swap ? " · 맞바꾸기(함께)" : ""}${m.ok ? " ✓" : ""}`).join("\n") + "\n윙스 배정도 함께 바꾸고, 메모의 고정 · 층 요청을 확인해 주세요.";
@@ -110,10 +112,11 @@
       const M = calc(), A = M.p && M.p.plans[(F.alt || 0) % (M.p.plans.length || 1)]; if (!A) return again();
       memo = null; const M2 = calc(), B = M2.p && M2.p.plans.find(x => JSON.stringify(x.moves) === JSON.stringify(A.moves)); if (!B) { H.flash("그 사이 예약표가 바뀌었습니다. 다시 찾은 순서를 봐 주세요."); F.alt = 0; return again(); }   // 누르기 직전에 한 번 더 찾아 같은지 본다
       b.disabled = true; const id = F.id, ok = await H.register(id, A.to, F.why, F.memo || ""); b.disabled = false; if (!ok) return;
-      put(all().filter(p => p.room !== id).concat({ room: id, to: A.to, at: Date.now(), steps: A.steps.map(m => ({ from: m.from, to: m.to, s: m.s, e: m.e, lead: m.lead ? 1 : 0, swap: m.swap ? 1 : 0, year: m.year ? 1 : 0, ok: 0 })) })); H.open(id); return;
+      put(all().filter(p => p.room !== id).concat({ room: id, to: A.to, at: Date.now(), steps: OPS.Tetris.mark(M2.S.stays, A.steps).map(m => ({ from: m.from, to: m.to, s: m.s, e: m.e, lead: m.lead ? 1 : 0, swap: m.swap ? 1 : 0, year: m.year ? 1 : 0, ok: 0, see: m.see, nt: m.nt, nf: m.nf, a0: m.a0 })) })); H.open(id); return;
     }
     const id = b.closest(".rmv").dataset.id, p = plan(id); if (!p) return;
     if (a === "copy") { H.flash(await H.copy(text(p)) ? "고칠 순서를 복사했습니다. 채팅에 붙여 넣으면 됩니다." : "복사하지 못했습니다."); return; }
+    if (a === "did") { const m = p.steps[+b.dataset.i]; if (m) m.ok = m.ok ? 0 : Date.now(); put(all().map(x => x.room === id ? p : x)); return again(id); }
     if (a === "memo" || a === "wings") { p[a] = b.checked ? 1 : 0; put(all().map(x => x.room === id ? p : x)); return again(id); }
     if (a === "stop" && !(await H.ask(id, p.steps.filter(m => m.ok).length))) return;
     if (a === "stop" || a === "done") { put(all().filter(x => x.room !== id)); F = {}; H.close(id); }
@@ -121,7 +124,7 @@
   if (doc) {
     doc.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-rmv]"); if (!b || !H) return; if (b.type !== "checkbox") e.preventDefault(); click(b); });
     doc.addEventListener("change", e => { const t = e.target; if (!H || !t.closest || !t.closest(".rmv")) return;
-      if (t.name === "rmPick") { F.pick = t.value; again(); if (!t.value) { const n = doc.getElementById("rcRmToNo"); if (n) n.focus(); } }
+      if (t.name === "rmPick") { F.pick = t.value; F.lost = ""; again(); if (!t.value) { const n = doc.getElementById("rcRmToNo"); if (n) n.focus(); } }
       else if (t.id === "rcRmToB") F.b = t.value;
       else if (t.id === "rcRmWhy") { const a = own(F.why); F.why = t.value; if (own(F.why) !== a) { F.alt = 0; again(); } } });
     doc.addEventListener("input", e => { const t = e.target; if (!H || !t.closest || !t.closest(".rmv")) return; if (t.id === "rcRmMemo") F.memo = t.value;

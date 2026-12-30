@@ -1,4 +1,5 @@
 module.exports = {
+  ...require("./cases-618.js"),
   ...require("./cases-settle.js"),
   // 저장이 서버에는 됐는데 답만 끊김(drop) · 서버 오류(err) · 끊김(off) → 안내 · 쓰던 글 · 다시 누르면 몇 건
   savefail: { run: async H => { const out = {}; const mode = process.env.MODE || 'drop'; const P = await H.login('fo'); await P.duty(); const p = P.page; p.setDefaultTimeout(1500); H.out = out;

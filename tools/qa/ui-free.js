@@ -16,11 +16,14 @@ const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html';
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 260)}`); };
 // ---- 시험 자료: 본관 12·13층 일부를 공실로, 비판매(판매불가) 한 실도 공실로(세면 안 됨), 판매 중지 한 실도 공실로(세면 안 됨)
 const big = JSON.parse(JSON.stringify(seed));
+// 621: 공용 자료에 생긴 퇴실만 · 공실은 여기서 투숙 중으로 — 이 시험은 비는 방을 스스로 정해 센다
+const fill = day => { ['main-1511', 'main-1513', 'annex-1409', 'annex-1410'].filter(k => day[k]).forEach(k => { day[k] = { stay: '연박', clean: '재실청소', flags: [] }; }); return day; };
 const day = big.roomDays[D].rooms, PM = big.property.main;
 const ns = Object.keys(PM.rooms).filter(k => /창고|판매\s*불가/.test(PM.rooms[k].type || ''));
 const cand = Object.keys(day).filter(k => /^main-1[23]/.test(k) && !ns.includes(k)).sort();
 const freeIds = cand.filter((k, i) => i % 2 === 0), oooId = freeIds[freeIds.length - 1], sellFree = freeIds.filter(k => k !== oooId);
 freeIds.concat(ns.slice(0, 1)).forEach(k => { day[k] = { stay: '공실', clean: '', flags: [] }; });
+fill(day);
 // 613: 어젯밤 묵던 방이 기록 없이 오늘 공실이면 「정비 확인」이 뜬다 — 여기서는 며칠 비어 있던 방으로
 Object.keys(big.roomDays).filter(d => d < D).forEach(d => freeIds.concat(ns.slice(0, 1)).forEach(k => { if (big.roomDays[d].rooms) big.roomDays[d].rooms[k] = { stay: '공실', clean: '', flags: [] }; }));
 // 건물 배치도는 룸 믹스가 있어야 그린다 → 시험용 룸 믹스(객실 목록 그대로: 층 × 라인)
@@ -91,7 +94,7 @@ const colorLib = () => { window.__c = { rgb(s) { let m = /rgba?\(([^)]+)\)/.exec
 
   // ---------- D. 만실에 가까운 날: 빈 방(공실) 0 · 나가고 들어올 예약이 없는 방(퇴실)만 있다 ----------
   {
-    const d4 = JSON.parse(JSON.stringify(seed)), dy = d4.roomDays[D].rooms, at0 = Date.parse(D + 'T08:30:00+09:00'), who = { by: '시험', uid: 't', role: 'FO' };
+    const d4 = JSON.parse(JSON.stringify(seed)), dy = fill(d4.roomDays[D].rooms), at0 = Date.parse(D + 'T08:30:00+09:00'), who = { by: '시험', uid: 't', role: 'FO' };
     const oi = b0 => Object.keys(dy).filter(k => k.startsWith(b0 + '-') && dy[k].stay === '퇴실·입실' && !ns.includes(k)).sort();
     const mainOut = oi('main').slice(0, 14), annexOut = oi('annex').slice(0, 9);
     mainOut.concat(annexOut).forEach(k => { dy[k] = Object.assign({}, dy[k], { stay: '퇴실' }); });   // 들어올 예약이 없어진 방

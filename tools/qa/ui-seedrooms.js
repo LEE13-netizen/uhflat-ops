@@ -1,9 +1,9 @@
-// 시험 자료에 하루도 없던 네 가지 방(결정 621 — 모든 화면 시험이 함께 쓰는 자료 gen-stays.py · seed.py): 퇴실만 · 공실 · 어제 못 끝낸 방(오늘 공실 / 오늘 입실). 가짜 자료, 시계 12/2 14:00
+// 시험 자료에 하루도 없던 네 가지 방(결정 621 — gen-stays.py · seed.py. 퇴실만 · 공실은 모든 화면 시험이 함께 쓰고, 어제 못 끝낸 방은 open({ left: true })일 때만): 퇴실만 · 공실 · 어제 못 끝낸 방(오늘 공실 / 오늘 입실). 가짜 자료, 시계 12/2 14:00
 //   ① 배치도 상태(정비 필요 / 입실 가능)  ② 「청소 · 재실」 표에 있어야 할 방만 · 「오늘 입실 없음」  ③ 어제 못 끝낸 방의 [입실]은 한 번 묻고, 묻는 동안 저장하지 않음
 const { open, chromium, go } = require('./ui-common.js'); const D = '2026-12-02', R = [];
 const rec = (id, ok, n) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(n == null ? '' : typeof n === 'string' ? n : JSON.stringify(n)).replace(/\s+/g, ' ').slice(0, 400)}`); };
 const OUT = ['main-1511', 'annex-1409'], EMPTY = ['main-1513', 'annex-1410'], LEFT = ['main-1609', 'annex-1411'], IN = 'main-1610';
-(async () => { const b = await chromium.launch(); const { page: P, log } = await open(b, { role: 'fo', time: D + 'T14:00:00+09:00' });
+(async () => { const b = await chromium.launch(); const { page: P, log } = await open(b, { role: 'fo', time: D + 'T14:00:00+09:00', left: true });
   await go(P, 'board'); await P.waitForTimeout(700);
   const A = await P.evaluate(ids => Object.fromEntries(ids.map(i => { const e = document.querySelector(`.rt[data-room="${i}"]`); return [i, e ? (e.getAttribute('aria-label') || '') + ' | ' + e.innerText.replace(/\s+/g, ' ') : '(칸 없음)']; })), [...OUT, ...EMPTY, ...LEFT, IN]);
   const dirty = i => /정비 필요/.test(A[i]) && !/입실 가능/.test(A[i]);

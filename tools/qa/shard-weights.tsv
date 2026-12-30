@@ -2,8 +2,8 @@
 # 갱신: GitHub 점검 기록 run-all-times(times.tsv)를 그대로 옮기면 된다.
 # 출처: 2026-12-30 GitHub 점검 3번(main 7ebe0b56 등)의 가운데 값(sql · clock · ui-seedrooms는 처음이라 어림)
 base	112
-clock	240
-sql	100
+clock	560
+sql	80
 ui-arr-narrow	35
 ui-arrivals	39
 ui-asg	13
@@ -137,7 +137,7 @@ ui-invoice	51
 ui-keep618	25
 ui-keepview	118
 ui-kind	32
-ui-known	48
+ui-known	60
 ui-laundry	20
 ui-less-text	16
 ui-linen	40

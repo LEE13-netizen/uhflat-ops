@@ -128,7 +128,7 @@ const seed = page => page.evaluate(async () => {
     else rec('⑨-8 없는 호수(시험 자료에서 못 고름)', false, '');
     if (dup) { await type(page, `${dup} 기록`); L = await list(page); const two = L.filter(x => x.room);
       rec('⑨-9 두 동에 같은 호수 → 동마다 한 줄(본관 · 신관)', two.length === 2 && two.some(x => /^본관 /.test(x.t)) && two.some(x => /^신관 /.test(x.t)) && two.every(x => x.t.includes(dup + '호 · 객실 이력')), two.map(x => x.t).join(' | ')); }
-    else rec('⑨-9 두 동에 같은 호수(시험 자료에 없음 — 건너뜀)', true, '없음');
+    else rec('⑨-9 두 동에 같은 호수(시험 자료에 없음)', false, '없음');
     await type(page, '호수 히스토리'); L = await list(page);
     rec('⑨-10 호수 없이 "호수 히스토리" → 첫 줄 「객실 이력」 안내("메뉴 › 배치도 › 객실 누르기 › 객실 이력") · 바로 열기 줄 없음', L[0] && L[0].id === 'roomhist' && L[0].w === '메뉴 › 배치도 › 객실 누르기 › 객실 이력' && !L.some(x => x.room), L.map(x => x.room || x.rec || x.id).join(',') + ' · ' + (L[0] || {}).w);
     await closeDlg(page);

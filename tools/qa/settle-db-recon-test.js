@@ -151,7 +151,7 @@ const g = (room, ci, out, last4, state, platform, extra) => Object.assign({ room
     rec('7-6 숫자 칸 긴 OTA번호 = 글자 그대로(지수 꼴 아님)', r6[0].ota === '123456789012' && r6[1].ota === '7123456789012' && r6[2].ota === '1234567890123456' && !r6.some(w => /E\+/i.test(w.ota)), JSON.stringify(r6.map(w => w.ota)));
     const wsx = wb6r.Sheets[wb6r.SheetNames[0]], shown = XLSX.utils.sheet_to_json(wsx, { header: 1, raw: false })[1][3];
     rec('7-6b (고치기 전 꼴 확인) raw:false로 읽으면 지수 꼴', /E\+/i.test(String(shown)), String(shown));
-  } else rec('7-5 (xlsx 없음 — 건너뜀)', true, 'XLSX 모듈 없음');
+  } else rec('7-5 xlsx가 없어 시험하지 못함', false, 'XLSX 모듈 없음');
 }
 // 9) 2026-12-22 이중점검 #9 · #10 · #11 — 번호를 보지 않고 넘기던 3가지(가짜 자료)
 {

@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), mod = require('node:module');
 const ROOT = process.argv[2] || path.join(__dirname, '..', '..'), F = path.join(ROOT, 'supabase/functions');
 let bad = 0; const rec = (ok, n, d) => { if (!ok) bad++; console.log(`[${ok ? 'PASS' : 'FAIL'}] ${n}${d ? ' — ' + d : ''}`); };
-if (!mod.stripTypeScriptTypes) { console.log('건너뜀: 이 Node에는 stripTypeScriptTypes가 없음(22.13 이상 필요)'); process.exit(0); }
+if (!mod.stripTypeScriptTypes) { console.log('[FAIL] 이 Node에는 stripTypeScriptTypes가 없어 시험하지 못함(22.13 이상 필요)'); process.exit(1); }
 const LOG = [], SENT = [], SEC = 'x'.repeat(32), U = '11111111-2222-4333-8444-555555555555';
 const admin = { rpc: async (n, a) => { LOG.push([n, a]);
   if (n === 'chat_fn_secret_ok') return { data: a.p === SEC }; if (n === 'push_vapid_get') return { data: JSON.stringify({ jwk: {}, pub: 'P' }) };

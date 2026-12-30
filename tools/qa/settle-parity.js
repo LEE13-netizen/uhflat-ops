@@ -6,7 +6,7 @@
 //   쓰는 법: node tools/qa/settle-parity.js <저장소> <xlsx 모듈 경로(없으면 require('xlsx'))>
 const fs = require("fs"), path = require("path"), vm = require("vm"), cp = require("child_process");
 const ROOT = process.argv[2] || path.join(__dirname, "..", "..");
-let XLSX; try { XLSX = require(process.argv[3] || "xlsx"); } catch (e) { console.log("[SKIP] xlsx 없음 — " + e.message); process.exit(0); }
+let XLSX; try { XLSX = require(process.argv[3] || "xlsx"); } catch (e) { console.log("[FAIL] xlsx 없음 — 시험하지 못함: " + e.message); process.exit(1); }
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? "PASS" : "FAIL"}] ${id}${note ? " — " + note : ""}`); };
 
 // ① 글자 대조

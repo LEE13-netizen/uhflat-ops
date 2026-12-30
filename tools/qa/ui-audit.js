@@ -30,6 +30,8 @@ const D = '2026-12-02';
   }
   { // ERR-005: 인수 확인·근무 시작 — 두 번 누름
     const { ctx, page } = await open(b, { role: 'fo', time: D + 'T14:00:00+09:00' });
+    // 2026-12-31(621): 넘어온 것이 없어 이 확인이 한 번도 돌지 않고 있었다 → 앞 근무가 남긴 인수인계를 넣고, 단추가 없으면 실패
+    await page.evaluate(() => OPS.Store.add('handovers', { dept: 'FO', date: '2026-12-02', at: Date.now() - 7 * 3600e3, shiftStart: Date.now() - 16 * 3600e3, by: '앞근무', uid: '', role: 'FO', memo: '두 번 누름 시험', why: '', leftTotal: 0, left: [], other: [], rule: 3, propertyId: OPS.CTX.propertyId })); await page.waitForTimeout(500);
     await go(page, 'work'); await slow(page, 400);
     const h0 = Object.keys(await col(page, 'handoffs')).length;
     const hb = page.locator('[data-handoff]').filter({ visible: true }).first();
@@ -37,7 +39,7 @@ const D = '2026-12-02';
       await hb.dblclick(); await page.waitForTimeout(1500);
       const h1 = Object.keys(await col(page, 'handoffs')).length;
       rec('ERR-005 인수 확인 두 번 누름', h1 - h0 === 1, `인수 확인 기록 ${h1 - h0}건`);
-    } else console.log('[NOTE] 인수 확인 버튼 없음(넘어온 것이 없음) — 건너뜀');
+    } else rec('ERR-005 인수 확인 두 번 누름', false, '인수 확인 단추가 없음');
     await ctx.close();
   }
   { // ERR-008: 암호 걸린 예약표 — 암호 창을 Esc로 닫으면 "읽는 중"에서 멈추지 않고 끝난다(관리자 월 매출)

@@ -30,5 +30,9 @@ for i in range(-1,4):
     T=dt.date(2026,12,2)+dt.timedelta(i); iso=T.isoformat()
     days[iso]={"date":iso,"rooms":day(T),"src":master["src"]}
 seed={"property":{"main":master},"roomDays":days,"stayIndex":{"main":{"from":"2026-11-30","to":"2027-03-30","at":1796164200000,"file":"테스트 데이터","borders":True,"rooms":r}}}
+# 어제(12/1) 퇴실 처리하고 청소를 시작만 한 방(결정 621, gen-stays.py의 가짜 방) — 오늘 「정비 전」으로 남아야 하는 방
+at=lambda h:int(dt.datetime.fromisoformat(f'2026-12-01T{h}:00+09:00').timestamp()*1000)
+by=lambda role,h:{"uid":"","by":"시험직원","role":role,"at":at(h)}
+seed["roomSvc"]={"2026-12-01__"+k:{"date":"2026-12-01","roomId":k,"propertyId":"main","updatedAt":at("16:00"),"log":[],"co":by("FO","11:00"),"start":by("HK","16:00")} for k in ("main-1609","annex-1411","main-1610") if k in rooms}
 json.dump(seed,open(S+'/data/seed.json','w'),ensure_ascii=False)
 import collections; c=collections.Counter(x["stay"] for x in days["2026-12-02"]["rooms"].values()); print('2026-12-02',dict(c))

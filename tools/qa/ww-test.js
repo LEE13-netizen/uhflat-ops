@@ -15,6 +15,7 @@ function fakeSb(failFilter) {
   };
   return sb;
 }
+let bad = 0; const ok = (c, n, d) => { if (!c) bad++; console.log(`[${c ? 'PASS' : 'FAIL'}] ${n}${c ? '' : ' — ' + JSON.stringify(d)}`); };
 (async () => {
   for (const fail of [false, true]) {
     const sb = fakeSb(fail), be = OPS.Store.makeSupabaseBackend(sb); let got = [];
@@ -27,6 +28,10 @@ function fakeSb(failFilter) {
     ch.h({ eventType: 'INSERT', new: { col: 'roomSvc', id: '2026-12-03__e', data: { date: '2026-12-03', roomId: 'e' } } });
     await new Promise(r => setTimeout(r, 10));
     console.log(fail ? '[필터 실패 → 전체 받기]' : '[정상: 서버에서 거르기]', 'first', JSON.stringify(first), 'after', JSON.stringify(got), 'queries', JSON.stringify(sb.queries.map(q => Object.keys(q).join('+'))));
-    off();
+    const J = JSON.stringify, D2 = x => '2026-12-02__' + x;   // 2026-12-31(621): 찍기만 하고 판정이 없던 시험 — 정답을 적음
+    ok(J(first) === J([D2('a'), D2('c')]), '처음 받기 = 그 날짜 두 건만', first); ok(J(got) === J([D2('a'), D2('c'), D2('d')]), '실시간: 같은 날짜는 더하고 다른 날짜는 넣지 않음', got);
+    ok(sb.queries.length === (fail ? 2 : 1), fail ? '서버가 거르기를 거절하면 전체를 다시 받음' : '정상이면 한 번만 읽음', sb.queries); off();
+    const n0 = got.length; ch.h({ eventType: 'INSERT', new: { col: 'roomSvc', id: '2026-12-02__f', data: { date: '2026-12-02', roomId: 'f' } } }); await new Promise(r => setTimeout(r, 10)); ok(got.length === n0, '구독을 끈 뒤에는 새 알림이 와도 화면을 다시 부르지 않음', got);
   }
+  console.log(bad ? 'SOME FAIL' : 'ALL PASS'); process.exit(bad ? 1 : 0);
 })();

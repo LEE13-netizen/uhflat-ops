@@ -26,5 +26,9 @@ for r in rooms:
     else:
         a = T - dt.timedelta(days=random.randint(1, 5)); b = T + dt.timedelta(days=random.randint(1, 6)); spans.append([a.isoformat(), b.isoformat()])
     out[r] = spans
+# 2026-12-31(결정 621): 만실이라 하루도 없던 꼴 — 퇴실만(들어올 손님 없음) · 공실 · 어제 나갔는데 청소를 못 끝낸 방(오늘 공실 / 오늘 입실). 위 무작위 순서는 건드리지 않는다
+#   어제 기록([퇴실 완료] · 청소 시작만)은 seed.py가 넣는다. 화면에서 보는 시험 = ui-seedrooms.js
+E = lambda a, b: [(T + dt.timedelta(days=a)).isoformat(), (T + dt.timedelta(days=b)).isoformat()]
+for r, spans in {"main-1511": [E(-3, 0)], "annex-1409": [E(-1, 0)], "main-1513": [E(-6, -4)], "annex-1410": [E(-9, -5)], "main-1609": [E(-3, -1)], "annex-1411": [E(-2, -1)], "main-1610": [E(-4, -1), E(0, 2)]}.items(): out[r] = spans
 json.dump(out, open(sys.argv[1], "w"))
 print("synthetic stays", len(out), "rooms")

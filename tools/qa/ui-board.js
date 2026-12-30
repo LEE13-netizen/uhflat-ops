@@ -63,6 +63,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   // 다른 날짜 보기에서는 숨김
   await open('fo'); await p.locator('[data-rdate="2026-12-03"]').first().click(); await p.waitForTimeout(400);
   rec('내일 화면에선 알림 숨김', !(await p.locator('#openbar').isVisible()), await bar());
-  console.log('page errors', errs.slice(0, 3), `pass ${R.filter(r => r.ok).length}/${R.length}`);
+  rec('화면 오류 없음', !errs.length, errs.slice(0, 3).join(' / ') || '0건');
+  console.log(`pass ${R.filter(r => r.ok).length}/${R.length}`);
   await b.close();
 })();

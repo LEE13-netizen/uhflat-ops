@@ -96,7 +96,7 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
     const kF = await kinds(page, F);
     rec('4-5 이미 전체 청소인 날의 방에는 "전체 정비" 칸이 없음("정비" 칸이 곧 전체 청소)', !kF.some(x => x.v === '전체 정비') && kF.some(x => x.v === '정비' && /전체/.test(x.t)), kF.map(x => (x.on ? '■' : '□') + x.t).join(' '));
     await page.locator(`.sedit [data-svc="close"][data-id="${F}"]`).click(); await page.waitForTimeout(200);
-  } else rec('4-5 이미 전체 청소인 날의 방(시험 자료에 없음 — 건너뜀)', true, '시험 자료에 전체 청소 재실 객실이 없음');
+  } else rec('4-5 이미 전체 청소인 날의 방(시험 자료에 없음)', false, '시험 자료에 전체 청소 재실 객실이 없음');
 
   // 전체 정비 + 복귀 모름을 함께(C)
   await openEdit(page, C);

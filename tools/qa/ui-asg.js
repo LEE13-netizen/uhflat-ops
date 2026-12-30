@@ -57,6 +57,6 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok, note }); console.
   const chips = await p.locator('#view .chip.asg').count() + await p.evaluate(() => [...document.querySelectorAll('#ctCard td.ctwho')].filter(e => !e.querySelector('.ctnone') && e.textContent.trim()).length);
   rec('프론트 목록에 담당 이름', chips > 0, `담당 칩 · 표 담당 칸 ${chips}개`);
   await p.locator('[data-room]').first().count();
-  console.log('page errors', errs.slice(0, 3));
+  rec('화면 오류 없음', !errs.length, errs.slice(0, 3).join(' / ') || '0건');
   await b.close();
 })();

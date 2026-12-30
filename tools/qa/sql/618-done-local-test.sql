@@ -16,6 +16,8 @@ begin
   end loop;
   select data into doc from public.ops_docs where col = 'roomSvc' and id = d || '__main-9701'; ok := (doc #>> '{was,prev,done,large}') = '2' and (doc #>> '{was,done,large}') = '5' and (doc #>> '{done,large}') = '3'; if ok then n := n + 1; else f := f + 1; end if; out := out || case when ok then '[PASS]' else '[FAIL]' end || E' 서버 기록에 2 · 5 · 3 모두 남음\n';
   select count(*) into a1 from private.biz_audit where id > a0 and col = 'roomSvc'; ok := a1 = jsonb_array_length(j) - 1; if ok then n := n + 1; else f := f + 1; end if; out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 감사 기록 ' || a1 || E'줄 = 저장된 횟수\n';
+  -- 요청 지우기로 되돌린 것도 감사 기록 한 줄: 누가 · 옮겨 둔 완료가 전(was)에서 후(done)로
+  select count(*) into a1 from private.biz_audit where id > a0 and col = 'roomSvc' and label like '회신 지움 · 앞 완료로 되돌림%' and actor_uid = (ids ->> 'fo')::uuid and before #>> '{was,done,large}' = '2' and after #>> '{done,large}' = '2'; ok := a1 = 1; if ok then n := n + 1; else f := f + 1; end if; out := out || case when ok then '[PASS]' else '[FAIL]' end || E' 되돌린 것도 감사 기록에 남음(누가 · 전 · 후)\n';
   select string_agg((auto ->> 'key') || '=' || (auto ->> 'n'), ' ') into txt from public.chat_msgs where id > m0 and kind = 'auto'; out := out || '   채팅 자동 글: ' || coalesce(txt, '없음') || E'\n';
   raise exception E'\n%결과: 통과 % · 실패 %(모두 되돌림)', out, n, f;
 end $t$;

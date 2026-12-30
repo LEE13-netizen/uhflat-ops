@@ -407,10 +407,16 @@
     },
     replyRefuse: (date, id, cur, actor, items, cmId) => replyWrite(date, id, cur, by(actor, Object.assign({ type: "refuse", window: "", items: clean(items, 200) }, chatRef(cmId))), actor, (items ? "회신: 청소 X, " + clean(items, 40) : "회신: 청소 X") + (cmId ? " · 채팅" : "")),
     replyNone: (date, id, cur, actor) => replyWrite(date, id, cur, by(actor, { type: "none", window: "", items: "" }), actor, "무응답(청소 없음)"),
-    // [다시 청소 요청]으로 받은 요청을 지우면(아직 새 청소를 시작하기 전) was로 옮겼던 앞 완료 기록이 제자리로 돌아온다 — 이미 치운 방이 "안 치운 방"으로 남지 않게
-    clearReply: (date, id, cur, actor) => {
-      const w = cur && cur.reply && cur.reply.again && cur.was && cur.was.done && !cur.start && !cur.cleaned && !cur.done ? cur.was : null;
-      return write(date, id, cur, Object.assign({ reply: null }, w ? Object.assign(Object.fromEntries(AGAIN_K.filter(k => w[k]).map(k => [k, w[k]])), { was: w.prev || null }) : {}), actor, "회신 지움", w ? { reply: cur.reply, was: w, start: null, cleaned: null, done: null } : undefined);
+    // [다시 청소 요청]으로 받은 요청을 지우면(아직 새 청소를 시작하기 전) was로 옮겼던 앞 완료 기록이 제자리로 돌아온다 — 이미 치운 방이 "안 치운 방"으로 남지 않게.
+    //   새 청소를 이미 시작했으면 되돌리지 않고 까닭을 알린다(하던 청소가 할 일에서 사라지지 않게 요청도 그대로). 새 청소까지 끝났으면 예전처럼 요청만 지운다
+    clearReply: async (date, id, cur, actor) => {
+      const again = c => !!(c && c.reply && c.reply.again && c.was && c.was.done && !c.done), going = c => again(c) && (c.start || c.cleaned);
+      const stop = c => { const g = c.start || c.cleaned, t = new Date(g.at + 9 * 36e5).toISOString().slice(11, 16); return new Error(`${String(id).replace(/^.*-/, "")}호는 ${t}에 새 청소를 시작해${g.by ? "(" + g.by + ")" : ""} 앞 완료로 되돌리지 않았습니다. 요청은 그대로입니다.`); };
+      if (going(cur)) throw stop(cur);
+      if (!again(cur)) return write(date, id, cur, { reply: null }, actor, "회신 지움");
+      const w = cur.was;
+      try { return await write(date, id, cur, Object.assign({ reply: null }, Object.fromEntries(AGAIN_K.filter(k => w[k]).map(k => [k, w[k]])), { was: w.prev || null }), actor, "회신 지움 · 앞 완료로 되돌림", { reply: cur.reply, was: w, start: null, cleaned: null, done: null }); }
+      catch (e) { if (!e || !e.conflict || !S().get) throw e; let c = null; try { c = await S().get(OPS.COL.roomSvc, sid(date, id)); } catch (e2) {} if (going(c)) throw stop(c); throw e; }
     },
     checkout: async (date, id, cur, actor, room) => {
       const doc = await write(date, id, cur, { co: by(actor) }, actor, "퇴실 완료", firstOnly("co"));

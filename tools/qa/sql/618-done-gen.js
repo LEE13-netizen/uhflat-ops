@@ -10,4 +10,5 @@ const act = w => ({ role: w === 'fo' ? 'FO' : 'HK', name: 't.' + w, uid: w }), l
   await go('hkh', '재실 완료', (a, d) => V.done(D, r, d, a, 0, 0, ln(2)));
   out.push({ who: 'fo', step: '✗ 안 끝난 줄 알고 저장(늦은 화면)', k, p: { reply: { type: 'refuse', uid: 'fo' } }, e: { done: null }, no: 1 });
   await go('fo', '다시 청소 요청', (a, d) => V.request(D, r, d, a, rq, true)); await go('fo', '요청 지우기 → 앞 완료가 제자리', (a, d) => V.clearReply(D, r, d, a)); await go('fo', '다시 청소 요청(또)', (a, d) => V.request(D, r, d, a, rq, true)); await go('hkh', '재실 시작', (a, d) => V.start(D, r, d, a)); await go('hkh', '두 번째 완료', (a, d) => V.done(D, r, d, a, 0, 0, ln(5)));
+  /* 되돌린 것도 감사 기록에 남는지는 SQL 쪽에서 확인 */
   await go('fo', '세 번째 요청', (a, d) => V.request(D, r, d, a, rq, true)); await go('hkh', '세 번째 완료', (a, d) => V.done(D, r, d, a, 0, 0, ln(3))); process.stdout.write(JSON.stringify(out)); })().catch(e => { console.error(e); process.exit(1); });

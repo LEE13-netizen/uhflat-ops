@@ -80,11 +80,19 @@
   //   그 뒤에 청소를 시작 · 완료했거나 손님 요청이 새로 들어오면 "못 들어감"은 끝난 것으로 본다(기록은 남음)
   const NOENT = { dnd: "방해 금지", refuse: "손님이 거절", in: "안에 계심" };
   function noEnt(row) { const s = row.s || {}, z = s.stillIn; return row.type === "stay" && z && NOENT[z.why] && !s.done && !(s.start && s.start.at > z.at) && !(s.reply && s.reply.at > z.at) ? z : null; }
+  // [web] 2026-12-30 대표 결정 622 = 가 [배달만 함]: 청소 없이 린넨만 문 앞에 드린 재실 · 전체재실 방. 저장 = 못 들어감과 같은 칸 stillIn에 why "deliv"(서버 담당 · 담당 동 검사 그대로, DB 변경 없음)
+  //   완료(done) 도장이 없으므로 청소 1건 · 린넨 기본 수량 · 마지막 전체재실(3일 주기) 어디에도 세지 않는다 → 전체재실은 다음 날 다시 나온다. 오늘 할 일에서는 빠진다
+  //   그 뒤 청소를 시작했거나 손님 요청(OPS · 청소표 시간 qAt)이 새로 들어오면 다시 할 일
+  const DLV = "deliv", DLV_ACT = "배달만 함", DLV_BACK = "배달만 함 되돌림";   // 되돌림 이름은 "…취소"로 끝내지 않는다(채팅 자동 글 0075 규칙 22)
+  function dlvOnly(row) { const s = (row && row.s) || {}, z = s.stillIn, r = s.reply; return row && row.type === "stay" && z && z.why === DLV && !s.done && !(s.start && s.start.at > z.at) && !(r && Math.max(+r.at || 0, +r.qAt || 0) > z.at) ? z : null; }
+  // 누를 수 있는 방: 오늘 할 일인 재실 · 전체재실(퇴실 방 · 청소표 객실청소 제외), 시작 전. 못 들어간 방(방해 금지)도 문 앞에 드릴 수 있다
+  const canDlv = row => !!row && row.type === "stay" && STAY_KINDS.has(row.kind) && !(row.s && (row.s.start || row.s.done)) && !dlvOnly(row) && (hkTodo(row) || !!noEnt(row));
   function status(row) {
     const s = row.s || {};
     if (s.done && vipWait(s)) return "VIP 인스펙 대기";
     if (row.type === "stay") {
       if (s.done) return "청소 완료";   // [web] 2026-12-04 ERR-067 재실은 "청소 완료"(입실 가능이 아님)
+      if (dlvOnly(row)) return DLV_ACT;
       if (noEnt(row)) return "못 들어감 · " + NOENT[s.stillIn.why];
       if (s.start && hkTodo(row)) return "청소 중";   // [web] 2026-12-21 대표 결정 415 = 가: 재실도 [▶ 시작]
       if (!s.reply) return ruleSkip(row) ? (row.rule.mode === "days" ? "청소 없는 날" : "요청 시에만") : "요청 없음";
@@ -138,6 +146,7 @@
   function hkTodo(row) {
     const s = row.s || {};
     if (s.done) return false;
+    if (dlvOnly(row)) return false;   // 622: 배달만 함 = 오늘 할 일은 끝(청소로 세지 않음)
     { const z = noEnt(row); if (z && z.why === "refuse") return false; }   // 554: 손님이 거절 = 오늘 청소 없음(손님이 "안 함"이라고 한 방과 같게). 방해 금지 · 안에 계심은 남은 일 그대로
     return row.type === "out" ? !!s.co : stayWork(s) || forceDue(row) || (!!row.mis && row.kind === "객실청소");   // [web] 2026-12-09 결정 116: 청소표가 객실청소인 방은 예약표가 달라도 키핑 일감
   }
@@ -371,7 +380,7 @@
     }
   }
   OPS.Svc = {
-    sid, outDone, outView, leftView, outRec, goneOf, usedAt, owed, wasList, wasDocs, OWED_BACK: BACK, OWED_MANY: MANY, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, outDone, outView, leftView, outRec, goneOf, usedAt, owed, wasList, wasDocs, OWED_BACK: BACK, OWED_MANY: MANY, NOENT, noEnt, DLV, dlvOnly, canDlv, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),
@@ -453,6 +462,9 @@
     setKind: (date, id, cur, actor, kind) => write(date, id, cur, { kindSet: kind ? by(actor, { kind }) : null }, actor, kind ? "청소 종류 → " + (kind === "전체재실" ? "전체재실" : "재실청소") : "청소 종류 자동으로"),
     stillIn: (date, id, cur, actor) => write(date, id, cur, { stillIn: by(actor) }, actor, "손님 아직 있음"),
     noEntry: (date, id, cur, actor, why) => { if (!NOENT[why]) throw new Error("까닭을 골라 주십시오."); return write(date, id, cur, { stillIn: by(actor, { why }) }, actor, "못 들어감 · " + NOENT[why]); },
+    // 622: 시작 · 완료한 방에는 남기지 않는다(그사이 다른 사람이 시작했으면 저장하지 않고 알림)
+    dlv: (date, id, cur, actor) => write(date, id, cur, { stillIn: by(actor, { why: DLV }) }, actor, DLV_ACT, { start: null, cleaned: null, done: null }),
+    undoDlv: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, DLV_BACK, { stillIn: (cur && cur.stillIn) || null }),
     // 604: [손님 있음 → 프론트]를 잘못 눌렀을 때. 내가 본 알림 그대로일 때만(그사이 프론트가 답했으면 화면이 단추를 뺀다). 이력 이름은 "손님 아직 있음"으로 시작하지 않는다(채팅 자동 글 규칙 17이 ⚠ 글을 또 올림)
     undoStill: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, "손님 있음 알림 취소", { stillIn: cur.stillIn, co: cur.co !== undefined ? cur.co : null }),
     undoNoEntry: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, "못 들어감 되돌림")   /* "…취소"로 끝나면 채팅 자동 글(0075 규칙 22)이 올라간다 — 이 이름을 바꾸지 않는다 */,

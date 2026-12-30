@@ -89,6 +89,7 @@ node "$QA/svc-stage-test.js" "$ROOT" > "$W/svc-stage.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/svc-stage.log"
 node "$QA/ready-rule-test.js" "$ROOT" || FAIL=1   # 613: 손님이 쓴 방은 퇴실 청소를 끝낸 기록이 있어야 입실 가능
 node "$QA/req-done-test.js" "$ROOT" || FAIL=1   # 618: 재실 요청 · 청소 X를 저장해도 끝난 청소 기록이 남음(순서 10가지)
+node "$QA/dlv-test.js" "$ROOT" || FAIL=1   # 622: [배달만 함]은 청소로 세지 않고 전체재실은 다음 날 다시 나온다
 say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-050)"
 node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
 node "$QA/save-sure-test.js" "$ROOT" || FAIL=1   # 2026-12-30 결정 615 저장은 됐는데 답만 못 받은 때(두 번 저장 · 틀린 실패 글 0)

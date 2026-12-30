@@ -348,6 +348,7 @@
       if (d.ext) return skip("연장(OPS)");
       if (d.reply && d.reply.type === "refuse") return skip("청소 X(OPS 손님 거부)");
       if (d.reply && d.reply.type === "none") return skip("무응답 · 완료 없음(OPS)");
+      if (d.stillIn && d.stillIn.why === "deliv" && !d.start && !d.co) return skip("배달만 함(OPS) · 청소 아님");   // 결정 622
       if (d.co || d.start) seen[id] = { b, open: true };
       if (d.co || d.start) issue("open", "청소를 시작했거나 퇴실했는데 완료 기록이 없음 — 완료 누락인지 확인");
     });

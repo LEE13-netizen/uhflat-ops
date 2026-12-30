@@ -6137,7 +6137,7 @@
       d.innerHTML = `<h3>⚠ ${en ? "Please check" : "확인해 주세요"}</h3><ul class="wl">${ws.map(w => `<li>${esc(en ? w.en : w.ko)}</li>`).join("")}</ul>
         <p class="wq">${esc(en ? o.qEn || "Continue anyway?" : o.q || "그래도 진행할까요?")}</p>
         ${R ? `<label class="wwhy">${esc(en ? R.en || "Reason (required)" : R.ko || "사유(필수)")}<textarea id="warnWhy" rows="2" maxlength="120" placeholder="${esc(en ? R.phEn || "" : R.ph || "")}"></textarea></label><p class="wwerr" id="warnWhyErr" role="alert" hidden>${en ? "Please write the reason." : "사유를 적어 주십시오."}</p>` : ""}
-        <div class="acts"><button type="button" class="btn" data-warn="0">${esc(en ? o.noEn || "Cancel" : o.no || "취소")}</button><button type="button" class="btn main wgo" data-warn="1">${esc(en ? "Continue: " + (o.goEn || o.go) : "그래도 " + o.go)}</button></div>`;
+        <div class="acts"><button type="button" class="btn" data-warn="0">${esc(en ? o.noEn || "Cancel" : o.no || "취소")}</button><button type="button" class="btn main wgo" data-warn="1">${esc(en ? (o.full ? "" : "Continue: ") + (o.goEn || o.go) : (o.full ? "" : "그래도 ") + o.go)}</button></div>`;
       let done = false;
       const end = v => { if (done) return; let why = "";
         if (v && R) { const ta = d.querySelector("#warnWhy"); why = OPS.mask(String((ta && ta.value) || "").trim()).slice(0, 120); if (!why) { const er = d.querySelector("#warnWhyErr"); if (er) er.hidden = false; if (ta) ta.focus(); return; } }
@@ -6210,6 +6210,19 @@
     return warnAsk({ room: id, ws, act, why, q: "그래도 " + A[0], go: A[1], qEn: A[2], goEn: A[3], no: act === "undone" ? "닫기" : "", noEn: act === "undone" ? "Close" : "" }); };
   // 룸체인지 경고 한 곳: 새 방 상태(420) + 다른 타입이면 한 번 더 알림(결정 600 = 가 — 막지 않음, 같은 창 · 같은 감사 기록 warn_skip)
   const rcGate = (from, to) => warnGate(to, "rcto", [OPS.RoomMove && OPS.RoomMove.warn(from, to)].filter(Boolean).concat(roomWarn(to, "rcto")));
+  // [web] 2026-12-30 대표 결정 618 = 가: 이미 끝난 방에 재실 요청을 저장하면 끝난 기록을 지우지 않고 한 번 묻는다. 청소 X · 무응답은 할 일이 없으므로 묻지 않고 알리기만 한다
+  const finTxt = (id, f) => { const r = boardM().rooms[id]; return `${r ? rLabel(r) : ""}호는 ${f && f.at ? hhm(f.at) + "에 " : "이미 "}청소가 끝났습니다${f && f.by ? "(" + f.by + ")" : ""}.`; };
+  async function reqSave(id, act, run) {   // run(지금 기록, 다시 청소인가). 저장하지 않았으면 null
+    try { return await run(st.svc[id] || null, false); }
+    catch (e) {
+      if (!e || !e.finished) throw e;
+      st.svc[id] = Object.assign({ id: OPS.Svc.sid(st.rdate, id) }, e.cur);   // 화면이 늦었으면 끝난 기록부터 보이게
+      if (act === "refuse" || act === "none") { const m = `${finTxt(id, e.finished)} ${act === "none" ? "무응답" : "청소 X"}는 저장하지 않았습니다 — 끝난 기록은 그대로입니다.`; st.svcEdit = null; render(); flash(m); toast(m, "hot"); return null; }
+      const r = boardM().rooms[id], w = { k: "finished", ko: finTxt(id, e.finished), en: `Room ${r ? r.no : ""} was already cleaned${e.finished.at ? " at " + hhm(e.finished.at) : ""}${e.finished.by ? " (" + e.finished.by + ")" : ""}.` };
+      if (!(await warnAsk({ room: id, ws: [w], act, full: true, q: "다시 청소할까요? 끝난 기록은 지워지지 않습니다.", go: "다시 청소 요청", qEn: "Clean it again? The finished record is kept.", goEn: "Clean again" }))) return null;
+      return run(e.cur, true);
+    }
+  }
   async function svcAct(act, id, el) {
     // [web] 2026-12-09 결정 146: 룸메이드는 남의 방 청소 단계를 누를 수 없다(화면). 서버 0053이 들어오면 서버에서도 막는다
     st.svcFail = null; st.wNo = null;   // 이번 누름의 결과만(B11: 실패 · 경고 취소를 부른 쪽이 읽는다)
@@ -6253,10 +6266,10 @@
       else if (act === "unsend") doc = await S.unsend(T, id, cur, a);
       else if (act === "edit") { st.svcEdit = st.svcEdit === id ? null : id; render(); return; }
       else if (act === "close") { st.svcEdit = null; render(); return; }
-      else if (act === "time") { doc = await S.replyTime(T, id, cur, a, $("sw-" + id).value, $("si-" + id).value); st.svcEdit = null; }
-      else if (act === "req") { doc = await S.request(T, id, cur, a, { from: $("rf-" + id).value, to: $("rt-" + id).value, noRet: !!($("rn-" + id) || {}).checked, kinds: Array.from(document.querySelectorAll(`input[name="rk-${CSS.escape(id)}"]:checked`)).map(c => c.value), memo: $("rm-" + id).value }); st.svcEdit = null; }
-      else if (act === "refuse") { doc = await S.replyRefuse(T, id, cur, a, ""); st.svcEdit = null; }
-      else if (act === "none") { doc = await S.replyNone(T, id, cur, a); st.svcEdit = null; }
+      else if (act === "time") { const v = $("sw-" + id).value, m = $("si-" + id).value; doc = await reqSave(id, act, (c, again) => S.replyTime(T, id, c, a, v, m, again)); if (doc) st.svcEdit = null; }
+      else if (act === "req") { const o = { from: $("rf-" + id).value, to: $("rt-" + id).value, noRet: !!($("rn-" + id) || {}).checked, kinds: Array.from(document.querySelectorAll(`input[name="rk-${CSS.escape(id)}"]:checked`)).map(c => c.value), memo: $("rm-" + id).value }; doc = await reqSave(id, act, (c, again) => S.request(T, id, c, a, o, again)); if (doc) st.svcEdit = null; }
+      else if (act === "refuse") { doc = await reqSave(id, act, c => S.replyRefuse(T, id, c, a, "")); st.svcEdit = null; }
+      else if (act === "none") { doc = await reqSave(id, act, c => S.replyNone(T, id, c, a)); st.svcEdit = null; }
       else if (act === "clear") { doc = await S.clearReply(T, id, cur, a); st.svcEdit = null; }
       else if (act === "co") doc = await S.checkout(T, id, cur, a, room);
       else if (act === "unco") doc = await S.undoCheckout(T, id, cur, a);
@@ -6343,16 +6356,17 @@
     if (st.rdate > OPS.ymd(Date.now()) && a === "refuse") { /* 내일 거절도 미리 받을 수 있다 */ }
     if (pastBlock()) { st.bulk = false; sel.clear(); render(); return; }   // [web] 2026-12-09 결정 96
     const ids = [...sel], from = ($("bkF") || {}).value || st.bkF || "", to = ($("bkT") || {}).value || st.bkT || "";
-    b.disabled = true; let ok = 0, err = "";
+    b.disabled = true; let ok = 0, err = ""; const fin = [];
     for (const id of ids) {
       try {
         const doc = a === "req" ? await OPS.Svc.request(st.rdate, id, st.svc[id] || null, actor(), { from, to, kinds: ["정비"], memo: "" }) : await OPS.Svc.replyRefuse(st.rdate, id, st.svc[id] || null, actor(), "");
         st.svc[id] = Object.assign({ id: OPS.Svc.sid(st.rdate, id) }, doc); ok++;
-      } catch (x) { err = x.message || String(x); break; }
+      } catch (x) { if (x && x.finished) { fin.push(id); st.svc[id] = Object.assign({ id: OPS.Svc.sid(st.rdate, id) }, x.cur); continue; } err = x.message || String(x); break; }   // 618: 이미 끝난 방은 건너뛰고 나머지는 저장
     }
     sel.clear(); render();
-    const bm = err ? `${ok}실 저장 후 멈춤: ${err}` : `✓ ${ok}실 ${a === "req" ? from + "~" + to + " 요청" : "청소 X"} 저장했습니다.${a === "req" ? " 키핑 화면에 올라갔습니다." : ""}`;
-    flash(bm); toast(bm, err ? "hot" : "ok");
+    const finM = fin.length ? ` 이미 끝난 방 ${fin.length}실은 저장하지 않음(${fin.map(i => { const r = boardM().rooms[i]; return r ? rLabel(r) : i; }).join(" · ")}).` : "";
+    const bm = err ? `${ok}실 저장 후 멈춤: ${err}${finM}` : !ok && fin.length ? finM.trim() : `✓ ${ok}실 ${a === "req" ? from + "~" + to + " 요청" : "청소 X"} 저장했습니다.${a === "req" ? " 키핑 화면에 올라갔습니다." : ""}${finM}`;
+    flash(bm); toast(bm, err || fin.length ? "hot" : "ok");
   });
   // ---------- [web] VIP 객실(인스펙 필요) ----------
   // 지정: 프론트·관리자(그날만 또는 퇴실일까지. 2026-12-03부터 키핑 부서장 제외). 인스펙: 키핑 부서장·관리자. 빈 방 입실 VIP도 인스펙 대상

@@ -85,6 +85,7 @@ say "3-1b. 청소 단계 도장은 아직 없을 때만(동시 사용 H2 — 두
 node "$QA/svc-stage-test.js" "$ROOT" > "$W/svc-stage.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/svc-stage.log"
 node "$QA/ready-rule-test.js" "$ROOT" || FAIL=1   # 613: 손님이 쓴 방은 퇴실 청소를 끝낸 기록이 있어야 입실 가능
+node "$QA/req-done-test.js" "$ROOT" || FAIL=1   # 618: 재실 요청 · 청소 X를 저장해도 끝난 청소 기록이 남음(순서 10가지)
 say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-050)"
 node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
 node "$QA/webpush-test.js" "$ROOT" || FAIL=1   # 2026-12-18 웹 푸시 암호화 · VAPID(0035, supabase/functions/_shared/webpush.js)

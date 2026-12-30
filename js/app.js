@@ -1507,7 +1507,7 @@
         const re = new RegExp("(^|[^0-9])" + String(r.no).replace(/[^0-9A-Za-z-]/g, "") + "(?![0-9])");
         (st.handovers || []).filter(h => h && inW(h.at) && (!h.b || !r.b || h.b === r.b) && ([...(h.left || []), ...(h.other || [])].some(z => (z.nos || []).some(n => re.test(String(n)))) || re.test(gsHvTxt(h))))
           .forEach(h => { const key = "hv|" + h.id + "|" + s.rid; if (seen.has(key)) return; seen.add(key);
-            out.push({ k: "hand", at: h.at, rid: s.rid, h: `<b>인수인계</b> <span class="w" style="display:inline">${esc(OPS.deptName(h.dept))} · <span data-noi18n>${esc(h.by || "")}</span>${h.leftTotal ? ` · 남긴 일 ${h.leftTotal}건` : ""}</span>`, a: { tab: "shift" } }); });
+            out.push({ k: "hand", at: h.at, rid: s.rid, h: `<b>인수인계</b> <span class="w" style="display:inline">${esc(OPS.deptName(h.dept))} · <span data-noi18n>${esc(h.by || "")}</span>${h.leftTotal ? ` · 남긴 일 ${(+h.leftTotal||0)}건` : ""}</span>`, a: { tab: "shift" } }); });
       }
       const C = gsChat(s.rid, s.from, s.to);
       if (C && C.busy && !C.rows) chatBusy = true; if (C && C.err) chatErr = true;
@@ -1799,7 +1799,7 @@
       rows = L.map(x => { const l = (x.log || [])[0]; return row(x.updatedAt || x.at, (x.building ? x.building + " " : "") + x.no, esc(x.item), `${esc(x.date ? x.date.slice(5).replace("-", "/") : "")} 발견 · ${esc(x.place)} · <span class="chip ${x.status === "폐기" ? "off" : "ok"}">${esc(x.status)}</span>${l ? ` · ${esc(whoLine(l))}` : ""}`); });
       note = "";   // 안내는 카드 위 한 줄(보관 중인 것은 바로 위 「분실물」 칸)
     } else if (k === "hand") {
-      const hv = (st.handovers || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.memo, h.why, h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `인수인계 보냄${h.leftTotal ? ` · 남긴 일 ${h.leftTotal}건` : ""}`, `${esc(whoLine(h))}${h.memo ? ` · <span data-noi18n>${esc(hvPartsTxt(h.memo))}</span>` : ""}${h.why ? ` · 이유: ${esc(h.why)}` : ""}`) }));
+      const hv = (st.handovers || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.memo, h.why, h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `인수인계 보냄${h.leftTotal ? ` · 남긴 일 ${(+h.leftTotal||0)}건` : ""}`, `${esc(whoLine(h))}${h.memo ? ` · <span data-noi18n>${esc(hvPartsTxt(h.memo))}</span>` : ""}${h.why ? ` · 이유: ${esc(h.why)}` : ""}`) }));
       const ho = (st.handoffs || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `${multiB() ? esc(hoBName(h.b)) + " " : ""}인수인계 받음${h.proxy ? " (대신 확인)" : ""}${Array.isArray(h.hv) && h.hv.length ? ` · 메모 ${h.hv.length}건` : ""} · 넘겨받은 일 ${(h.items || []).length}건`, esc(whoLine(h))) }));
       rows = hv.concat(ho).sort((a, b) => b.at - a.at).map(x => x.h);
       note = "인수인계를 보낸 기록(근무 끝)과 받은 기록(근무 시작)입니다. 고치거나 지울 수 없습니다.";
@@ -9625,18 +9625,18 @@
     const S = snapAuto(), last = S[S.length - 1], prev = S[S.length - 2];
     const L = OPS.Dash.deptLoad(st.tasks, Date.now()), openNow = ["FO", "HK", "FM"].reduce((a, d) => a + ((L[d] || {}).open || 0), 0);
     if (!last) return { enough: false, n: 0, html: `<b class="na">데이터 부족</b><small>마감 기록 0일 · 자정이 지나면 하루씩 쌓입니다</small>` };
-    const openLast = ["FO", "HK", "FM"].reduce((a, d) => a + (last.depts[d] || {}).open, 0);
+    const openLast = ["FO", "HK", "FM"].reduce((a, d) => a + (+((last.depts[d]||{}).open)||0), 0);
     const diff = openNow - openLast, sign = diff > 0 ? "+" + diff : String(diff);
-    const spark = S.slice(-7).map(s0 => ["FO", "HK", "FM"].reduce((a, d) => a + (s0.depts[d] || {}).open, 0));
+    const spark = S.slice(-7).map(s0 => ["FO", "HK", "FM"].reduce((a, d) => a + (+((s0.depts[d]||{}).open)||0), 0));
     const mx = Math.max(1, ...spark), bars = spark.map(v => `<i style="height:${Math.max(2, Math.round(v / mx * 26))}px" title="${v}"></i>`).join("");
     return { enough: S.length >= 2, n: S.length, last, prev,
       html: `<b>${openNow}건 <small class="${diff > 0 ? "c-a" : ""}">어제 마감 ${openLast} · ${sign}</small></b><span class="snapsp" aria-label="최근 ${spark.length}일 마감 때 열린 업무 ${spark.join(", ")}">${bars}</span><small>${S.length >= 2 ? `최근 ${spark.length}일 마감 기록` : "마감 기록 1일 — 추이는 2일부터"}</small>` };
   }
   function snapCard() {
     const S = snapAuto().slice(-14).reverse(), M = (st.snaps || []).filter(s0 => s0.kind === "manual").length;
-    const t = v => v ? hm(v).split(" ")[1] : "-", m = o => o && o.m != null && o.n >= 3 ? o.m + "분" : `<span class="sub" style="margin:0">표본 ${o ? o.n : 0}</span>`;
-    const rows = S.map((s0, i) => { const p = S[i + 1], o = ["FO", "HK", "FM"].reduce((a, d) => a + (s0.depts[d] || {}).open, 0), po = p ? ["FO", "HK", "FM"].reduce((a, d) => a + (p.depts[d] || {}).open, 0) : null;
-      return `<tr><td>${esc(s0.date.slice(5).replace("-", "/"))}</td><td class="num">${s0.ready}/${s0.out}</td><td class="num">${t(s0.t100)}</td><td class="num">${m(s0.stages.clean)}</td><td class="num">${m(s0.stages.insp)}</td><td class="num">${o}${po == null ? "" : ` <small>(${o - po > 0 ? "+" : ""}${o - po})</small>`}</td><td class="num">${["FO", "HK", "FM"].reduce((a, d) => a + (s0.depts[d] || {}).late, 0)}</td><td class="num">${s0.duty.HK || 0}</td></tr>`; }).join("");
+    const t = v => v ? hm(v).split(" ")[1] : "-", m = o => o && o.m != null && (+o.n||0) >= 3 ? (+o.m||0) + "분" : `<span class="sub" style="margin:0">표본 ${o ? (+o.n||0) : 0}</span>`;
+    const rows = S.map((s0, i) => { const p = S[i + 1], o = ["FO", "HK", "FM"].reduce((a, d) => a + (+((s0.depts[d]||{}).open)||0), 0), po = p ? ["FO", "HK", "FM"].reduce((a, d) => a + (+((p.depts[d]||{}).open)||0), 0) : null;
+      return `<tr><td>${esc(s0.date.slice(5).replace("-", "/"))}</td><td class="num">${+s0.ready||0}/${+s0.out||0}</td><td class="num">${t(s0.t100)}</td><td class="num">${m(s0.stages.clean)}</td><td class="num">${m(s0.stages.insp)}</td><td class="num">${o}${po == null ? "" : ` <small>(${o - po > 0 ? "+" : ""}${o - po})</small>`}</td><td class="num">${["FO", "HK", "FM"].reduce((a, d) => a + (+((s0.depts[d]||{}).late)||0), 0)}</td><td class="num">${+s0.duty.HK||0}</td></tr>`; }).join("");
     return `<section class="card snapc"><h2>하루 마감 기록 <span class="c">${snapAuto().length}일</span></h2>
       <p class="sub hint">자정이 지나면 켜 있는 기기가 어제 기록을 한 번 저장합니다(추가만, 고칠 수 없음). 열린·지연 업무는 기록 시각 기준. 표본 3건 미만인 소요 시간은 숫자 대신 표본 수.${M ? ` 수동 기록 ${M}건은 표에 넣지 않습니다.` : ""}</p>
       ${st.snapErr && !(st.snaps || []).some(s0 => s0.id === "snap__" + st.snapErr.date) ? `<p class="sub warnt" role="status">${esc(st.snapErr.date.slice(5).replace("-", "/"))} 마감 기록 저장 보류: ${esc(st.snapErr.msg)}. 빈 기록을 남기지 않으려고 저장하지 않았고 10분마다 다시 시도합니다(${esc(hm(st.snapErr.at).split(" ")[1])} 확인).</p>` : ""}
@@ -9884,8 +9884,8 @@
     const form = `<section class="card" id="hvEnd"><h2>근무 끝</h2>${mine ? `<p class="sub">이번 근무에 보낸 인수인계: ${esc(hm(mine.at))} · ${esc(nameOf(mine.uid, mine.by) || mine.by || "")}. 다시 보내면 새 기록이 더해집니다.</p>` : ""}
       <p class="sub">남은 내 일과 메모가 다음 근무자에게 <b>인수인계</b>됩니다.${onD ? "" : " 근무 시작을 누르지 않았어도 인수인계를 남길 수 있습니다."}</p>
       <div class="acts"><button type="button" class="btn main" data-hvsend="1">근무 끝${tot ? ` · 남은 내 일 ${tot}건` : ""}</button></div></section>`;
-    const list = `<section class="card"><h2>인수인계 기록 <span class="c">${hos.length}</span></h2>${hos.length ? `<div class="hvh">${hos.map(h => `<div class="hvr"><div class="sh"><b>${esc(hm(h.at))}</b> <span class="dc dc-${esc(h.dept)}">${icon(h.dept, 14)}${esc(OPS.deptName(h.dept))}</span> ${esc(nameOf(h.uid, h.by) || h.by || "")}${h.leftTotal ? ` · <span class="warnt">남긴 일 ${h.leftTotal}건</span>` : " · 남긴 일 없음"}${h.other && h.other.length ? ` · 따로 ${h.other.reduce((n, x) => n + (x.n || 0), 0)}건` : ""}${chatOn() && OPS.ChatData && h.shiftStart && h.at > h.shiftStart ? ` · <button type="button" class="lnk" data-chshift="${+h.shiftStart}|${+h.at}">이 근무 대화</button>` : ""}</div>
-        ${h.toAt ? `<div class="sx">받는 사람: ${esc(hvToText(h.dept, h.b || "", h.toAt))}</div>` : ""}${hvParts(h.memo)}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + x.n + hvNos(x)).join(" · ")}</div>` : ""}${h.other && h.other.length ? `<div class="sx">따로: ${h.other.map(x => esc(x.label) + " " + x.n).join(" · ")}</div>` : ""}${hvStatus(h)}</div>`).join("")}</div>` : `<div class="empty">아직 인수인계 기록이 없습니다.</div>`}</section>`;
+    const list = `<section class="card"><h2>인수인계 기록 <span class="c">${hos.length}</span></h2>${hos.length ? `<div class="hvh">${hos.map(h => `<div class="hvr"><div class="sh"><b>${esc(hm(h.at))}</b> <span class="dc dc-${esc(h.dept)}">${icon(h.dept, 14)}${esc(OPS.deptName(h.dept))}</span> ${esc(nameOf(h.uid, h.by) || h.by || "")}${h.leftTotal ? ` · <span class="warnt">남긴 일 ${(+h.leftTotal||0)}건</span>` : " · 남긴 일 없음"}${h.other && h.other.length ? ` · 따로 ${h.other.reduce((n, x) => n + (+x.n || 0), 0)}건` : ""}${chatOn() && OPS.ChatData && h.shiftStart && h.at > h.shiftStart ? ` · <button type="button" class="lnk" data-chshift="${+h.shiftStart}|${+h.at}">이 근무 대화</button>` : ""}</div>
+        ${h.toAt ? `<div class="sx">받는 사람: ${esc(hvToText(h.dept, h.b || "", h.toAt))}</div>` : ""}${hvParts(h.memo)}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + (+x.n||0) + hvNos(x)).join(" · ")}</div>` : ""}${h.other && h.other.length ? `<div class="sx">따로: ${h.other.map(x => esc(x.label) + " " + (+x.n||0)).join(" · ")}</div>` : ""}${hvStatus(h)}</div>`).join("")}</div>` : `<div class="empty">아직 인수인계 기록이 없습니다.</div>`}</section>`;
     return `<div class="cols"><div>${dutyCard()}${leftCard}${form}</div><div>${list}${csvBox("hv", "인수인계 기록")}</div></div>`;
   }
   function closeShift() { return oneAtATime("closeShift", closeShiftNow); }
@@ -9934,7 +9934,7 @@
   // 받지 않은 인수인계 알림을 보는 사람: SYSTEM OWNER · 관리 · 그 부서 부서장. 로그인 없는 시험판은 staffTest=1(일반 직원 흉내)이면 안 보임(staffTestHead=1 이면 보임)
   const hvBoss = r => OPS.Auth ? !!(OPS.Auth.owner || OPS.isMgr(r) || OPS.headOf(r)) : (OPS.isMgr(r) || mem.get("staffTest", "") !== "1" || mem.get("staffTestHead", "") === "1");
   const hvStatus = h => { if (!(h.rule >= 3) || !hvHas(h)) return ""; const x = hvRecv(h); return x ? `<div class="sx hvst ok">받음: <span data-noi18n>${esc(nameOf(x.uid, x.by) || x.by || "")}</span> · ${esc(hm(x.at))}${x.proxy ? " (대신 확인)" : ""}</div>` : `<div class="sx hvst wait">아직 아무도 받지 않음</div>`; };
-  const hvMemoHtml = (h, status) => `<div class="hvin"><div class="sh"><b data-noi18n>${esc(nameOf(h.uid, h.by) || h.by || "")}</b> <span class="w" style="display:inline">${esc(hm(h.at))}${h.b && multiB() ? " · " + esc(bName(h.b)) : ""}</span>${h.leftTotal ? ` · <span class="warnt">남긴 일 ${h.leftTotal}건</span>` : ""}</div>${hvParts(h.memo)}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + x.n + hvNos(x)).join(" · ")}</div>` : ""}${hvSent(h).map(x => `<div class="sx w hvsent">${esc(x.label)} ${x.n}${hvNos(x)}</div>`).join("")}${status ? hvStatus(h) : ""}</div>`;
+  const hvMemoHtml = (h, status) => `<div class="hvin"><div class="sh"><b data-noi18n>${esc(nameOf(h.uid, h.by) || h.by || "")}</b> <span class="w" style="display:inline">${esc(hm(h.at))}${h.b && multiB() ? " · " + esc(bName(h.b)) : ""}</span>${h.leftTotal ? ` · <span class="warnt">남긴 일 ${(+h.leftTotal||0)}건</span>` : ""}</div>${hvParts(h.memo)}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + (+x.n||0) + hvNos(x)).join(" · ")}</div>` : ""}${hvSent(h).map(x => `<div class="sx w hvsent">${esc(x.label)} ${+x.n||0}${hvNos(x)}</div>`).join("")}${status ? hvStatus(h) : ""}</div>`;
   // 내가 받을 것 전체: 인수인계(메모) + 넘겨받은 일(이번 근무 시작 전에 생겨 아직 안 끝난 것)
   function hvInParts(r) {
     if (OPS.isMgr(r) || fieldSimple()) return { hv: [], T: [], D: [], n: 0 };

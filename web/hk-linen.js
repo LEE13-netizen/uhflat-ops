@@ -115,8 +115,8 @@
     const rows = L.map(s => {
       const h = s.hk;
       if (!h || !h.ln) return { date: s.date, none: true };
-      const tw = h.ln.large + h.ln.small, clean = h.ln.rooms;
-      return { date: s.date, occ: h.occ, sale: h.sale, tw, rcTw: h.rc ? h.rc.large + h.rc.small : null, clean, miss: h.none || 0,
+      const tw = (+h.ln.large||0) + (+h.ln.small||0), clean = h.ln.rooms == null ? null : (+h.ln.rooms||0);
+      return { date: s.date, occ: h.occ == null ? null : (+h.occ||0), sale: h.sale == null ? null : (+h.sale||0), tw, rcTw: h.rc ? (+h.rc.large||0) + (+h.rc.small||0) : null, clean, miss: +h.none||0,
         perOcc: h.occ ? Math.round(tw / h.occ * 100) / 100 : null, perClean: clean ? Math.round(tw / clean * 100) / 100 : null };
     });
     rows.forEach((r, i) => {

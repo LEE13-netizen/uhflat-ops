@@ -49,7 +49,7 @@ const jobs = {
     const row = id => P.evaluate(id => { const e = document.querySelector(`[data-ctroom="${id}"]`); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }, id), left = () => P.evaluate(() => +((document.querySelector('[data-ctf="left"] b') || {}).textContent)); const l0 = await left();
     await P.locator(`[data-ctroom="${ID[0]}"] .ctmb`).click(); await W(P); await shot(P, 'boss-1', '#ctCard'); const seen = await P.locator(`[data-ctroom="${ID[0]}"] [data-svc="dlv"]`).count();
     await P.locator(`[data-ctroom="${ID[0]}"] [data-svc="dlv"]`).click(); await W(P, 700); await shot(P, 'boss-2', '#ctCard'); const r = await row(ID[0]);
-    rec('⑤ 표 [⋯] 안 [배달만 함] → 「진행」 배달만 함 · 시각 · 청소 안 함, 남은 방 −1, 줄은 남음', seen === 1 && /배달만 함/.test(r) && /11:2\d · 청소 안 함/.test(r) && await left() === l0 - 1, r + ' / ' + l0 + '→' + await left());
+    rec('⑤ 표 [⋯] 안 [배달만 함] → 「진행」 배달만 함 · 시각 · 청소 안 함, 남은 방 −1, 줄은 남음', seen === 1 && /배달만 함/.test(r) && /11:2\d · 청소 안 함/.test(r) && !/ 확인/.test(r.replace('청소 안 함', '')) && await left() === l0 - 1, r + ' / ' + l0 + '→' + await left());
     await P.locator(`[data-ctroom="${ID[0]}"] .ctmb`).click(); await W(P); await P.locator(`[data-ctroom="${ID[0]}"] [data-svc="undlv"]`).click(); await W(P, 600); rec('⑤ 부서장 [취소]', !(await doc(P, ID[0])).stillIn && await left() === l0, await row(ID[0]));
     // 623
     await as(P, 'start', OUT1); await as(P, 'cleaned', OUT1, null); await kick(P); await press(P, 'done', OUT1); let w = await warn(P); await shot(P, 'warn-623', '#warnDlg');

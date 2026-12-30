@@ -463,7 +463,7 @@
     stillIn: (date, id, cur, actor) => write(date, id, cur, { stillIn: by(actor) }, actor, "손님 아직 있음"),
     noEntry: (date, id, cur, actor, why) => { if (!NOENT[why]) throw new Error("까닭을 골라 주십시오."); return write(date, id, cur, { stillIn: by(actor, { why }) }, actor, "못 들어감 · " + NOENT[why]); },
     // 622: 시작 · 완료한 방에는 남기지 않는다(그사이 다른 사람이 시작했으면 저장하지 않고 알림)
-    dlv: (date, id, cur, actor) => write(date, id, cur, { stillIn: by(actor, { why: DLV }) }, actor, DLV_ACT, { start: null, cleaned: null, done: null }),
+    dlv: (date, id, cur, actor) => write(date, id, cur, { stillIn: by(actor, { why: DLV }), hkAck: by(actor) }, actor, DLV_ACT, { start: null, cleaned: null, done: null }),
     undoDlv: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, DLV_BACK, { stillIn: (cur && cur.stillIn) || null }),
     // 604: [손님 있음 → 프론트]를 잘못 눌렀을 때. 내가 본 알림 그대로일 때만(그사이 프론트가 답했으면 화면이 단추를 뺀다). 이력 이름은 "손님 아직 있음"으로 시작하지 않는다(채팅 자동 글 규칙 17이 ⚠ 글을 또 올림)
     undoStill: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, "손님 있음 알림 취소", { stillIn: cur.stillIn, co: cur.co !== undefined ? cur.co : null }),

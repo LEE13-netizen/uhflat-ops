@@ -255,20 +255,46 @@
     };
     const lost = [];   // 응답을 못 받은 새 기록(들어갔는지 모름) — add 참고
     const sig = d => { try { return JSON.stringify(d, (k, v) => typeof v === "number" && v >= 1e12 ? 0 : v); } catch (e) { return ""; } };   // 시각(ms)은 다시 누를 때마다 달라지므로 빼고 비교
+    // [web] 2026-12-30 대표 결정 615(두 번 저장 · 틀린 "저장하지 못했습니다"): 저장은 됐는데 답만 못 받은 때를 가려낸다.
+    //   브라우저는 쓰던 연결이 끊기면 저장 요청을 스스로 한 번 더 보낸다 → 서버는 "같은 번호가 이미 있음"(23505)이라고 답한다. 502 · 504 · 연결 끊김도 들어갔는지 알 수 없다.
+    //   → 방금 내가 만든 번호를 한 번 읽어, 내가 보낸 글 그대로면 저장된 것. 없거나 다른 글이면(진짜 번호 겹침) 예전처럼 실패.
+    //   서버가 이유를 말한 거절(권한 · 로그인 · 규칙 · 시간 초과)은 안 들어간 것이 확실하므로 읽지 않는다. 답이 아예 없으면 15초 뒤 한 번 읽되 저장 요청은 끊지 않는다(결정 598).
+    const HUSH = 15e3, LOOK = 6e3;
+    // 「누가」 칸은 서버가 로그인 계정으로 채운다(0018 → 0093 ops_guard) → 보낸 값이거나 내 계정이면 됨. 부서(role)는 서버 값이 다를 수 있어 비교에서 뺀다(OWNER가 다른 부서로 볼 때)
+    const WHO = ["uid", "byUid", "createdUid"], ROLE = ["role", "createdRole"];
+    const whoOk = (d, x) => { const me = String((OPS.Auth && OPS.Auth.uid) || ""); return WHO.every(k => x[k] === d[k] || !!me && x[k] === me); };
+    const same = (a, b) => { const k = v => v && typeof v === "object" ? Array.isArray(v) ? v.map(k) : Object.keys(v).sort().map(x => [x, k(v[x])]) : v;   // 서버는 칸 순서를 바꿔 저장한다
+      const bare = o => { const x = Object.assign({}, o); WHO.concat(ROLE).forEach(n => delete x[n]); return JSON.stringify(k(x)); };
+      try { const s = JSON.parse(JSON.stringify(a)); return bare(s) === bare(b) && whoOk(s, b); } catch (e) { return false; } };
+    const unsure = (e, f) => { const code = String(e.code || ""); return code === "23505" || (!code || /^5\d\d$/.test(code)) && f.kind !== "login" && f.kind !== "perm"; };
+    // 읽은 답: 저장된 글(내 것) · false = 같은 번호의 다른 글 · null = 없음 · 못 읽음
+    async function mine(c, id, data) {
+      try { const r = await Promise.race([sb.from(T).select("id,data").eq("col", c).eq("id", id).maybeSingle(), new Promise(ok => setTimeout(() => ok(null), LOOK))]);
+        return r && !r.error && r.data ? same(data, r.data.data) && r.data.data : null; } catch (e) { return null; }
+    }
+    async function sendNew(c, id, data) {   // {} = 저장됨 · { hit } = 읽어 보니 저장돼 있음 · { err, lost } = 실패(lost = 들어갔는지 끝내 모름)
+      let hush = null;
+      const put = (async () => { let error; try { error = (await sb.from(T).insert({ col: c, id, data })).error; } catch (e) { error = e; }
+        clearTimeout(hush); if (!error) return {}; const err = fail(error); if (!unsure(error, err)) return { err };
+        const hit = await mine(c, id, data); return hit ? { hit } : { err, lost: hit === null }; })();
+      return Promise.race([put, new Promise(ok => { hush = setTimeout(() => mine(c, id, data).then(hit => { if (hit) ok({ hit }); }), HUSH); })]);
+    }
+    const ours = (d, x) => !!x && whoOk(d, x) && ["at", "createdAt"].every(k => d[k] === undefined || x[k] === d[k]);   // 다시 누를 때: 그 번호의 글이 내가 만든 것인지(만든 시각 · 만든 사람은 나중에 바뀌지 않는다)
     const backend = {
       kind: "db",
       _rt: { RE, tick, state: () => ({ joined, pgOk, tries, cur, soonAt, retrying: !!retryT, chan: ch && (ch.topic || ch.name) }) },   // 시험(tools/qa/hub-rt-test.js)용
-      // [web] 2026-12-07 ERR-050 두 번 저장 막기: 새 기록을 보냈는데 응답을 못 받으면(연결 끊김) 서버에 들어갔는지 알 수 없다.
+      // [web] 2026-12-07 ERR-050 두 번 저장 막기: 새 기록을 보냈는데 응답을 못 받으면(연결 끊김 · 502 등) 서버에 들어갔는지 알 수 없다.
       //   같은 내용을 다시 보내기 전에 그 id가 서버에 있는지 한 번 읽어, 있으면 새로 만들지 않고 그 기록을 쓴다(10분 안 · 시각 칸은 빼고 비교).
       //   읽지 못하면(권한 · 연결) 예전처럼 새로 만든다.
       async add(c, data) {
         const s = sig(data), now = Date.now();
         for (const x of lost.filter(x => x.c === c && x.s === s && now - x.at < 600e3)) {
           let hit = null; try { const r = await sb.from(T).select("id,data").eq("col", c).eq("id", x.id).maybeSingle(); hit = r && !r.error ? r.data : null; } catch (e) {}
-          if (hit) { lost.splice(lost.indexOf(x), 1); local(c, x.id, hit.data || data); return x.id; }
+          if (hit && ours(x.data, hit.data)) { lost.splice(lost.indexOf(x), 1); local(c, x.id, hit.data || data); return x.id; }
         }
-        const id = newId(); const { error } = await sb.from(T).insert({ col: c, id, data });
-        if (error) { const f = fail(error); if (f.kind === "net") { lost.push({ c, s, id, at: now }); if (lost.length > 30) lost.shift(); } throw f; }
+        const id = newId(), res = await sendNew(c, id, data);
+        if (res.hit) { local(c, id, res.hit); return id; }
+        if (res.err) { if (res.lost) { lost.push({ c, s, id, at: now, data }); if (lost.length > 30) lost.shift(); } throw res.err; }
         local(c, id, data); return id;
       },
       async set(c, id, data) { const { error } = await sb.from(T).upsert({ col: c, id, data }); if (error) throw fail(error); local(c, id, data); },

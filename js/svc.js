@@ -11,7 +11,7 @@
   const S = () => OPS.Store;
 
   const STAY_KINDS = new Set(["재실청소", "전체재실"]);
-  // ---- 입실 가능 판정 한 곳(613 초안) ----
+  // ---- 입실 가능 판정 한 곳(613) ----
   // 끝낸 청소가 "퇴실 청소"인가: 재실 완료 도장은 손님이 나간 방의 정비가 아니다. 청소표가 재실로 적혀 종류만 재실인 퇴실 방(116)은 퇴실 처리 뒤에 끝낸 것이면 인정
   //   종류를 모르는 옛 도장은 퇴실 처리나 청소 끝(퇴실 방에만 있는 단계)이 함께 있을 때만 인정
   const moved = s => (s && s.rmChg && s.rmChg.live ? s.rmChg : null);   // 룸체인지로 손님이 나감 = 퇴실과 같다
@@ -269,7 +269,7 @@
   // 옛 도장을 was로 옮기는 저장 조각. 같은 날 여러 번 치운 방: 앞서 옮긴 것 위에 덮지 않고 prev로 이어 둔다. expect = 그사이 바뀌었으면 거절
   const stash = (cur, keys) => { const w = cur.was ? { prev: cur.was } : {}, n = {}, x = { was: cur.was || null }; keys.forEach(k => { w[k] = cur[k]; n[k] = null; x[k] = cur[k]; }); return { patch: Object.assign(n, { was: w }), expect: x }; };
   async function write(date, roomId, cur, patch, actor, act, expect) {
-    // 613 초안: 옛 도장(재실 완료 · 이미 떠난 손님 때의 것) 자리에 새 청소 단계를 쓸 때만 옛 것을 was 칸으로 옮긴다(덮어써서 린넨 · 정산 기록이 사라지지 않게). [퇴실 완료]만으로는 옮기지 않아 취소하면 그대로 돌아온다
+    // 613: 옛 도장(재실 완료 · 이미 떠난 손님 때의 것) 자리에 새 청소 단계를 쓸 때만 옛 것을 was 칸으로 옮긴다(덮어써서 린넨 · 정산 기록이 사라지지 않게). [퇴실 완료]만으로는 옮기지 않아 취소하면 그대로 돌아온다
     if (cur && (patch.co || patch.start || patch.cleaned || patch.done)) {
       const K = ["co", "start", "cleaned", "done"], left = OPS.Svc.left && OPS.Svc.left(date, roomId) && usedAt(cur), stayD = !patch.co && cur.done && !outDone(cur) && (!!cur.co || !!(OPS.Svc.outNow && OPS.Svc.outNow(date, roomId)));
       const old = K.filter(k => cur[k] && (left ? cur[k].at <= left : stayD && k !== "co" && cur[k].at <= cur.done.at));

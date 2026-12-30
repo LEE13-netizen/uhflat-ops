@@ -77,8 +77,8 @@ const grab = async p => { try { await p; return null; } catch (e) { return e; } 
 
   // ③ 두 번 저장 막기(새 기록)
   { const sb = fakeSb(), be = OPS.Store.makeSupabaseBackend(sb), doc = at => ({ title: '전등 교체', toDept: 'FM', createdAt: at, history: [{ at, act: '접수' }] });
-    sb.mode = 'lostAfter'; const e1 = await grab(be.add('tasks', doc(1796500000000)));
-    rec('응답 없음(서버에는 들어감): 실패로 알림', e1 && e1.kind === 'net' && rows(sb, 'tasks') === 1, `서버 ${rows(sb, 'tasks')}건`);
+    sb.mode = 'lostAfter'; sb.readFail = true; const e1 = await grab(be.add('tasks', doc(1796500000000))); sb.readFail = false;   // 2026-12-30(615)부터 바로 한 번 읽는다 → 그 읽기도 안 되는 때
+    rec('응답 없음(서버에는 들어감 · 확인 읽기도 끊김): 실패로 알림', e1 && e1.kind === 'net' && rows(sb, 'tasks') === 1, `서버 ${rows(sb, 'tasks')}건`);
     sb.mode = 'ok'; const n0 = sb.inserts; const id2 = await be.add('tasks', doc(1796500009000));   // 다시 보내기: 시각만 다른 같은 내용
     rec('다시 보내기: 이미 들어간 기록을 찾아 새로 만들지 않음(서버 1건 그대로)', rows(sb, 'tasks') === 1 && sb.inserts === n0 && !!sb.server['tasks|' + id2], `서버 ${rows(sb, 'tasks')}건 · 새로 보낸 횟수 ${sb.inserts - n0}`);
     const id3 = await be.add('tasks', doc(1796500020000));
@@ -87,18 +87,18 @@ const grab = async p => { try { await p; return null; } catch (e) { return e; } 
   { const sb = fakeSb(), be = OPS.Store.makeSupabaseBackend(sb), doc = at => ({ title: '수건 추가', createdAt: at });
     sb.mode = 'lostBefore'; await grab(be.add('tasks', doc(1796500000000)));
     sb.mode = 'ok'; await be.add('tasks', doc(1796500005000));
-    rec('안 들어간 경우: 다시 보내면 1건 생김', rows(sb, 'tasks') === 1 && sb.reads === 1, `서버 ${rows(sb, 'tasks')}건 · 확인 읽기 ${sb.reads}번`);
+    rec('안 들어간 경우: 다시 보내면 1건 생김', rows(sb, 'tasks') === 1 && sb.reads === 2, `서버 ${rows(sb, 'tasks')}건 · 확인 읽기 ${sb.reads}번`);
   }
   { const sb = fakeSb(), be = OPS.Store.makeSupabaseBackend(sb);
-    sb.mode = 'lostAfter'; await grab(be.add('tasks', { title: '가', createdAt: 1796500000000 }));
+    sb.mode = 'lostAfter'; sb.readFail = true; await grab(be.add('tasks', { title: '가', createdAt: 1796500000000 })); sb.readFail = false;
     sb.mode = 'ok'; const r0 = sb.reads; await be.add('tasks', { title: '나', createdAt: 1796500005000 });
     rec('내용이 다르면 따로 저장(확인 읽기도 안 함)', rows(sb, 'tasks') === 2 && sb.reads === r0, `서버 ${rows(sb, 'tasks')}건`);
     await be.add('handovers', { title: '가', createdAt: 1796500006000 });
     rec('다른 묶음의 같은 내용은 따로 저장', rows(sb, 'handovers') === 1, `인수인계 ${rows(sb, 'handovers')}건`);
   }
   { const sb = fakeSb(), be = OPS.Store.makeSupabaseBackend(sb), doc = at => ({ title: '확인 읽기 실패', createdAt: at });
-    sb.mode = 'lostAfter'; await grab(be.add('tasks', doc(1796500000000)));
-    sb.mode = 'ok'; sb.readFail = true; await be.add('tasks', doc(1796500005000));
+    sb.mode = 'lostAfter'; sb.readFail = true; await grab(be.add('tasks', doc(1796500000000)));
+    sb.mode = 'ok'; await be.add('tasks', doc(1796500005000));
     rec('한계: 확인 읽기가 실패하면 예전처럼 새로 만든다(2건) — 문서에 적음', rows(sb, 'tasks') === 2, `서버 ${rows(sb, 'tasks')}건`);
   }
   console.warn = warn;

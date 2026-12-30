@@ -9838,6 +9838,7 @@
     try {
       const b = hvToB(), toAt = nextShiftStart(), onD = !!myDuty();
       await Store.add(COL_HV, Object.assign({ dept: r, date: OPS.ymd(Date.now()), at: Date.now(), shiftStart: shiftStart(), by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, memo, why, leftTotal: tot, left: L.map(x => Object.assign({ label: x.label, n: x.n }, x.nos && x.nos.length ? { nos: x.nos } : {})), other: P.other.map(x => Object.assign({ label: x.label, n: x.n }, x.key ? { key: x.key } : {}, x.nos && x.nos.length ? { nos: x.nos } : {})), basis: P.basis, toAt, rule: 3 }, b ? { b } : {}));   // rule 2 = 내 몫만 셈(ERR-037) · rule 3 = 받는 사람(동 b · 다음 근무 toAt) + 받음 표시(2026-12-07 인수인계 정리)
+      hvDraft = null;   // 618: 남긴 글은 기억에서 지움
       if (onD) await dutyEndMine();   // 인수인계를 남기면 근무 끝도 함께
       if ($("dlg").open && $("dlgBody").querySelector("#hvForm")) $("dlg").close();
       flash(`인수인계를 남겼습니다${tot ? ` (남긴 일 ${tot}건)` : ""}${onD ? " · 근무 끝" : ""}. 받는 사람: ${hvToText(r, b, toAt)} — 받으면 인수인계 기록에 "받음"으로 보입니다.`);
@@ -9942,6 +9943,11 @@
   const hvFormVal = () => { const o = {}; HV_PARTS.forEach(([k]) => { o[k] = OPS.mask(String(($(hvId(k)) || {}).value || "").trim()); }); return hvJoin(o); };
   function hvLeftPaint() { const e = $("hvLeft"); if (!e) return; const n = hvFormVal().length; e.textContent = n > HV_MAX ? `${n - HV_MAX}자 넘음 — 줄여 주세요(합계 ${HV_MAX}자)` : `남은 글자 ${HV_MAX - n}자(네 칸 합계 ${HV_MAX}자)`; e.classList.toggle("warnt", n > HV_MAX); }
   document.addEventListener("input", e => { if (e.target.id && e.target.id.indexOf("hvMemo") === 0) hvLeftPaint(); });
+  // 2026-12-30 대표 결정 618 = 가: 쓰다가 × · Esc · 뒤로가기로 닫아도 다시 열면 그대로. 이 화면 메모리에만 둔다(기기 · 서버에 저장하지 않음 — 새로고침하면 사라짐).
+  //   쓴 사람 · 부서가 같고 근무 하나(14시간) 안일 때만 채운다
+  let hvDraft = null; const hvWho = () => { const a = actor(); return [st.role, a.uid || "", a.name || ""].join("|"); };
+  document.addEventListener("input", e => { const f = e.target.closest && e.target.closest("#hvForm"); if (f) hvKeep(f); });
+  function hvKeep(f) { const v = {}; f.querySelectorAll("textarea").forEach(t => { if (t.value) v[t.id] = t.value; }); hvDraft = Object.keys(v).length ? { k: hvWho(), at: Date.now(), v } : null; }
   function hvSendOpen() {
     if (st.locked || !st.store) return;
     if (document.body.classList.contains("drawer")) drawer(false);   // 메뉴에서 눌렀으면 메뉴를 닫고 창을 띄운다
@@ -9963,12 +9969,13 @@
       <p class="sub hint">누가 받는지는 미리 정해지지 않습니다. 다음 근무에서 근무 시작을 누른 사람이 받고, 받으면 인수인계 기록에 이름이 남습니다.</p>
       <p class="sub hint">인수인계 기록은 고치거나 지울 수 없습니다. 남은 일은 그대로 다음 근무자에게 넘어갑니다.</p>`;
     $("dlg").showModal();
+    if (hvDraft && hvDraft.k === hvWho() && Date.now() - hvDraft.at < 14 * 3600e3) { Object.keys(hvDraft.v).forEach(i => { if ($(i)) $(i).value = hvDraft.v[i]; }); hvLeftPaint(); }
   }
   document.addEventListener("click", e => {
     const t = e.target.closest ? e.target : null; if (!t) return;
     if (t.closest("[data-hvsend]")) { hvSendOpen(); return; }
     if (t.closest("[data-hvrecv]")) { if (!hvRecvOpen()) render(); return; }
-    const w = t.closest("[data-hvwhy]"); if (w) { const ta = $("hvWhy"); if (ta) { const v = w.dataset.hvwhy, cur = ta.value.trim(); if (!cur.includes(v)) ta.value = (cur ? cur + ", " : "") + v; } }
+    const w = t.closest("[data-hvwhy]"); if (w) { const ta = $("hvWhy"); if (ta) { const v = w.dataset.hvwhy, cur = ta.value.trim(); if (!cur.includes(v)) ta.value = (cur ? cur + ", " : "") + v; hvKeep($("hvForm")); } }
   });
 
   function laterView(id) {

@@ -226,6 +226,7 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   await P.locator(`[data-inspfin="${O1}"]`).click(); await P.waitForTimeout(400);
   const fdl = await P.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open, t: d.innerText.replace(/\s+/g, ' '), ok: d.querySelectorAll('.ipok li').length, bad: d.querySelectorAll('.iprs li').length }; });
   rec('⑤-11b 부서장 · 하우스맨: 「인스펙 대기 1실」 → 체크 보기 창(문제 2건 줄 + ✓ 4개) · [✔ 인스펙 완료]', /인스펙 대기 1 ?실/.test(wcard) && fdl.open && fdl.bad === 2 && fdl.ok === 4 && /인스펙 완료/.test(fdl.t), `${wcard.slice(0, 60)} · 문제 ${fdl.bad} · ✓ ${fdl.ok}`);
+  await P.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
   await P.locator('[data-inspfinok]').click(); await P.waitForTimeout(900);
   d0 = await svcDoc(P, O1);
   // 2026-12-15 결정 223 = 가: [인스펙 완료]가 입실 가능까지(시설 업무 없음 — 문제 2 = 분실물 + 글)
@@ -253,6 +254,7 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   await asBoss(true);
   await P.locator(`[data-inspfin="${O2}"]`).click(); await P.waitForTimeout(400);
   const fd2 = await P.evaluate(() => ((document.querySelector('#dlg [data-inspfinok]') || {}).textContent || '').trim());
+  await P.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
   await P.locator('[data-inspfinok]').click(); await P.waitForTimeout(900);
   const d6 = await svcDoc(P, O2);
   rec('⑥-4 시설 업무가 남은 방: 부서장 단추 = [✔ 인스펙 완료](입실 가능 없음) → 인스펙만 저장 · 입실 가능 안 됨', fd2 === '✔ 인스펙 완료' && d6 && d6.insp && !d6.done, `${fd2} · done=${!!(d6 && d6.done)}`);

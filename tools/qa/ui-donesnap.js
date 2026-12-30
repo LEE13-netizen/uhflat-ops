@@ -68,11 +68,13 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
   let d = await doc(hk, O1);
   rec('1-1 퇴실: [청소 끝] 한 번 → cleaned 도장에 종류 "객실청소" · 객실구분(업체 칸은 없음)', is(d && d.cleaned, '객실청소', TYPE[O1]) && !d.done && k0 === WORD['객실청소'], `화면 꼬리표 "${k0}" · 저장 ${snap(d && d.cleaned)}`);
   rec('1-2 [청소 끝]: 묻는 창 없음 · 입력 칸 늘지 않음(누름 수 그대로)', quiet(c1), JSON.stringify(c1));
+  await hk.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
   const c2 = await press(hk, hkLog, `.srow [data-svc="done"][data-id="${O1}"]`);
   d = await doc(hk, O1);
   rec('1-3 퇴실: [인스펙 완료] 한 번 → done 도장에도 같은 값 · 수건 수(small · large)와 작성자 칸은 그대로', is(d && d.done, '객실청소', TYPE[O1]) && typeof d.done.small === 'number' && typeof d.done.large === 'number' && !!d.done.at && 'by' in d.done && is(d.cleaned, '객실청소', TYPE[O1]), `done ${snap(d && d.done)} · small ${d && d.done && d.done.small} · large ${d && d.done && d.done.large}`);
   rec('1-4 [인스펙 완료]: 묻는 창 없음 · 입력 칸 늘지 않음', quiet(c2), JSON.stringify(c2));
   await press(hk, hkLog, `.srow [data-svc="start"][data-id="${O2}"]`);
+  await hk.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
   await press(hk, hkLog, `.srow [data-svc="done"][data-id="${O2}"]`);
   d = await doc(hk, O2);
   rec('1-5 퇴실: 청소 끝 없이 바로 완료 → done 도장에 남음(cleaned는 없음)', is(d && d.done, '객실청소', TYPE[O2]) && !d.cleaned, `done ${snap(d && d.done)} · cleaned ${d && d.cleaned ? '있음' : '없음'}`);

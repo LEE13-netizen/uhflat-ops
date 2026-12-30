@@ -336,8 +336,9 @@
     if (btn) btn.disabled = true;
     try {
       const ph = st.openId === id && $("dlg").open ? st.fsPhoto : null;   // [web] 2026-12-09 완료 사진(결정 106)
+      const said = await cmtFirst(t);   // 618
       const n = await Core.foFinish(t, actor()), dn = OPS.deptName(t.toDept);
-      const okMsg = `✓ ${t.room ? t.room + "호 " : ""}${t.title} — 프론트 처리로 ${n.status === "완료" ? "완료했습니다" : `완료 보고했습니다. ${OPS.deptName(t.fromDept)} 확인을 기다립니다`}. ${dn} 화면에 「프론트 처리」로 보입니다.`;
+      const okMsg = `✓ ${t.room ? t.room + "호 " : ""}${t.title} — 프론트 처리로 ${n.status === "완료" ? "완료했습니다" : `완료 보고했습니다. ${OPS.deptName(t.fromDept)} 확인을 기다립니다`}. ${dn} 화면에 「프론트 처리」로 보입니다.${said}`;
       toast(okMsg, "ok");
       if (ph) { const r = await phAttachW("t", id, ph, (t.room ? t.room + " " : "") + t.title); phClear(); if (st.openId === id && $("dlg").open) openTask(id, true); toast(okMsg + phSaid(r), r === false ? "" : "ok"); }
       await oooOffer(t, n.status);
@@ -6143,7 +6144,7 @@
       d.innerHTML = `<h3>⚠ ${en ? "Please check" : "확인해 주세요"}</h3><ul class="wl">${ws.map(w => `<li>${esc(en ? w.en : w.ko)}</li>`).join("")}</ul>
         <p class="wq">${esc(en ? o.qEn || "Continue anyway?" : o.q || "그래도 진행할까요?")}</p>
         ${R ? `<label class="wwhy">${esc(en ? R.en || "Reason (required)" : R.ko || "사유(필수)")}<textarea id="warnWhy" rows="2" maxlength="120" placeholder="${esc(en ? R.phEn || "" : R.ph || "")}"></textarea></label><p class="wwerr" id="warnWhyErr" role="alert" hidden>${en ? "Please write the reason." : "사유를 적어 주십시오."}</p>` : ""}
-        <div class="acts"><button type="button" class="btn" data-warn="0">${esc(en ? o.noEn || "Cancel" : o.no || "취소")}</button><button type="button" class="btn main wgo" data-warn="1">${esc(en ? "Continue: " + (o.goEn || o.go) : "그래도 " + o.go)}</button></div>`;
+        <div class="acts"><button type="button" class="btn" data-warn="0">${esc(en ? o.noEn || "Cancel" : o.no || "취소")}</button><button type="button" class="btn main wgo" data-warn="1">${esc(en ? (o.full ? "" : "Continue: ") + (o.goEn || o.go) : (o.full ? "" : "그래도 ") + o.go)}</button></div>`;
       let done = false;
       const end = v => { if (done) return; let why = "";
         if (v && R) { const ta = d.querySelector("#warnWhy"); why = OPS.mask(String((ta && ta.value) || "").trim()).slice(0, 120); if (!why) { const er = d.querySelector("#warnWhyErr"); if (er) er.hidden = false; if (ta) ta.focus(); return; } }
@@ -6219,6 +6220,19 @@
   const rcInto = () => Object.keys(st.svc || {}).map(id => [id, svcDay(id)]).filter(([, d]) => d && d.rmChg && d.rmChg.to).map(([id, d]) => ({ from: id, to: d.rmChg.to }));
   const rcTaken = (from, to) => { const x = rcInto().find(y => y.to === to && y.from !== from), n = id => rLabel(boardM().rooms[id] || { no: String(id).split("-")[1] }); return x ? { k: "guestin", ko: `${n(to)}호는 오늘 ${n(x.from)}호 손님이 룸체인지로 옮긴 방입니다.`, en: `Room ${n(to)} was already taken today by a room change from ${n(x.from)}.` } : null; };
   const rcGate = (from, to) => warnGate(to, "rcto", [OPS.RoomMove && OPS.RoomMove.warn(from, to), rcTaken(from, to)].filter(Boolean).concat(roomWarn(to, "rcto")));
+  // [web] 2026-12-30 대표 결정 618 = 가: 이미 끝난 방에 재실 요청을 저장하면 끝난 기록을 지우지 않고 한 번 묻는다. 청소 X · 무응답은 할 일이 없으므로 묻지 않고 알리기만 한다
+  const finTxt = (id, f) => { const r = boardM().rooms[id]; return `${r ? rLabel(r) : ""}호는 ${f && f.at ? hhm(f.at) + "에 " : "이미 "}청소가 끝났습니다${f && f.by ? "(" + f.by + ")" : ""}.`; };
+  async function reqSave(id, act, run) {   // run(지금 기록, 다시 청소인가). 저장하지 않았으면 null
+    try { return await run(st.svc[id] || null, false); }
+    catch (e) {
+      if (!e || !e.finished) throw e;
+      st.svc[id] = Object.assign({ id: OPS.Svc.sid(st.rdate, id) }, e.cur);   // 화면이 늦었으면 끝난 기록부터 보이게
+      if (act === "refuse" || act === "none") { const m = `${finTxt(id, e.finished)} ${act === "none" ? "무응답" : "청소 X"}는 저장하지 않았습니다 — 끝난 기록은 그대로입니다.`; st.svcEdit = null; render(); flash(m); toast(m, "hot"); return null; }
+      const r = boardM().rooms[id], w = { k: "finished", ko: finTxt(id, e.finished), en: `Room ${r ? r.no : ""} was already cleaned${e.finished.at ? " at " + hhm(e.finished.at) : ""}${e.finished.by ? " (" + e.finished.by + ")" : ""}.` };
+      if (!(await warnAsk({ room: id, ws: [w], act, full: true, q: "다시 청소할까요? 끝난 기록은 지워지지 않습니다.", go: "다시 청소 요청", qEn: "Clean it again? The finished record is kept.", goEn: "Clean again" }))) return null;
+      return run(e.cur, true);
+    }
+  }
   async function svcAct(act, id, el) {
     // [web] 2026-12-09 결정 146: 룸메이드는 남의 방 청소 단계를 누를 수 없다(화면). 서버 0053이 들어오면 서버에서도 막는다
     st.svcFail = null; st.wNo = null;   // 이번 누름의 결과만(B11: 실패 · 경고 취소를 부른 쪽이 읽는다)
@@ -6262,10 +6276,10 @@
       else if (act === "unsend") doc = await S.unsend(T, id, cur, a);
       else if (act === "edit") { st.svcEdit = st.svcEdit === id ? null : id; render(); return; }
       else if (act === "close") { st.svcEdit = null; render(); return; }
-      else if (act === "time") { doc = await S.replyTime(T, id, cur, a, $("sw-" + id).value, $("si-" + id).value); st.svcEdit = null; }
-      else if (act === "req") { doc = await S.request(T, id, cur, a, { from: $("rf-" + id).value, to: $("rt-" + id).value, noRet: !!($("rn-" + id) || {}).checked, kinds: Array.from(document.querySelectorAll(`input[name="rk-${CSS.escape(id)}"]:checked`)).map(c => c.value), memo: $("rm-" + id).value }); st.svcEdit = null; }
-      else if (act === "refuse") { doc = await S.replyRefuse(T, id, cur, a, ""); st.svcEdit = null; }
-      else if (act === "none") { doc = await S.replyNone(T, id, cur, a); st.svcEdit = null; }
+      else if (act === "time") { const v = $("sw-" + id).value, m = $("si-" + id).value; doc = await reqSave(id, act, (c, again) => S.replyTime(T, id, c, a, v, m, again)); if (doc) st.svcEdit = null; }
+      else if (act === "req") { const o = { from: $("rf-" + id).value, to: $("rt-" + id).value, noRet: !!($("rn-" + id) || {}).checked, kinds: Array.from(document.querySelectorAll(`input[name="rk-${CSS.escape(id)}"]:checked`)).map(c => c.value), memo: $("rm-" + id).value }; doc = await reqSave(id, act, (c, again) => S.request(T, id, c, a, o, again)); if (doc) st.svcEdit = null; }
+      else if (act === "refuse") { doc = await reqSave(id, act, c => S.replyRefuse(T, id, c, a, "")); st.svcEdit = null; }
+      else if (act === "none") { doc = await reqSave(id, act, c => S.replyNone(T, id, c, a)); st.svcEdit = null; }
       else if (act === "clear") { doc = await S.clearReply(T, id, cur, a); st.svcEdit = null; }
       else if (act === "co") doc = await S.checkout(T, id, cur, a, room);
       else if (act === "unco") doc = await S.undoCheckout(T, id, cur, a);
@@ -6352,16 +6366,17 @@
     if (st.rdate > OPS.ymd(Date.now()) && a === "refuse") { /* 내일 거절도 미리 받을 수 있다 */ }
     if (pastBlock()) { st.bulk = false; sel.clear(); render(); return; }   // [web] 2026-12-09 결정 96
     const ids = [...sel], from = ($("bkF") || {}).value || st.bkF || "", to = ($("bkT") || {}).value || st.bkT || "";
-    b.disabled = true; let ok = 0, err = "";
+    b.disabled = true; let ok = 0, err = ""; const fin = [];
     for (const id of ids) {
       try {
         const doc = a === "req" ? await OPS.Svc.request(st.rdate, id, st.svc[id] || null, actor(), { from, to, kinds: ["정비"], memo: "" }) : await OPS.Svc.replyRefuse(st.rdate, id, st.svc[id] || null, actor(), "");
         st.svc[id] = Object.assign({ id: OPS.Svc.sid(st.rdate, id) }, doc); ok++;
-      } catch (x) { err = x.message || String(x); break; }
+      } catch (x) { if (x && x.finished) { fin.push(id); st.svc[id] = Object.assign({ id: OPS.Svc.sid(st.rdate, id) }, x.cur); continue; } err = x.message || String(x); break; }   // 618: 이미 끝난 방은 건너뛰고 나머지는 저장
     }
     sel.clear(); render();
-    const bm = err ? `${ok}실 저장 후 멈춤: ${err}` : `✓ ${ok}실 ${a === "req" ? from + "~" + to + " 요청" : "청소 X"} 저장했습니다.${a === "req" ? " 키핑 화면에 올라갔습니다." : ""}`;
-    flash(bm); toast(bm, err ? "hot" : "ok");
+    const finM = fin.length ? ` 이미 끝난 방 ${fin.length}실은 저장하지 않음(${fin.map(i => { const r = boardM().rooms[i]; return r ? rLabel(r) : i; }).join(" · ")}).` : "";
+    const bm = err ? `${ok}실 저장 후 멈춤: ${err}${finM}` : !ok && fin.length ? finM.trim() : `✓ ${ok}실 ${a === "req" ? from + "~" + to + " 요청" : "청소 X"} 저장했습니다.${a === "req" ? " 키핑 화면에 올라갔습니다." : ""}${finM}`;
+    flash(bm); toast(bm, err || fin.length ? "hot" : "ok");
   });
   // ---------- [web] VIP 객실(인스펙 필요) ----------
   // 지정: 프론트·관리자(그날만 또는 퇴실일까지. 2026-12-03부터 키핑 부서장 제외). 인스펙: 키핑 부서장·관리자. 빈 방 입실 VIP도 인스펙 대상
@@ -9897,6 +9912,7 @@
     try {
       const b = hvToB(), toAt = nextShiftStart(), onD = !!myDuty();
       await Store.add(COL_HV, Object.assign({ dept: r, date: OPS.ymd(Date.now()), at: Date.now(), shiftStart: shiftStart(), by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, memo, why, leftTotal: tot, left: L.map(x => Object.assign({ label: x.label, n: x.n }, x.nos && x.nos.length ? { nos: x.nos } : {})), other: P.other.map(x => Object.assign({ label: x.label, n: x.n }, x.key ? { key: x.key } : {}, x.nos && x.nos.length ? { nos: x.nos } : {})), basis: P.basis, toAt, rule: 3 }, b ? { b } : {}));   // rule 2 = 내 몫만 셈(ERR-037) · rule 3 = 받는 사람(동 b · 다음 근무 toAt) + 받음 표시(2026-12-07 인수인계 정리)
+      hvDraft = null;   // 618: 남긴 글은 기억에서 지움
       if (onD) await dutyEndMine();   // 인수인계를 남기면 근무 끝도 함께
       if ($("dlg").open && $("dlgBody").querySelector("#hvForm")) $("dlg").close();
       flash(`인수인계를 남겼습니다${tot ? ` (남긴 일 ${tot}건)` : ""}${onD ? " · 근무 끝" : ""}. 받는 사람: ${hvToText(r, b, toAt)} — 받으면 인수인계 기록에 "받음"으로 보입니다.`);
@@ -10001,6 +10017,11 @@
   const hvFormVal = () => { const o = {}; HV_PARTS.forEach(([k]) => { o[k] = OPS.mask(String(($(hvId(k)) || {}).value || "").trim()); }); return hvJoin(o); };
   function hvLeftPaint() { const e = $("hvLeft"); if (!e) return; const n = hvFormVal().length; e.textContent = n > HV_MAX ? `${n - HV_MAX}자 넘음 — 줄여 주세요(합계 ${HV_MAX}자)` : `남은 글자 ${HV_MAX - n}자(네 칸 합계 ${HV_MAX}자)`; e.classList.toggle("warnt", n > HV_MAX); }
   document.addEventListener("input", e => { if (e.target.id && e.target.id.indexOf("hvMemo") === 0) hvLeftPaint(); });
+  // 2026-12-30 대표 결정 618 = 가: 쓰다가 × · Esc · 뒤로가기로 닫아도 다시 열면 그대로. 이 화면 메모리에만 둔다(기기 · 서버에 저장하지 않음 — 새로고침하면 사라짐).
+  //   쓴 사람 · 부서가 같고 근무 하나(14시간) 안일 때만 채운다
+  let hvDraft = null; const hvWho = () => { const a = actor(); return [st.role, a.uid || "", a.name || ""].join("|"); };
+  document.addEventListener("input", e => { const f = e.target.closest && e.target.closest("#hvForm"); if (f) hvKeep(f); });
+  function hvKeep(f) { const v = {}; f.querySelectorAll("textarea").forEach(t => { if (t.value) v[t.id] = t.value; }); hvDraft = Object.keys(v).length ? { k: hvWho(), at: Date.now(), v } : null; }
   function hvSendOpen() {
     if (st.locked || !st.store) return;
     if (document.body.classList.contains("drawer")) drawer(false);   // 메뉴에서 눌렀으면 메뉴를 닫고 창을 띄운다
@@ -10022,12 +10043,13 @@
       <p class="sub hint">누가 받는지는 미리 정해지지 않습니다. 다음 근무에서 근무 시작을 누른 사람이 받고, 받으면 인수인계 기록에 이름이 남습니다.</p>
       <p class="sub hint">인수인계 기록은 고치거나 지울 수 없습니다. 남은 일은 그대로 다음 근무자에게 넘어갑니다.</p>`;
     $("dlg").showModal();
+    if (hvDraft && hvDraft.k === hvWho() && Date.now() - hvDraft.at < 14 * 3600e3) { Object.keys(hvDraft.v).forEach(i => { if ($(i)) $(i).value = hvDraft.v[i]; }); hvLeftPaint(); }
   }
   document.addEventListener("click", e => {
     const t = e.target.closest ? e.target : null; if (!t) return;
     if (t.closest("[data-hvsend]")) { hvSendOpen(); return; }
     if (t.closest("[data-hvrecv]")) { if (!hvRecvOpen()) render(); return; }
-    const w = t.closest("[data-hvwhy]"); if (w) { const ta = $("hvWhy"); if (ta) { const v = w.dataset.hvwhy, cur = ta.value.trim(); if (!cur.includes(v)) ta.value = (cur ? cur + ", " : "") + v; } }
+    const w = t.closest("[data-hvwhy]"); if (w) { const ta = $("hvWhy"); if (ta) { const v = w.dataset.hvwhy, cur = ta.value.trim(); if (!cur.includes(v)) ta.value = (cur ? cur + ", " : "") + v; hvKeep($("hvForm")); } }
   });
 
   function laterView(id) {
@@ -11809,7 +11831,7 @@
       <div class="fsgrid two fseta2"><label class="f fsdate"><span>날짜 고르기</span><input type="date" id="fsEta" min="${etaAdd(0)}" data-id="${tid}"></label><button type="button" data-fmpick="eta" data-code="" data-id="${tid}"><i>❔</i><span>모름</span></button></div>`;
     const h = kind === "eta" ? `${X}<h3>📅 예정일</h3>${ttl}<p class="sub">${t.status === "보류" ? "바뀐 예정일을 고르면 저장됩니다." : "언제 다시 할 수 있는지 고르면 저장됩니다."}</p>${etaBtns}`
       : kind === "done" ? `${X}<h3>✔ 완료 보고</h3>${ttl}<p class="sub">어떻게 했는지 고르면 저장됩니다.</p>${phDoneN(id) < PHW_MAX ? phPickHtml("fs", "↓ 그림을 누르면 사진과 함께 완료 보고합니다") : ""}${grid(FM_DONE, "done")}${memo}`
-      : kind === "hold" ? `${X}<h3>⛔ 조치 불가</h3>${ttl}<p class="sub">오늘 못 하는 이유를 고르면 저장됩니다.</p>${grid(FM_HOLD, "hold")}${memo}`
+      : kind === "hold" ? `${X}<h3>⛔ 조치 불가</h3>${ttl}<p class="sub">오늘 못 하는 이유를 고르면 저장됩니다.</p>${st.fmCmt && st.fmCmt.id === id ? `<p class="sub">쓴 글도 함께 남습니다: <span data-noi18n>${esc(st.fmCmt.v)}</span></p>` : ""}${grid(FM_HOLD, "hold")}${memo}`
       : kind === "ooo" && r ? `${X}<h3>${ooo ? "✔ 판매 중지 풀기" : "🚫 방 못 씀"}</h3>${ttl}<p class="sub">${ooo ? "이 객실을 다시 팔 수 있게 합니다." : "이 객실을 판매 중지로 바꿉니다. 프론트 운영판에 바로 보입니다."}</p>${owarn}<div class="fsgrid one">${ooo ? one("off", "✔", "판매 중지 풀기") : one("on", "🚫", "판매 중지")}</div>`
       : kind === "oooask" && r ? `${X}<h3>🚫 판매 중지 중</h3>${ttl}${owarn || `<p class="sub">이 객실은 판매 중지 중입니다. 수리가 끝났으면 풀어 주세요.</p>`}<div class="fsgrid two">${(a => oleft.length ? a.reverse() : a)([one("off", "✔", "판매 중지 풀기"), `<button type="button" data-fmpick="close"><i>⏳</i><span>그대로 두기</span></button>`]).join("")}</div>` : "";
     if (!h) return;
@@ -11828,10 +11850,12 @@
       return; }
     if (kind === "hold") { const v = FM_HOLD.find(x => x[0] === code); if (!v) return;
       if (holdEtaNeeded(code)) { st.fmHold = { code, memo }; fmOpen("eta", id); return; }   // 부품 대기 · 외부 업체: 예정일을 한 번 더 고른다(모름도 됨). 아직 저장 전
+      if (!(await fmCmtFirst(t))) return;
       await fmMove(t, "보류", "보류: " + v[2] + tail, `✓ ${fmLabel(t)} — 조치 불가 · ${v[2]}`, el, { hold: code }); return; }
     if (kind === "eta") { const eta = /^\d{4}-\d{2}-\d{2}$/.test(code || "") ? code : "", H = st.fmHold, say = eta ? "예정 " + etaTxt(eta) : "예정일 모름"; st.fmHold = null;
       if (eta && eta < etaAdd(0)) { toast("지난 날짜는 예정일로 고를 수 없습니다.", "hot"); return; }
       if (t.status !== "보류") { const v = H && FM_HOLD.find(x => x[0] === H.code); if (!v) return;
+        if (!(await fmCmtFirst(t))) { st.fmHold = H; return; }
         await fmMove(t, "보류", "보류: " + v[2] + (H.memo ? " · " + H.memo : ""), `✓ ${fmLabel(t)} — 조치 불가 · ${v[2]} · ${say}`, el, { hold: H.code, eta }); return; }
       if (el) el.disabled = true;
       try { const h0 = Core.holdOf(t); await Core.setEta(t, actor(), eta, (h0 && h0.hold) || ""); if ($("dlg").open) $("dlg").close(); render(); toast(`✓ ${fmLabel(t)} ${say}`, "ok"); }
@@ -12106,6 +12130,7 @@
       <ol class="tl">${ev.map(e => `<li><b>${esc(e.action)}</b>${e.field ? ` ${esc(e.field)}: ${esc(e.from)} → ${esc(e.to)}` : e.to && e.action !== "댓글" ? ` <span class="w">${esc(e.from ? e.from + " → " : "")}${esc(e.to)}</span>` : ""}${e.note ? `<br>${esc(e.note)}` : ""}<br><span class="w">${esc(whoLine(e))}</span></li>`).join("")}</ol>`;
     phBack();
     if (prevCmt) $("cmtText").value = prevCmt;
+    else if (st.fmCmt && st.fmCmt.id === id) { $("cmtText").value = st.fmCmt.v; st.fmCmt = null; }   // 618: [조치 불가] 창에서 고르지 않고 닫은 글
     if (phIn) phPickShow();
     mineSlot($("dlgBody"), { doc_id: t.id }, "이 업무 — 최근 내 기록");   // [web] 2026-12-08 (0039 · 0047)
     if (!dlg.open) dlg.showModal();
@@ -12272,10 +12297,25 @@
   });
 
   // ---------- 동작 ----------
+  // 2026-12-30 대표 결정 618 = 가: 업무 창 글 칸에 쓰고 [남기기]를 안 누른 채 상태를 바꿔도 그 글을 댓글로 함께 남긴다(전에는 말없이 사라짐).
+  //   글을 먼저 저장하고 상태를 바꾼다. 글을 못 남기면 상태도 바꾸지 않고 글을 칸에 돌려놓는다. 두 번 눌러도 한 번(먼저 비움)
+  const cmtVal = id => (st.openId === id && $("dlg").open && $("cmtText") ? $("cmtText").value.trim() : "");
+  async function cmtFirst(t) {
+    const v = cmtVal(t.id); if (!v) return "";
+    $("cmtText").value = "";
+    try { await Core.comment(t, v, actor()); } catch (e) { if (st.openId === t.id && $("cmtText") && !$("cmtText").value) $("cmtText").value = v; throw e; }
+    return " · 쓴 글도 남김";
+  }
+  // [조치 불가]는 이유를 고르는 다른 창으로 바뀐다 — 쓰던 글을 들고 가 이유와 함께 남긴다. 고르지 않고 닫으면 업무 창을 다시 열 때 칸에 돌아온다
+  async function fmCmtFirst(t) {
+    const C = st.fmCmt; if (!C || C.id !== t.id) return true;
+    st.fmCmt = null;
+    try { await Core.comment(t, C.v, actor()); return true; } catch (e) { st.fmCmt = C; toast(e && e.message || String(e), "hot"); return false; }
+  }
   async function doMove(id, to, btn) {
     const t = st.tasks.find(x => x.id === id);
     if (!t) return;
-    if (to === "보류" && t.toDept === "FM") { fmOpen("hold", id); return; }   // [web] 2026-12-07 시설 작업대 보강: 시설 업무 보류는 이유(부품 대기면 예정일)를 고른다
+    if (to === "보류" && t.toDept === "FM") { const v = cmtVal(id); if (v) st.fmCmt = { id, v }; fmOpen("hold", id); return; }   // [web] 2026-12-07 시설 작업대 보강: 시설 업무 보류는 이유(부품 대기면 예정일)를 고른다
     // [web] 2026-12-21 결정 420 · 424 M3: 받은 쪽이 이미 시작한 업무(지금 보류 — 진행 중은 흐름상 취소 단추가 없음)를 요청 부서가 취소하면 한 번 묻는다
     if (to === "취소" && t.startedAt) {
       const rid = t.roomId || "", who = OPS.deptName(t.toDept) || "받은 부서";
@@ -12285,11 +12325,12 @@
     if (btn) btn.disabled = true;
     const ph = (to === "완료 대기" || to === "완료") && t.status === "진행 중" && st.openId === id && $("dlg").open ? st.fsPhoto : null;   // [web] 2026-12-09 완료 사진: 업무 창에서 고른 사진만(카드의 빠른 단추는 사진 없이)
     try {
+      const said = await cmtFirst(t);
       await Core.move(t, to, actor());
       // [web] 2026-12-21 리허설 R10: 제목 앞에 호수가 또 있으면 한 번만("813호 813 물·배관" → "813호 물·배관") · 저장 뒤 다음 할 일 한 줄(원칙 6)
       const tTitle = t.room && String(t.title || "").replace(/^\s+/, "").startsWith(String(t.room)) ? String(t.title).replace(/^\s+/, "").slice(String(t.room).length).replace(/^\s*호?\s*[·:-]?\s*/, "") || t.title : t.title;
       const nextTxt = { "진행 중": "끝나면 [완료 보고]", "완료 대기": `${OPS.deptName(t.fromDept) || "요청 부서"}가 [완료 확인]하면 끝납니다`, "완료": "끝났습니다", "보류": "다시 할 때 [시작]" }[to] || "";
-      const okMsg = `✓ ${t.room ? t.room + "호 " : ""}${tTitle} → ${to}${to === "취소" ? "" : " — 저장됨"}${nextTxt ? " · 다음: " + nextTxt : ""}`;
+      const okMsg = `✓ ${t.room ? t.room + "호 " : ""}${tTitle} → ${to}${to === "취소" ? "" : " — 저장됨"}${said}${nextTxt ? " · 다음: " + nextTxt : ""}`;
       toast(okMsg, "ok");
       if (ph) { const r = await phAttachW("t", id, ph, (t.room ? t.room + " " : "") + t.title); phClear(); if (st.openId === id && $("dlg").open) openTask(id, true); toast(okMsg + phSaid(r), r === false ? "" : "ok"); }
       await oooOffer(t, to);

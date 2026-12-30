@@ -986,6 +986,10 @@
     const n = S.need.get(m.id) || (slow ? { id: m.id, why: "slow" } : null); if (!n) return "";   // 여러 건 글은 결과 줄에서 건마다
     if (n.why === "unlinked" && failOf(m.id)) return "";   // 결과 줄에 까닭 + [다시 만들기]가 이미 있음(A18)
     if (n.why === "bld" || n.why === "stock") return "";   // 결과 줄의 [본관 | 신관] · 재고 [확정]으로(결정 389)
+    if (S.needB && S.needB.id === m.id) {   // 618: 두 동에 다 있는 호수 — [시설로] · [분실물로]를 누르면 동부터 고른다
+      const q = S.needB, b2 = (v, t) => `<button type="button" class="btn sm" data-chfix="${m.id}|${v}">${t}</button>`;
+      return `<div class="chneed"><span>${KN[q.k]} · ${esc(q.no)}호는 어느 동?</span><span class="chneeda">${["main", "annex"].map(b => b2(q.k + "|" + b, `${BN[b]} ${esc(q.no)}`)).join("")}${b2("back", "취소")}</span></div>`;
+    }
     const rid = (m.rooms || [])[0] || (m.parse && m.parse.rid) || "", btn = (k, t) => `<button type="button" class="btn sm" data-chfix="${m.id}|${k}">${t}</button>`;
     const p = m.parse || {}, asIs = n.why === "check" && KN[p.kind] && p.rid && !qtyWarn(p, m.body) ? btn("make", "이대로 " + KN[p.kind] + (p.kind === "deliv" && itemTxt(p) ? " · " + esc(itemTxt(p)) : "")) : "";   // 2026-12-22 리허설 B4: "수건 셋"처럼 해석은 됐지만 확실하지 않은 글 = 그 해석 그대로 1번에(틀리면 그냥 대화 · 다른 칸)
     const acts = n.why === "noroom" ? "" : qtyAsk(m, p) ? btn("none", "그냥 대화") : n.why === "unlinked" ? btn("make", "다시 만들기") : rid ? asIs + (p.kind === "defect" && asIs ? "" : btn("defect", "시설로")) + (p.kind === "lost" && asIs ? "" : btn("lost", "분실물로")) + btn("none", "그냥 대화") : btn("none", "그냥 대화");
@@ -993,19 +997,23 @@
   }
   async function fixNeed(v, btn) {
     const D = CD(); if (!D) return;
-    const [id, k] = v.split("|"), m = S.msgs.get(+id); if (!m) return;
+    const [id, k, bld] = v.split("|"), m = S.msgs.get(+id); if (!m) return;
+    if (k === "back") { S.needB = null; paint(); return; }
+    // 618 = 가: 같은 호수가 두 동에 다 있으면 짐작하지 않고 묻는다(전에는 목록의 첫 방 = 늘 신관). 고르기 전에는 아무것도 저장하지 않는다
+    const noOf = r => String(r).split("-").slice(1).join("-"), no = noOf((m.rooms || [])[0] || "");
+    if ((k === "defect" || k === "lost") && !bld && (m.rooms || []).filter(r => noOf(r) === no).length > 1) { S.needB = { id: m.id, k, no }; paint(); return; }
     if (btn) btn.disabled = true;
     try {
       if (k === "none") await D.edit(+id, { kind: "none" });
       else {
-        const rid = (m.rooms || [])[0] || (m.parse && m.parse.rid) || "";
+        const rid = bld ? bld + "-" + no : (m.rooms || [])[0] || (m.parse && m.parse.rid) || "";
         const pz = k === "make" ? Object.assign({}, m.parse) : { kind: k, rid, room: String(rid).split("-").slice(1).join("-"), items: [] };
         if (k === "make" && pz.need === "check") { delete pz.need; await D.edit(+id, pz); }   // 사람이 「이대로」 확인 = 확인 필요 표시를 걷음(B4)
         if (k !== "make") await D.edit(+id, pz);
         setHow(id, null, await D.make(+id, m.body, pz));
       }
       const row = await D.one(+id); if (row) put([row]);
-      S.need.delete(+id); S.fail.delete(failKey(id)); S.msg = k === "none" ? "그냥 대화로 두었습니다" : "기록으로 보냈습니다";
+      S.needB = null; S.need.delete(+id); S.fail.delete(failKey(id)); S.msg = k === "none" ? "그냥 대화로 두었습니다" : "기록으로 보냈습니다";
       refreshRefs();
     } catch (e) { if (k === "make") setFail(id, null, e); S.msg = koErr(e, "정리하지 못했습니다. 다시 눌러 주세요."); if (btn) btn.disabled = false; }
     paint();

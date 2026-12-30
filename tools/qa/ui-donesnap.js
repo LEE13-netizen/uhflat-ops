@@ -103,11 +103,13 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
   await press(hk, hkLog, `.srow [data-svc="done"][data-id="${L1}"]`);
   d = await doc(hk, L1);
   rec('3-2 다시 완료 → 그때 화면 값으로 다시 남음(취소 전 재실청소 → 지금 전체재실)', is(d && d.done, '전체재실', TYPE[L1]) && kL1b === '전체재실', `화면 "${kL1b}" · 저장 ${snap(d && d.done)}`);
-  // 완료한 방(F)에 프론트가 요청을 다시 저장 → 기존 동작대로 done이 풀리고 값도 같이 풀림
+  // 완료한 방(F)에 프론트가 요청을 다시 저장 → 2026-12-30 결정 618 = 가: 끝난 기록을 지우지 않고 묻는다. [취소] = 그대로, [다시 청소 요청] = 완료가 풀리고(다시 할 일) 앞 완료의 두 값은 was에 남음
   await sync(fo);
-  await req(F, '13:00', '15:00');
-  d = await doc(fo, F); await sync(hk);
-  rec('3-3 완료한 재실에 요청을 다시 저장(기존 동작: 완료가 풀림) → 두 값도 같이 풀림', !!d && !d.done && !/"rtype"/.test(JSON.stringify(Object.assign({}, d, { log: [] }))), `done ${d && d.done ? '남음' : '없음'}`);
+  const doneF = snap((await doc(fo, F)).done), ask = v => fo.evaluate(v => { const x = document.querySelector(`#warnDlg[open] [data-warn="${v}"]`); if (x) x.click(); return !!x; }, v);
+  await req(F, '13:00', '15:00'); const q1 = await ask('0'); await fo.waitForTimeout(300); d = await doc(fo, F);
+  rec('3-3 완료한 재실에 요청을 다시 저장 → 묻고 [취소] = 완료 · 두 값 그대로', q1 && !!d.done && snap(d.done) === doneF, `물음 ${q1} · ${snap(d.done)}`);
+  await req(F, '13:00', '15:00'); const q2 = await ask('1'); await fo.waitForTimeout(500); d = await doc(fo, F); await sync(hk);
+  rec('3-3 [다시 청소 요청] → 완료가 풀리고 앞 완료의 두 값은 옮겨 남음', q2 && !d.done && !!(d.was && d.was.done) && snap(d.was.done) === doneF, `물음 ${q2} · ${snap(d.was && d.was.done)}`);
   d = await doc(hk, O1);
   rec('3-4 다른 방의 완료 기록은 그대로', is(d && d.done, '객실청소', TYPE[O1]) && is(d.cleaned, '객실청소', TYPE[O1]), snap(d && d.done));
 

@@ -907,12 +907,22 @@ function compareFormats() {
 // 연락처 · 연락수단 넣기(결정 189 = 가, 구글 안에서만) — testContacts · 01:00 자동 생성(makeTick_)이 같이 쓴다.
 //   fileId = 「자동 생성 시험 …」 파일 또는 01:00에 스크립트가 방금 만든 파일. 연락처는 OPS 서버로 보내지 않고, 반환 · 로그는 건수만.
 // 그 날 방마다 손님 메모(묵는 손님, 없으면 그날 나가는 손님) — 연락처 · 연락수단 계산의 출처(값은 구글 안에서만)
+// 613(2026-12-30): 1일에 이어지는 칸을 한 숙박으로 보고 마지막 칸의 메모를 쓰면, 같은 플랫폼의 다음 손님 연락처가 들어가거나(다른 손님) 메모를 다시 적지 않은 같은 손님이 빈칸이 됐다.
+//   → 그 밤(D)을 덮는 칸의 메모가 먼저. 거기에 연락처가 없을 때만, 이름 · 전화 · 메신저 · 예약번호가 겹쳐 같은 손님이 확실한 이어진 칸 중 가장 가까운 칸. 확실하지 않으면 그 칸 메모 그대로(연락처 빈칸)
 function guestCm_(S, no, D) {
-  var R = (S && S.rooms || {})[no], cm = '';
-  if (R) Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (c.txt || !c._cm) return;
+  var R = (S && S.rooms || {})[no], cm = '', L = [], on = null;
+  if (!R) return '';
+  Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (c.s <= D && D <= c.e) on = c; if (c.txt || !c._cm) return;
     var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
-    if (ci <= D && D < co) cm = c._cm; else if (co === D && !cm) cm = c._cm; });
-  return cm;
+    if (ci <= D && D < co) { cm = c._cm; L.push(c); } else if (co === D && !cm) cm = c._cm; });
+  if (!on) return cm;   // 그 밤을 덮는 칸이 없으면(나가는 날) 예전 그대로
+  if (on.txt || !on._cm) return '';
+  if (makeContact_(on._cm)[0]) return on._cm;
+  var ids = function (c) { return (c.ids || []).map(function (x) { return (x[0] === 'q' ? 'n' : x[0]) + x.slice(1); }); }, far = function (c) { return Math.abs(Date.parse(c.e < D ? c.e : c.s) - Date.parse(D)); };
+  var sure = [on], had = ids(on), more = true;
+  while (more) { more = false; L.forEach(function (c) { if (sure.indexOf(c) < 0 && ids(c).some(function (x) { return had.indexOf(x) >= 0; })) { sure.push(c); had = had.concat(ids(c)); more = true; } }); }
+  var hit = sure.filter(function (c) { return c !== on && makeContact_(c._cm)[0]; }).sort(function (a, b) { return far(a) - far(b); })[0];
+  return (hit || on)._cm;
 }
 // 예약표를 읽어 그 날 방별 해석 결과(stays)를 돌려준다 — 01:00 만들기에서 정렬(192)과 연락처 넣기(189)가 한 번 읽은 것을 같이 쓴다
 function resvStays_(D, secret) {

@@ -21,6 +21,8 @@ const ns = Object.keys(PM.rooms).filter(k => /창고|판매\s*불가/.test(PM.ro
 const cand = Object.keys(day).filter(k => /^main-1[23]/.test(k) && !ns.includes(k)).sort();
 const freeIds = cand.filter((k, i) => i % 2 === 0), oooId = freeIds[freeIds.length - 1], sellFree = freeIds.filter(k => k !== oooId);
 freeIds.concat(ns.slice(0, 1)).forEach(k => { day[k] = { stay: '공실', clean: '', flags: [] }; });
+// 613: 어젯밤 묵던 방이 기록 없이 오늘 공실이면 「정비 확인」이 뜬다 — 여기서는 며칠 비어 있던 방으로
+Object.keys(big.roomDays).filter(d => d < D).forEach(d => freeIds.concat(ns.slice(0, 1)).forEach(k => { if (big.roomDays[d].rooms) big.roomDays[d].rooms[k] = { stay: '공실', clean: '', flags: [] }; }));
 // 건물 배치도는 룸 믹스가 있어야 그린다 → 시험용 룸 믹스(객실 목록 그대로: 층 × 라인)
 big.property.mix = { file: '시험 룸 믹스', at: Date.parse(D + 'T08:00:00+09:00'), buildings: PM.buildings.map(bb => { const rs = Object.values(PM.rooms).filter(r => r.b === bb.id), ln = no => +no.slice(-2), fl = no => no.slice(0, -2);
   const lines = [...new Set(rs.map(r => ln(r.no)))].sort((a, c) => a - c).map(n => ({ n, type: 'A', dir: '', wing: '' }));

@@ -30,7 +30,7 @@
     return memo = { k, at: Date.now(), S, f, p, me, typed: !!ty(H.rooms()[F.id]) };
   }
   const free = (M, r) => { const x = (M.S.stays[r] || []).filter(y => y[0] >= M.f.to).map(y => y[0]).sort()[0]; return x ? md(x) + "까지 비어 있음" : "뒤 예약 없음"; };
-  const CL = { insp: "인스펙 대기", cleaning: "청소 중", dirty: "정비 전", dueout: "퇴실 전" };
+  const CL = { insp: "인스펙 대기", cleaning: "청소 중", dirty: "정비 전", norec: "정비 확인", dueout: "퇴실 전" };
   const radio = (r, h, on) => `<li${on ? ' class="on"' : ""}><label><input type="radio" name="rmPick" value="${esc(r)}"${on ? " checked" : ""}><span class="rmt"><b>${h[0]}</b> <span>${h[1]}</span></span></label></li>`;
   const manual = (on, open) => `<li class="rmno${on ? " on" : ""}"><label><input type="radio" name="rmPick" value=""${on ? " checked" : ""}><span class="rmt"><b class="s">다른 호수 직접 적기</b></span></label><div class="rmnof"${on || open ? "" : " hidden"}>${H.roomPick(F.no, F.b)}</div></li>`;
   const act = (main, side) => `<div class="go">${main}${side || ""}<button type="button" class="btn" data-rcroom="cancel" data-id="${esc(F.id)}">취소</button></div>`;

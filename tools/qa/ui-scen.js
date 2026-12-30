@@ -59,6 +59,7 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
     const needAck = taps - n0;
     if (await row().locator('[data-svc="start"]').count()) await tap(row().locator('[data-svc="start"]'));
     if (await row().locator('[data-svc="cleaned"]').count()) await tap(row().locator('[data-svc="cleaned"]'));
+    await cur.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
     await tap(row().locator('[data-svc="done"]'));
     const d = await svcDoc('main-206');
     rec('A3 키핑 청소 시작~인스펙 완료(목록에서)', d && d.done && d.start && d.cleaned ? 'PASS' : 'FAIL', `시작 ${!!(d && d.start)} · 청소 끝 ${!!(d && d.cleaned)} · 입실 가능 ${!!(d && d.done)}. "확인"을 먼저 눌러야 시작 버튼이 보임: ${needAck ? '예(+1탭)' : '아니오'}`);

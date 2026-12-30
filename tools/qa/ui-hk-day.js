@@ -161,6 +161,7 @@ const vp = process.env.VP || 'ip', B = process.env.BLD === 'annex' ? 'annex' : '
     if (!has) { rec(`⑬ ${who}: 「인스펙 대기」에 ${no(target)}`, false, wc.slice(0, 120)); continue; }
     await P.locator(`[data-inspfin="${target}"]`).click(); await P.waitForTimeout(400);
     g = await dlg(P);
+    await P.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
     await P.locator('[data-inspfinok]').click(); await P.waitForTimeout(1200); await noDlg(P);
     const dd = await svcDoc(P, target);
     if (who === '하우스맨') rec(`⑬ 하우스맨: 문제 없는 방 [${g.end}] 1번 → 인스펙 + 입실 가능(결정 223)`, /인스펙 완료 · 입실 가능/.test(g.end) && dd && dd.insp && dd.done, `${g.end} · done=${!!(dd && dd.done)}`);

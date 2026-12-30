@@ -138,6 +138,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   await P.locator(`[data-inspfin="${O1}"]`).click(); await P.waitForTimeout(400);
   const fd = await P.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open, t: d.innerText.replace(/\s+/g, ' '), ok: d.querySelectorAll('.ipok li').length }; });
   rec('④-5 체크 보기 창: 룸메이드 체크 목록(항목 3개 · ✓ 3개 펼쳐 볼 수 있음) + [✔ 인스펙 완료]', fd.open && /항목 3개/.test(fd.t) && fd.ok === 3 && /인스펙 완료/.test(fd.t), fd.t.slice(0, 160));
+  await P.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
   await P.locator('[data-inspfinok]').click(); await P.waitForTimeout(900);
   d0 = await svcDoc(P, O1);
   // 2026-12-15 결정 223 = 가: [인스펙 완료]를 누르면 입실 가능도 함께(시설 업무가 없을 때)

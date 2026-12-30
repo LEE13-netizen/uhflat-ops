@@ -18,11 +18,12 @@ const pick = (p, sel) => p.evaluate(s => { const b = [...document.querySelectorA
   { const { ctx, page: p, log } = await open(b, { role: 'fm' });
     await go(p, 'work'); await W(p, 400);
     const t1 = await mk(p, '세면대 물 안 내려감'); await W(p, 300); await show(p, t1);
-    await p.fill('#cmtText', '트랩 풀어 청소함'); await pick(p, '[data-act="진행 중"]'); await pick(p, '[data-act]'); await W(p, 700);
-    rec('① [시작]을 이어서 두 번 눌러도 쓴 글이 댓글로 한 번 · 상태는 진행 중', (await notes(p, t1, /트랩 풀어/)).length === 1 && /진행 중|완료 대기/.test(await stOf(p, t1)), JSON.stringify([await notes(p, t1, /./), await stOf(p, t1)]));
-    if ((await stOf(p, t1)) === '진행 중') { await show(p, t1); await p.fill('#cmtText', '패킹 교체함'); await pick(p, '[data-act="완료 대기"], #dlg [data-act="완료"]'); await W(p, 800); }
-    const n1 = await notes(p, t1, /패킹 교체함/), ts = await p.evaluate(() => (document.getElementById('opsToast') || {}).textContent || '');
-    rec('① [완료 보고]: 쓴 글이 함께 남고 칸은 비며 결과 줄에 "쓴 글도 남김"', n1.length === 1 && /완료/.test(await stOf(p, t1)) && /쓴 글도 남김/.test(ts), ts);
+    await p.fill('#cmtText', '트랩 풀어 청소함'); await p.evaluate(() => { const x = [...document.querySelectorAll('#dlg [data-act="진행 중"]')].find(e => e.offsetWidth); x.click(); x.click(); }); await W(p, 700);   // 같은 순간 같은 단추 두 번(사이에 창이 다시 그려져 다른 단추가 눌리지 않게)
+    rec('① [시작]을 이어서 두 번 눌러도 쓴 글이 댓글로 한 번 · 상태는 진행 중', (await notes(p, t1, /트랩 풀어/)).length === 1 && (await stOf(p, t1)) === '진행 중', JSON.stringify([await notes(p, t1, /./), await stOf(p, t1)]));
+    const t1b = await mk(p, '샤워기 헤드 흔들림'); await W(p, 300); await show(p, t1b); await pick(p, '[data-act="진행 중"]'); for (let i = 0; i < 40 && (await stOf(p, t1b)) !== '진행 중'; i++) await W(p, 100);
+    await show(p, t1b); await p.fill('#cmtText', '패킹 교체함'); await pick(p, '[data-act="완료 대기"], #dlg [data-act="완료"]'); await W(p, 800);
+    const n1 = await notes(p, t1b, /패킹 교체함/), ts = await p.evaluate(() => (document.getElementById('opsToast') || {}).textContent || '');
+    rec('① [완료 보고]: 쓴 글이 함께 남고 칸은 비며 결과 줄에 "쓴 글도 남김"', n1.length === 1 && /완료/.test(await stOf(p, t1b)) && /쓴 글도 남김/.test(ts), ts);
     // 글을 못 남기면 상태도 바꾸지 않는다
     const t2 = await mk(p, '전등 나감'); await W(p, 300); await show(p, t2); await p.fill('#cmtText', '전구 갈았음');
     await p.evaluate(() => { const c = OPS.Core.comment; window.__c = c; OPS.Core.comment = async () => { throw new Error('인터넷이 끊겼습니다'); }; });

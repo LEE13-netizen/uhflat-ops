@@ -372,6 +372,12 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
   /* 2026-12-30: 메모 칸 최소 폭(7 → 13em)만큼 진행 칸이 양보 — 이때만 단계 점을 감추고(배지에 단계 이름이 그대로 있음) 상태 글은 짧게(전체는 ⋯) */
   .ctwrap.cttight table.ct .ctdots{display:none}
   .ctwrap.cttight table.ct tr[data-ctrow] .ctinf{max-width:10em}
+  /* 연락처의 출처(예약표 · 청소표)는 번호 아래로, 영어 단추(Start cleaning 등)는 같은 높이 안에서 두 줄로 — 메모 칸을 누르지 않고 표가 카드 안에 들어가게 */
+  .ctwrap.cttight table.ct .gph{display:grid;grid-template-columns:max-content max-content;overflow-wrap:normal;align-items:center;column-gap:4px;row-gap:0}
+  .ctwrap.cttight table.ct .gph>.gtel{grid-area:1/1;align-self:end}
+  .ctwrap.cttight table.ct .gph>.w{grid-area:2/1;align-self:start;line-height:14px}
+  .ctwrap.cttight table.ct .gph>.btn.sm{grid-area:1/2/3/3}
+  html[lang=en] .ctwrap.cttight table.ct td.ctgoc .ctgo{white-space:normal;overflow-wrap:normal;word-break:normal;width:min-content;min-width:44px;padding:0 8px;line-height:16px}
   .ctcard .ctwrap.ctslide{overflow-x:auto}
   .ctwrap.ctslide table.ct thead th{position:static}
 }

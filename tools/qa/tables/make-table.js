@@ -2,6 +2,7 @@
 //   지금 시험은 "기록이 하나 생겼나"까지만 본다. 정답은 사람이 글을 읽고 적은 것. 사용: node make-table.js <저장소 뿌리>
 const fs = require('fs'), path = require('path'), ROOT = path.resolve(process.argv[2] || path.join(__dirname, '../../..')); globalThis.window = globalThis; globalThis.OPS = {};
 let fail = 0, n = 0; const eq = (nm, g, x) => { n++; const a = JSON.stringify(g), b = JSON.stringify(x); if (a !== b) { fail++; console.log(`[FAIL] ${nm}\n   나온 것 ${a}\n   맞는 것 ${b}`); } };
+{ const RD = Date, T0 = RD.parse('2026-12-02T10:00:00+09:00'); globalThis.Date = class extends RD { constructor(...a) { super(...(a.length ? a : [T0])); } static now() { return T0; } }; }   // 시계 = 오전 10시로 고정: '11:00~15:00' 같은 요청은 오후 3시가 지나면 '확인 필요'가 되는 것이 맞아(재검수 A11) 낮 시각에 따라 실패했다
 require(ROOT + '/js/chatparse.js'); require(ROOT + '/web/chat-data.js'); const O = globalThis.OPS, D = O.ChatData; let made = [], links = [], rows = new Map(), id = 0, no = '';
 const mk = k => async x => { if (no && no === k) throw new Error('저장하지 못했습니다(' + k + ')'); made.push([k, x]); return { id: k + ++id }; };
 O.Desk = { ITEMS: [{ id: 'water' }, { id: 'big' }, { id: 'small' }], TASKS: [{ id: 'trash' }], request: mk('불출'), addLost: mk('분실물'), done: async () => true }; O.Core = { createTask: mk('시설') }; O.Auth = { kind: 'personal', uid: 'u', name: '가짜 프론트', dept: 'FO', homeB: '' }; O.Store = { get: async () => null };

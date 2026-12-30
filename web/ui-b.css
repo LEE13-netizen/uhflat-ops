@@ -367,7 +367,11 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
   :root[data-size=lg] table.ct thead th{top:calc(var(--ctstk,0px) / 1.15)}
   /* 재검수 C4: 표가 카드보다 넓을 때만 js/app.js ctFit이 붙임 — 칸 좁히기(메모 최소 폭 · 여백 · 발송확인 줄바꿈) → 모자라면 표만 옆으로 밀기(이때 머리 줄 붙이기 없음) */
   .ctwrap.cttight table.ct :is(th,td){padding-inline:3px}
-  .ctwrap.cttight table.ct :is(th,td).ctmemoc{min-width:7em}
+  .ctwrap.cttight table.ct :is(th,td).ctmemoc{min-width:13em}
+  html[lang=en] .ctwrap.cttight table.ct :is(th,td).ctmemoc{min-width:11.5em}
+  /* 2026-12-30: 메모 칸 최소 폭(7 → 13em)만큼 진행 칸이 양보 — 이때만 단계 점을 감추고(배지에 단계 이름이 그대로 있음) 상태 글은 짧게(전체는 ⋯) */
+  .ctwrap.cttight table.ct .ctdots{display:none}
+  .ctwrap.cttight table.ct tr[data-ctrow] .ctinf{max-width:10em}
   .ctcard .ctwrap.ctslide{overflow-x:auto}
   .ctwrap.ctslide table.ct thead th{position:static}
 }
@@ -550,6 +554,13 @@ html[lang="en"] table.ct .shm .shmen{font-size:12px;line-height:16px}
   html[lang="en"] table.ct .ctml>.shm,html[lang="en"] table.ct .ctml>.shm .shmen{line-height:15px}
   table.ct .ctml>.shm~.ctmemo.none{min-width:28px;padding:0}   /* 빈 ✎는 좁게(높이 44 그대로) — 글이 그만큼 더 들어감 */
   .ctml>.ctx{flex-wrap:nowrap;margin:0}
+  /* 2026-12-30 긴급(대표 "메모 꺠짐 확인좀"): 긴 글(24자 넘음)이 둘 이상이면 한 줄에 나란히 눌려 글자가 세로로 쏟아졌다 → 긴 글은 최소 13em을 갖고, 모자라면 아래 줄로 내려가 칸 너비를 다 쓴다. 꼬리표는 글 앞에 이어 붙인다 */
+  .ctml{flex-wrap:wrap;row-gap:2px}
+  .ctml>*{max-width:100%}
+  table.ct .ctml>:is(.ctx,.shm,.ctmemo).lng{flex:1 1 13em;min-width:min(13em,100%);font-size:12px;line-height:15px}
+  table.ct .ctml>.ctx.lng{display:block;white-space:normal}
+  table.ct .ctml>.ctx.lng .chip{margin-right:4px;vertical-align:middle}
+  table.ct .ctml>.ctx.lng .ctrt{display:inline}
   .ctml>.ctx .ctrt,table.ct .ctml>.ctmemo .ctmt{display:block;min-width:0;overflow:visible;white-space:normal;overflow-wrap:anywhere}
   .ctinf{max-width:15.5em}
   .ctml>.ctmemo.none{justify-content:center;opacity:.75}.ctml>.ctmemo.none .ctmw{display:none}

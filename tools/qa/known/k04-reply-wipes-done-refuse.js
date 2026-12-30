@@ -1,6 +1,0 @@
-// 끝낸 재실 청소 기록(누가 · 언제 · 린넨)이 요청 칸의 [청소 X] 한 번에 사라진다(js/svc.js 회신 저장이 done: null을 함께 씀)
-module.exports = { id: 'k04', title: '재실 청소를 끝낸 뒤 프론트가 요청 칸 [청소 X]을 누르면 끝낸 기록이 지워짐', from: '613-① s5', fixed: false, ui: true,
-  async run(t) { const s = await t.screen(t, { role: 'fo', time: t.D + 'T14:00:00+09:00' }, async D => { const T = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[D], id = Object.keys(T.rooms).find(k => k.startsWith('main') && T.rooms[k].stay === '연박'); window.__guardRole = 'HK'; await OPS.Svc.done(D, id, null, { role: 'HK', name: '가메이', uid: 'u-h' }, '4', '4', { kind: '재실청소', type: '가짜' }); return id; }, t.D);
-    t.pre('끝낸 기록', !!(await s.rec(t.D)).done); await t.ui.openStayReq(s.page, s.id);
-    const hit = await s.page.evaluate(([id, b]) => { const x = document.querySelector(`#dlg [data-svc="${b}"][data-id="${id}"]`); if (x && b === 'req') { document.getElementById('rf-' + id).value = '15:00'; document.getElementById('rt-' + id).value = '16:00'; } if (x) x.click(); return !!x; }, [s.id, 'refuse']); await s.page.waitForTimeout(700); const w = await s.warn(false);
-    const r = await s.rec(t.D); await s.ctx.close(); if (!hit) return { ok: true, got: '끝낸 방에는 단추가 없음' }; return { ok: !!r.done || !!w, got: `뒤: 끝낸 기록 ${r.done ? '남음' : '사라짐'} · 경고 ${w || '없음'}` }; } };

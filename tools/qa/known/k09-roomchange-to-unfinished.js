@@ -1,5 +1,5 @@
 // k02와 같은 뿌리: 룸체인지로 보낼 방이 어제 퇴실하고 정비를 못 끝낸 방이어도 경고 · 방 찾기가 "바로 들어갈 수 있는 방"으로 본다(둘 다 roomWarn의 stage — 오늘 줄만 봄)
-module.exports = { id: 'k09', title: '룸체인지 때, 어제 정비를 못 끝낸 방을 「바로 들어갈 수 있는 방」으로 권하고 경고도 없음', from: '613-⑦(k02와 같은 뿌리)', fixed: false, ui: true,
+module.exports = { id: 'k09', title: '룸체인지 때, 어제 정비를 못 끝낸 방을 「바로 들어갈 수 있는 방」으로 권하고 경고도 없음', from: '613-⑦(k02와 같은 뿌리)', fixed: true, ui: true,
   async run(t) { const Y = '2026-12-01', s = await t.screen(t, { role: 'fo', time: t.D + 'T13:30:00+09:00' }, async ([D, Y]) => { const K = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays')), T = K[D], id = Object.keys(T.rooms).find(k => k.startsWith('main') && T.rooms[k].stay === '입실'), y = K[Y] ? JSON.parse(JSON.stringify(K[Y])) : { date: Y, rooms: {}, propertyId: T.propertyId };
       y.rooms[id] = { stay: '퇴실', clean: '객실청소', flags: [] }; await OPS.Store.set('roomDays', Y, y); T.rooms[id] = { stay: '공실', clean: '', flags: [] }; if (T.cleanSheet) delete T.cleanSheet[id]; await OPS.Store.set('roomDays', D, T); const by = { uid: 'u-f', name: '이프론', role: 'FO', at: Date.parse(Y + 'T15:00:00+09:00') };
       await OPS.Store.set('roomSvc', Y + '__' + id, { date: Y, roomId: id, propertyId: T.propertyId, co: by, start: Object.assign({}, by, { role: 'HK' }), updatedAt: by.at, log: [] }); return id; }, [t.D, Y]);

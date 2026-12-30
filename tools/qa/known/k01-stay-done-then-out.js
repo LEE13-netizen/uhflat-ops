@@ -1,5 +1,5 @@
 // 재실 청소를 끝낸 방이 예약표에서 오늘 퇴실로 바뀌면, 재실 완료 도장(done)이 퇴실 정비 완료로 읽힌다
-module.exports = { id: 'k01', title: '재실 청소를 끝낸 방이 퇴실로 바뀌면 정비를 안 했는데 「입실 가능」으로 보임', from: '613-① s1', fixed: false, ui: true,
+module.exports = { id: 'k01', title: '재실 청소를 끝낸 방이 퇴실로 바뀌면 정비를 안 했는데 「입실 가능」으로 보임', from: '613-① s1', fixed: true, ui: true,
   async run(t) { const s = await t.screen(t, { role: 'fo', time: t.D + 'T10:00:00+09:00' }, async D => { const T = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[D], id = Object.keys(T.rooms).find(k => k.startsWith('main') && T.rooms[k].stay === '연박'); window.__guardRole = 'HK'; await OPS.Svc.done(D, id, null, { role: 'HK', name: '가메이', uid: 'u-h' }, '1', '1', { kind: '재실청소', type: '가짜' }); return id; }, t.D);
     t.pre('재실 완료 기록', !!(await s.rec(t.D)).done);
     await s.page.evaluate(async ([D, id]) => { const g = window.__guardRole; window.__guardRole = 'MG'; const T = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[D]; T.rooms[id] = Object.assign({}, T.rooms[id], { stay: '퇴실', clean: '객실청소', sameDayIn: false }); if (T.cleanSheet) T.cleanSheet[id] = '객실청소'; await OPS.Store.set('roomDays', D, T); window.__guardRole = g; }, [t.D, s.id]); await s.page.waitForTimeout(500);

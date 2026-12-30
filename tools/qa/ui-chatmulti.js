@@ -6,6 +6,7 @@
 //   ④-2 결정 387 = 가(2026-12-21): 한 건 글 결과 줄에도 [취소] — 글 쓴 본인 · 접수/진행 중만 → 그 불출 「취소」 · 남의 한 건 글(일반 직원)은 단추 없음
 //   ⑤ 같은 방 · 같은 품목 · 같은 수 열린 불출이 있으면 연결(결정 354) · 수가 다르거나 "더"면 새로(472)
 //   ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소]: 프론트는 확인 창에 올린 사람을 보고 취소(결정 489 = 가), 키핑 일반 직원은 취소하지 않음 · 이름 = 기록의 by
+//   ⑪ 대표 결정 618 = 가(2026-12-30): 못 알아본 글의 호수가 두 동에 다 있으면 [시설로] · [분실물로] 뒤 [본관 | 신관]을 먼저 고른다 — 고르기 전에는 아무것도 저장하지 않음 · 한 동에만 있는 호수는 지금처럼 1번
 //   서버는 화면 안 가짜(0088 규칙 요약) — 실제 권한 · 거절은 tools/qa/sql/0088-work-chat-multi-local-test.sql
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
@@ -320,6 +321,25 @@ async function withLinks(page) {
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-multi.png' });
     rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();
+    // ⑪ 618: 두 동에 다 있는 호수
+    { const { ctx, page, log } = await boot(b, { dept: 'FO', name: '시험프론트' }); await shut(page); await go(page, 'center'); await page.waitForTimeout(500); await shut(page);
+      const no = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); return (K.find(k => /^main-/.test(k) && K.includes('annex-' + k.split('-')[1])) || '').split('-')[1]; });
+      const put = (body, rooms) => page.evaluate(([body, rooms]) => { const id = Math.max(...window.__rows.map(r => r.id)) + 1; const x = { id, at: new Date().toISOString(), uid: 'u-me', name: '시험프론트', dept: 'FO', kind: 'user', body, rooms, bld: 'common', mention_uids: [], mention_depts: [], lang: null, tr: null, parse: { kind: 'none' }, photos: [], deleted_at: null, ref_col: null, ref_id: null };
+        window.__rows.push(x); window.__ch.h.INSERT({ new: x }); window.__need = (window.__need || []).concat({ id, why: 'unknown', rooms }); return OPS.Chat.refresh().then(() => id); }, [body, rooms]);
+      const docs = c => page.evaluate(c => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:' + c) || '{}')), c), edits = () => page.evaluate(() => window.__calls.filter(c => c[0] === 'chat_parse_edit').length);
+      const press = async v => { const q = page.locator(`#chatFeed [data-chfix="${v}"]`).filter({ visible: true }).first(), n = await q.count(); if (n) { await q.click(); await page.waitForTimeout(700); } return n; };
+      const id = await put(no + ' 이거 좀 봐주세요', ['annex-' + no, 'main-' + no]); await page.waitForTimeout(300); const t0 = (await docs('tasks')).length, e0 = await edits();
+      await press(id + '|defect'); const ask = await page.evaluate(id => (document.querySelector(`#chatFeed .chmsg[data-cid="${id}"]`) || {}).textContent || '', id);
+      rec('⑪ 두 동에 다 있는 호수: [시설로] → "어느 동?" [본관] [신관] · 아직 업무 0 · 서버 저장 0', !!no && /어느 동/.test(ask) && ask.includes('본관 ' + no) && ask.includes('신관 ' + no) && (await docs('tasks')).length === t0 && (await edits()) === e0, JSON.stringify({ no, ask: ask.slice(-90) }));
+      await press(id + '|back'); const bk = await page.locator(`#chatFeed [data-chfix="${id}|defect"]`).filter({ visible: true }).count();
+      await press(id + '|defect'); const n1 = await press(id + '|defect|main'); await page.waitForTimeout(500); const T = (await docs('tasks')).slice(t0);
+      rec('⑪ [취소]로 돌아가고, [본관]을 고르면 본관 시설 업무 1건', bk === 1 && n1 === 1 && T.length === 1 && T[0].roomId === 'main-' + no && T[0].toDept === 'FM', JSON.stringify(T.map(t => [t.roomId, t.toDept])));
+      const l0 = (await docs('lostFound')).length, id2 = await put(no + ' 뭐가 있어요', ['annex-' + no, 'main-' + no]); await page.waitForTimeout(300); await press(id2 + '|lost'); await press(id2 + '|lost|annex'); const Lf = (await docs('lostFound')).slice(l0);
+      rec('⑪ [분실물로] → [신관]: 신관 분실물 1건', Lf.length === 1 && Lf[0].roomId === 'annex-' + no, JSON.stringify(Lf.map(x => x.roomId)));
+      const one = await page.evaluate(() => { const K = Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms); return K.find(k => /^main-/.test(k) && !K.includes('annex-' + k.split('-')[1])); });
+      const id3 = await put(one.split('-')[1] + ' 이상해요', [one]); await page.waitForTimeout(300); const t2 = (await docs('tasks')).length; await press(id3 + '|defect'); await page.waitForTimeout(300);
+      rec('⑪ 한 동에만 있는 호수는 묻지 않고 1번', (await docs('tasks')).slice(t2).map(t => t.roomId).join() === one, one);
+      rec('⑪ 화면 오류 0', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 1).join()); await ctx.close(); }
   } finally { await b.close(); }
   const ok = R.every(Boolean); console.log(ok ? `ALL PASS (${R.length})` : 'FAIL'); process.exit(ok ? 0 : 1);
 })();

@@ -336,8 +336,9 @@
     if (btn) btn.disabled = true;
     try {
       const ph = st.openId === id && $("dlg").open ? st.fsPhoto : null;   // [web] 2026-12-09 완료 사진(결정 106)
+      const said = await cmtFirst(t);   // 618
       const n = await Core.foFinish(t, actor()), dn = OPS.deptName(t.toDept);
-      const okMsg = `✓ ${t.room ? t.room + "호 " : ""}${t.title} — 프론트 처리로 ${n.status === "완료" ? "완료했습니다" : `완료 보고했습니다. ${OPS.deptName(t.fromDept)} 확인을 기다립니다`}. ${dn} 화면에 「프론트 처리」로 보입니다.`;
+      const okMsg = `✓ ${t.room ? t.room + "호 " : ""}${t.title} — 프론트 처리로 ${n.status === "완료" ? "완료했습니다" : `완료 보고했습니다. ${OPS.deptName(t.fromDept)} 확인을 기다립니다`}. ${dn} 화면에 「프론트 처리」로 보입니다.${said}`;
       toast(okMsg, "ok");
       if (ph) { const r = await phAttachW("t", id, ph, (t.room ? t.room + " " : "") + t.title); phClear(); if (st.openId === id && $("dlg").open) openTask(id, true); toast(okMsg + phSaid(r), r === false ? "" : "ok"); }
       await oooOffer(t, n.status);
@@ -11749,7 +11750,7 @@
       <div class="fsgrid two fseta2"><label class="f fsdate"><span>날짜 고르기</span><input type="date" id="fsEta" min="${etaAdd(0)}" data-id="${tid}"></label><button type="button" data-fmpick="eta" data-code="" data-id="${tid}"><i>❔</i><span>모름</span></button></div>`;
     const h = kind === "eta" ? `${X}<h3>📅 예정일</h3>${ttl}<p class="sub">${t.status === "보류" ? "바뀐 예정일을 고르면 저장됩니다." : "언제 다시 할 수 있는지 고르면 저장됩니다."}</p>${etaBtns}`
       : kind === "done" ? `${X}<h3>✔ 완료 보고</h3>${ttl}<p class="sub">어떻게 했는지 고르면 저장됩니다.</p>${phDoneN(id) < PHW_MAX ? phPickHtml("fs", "↓ 그림을 누르면 사진과 함께 완료 보고합니다") : ""}${grid(FM_DONE, "done")}${memo}`
-      : kind === "hold" ? `${X}<h3>⛔ 조치 불가</h3>${ttl}<p class="sub">오늘 못 하는 이유를 고르면 저장됩니다.</p>${grid(FM_HOLD, "hold")}${memo}`
+      : kind === "hold" ? `${X}<h3>⛔ 조치 불가</h3>${ttl}<p class="sub">오늘 못 하는 이유를 고르면 저장됩니다.</p>${st.fmCmt && st.fmCmt.id === id ? `<p class="sub">쓴 글도 함께 남습니다: <span data-noi18n>${esc(st.fmCmt.v)}</span></p>` : ""}${grid(FM_HOLD, "hold")}${memo}`
       : kind === "ooo" && r ? `${X}<h3>${ooo ? "✔ 판매 중지 풀기" : "🚫 방 못 씀"}</h3>${ttl}<p class="sub">${ooo ? "이 객실을 다시 팔 수 있게 합니다." : "이 객실을 판매 중지로 바꿉니다. 프론트 운영판에 바로 보입니다."}</p>${owarn}<div class="fsgrid one">${ooo ? one("off", "✔", "판매 중지 풀기") : one("on", "🚫", "판매 중지")}</div>`
       : kind === "oooask" && r ? `${X}<h3>🚫 판매 중지 중</h3>${ttl}${owarn || `<p class="sub">이 객실은 판매 중지 중입니다. 수리가 끝났으면 풀어 주세요.</p>`}<div class="fsgrid two">${(a => oleft.length ? a.reverse() : a)([one("off", "✔", "판매 중지 풀기"), `<button type="button" data-fmpick="close"><i>⏳</i><span>그대로 두기</span></button>`]).join("")}</div>` : "";
     if (!h) return;
@@ -11768,10 +11769,12 @@
       return; }
     if (kind === "hold") { const v = FM_HOLD.find(x => x[0] === code); if (!v) return;
       if (holdEtaNeeded(code)) { st.fmHold = { code, memo }; fmOpen("eta", id); return; }   // 부품 대기 · 외부 업체: 예정일을 한 번 더 고른다(모름도 됨). 아직 저장 전
+      if (!(await fmCmtFirst(t))) return;
       await fmMove(t, "보류", "보류: " + v[2] + tail, `✓ ${fmLabel(t)} — 조치 불가 · ${v[2]}`, el, { hold: code }); return; }
     if (kind === "eta") { const eta = /^\d{4}-\d{2}-\d{2}$/.test(code || "") ? code : "", H = st.fmHold, say = eta ? "예정 " + etaTxt(eta) : "예정일 모름"; st.fmHold = null;
       if (eta && eta < etaAdd(0)) { toast("지난 날짜는 예정일로 고를 수 없습니다.", "hot"); return; }
       if (t.status !== "보류") { const v = H && FM_HOLD.find(x => x[0] === H.code); if (!v) return;
+        if (!(await fmCmtFirst(t))) { st.fmHold = H; return; }
         await fmMove(t, "보류", "보류: " + v[2] + (H.memo ? " · " + H.memo : ""), `✓ ${fmLabel(t)} — 조치 불가 · ${v[2]} · ${say}`, el, { hold: H.code, eta }); return; }
       if (el) el.disabled = true;
       try { const h0 = Core.holdOf(t); await Core.setEta(t, actor(), eta, (h0 && h0.hold) || ""); if ($("dlg").open) $("dlg").close(); render(); toast(`✓ ${fmLabel(t)} ${say}`, "ok"); }
@@ -12046,6 +12049,7 @@
       <ol class="tl">${ev.map(e => `<li><b>${esc(e.action)}</b>${e.field ? ` ${esc(e.field)}: ${esc(e.from)} → ${esc(e.to)}` : e.to && e.action !== "댓글" ? ` <span class="w">${esc(e.from ? e.from + " → " : "")}${esc(e.to)}</span>` : ""}${e.note ? `<br>${esc(e.note)}` : ""}<br><span class="w">${esc(whoLine(e))}</span></li>`).join("")}</ol>`;
     phBack();
     if (prevCmt) $("cmtText").value = prevCmt;
+    else if (st.fmCmt && st.fmCmt.id === id) { $("cmtText").value = st.fmCmt.v; st.fmCmt = null; }   // 618: [조치 불가] 창에서 고르지 않고 닫은 글
     if (phIn) phPickShow();
     mineSlot($("dlgBody"), { doc_id: t.id }, "이 업무 — 최근 내 기록");   // [web] 2026-12-08 (0039 · 0047)
     if (!dlg.open) dlg.showModal();
@@ -12212,10 +12216,25 @@
   });
 
   // ---------- 동작 ----------
+  // 2026-12-30 대표 결정 618 = 가: 업무 창 글 칸에 쓰고 [남기기]를 안 누른 채 상태를 바꿔도 그 글을 댓글로 함께 남긴다(전에는 말없이 사라짐).
+  //   글을 먼저 저장하고 상태를 바꾼다. 글을 못 남기면 상태도 바꾸지 않고 글을 칸에 돌려놓는다. 두 번 눌러도 한 번(먼저 비움)
+  const cmtVal = id => (st.openId === id && $("dlg").open && $("cmtText") ? $("cmtText").value.trim() : "");
+  async function cmtFirst(t) {
+    const v = cmtVal(t.id); if (!v) return "";
+    $("cmtText").value = "";
+    try { await Core.comment(t, v, actor()); } catch (e) { if (st.openId === t.id && $("cmtText") && !$("cmtText").value) $("cmtText").value = v; throw e; }
+    return " · 쓴 글도 남김";
+  }
+  // [조치 불가]는 이유를 고르는 다른 창으로 바뀐다 — 쓰던 글을 들고 가 이유와 함께 남긴다. 고르지 않고 닫으면 업무 창을 다시 열 때 칸에 돌아온다
+  async function fmCmtFirst(t) {
+    const C = st.fmCmt; if (!C || C.id !== t.id) return true;
+    st.fmCmt = null;
+    try { await Core.comment(t, C.v, actor()); return true; } catch (e) { st.fmCmt = C; toast(e && e.message || String(e), "hot"); return false; }
+  }
   async function doMove(id, to, btn) {
     const t = st.tasks.find(x => x.id === id);
     if (!t) return;
-    if (to === "보류" && t.toDept === "FM") { fmOpen("hold", id); return; }   // [web] 2026-12-07 시설 작업대 보강: 시설 업무 보류는 이유(부품 대기면 예정일)를 고른다
+    if (to === "보류" && t.toDept === "FM") { const v = cmtVal(id); if (v) st.fmCmt = { id, v }; fmOpen("hold", id); return; }   // [web] 2026-12-07 시설 작업대 보강: 시설 업무 보류는 이유(부품 대기면 예정일)를 고른다
     // [web] 2026-12-21 결정 420 · 424 M3: 받은 쪽이 이미 시작한 업무(지금 보류 — 진행 중은 흐름상 취소 단추가 없음)를 요청 부서가 취소하면 한 번 묻는다
     if (to === "취소" && t.startedAt) {
       const rid = t.roomId || "", who = OPS.deptName(t.toDept) || "받은 부서";
@@ -12225,11 +12244,12 @@
     if (btn) btn.disabled = true;
     const ph = (to === "완료 대기" || to === "완료") && t.status === "진행 중" && st.openId === id && $("dlg").open ? st.fsPhoto : null;   // [web] 2026-12-09 완료 사진: 업무 창에서 고른 사진만(카드의 빠른 단추는 사진 없이)
     try {
+      const said = await cmtFirst(t);
       await Core.move(t, to, actor());
       // [web] 2026-12-21 리허설 R10: 제목 앞에 호수가 또 있으면 한 번만("813호 813 물·배관" → "813호 물·배관") · 저장 뒤 다음 할 일 한 줄(원칙 6)
       const tTitle = t.room && String(t.title || "").replace(/^\s+/, "").startsWith(String(t.room)) ? String(t.title).replace(/^\s+/, "").slice(String(t.room).length).replace(/^\s*호?\s*[·:-]?\s*/, "") || t.title : t.title;
       const nextTxt = { "진행 중": "끝나면 [완료 보고]", "완료 대기": `${OPS.deptName(t.fromDept) || "요청 부서"}가 [완료 확인]하면 끝납니다`, "완료": "끝났습니다", "보류": "다시 할 때 [시작]" }[to] || "";
-      const okMsg = `✓ ${t.room ? t.room + "호 " : ""}${tTitle} → ${to}${to === "취소" ? "" : " — 저장됨"}${nextTxt ? " · 다음: " + nextTxt : ""}`;
+      const okMsg = `✓ ${t.room ? t.room + "호 " : ""}${tTitle} → ${to}${to === "취소" ? "" : " — 저장됨"}${said}${nextTxt ? " · 다음: " + nextTxt : ""}`;
       toast(okMsg, "ok");
       if (ph) { const r = await phAttachW("t", id, ph, (t.room ? t.room + " " : "") + t.title); phClear(); if (st.openId === id && $("dlg").open) openTask(id, true); toast(okMsg + phSaid(r), r === false ? "" : "ok"); }
       await oooOffer(t, to);

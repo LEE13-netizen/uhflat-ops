@@ -193,6 +193,7 @@
           out[roomId(b, r.room)] = { stay: r.state || "연박", clean: r.kind || "", sameDayIn: r.state === "퇴실·입실", flags };   // [web] today="당일"은 오늘 퇴실 표시라 당일 입실 판단에 쓰지 않는다
           if (typeof r.day === "number") out[roomId(b, r.room)].day = r.day;   // [web] 체크인 후 며칠째(7일 점검용)
           if (r.nameDiff) out[roomId(b, r.room)].ask = 1;   // [web] 2026-12-04 성함이 다른 연박 = 확인 필요(확정 전에는 정비 목록에 올리지 않는다)
+          if (r.apart) out[roomId(b, r.room)].cut = 1;   // [web] 2026-12-30 결정 613: 월 경계에서 다른 손님으로 끊은 방도 "연박 맞음"으로 바꿀 수 있게(확정 기록이 없으면 화면이 확인을 보인다)
           if (cut.has(roomId(b, r.room))) out[roomId(b, r.room)].cut = 1;   // [web] 확정("실제 퇴실")으로 끊어 읽은 방 — "연박 맞음"으로 바꾸면 화면에서 되돌린다
         });
         const S = stays && stays[src];

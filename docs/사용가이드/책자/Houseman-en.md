@@ -55,14 +55,14 @@ Guest left? "Items to collect" shows at the top. Tap [View].
 See the item in the store room, then tap [Returned].
 . Something missing? Tap [Partly / not returned].
 ---
-### The guest has left. Clean the room | row1
+### Guest left. Clean the room | row1
 In Cleaning sheet, tap [All] and find the room. Tap [Guest left · Start].
-. Guest still inside? Tap "Guest still inside" and do another room.
+. Guest still inside? Tap [⋯], [Guest still inside → tell Front]. Do another room.
 ### You finished cleaning | row2
 Tap [Cleaned] and record the linen.
 . If a guest says "nobody cleaned", this is your proof.
 ### You gave more linen | plus
-Tap [+ Linen]. Add only the extra pieces.
+On that line, tap [⋯], then [+ Linen]. Add only the extra pieces.
 ### You need the door code | pw
 Tap the room number. You changed the code? Tap [Edit].
 . New wing: the code is by the room number on the cleaning sheet. Never write it in chat.

@@ -88,6 +88,8 @@ say "3-1b. 청소 단계 도장은 아직 없을 때만(동시 사용 H2 — 두
 node "$QA/svc-stage-test.js" "$ROOT" > "$W/svc-stage.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/svc-stage.log"
 node "$QA/ready-rule-test.js" "$ROOT" || FAIL=1   # 613: 손님이 쓴 방은 퇴실 청소를 끝낸 기록이 있어야 입실 가능
+node "$QA/req-done-test.js" "$ROOT" || FAIL=1   # 618: 재실 요청 · 청소 X를 저장해도 끝난 청소 기록이 남음(순서 10가지)
+node "$QA/dlv-test.js" "$ROOT" || FAIL=1   # 622: [배달만 함]은 청소로 세지 않고 전체재실은 다음 날 다시 나온다
 say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-050)"
 node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
 node "$QA/save-sure-test.js" "$ROOT" || FAIL=1   # 2026-12-30 결정 615 저장은 됐는데 답만 못 받은 때(두 번 저장 · 틀린 실패 글 0)
@@ -110,6 +112,12 @@ node "$QA/room-stay-test.js" || FAIL=1   # 2026-12-27 투숙 기간 기록 계�
 node "$QA/insp-test.js" "$ROOT" > "$W/insp-test.log" 2>&1 || FAIL=1   # 2026-12-09 인스펙 계산(web/hk-insp.js — 가짜 항목)
 grep -E "FAIL|결과|Error" "$W/search-test.log"
 grep -E "FAIL|결과|Error" "$W/insp-test.log"
+say "3-5. 정답을 손으로 적은 표 시험(대표 결정 621 = 가 — 일부러 틀리게 고친 코드를 기존 시험이 못 잡던 곳) · 찾았던 결함이 되돌아오지 않는지"
+for f in "$QA"/tables/*.js; do   # 확인한 것이 0개여도 실패로 친다
+  echo "   $(basename "$f" .js)"; O=$(node "$f" "$ROOT" 2>&1); RC=$?; printf '%s\n' "$O" | tail -30 | sed 's/^/     /'
+  [ $RC -eq 0 ] && printf '%s\n' "$O" | grep -qE '^통과 [1-9]' || FAIL=1
+done
+node "$QA/known/run.js" || FAIL=1   # 화면이 필요한 것은 5단계 ui-known
 say "3-4. 외부 스크립트 무결성(SRI): jsDelivr(npm 원본) 주소 · 판 고정 · 해시 = npm 원본(보안 점검 C1)"
 mkdir -p "$W/sri" && node "$QA/sri-test.js" "$ROOT" "$W/sri" > "$W/sri-test.log" 2>&1 || FAIL=1
 grep -E "FAIL|ALL PASS" "$W/sri-test.log"
@@ -217,6 +225,7 @@ PY2
     else echo "   서버 기록:"; tail -3 "$W/srv.log" 2>/dev/null | sed 's/^/     /'; fi
     say "결과: 실패  (기록: $W)"; exit 1
   fi
+  export QA_DIR="$QA"   # ui-known.js가 찾았던 결함 목록(tools/qa/known)을 여기서 읽음
   cp "$QA"/ui-*.js "$QA/v3-rules.js" "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
   # 포트를 바꿔 돌릴 때(QA_PORT)는 복사본의 시험 주소만 바꾼다(원본 시험 파일은 8765 그대로)
   [ "$PORT" != 8765 ] && sed -i "s#127\.0\.0\.1:8765#127.0.0.1:$PORT#g" "$W"/ui-*.js "$W"/scripts/ui-*.js

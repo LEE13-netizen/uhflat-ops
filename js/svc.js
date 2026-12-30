@@ -80,11 +80,19 @@
   //   그 뒤에 청소를 시작 · 완료했거나 손님 요청이 새로 들어오면 "못 들어감"은 끝난 것으로 본다(기록은 남음)
   const NOENT = { dnd: "방해 금지", refuse: "손님이 거절", in: "안에 계심" };
   function noEnt(row) { const s = row.s || {}, z = s.stillIn; return row.type === "stay" && z && NOENT[z.why] && !s.done && !(s.start && s.start.at > z.at) && !(s.reply && s.reply.at > z.at) ? z : null; }
+  // [web] 2026-12-30 대표 결정 622 = 가 [배달만 함]: 청소 없이 린넨만 문 앞에 드린 재실 · 전체재실 방. 저장 = 못 들어감과 같은 칸 stillIn에 why "deliv"(서버 담당 · 담당 동 검사 그대로, DB 변경 없음)
+  //   완료(done) 도장이 없으므로 청소 1건 · 린넨 기본 수량 · 마지막 전체재실(3일 주기) 어디에도 세지 않는다 → 전체재실은 다음 날 다시 나온다. 오늘 할 일에서는 빠진다
+  //   그 뒤 청소를 시작했거나 손님 요청(OPS · 청소표 시간 qAt)이 새로 들어오면 다시 할 일
+  const DLV = "deliv", DLV_ACT = "배달만 함", DLV_BACK = "배달만 함 되돌림";   // 되돌림 이름은 "…취소"로 끝내지 않는다(채팅 자동 글 0075 규칙 22)
+  function dlvOnly(row) { const s = (row && row.s) || {}, z = s.stillIn, r = s.reply; return row && row.type === "stay" && z && z.why === DLV && !s.done && !(s.start && s.start.at > z.at) && !(r && Math.max(+r.at || 0, +r.qAt || 0) > z.at) ? z : null; }
+  // 누를 수 있는 방: 오늘 할 일인 재실 · 전체재실(퇴실 방 · 청소표 객실청소 제외), 시작 전. 못 들어간 방(방해 금지)도 문 앞에 드릴 수 있다
+  const canDlv = row => !!row && row.type === "stay" && STAY_KINDS.has(row.kind) && !(row.s && (row.s.start || row.s.done)) && !dlvOnly(row) && (hkTodo(row) || !!noEnt(row));
   function status(row) {
     const s = row.s || {};
     if (s.done && vipWait(s)) return "VIP 인스펙 대기";
     if (row.type === "stay") {
       if (s.done) return "청소 완료";   // [web] 2026-12-04 ERR-067 재실은 "청소 완료"(입실 가능이 아님)
+      if (dlvOnly(row)) return DLV_ACT;
       if (noEnt(row)) return "못 들어감 · " + NOENT[s.stillIn.why];
       if (s.start && hkTodo(row)) return "청소 중";   // [web] 2026-12-21 대표 결정 415 = 가: 재실도 [▶ 시작]
       if (!s.reply) return ruleSkip(row) ? (row.rule.mode === "days" ? "청소 없는 날" : "요청 시에만") : "요청 없음";
@@ -138,6 +146,7 @@
   function hkTodo(row) {
     const s = row.s || {};
     if (s.done) return false;
+    if (dlvOnly(row)) return false;   // 622: 배달만 함 = 오늘 할 일은 끝(청소로 세지 않음)
     { const z = noEnt(row); if (z && z.why === "refuse") return false; }   // 554: 손님이 거절 = 오늘 청소 없음(손님이 "안 함"이라고 한 방과 같게). 방해 금지 · 안에 계심은 남은 일 그대로
     return row.type === "out" ? !!s.co : stayWork(s) || forceDue(row) || (!!row.mis && row.kind === "객실청소");   // [web] 2026-12-09 결정 116: 청소표가 객실청소인 방은 예약표가 달라도 키핑 일감
   }
@@ -266,12 +275,14 @@
   const STAGE_K = ["start", "cleaned", "done", "co", "ci"];
   const sameStamp = (a, b) => { if (!a || !b || !a.uid || a.uid !== b.uid) return false; const s = o => JSON.stringify(Object.assign({}, o, { at: 0 }), (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce((m, x) => (m[x] = v[x], m), {}) : v); return s(a) === s(b); };   // 서버(jsonb)는 칸 순서를 바꾸므로 칸 이름순으로 비교
   const firstOnly = (k, extra) => Object.assign({ [k]: null }, extra || {});
+  // 옛 도장을 was로 옮기는 저장 조각. 같은 날 여러 번 치운 방: 앞서 옮긴 것 위에 덮지 않고 prev로 이어 둔다. expect = 그사이 바뀌었으면 거절
+  const stash = (cur, keys) => { const w = cur.was ? { prev: cur.was } : {}, n = {}, x = { was: cur.was || null }; keys.forEach(k => { w[k] = cur[k]; n[k] = null; x[k] = cur[k]; }); return { patch: Object.assign(n, { was: w }), expect: x }; };
   async function write(date, roomId, cur, patch, actor, act, expect) {
     // 613: 옛 도장(재실 완료 · 이미 떠난 손님 때의 것) 자리에 새 청소 단계를 쓸 때만 옛 것을 was 칸으로 옮긴다(덮어써서 린넨 · 정산 기록이 사라지지 않게). [퇴실 완료]만으로는 옮기지 않아 취소하면 그대로 돌아온다
     if (cur && (patch.co || patch.start || patch.cleaned || patch.done)) {
       const K = ["co", "start", "cleaned", "done"], left = OPS.Svc.left && OPS.Svc.left(date, roomId) && usedAt(cur), stayD = !patch.co && cur.done && !outDone(cur) && (!!cur.co || !!(OPS.Svc.outNow && OPS.Svc.outNow(date, roomId)));
       const old = K.filter(k => cur[k] && (left ? cur[k].at <= left : stayD && k !== "co" && cur[k].at <= cur.done.at));
-      if (old.length) { const w = cur.was ? { prev: cur.was } : {}, n = {}, x = { was: cur.was || null };   /* 같은 날 여러 번 치운 방: 앞서 옮긴 것 위에 덮지 않고 prev로 이어 둔다 */ old.forEach(k => { w[k] = cur[k]; n[k] = null; x[k] = cur[k]; }); patch = Object.assign(n, { was: w }, patch); expect = Object.assign({}, expect || {}, x); }
+      if (old.length) { const m = stash(cur, old); patch = Object.assign(m.patch, patch); expect = Object.assign({}, expect || {}, m.expect); }
     }
     const now = Date.now();
     const meta = { date, roomId, propertyId: OPS.CTX.propertyId, updatedAt: now };
@@ -351,8 +362,25 @@
 
   // [web] 2026-12-18 결정 326 = 가: 채팅 글로 넣은 재실 요청은 그 글 번호(cm)를 함께 남긴다 — 청소표 「채팅」 표시 · 누르면 그 글. 숫자만(글 본문 · 손님 정보 없음)
   const chatRef = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? { cm: n } : {}; };
+  // [web] 2026-12-30 대표 결정 618 = 가: 재실 요청 · 청소 X · 무응답을 저장해도 끝난 청소 기록(누가 · 언제 · 린넨)이 사라지지 않는다. 예전에는 셋 모두 done을 말없이 비웠다
+  //   끝난 방이면 저장하지 않고 err.finished(끝난 도장) · err.cur(최신 기록)를 던진다 → 화면이 묻는다. again = 직원이 [다시 청소 요청]을 누름 → 끝난 도장을 was로 옮기고 새 요청을 받는다
+  //   화면을 열어 둔 사이 끝난 방도 같다(expect done: null에 걸리면 서버 기록을 다시 읽어 판단)
+  const AGAIN_K = ["start", "cleaned", "done", "vipOk"], stampK = r => JSON.stringify(Object.assign({}, r, { at: 0 }), Object.keys(r || {}).sort());
+  const finishedErr = (id, d) => { const e = new Error(`${String(id).replace(/^.*-/, "")}호는 이미 청소가 끝났습니다.`); e.finished = d.done; e.cur = d; return e; };
+  async function replyWrite(date, id, cur, reply, actor, act, again) {
+    const had = !!(cur && cur.done); if (had && !again) throw finishedErr(id, cur);
+    const m = had ? stash(cur, AGAIN_K.filter(k => cur[k])) : null, rp = m ? Object.assign({}, reply, { again: true }) : reply;
+    try { return await write(date, id, cur, Object.assign({ reply: rp }, m ? m.patch : {}), actor, act + (m ? " · 다시 청소" : ""), m ? m.expect : { done: null }); }
+    catch (e) {
+      if (!e || !e.conflict || !S().get) throw e;
+      let now0 = null; try { now0 = await S().get(OPS.COL.roomSvc, sid(date, id)); } catch (e2) {}
+      if (now0 && now0.reply && now0.reply.uid && !now0.done && stampK(now0.reply) === stampK(rp)) { const d = Object.assign({}, now0); delete d.id; return d; }   // 응답만 못 받고 다시 보냄
+      if (now0 && now0.done) throw finishedErr(id, now0);
+      throw e;
+    }
+  }
   OPS.Svc = {
-    sid, outDone, outView, leftView, outRec, goneOf, usedAt, owed, wasList, wasDocs, OWED_BACK: BACK, OWED_MANY: MANY, NOENT, noEnt, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, outDone, outView, leftView, outRec, goneOf, usedAt, owed, wasList, wasDocs, OWED_BACK: BACK, OWED_MANY: MANY, NOENT, noEnt, DLV, dlvOnly, canDlv, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, askFo, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),
@@ -369,13 +397,13 @@
     // [web] 2026-12-18 결정 284 · 288 = 가(DB 규칙 0073): [노쇼] = 그날 roomSvc ns(누가 · 언제). [입실]이 없을 때만(첫 기록), 서버가 손님 정보 노쇼 시각으로 옮겨 적는다
     noshow: (date, id, cur, actor) => write(date, id, cur, { ns: by(actor) }, actor, "노쇼", firstOnly("ns", { ci: null })),
     unnoshow: (date, id, cur, actor) => write(date, id, cur, { ns: null }, actor, "노쇼 취소"),
-    replyTime: (date, id, cur, actor, window, items) => {
+    replyTime: (date, id, cur, actor, window, items, again) => {
       const w = clean(window, 30);
       if (!w) throw new Error("청소 시간대를 적어 주십시오. 예: 11~13");
-      return write(date, id, cur, { reply: by(actor, { type: "time", window: w, items: clean(items, 200) }), done: null }, actor, "회신: 시간 " + w);
+      return replyWrite(date, id, cur, by(actor, { type: "time", window: w, items: clean(items, 200) }), actor, "회신: 시간 " + w, again);
     },
     // 재실 요청 입력(v0.19): 외출 시각·복귀 예정 시각(전에는 시작·끝) + 요청 종류(1개 이상) + 짧은 메모(선택)
-    request: (date, id, cur, actor, o) => {
+    request: (date, id, cur, actor, o, again) => {
       // [web] 2026-12-04(2단계 ③) 시작 = 외출 시각, 끝 = 복귀 예정 시각. "복귀 모름"이면 끝 = 20:00으로 저장하고 noRet 표시를 남긴다
       const noRet = !!(o && o.noRet), from = hhmm(o && o.from), to = noRet ? NORET_TO : hhmm(o && o.to);
       if (!from || !to) throw new Error(!from ? "외출 시각을 골라 주십시오." : "복귀 예정 시각을 골라 주십시오. 모르면 \"복귀 모름\"을 누르십시오.");
@@ -384,11 +412,21 @@
       if (kinds.includes("전체 정비")) kinds = kinds.filter(k => k !== "정비");   // 전체 정비가 정비를 포함한다
       if (!kinds.length) throw new Error("요청한 청소를 하나 이상 골라 주십시오.");
       const w = from + "~" + to, memo = clean(o && o.memo, 100), cm = chatRef(o && o.cm);
-      return write(date, id, cur, { reply: by(actor, Object.assign({ type: "time", window: w, from, to, kinds, items: memo }, noRet ? { noRet: true } : {}, cm)), done: null }, actor, "재실 요청 " + w + (noRet ? "(복귀 모름)" : "") + " " + kinds.join("·") + (memo ? " / " + memo : "") + (cm.cm ? " · 채팅" : ""));
+      return replyWrite(date, id, cur, by(actor, Object.assign({ type: "time", window: w, from, to, kinds, items: memo }, noRet ? { noRet: true } : {}, cm)), actor, "재실 요청 " + w + (noRet ? "(복귀 모름)" : "") + " " + kinds.join("·") + (memo ? " / " + memo : "") + (cm.cm ? " · 채팅" : ""), again);
     },
-    replyRefuse: (date, id, cur, actor, items, cmId) => write(date, id, cur, { reply: by(actor, Object.assign({ type: "refuse", window: "", items: clean(items, 200) }, chatRef(cmId))), done: null }, actor, (items ? "회신: 청소 X, " + clean(items, 40) : "회신: 청소 X") + (cmId ? " · 채팅" : "")),
-    replyNone: (date, id, cur, actor) => write(date, id, cur, { reply: by(actor, { type: "none", window: "", items: "" }), done: null }, actor, "무응답(청소 없음)"),
-    clearReply: (date, id, cur, actor) => write(date, id, cur, { reply: null }, actor, "회신 지움"),
+    replyRefuse: (date, id, cur, actor, items, cmId) => replyWrite(date, id, cur, by(actor, Object.assign({ type: "refuse", window: "", items: clean(items, 200) }, chatRef(cmId))), actor, (items ? "회신: 청소 X, " + clean(items, 40) : "회신: 청소 X") + (cmId ? " · 채팅" : "")),
+    replyNone: (date, id, cur, actor) => replyWrite(date, id, cur, by(actor, { type: "none", window: "", items: "" }), actor, "무응답(청소 없음)"),
+    // [다시 청소 요청]으로 받은 요청을 지우면(아직 새 청소를 시작하기 전) was로 옮겼던 앞 완료 기록이 제자리로 돌아온다 — 이미 치운 방이 "안 치운 방"으로 남지 않게.
+    //   새 청소를 이미 시작했으면 되돌리지 않고 까닭을 알린다(하던 청소가 할 일에서 사라지지 않게 요청도 그대로). 새 청소까지 끝났으면 예전처럼 요청만 지운다
+    clearReply: async (date, id, cur, actor) => {
+      const again = c => !!(c && c.reply && c.reply.again && c.was && c.was.done && !c.done), going = c => again(c) && (c.start || c.cleaned);
+      const stop = c => { const g = c.start || c.cleaned, t = new Date(g.at + 9 * 36e5).toISOString().slice(11, 16); return new Error(`${String(id).replace(/^.*-/, "")}호는 ${t}에 새 청소를 시작해${g.by ? "(" + g.by + ")" : ""} 앞 완료로 되돌리지 않았습니다. 요청은 그대로입니다.`); };
+      if (going(cur)) throw stop(cur);
+      if (!again(cur)) return write(date, id, cur, { reply: null }, actor, "회신 지움");
+      const w = cur.was;
+      try { return await write(date, id, cur, Object.assign({ reply: null }, Object.fromEntries(AGAIN_K.filter(k => w[k]).map(k => [k, w[k]])), { was: w.prev || null }), actor, "회신 지움 · 앞 완료로 되돌림", { reply: cur.reply, was: w, start: null, cleaned: null, done: null }); }
+      catch (e) { if (!e || !e.conflict || !S().get) throw e; let c = null; try { c = await S().get(OPS.COL.roomSvc, sid(date, id)); } catch (e2) {} if (going(c)) throw stop(c); throw e; }
+    },
     checkout: async (date, id, cur, actor, room) => {
       const doc = await write(date, id, cur, { co: by(actor) }, actor, "퇴실 완료", firstOnly("co"));
       // 비밀번호를 제공한 객실은 퇴실 때 비번 변경 업무를 만든다
@@ -424,6 +462,9 @@
     setKind: (date, id, cur, actor, kind) => write(date, id, cur, { kindSet: kind ? by(actor, { kind }) : null }, actor, kind ? "청소 종류 → " + (kind === "전체재실" ? "전체재실" : "재실청소") : "청소 종류 자동으로"),
     stillIn: (date, id, cur, actor) => write(date, id, cur, { stillIn: by(actor) }, actor, "손님 아직 있음"),
     noEntry: (date, id, cur, actor, why) => { if (!NOENT[why]) throw new Error("까닭을 골라 주십시오."); return write(date, id, cur, { stillIn: by(actor, { why }) }, actor, "못 들어감 · " + NOENT[why]); },
+    // 622: 시작 · 완료한 방에는 남기지 않는다(그사이 다른 사람이 시작했으면 저장하지 않고 알림)
+    dlv: (date, id, cur, actor) => write(date, id, cur, { stillIn: by(actor, { why: DLV }), hkAck: by(actor) }, actor, DLV_ACT, { start: null, cleaned: null, done: null }),
+    undoDlv: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, DLV_BACK, { stillIn: (cur && cur.stillIn) || null }),
     // 604: [손님 있음 → 프론트]를 잘못 눌렀을 때. 내가 본 알림 그대로일 때만(그사이 프론트가 답했으면 화면이 단추를 뺀다). 이력 이름은 "손님 아직 있음"으로 시작하지 않는다(채팅 자동 글 규칙 17이 ⚠ 글을 또 올림)
     undoStill: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, "손님 있음 알림 취소", { stillIn: cur.stillIn, co: cur.co !== undefined ? cur.co : null }),
     undoNoEntry: (date, id, cur, actor) => write(date, id, cur, { stillIn: null }, actor, "못 들어감 되돌림")   /* "…취소"로 끝나면 채팅 자동 글(0075 규칙 22)이 올라간다 — 이 이름을 바꾸지 않는다 */,

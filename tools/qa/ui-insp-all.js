@@ -119,6 +119,7 @@ const view = p => p.evaluate(() => { const d = document.getElementById('dlg'), q
   // ⑦ 하우스맨 · 부서장은 단순 화면(청소 기록 창)이 없다 → 「인스펙 대기」에서 룸메이드 체크를 보고 끝낸다(권한 · 처리 뜻은 그대로)
   for (const [who, id, n, o] of [['하우스맨', O1, 30, { title: '하우스맨' }], ['부서장', O2, 36, { head: true, title: '부서장', role: 'dept_admin' }]]) {
     await P.evaluate(o => { OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-h', name: '가짜확인', dept: 'HK', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: ['HK'], hbKnown: true, homeB: 'main', lock() {} }, o); }, o);
+    await P.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
     await P.locator(`[data-inspfin="${id}"]`).first().click(); await P.waitForTimeout(300); await tap('[data-inspfinok]', 1200); d = await svcDoc(P, id);
     rec(`⑦ ${who}: [인스펙 완료 · 입실 가능] → 최종 기록에도 "한 번에 ${n}" · 입실 가능`, d.insp && d.insp.all === n && d.insp.ok.length === 36 && !!d.done, JSON.stringify(d.insp && { all: d.insp.all, done: !!d.done }));
     await P.evaluate(() => { delete OPS.Auth; }); await closeDlg(P); }

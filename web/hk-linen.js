@@ -102,9 +102,9 @@
     const pad = k => { let h = ""; for (let i = 0; i <= PAD; i++) h += `<button type="button" class="lnpad${N(d.v[k]) === i ? " on" : ""}" data-lnadd-n="${k}.${i}" aria-pressed="${N(d.v[k]) === i}">${i}</button>`; return h; };
     const n = KEYS.reduce((a, k) => a + N(d.v[k]), 0), prev = d.prev ? `<p class="sub">이 방 오늘 추가 기입 <b data-noi18n>${d.prev.n}</b>번 — <span>${esc(txt(d.prev))}</span></p>` : "";
     return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 추가 기입 <span class="ipc">${esc(d.title)}</span></h3>
-      <p class="sub">정비 중 더 갈은 수만 누릅니다(걷은 수 = 넣은 수). 청소 때 센 수에 더해집니다.</p>${prev}
+      <p class="sub">${d.dlv ? "문 앞에 드린 수만 누릅니다(걷은 수 = 넣은 수). 불출로 요청받아 드린 것은 적지 않습니다." : "정비 중 더 갈은 수만 누릅니다(걷은 수 = 넣은 수). 청소 때 센 수에 더해집니다."}</p>${prev}
       <div class="lncrs">${KEYS.map(k => `<div class="lncr${N(d.v[k]) ? "" : " na0"}"><span class="lnci">${IT[k]}</span><div class="lnpads" role="group" aria-label="${IT[k]}">${pad(k)}</div></div>`).join("")}</div>
-      <div class="acts dacts"><button type="button" class="btn main" data-lnadd-ok="1"${n ? "" : " disabled"}>${n ? `저장 (${n}장)` : "더 갈은 수를 누르세요"}</button></div>`;
+      <div class="acts dacts"><button type="button" class="btn main" data-lnadd-ok="1"${n ? "" : " disabled"}>${n ? `저장 (${n}장)` : d.dlv ? "드린 수를 누르세요" : "더 갈은 수를 누르세요"}</button></div>`;
   }
 
   // ---------- ③ 사용량 ÷ 점유 객실 ----------

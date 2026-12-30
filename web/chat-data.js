@@ -405,8 +405,10 @@
       const date = OPS.ymd(Date.now()), sid = OPS.Svc.sid(date, pz.rid);
       const P = OPS.ChatParse; if (P && P.cleanPast && P.cleanPast(pz, D.hm())) throw new Error("오늘은 지난 시간 — 내일 요청인가요? 청소표에 넣지 않았습니다");   // 재검수 A11(AI 해석 · 나중에 누른 [청소표에 넣기]도 같은 곳에서)
       const cur = await OPS.Store.get("roomSvc", sid);
-      if (cur && cur.done) throw new Error("이 방은 오늘 청소가 끝났습니다 — 청소표에서 확인해 주세요");
+      const FIN = "이미 끝난 방 — 확인 필요. 다시 청소하려면 청소표에서 그 방 요청을 저장해 주세요";   // 618: 끝난 기록을 지우지 않는다
+      if (cur && cur.done) throw new Error(FIN);
       let doc, w = null, add = false;
+      try {
       if (pz.only === "none") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, D.withKinds("", pz), msgId);
       else if (pz.only === "towel") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, D.withKinds(await D.towelTxt(msgId, pz), pz), msgId);
       else {
@@ -416,6 +418,7 @@
         add = !!r0 && (!!memo || k0.some(k => !k1.includes(k)));
         doc = await OPS.Svc.request(date, pz.rid, cur || null, me, Object.assign({ kinds: [...new Set(k0.concat(k1))], memo, cm: msgId }, { from: w.from, to: w.to, noRet: !!w.noRet }));
       }
+      } catch (e) { throw e && e.finished ? new Error(FIN) : e; }   // 읽은 직후 저장하기 전에 끝난 방
       return { date, rid: pz.rid, sid, reply: doc && doc.reply, dflt: !!(w && w.dflt), kept: !!(w && w.kept), add };
     },
     // 청소 요청이 「확인 필요」인 까닭(chatparse why): 서버에는 없음 → 이 기기에서 같은 글을 다시 읽음(호수가 같을 때만)

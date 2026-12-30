@@ -113,6 +113,7 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
   // ⑦ 하우스맨: 「인스펙 대기」 → O2 [✔ 인스펙 완료 · 입실 가능] / O1(시설 업무 남음) = [✔ 인스펙 완료]만
   await login(K, { uid: 'u-hm', name: '라하우스', dept: 'HK', title: '하우스맨', homeB: 'main' }); await noDlg(K);
   const fin = async id => { const n = await K.locator(`[data-inspfin="${id}"]`).count(); if (!n) return ''; await K.locator(`[data-inspfin="${id}"]`).click(); await K.waitForTimeout(400); const e = T(await K.evaluate(() => (document.querySelector('[data-inspfinok]') || {}).textContent)); await K.locator('[data-inspfinok]').click(); await K.waitForTimeout(1200); await noDlg(K); return e; };
+  await K.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
   const e2 = await fin(O2), e1 = await fin(O1);
   const f2 = await svcDoc(K, O2), f1 = await svcDoc(K, O1);
   rec('⑦ 하우스맨: 문제 없는 방 [인스펙 완료 · 입실 가능] → 입실 가능', /입실 가능/.test(e2) && f2 && f2.insp && f2.done, e2 || '단추 없음');

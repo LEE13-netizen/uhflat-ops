@@ -70,6 +70,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
   await tap('[data-lnpick="std"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
   d = await svcDoc(page, O1);
   rec('②-3 청소 끝 → rc 큰3 작3 침구1 · std(참고 기본과 같음) · 투입 2 · 2 · 1 std · lnc std([이상 없음] 1번)', d && d.cleaned && JSON.stringify(d.cleaned.rc) === R8({ large: 3, small: 3, mq: 1 }, 'std') && d.cleaned.ln === 'std' && d.cleaned.lnc.m === 'std' && !d.cleaned.lnc.cnt.length, JSON.stringify(d && d.cleaned));
+  await page.clock.fastForward(4 * 60e3);   // 결정 623: 시작 3분 안 [입실 가능]은 따로 묻는다(ui-dlv) — 여기서는 그 시간을 지나게
   const rd = page.locator(`.srow [data-svc="done"][data-id="${O1}"]`);
   if (await rd.count()) { await rd.click(); await page.waitForTimeout(600); }
   d = await svcDoc(page, O1);

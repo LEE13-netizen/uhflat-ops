@@ -78,6 +78,9 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   await p.click('#resvBtn'); await p.waitForTimeout(150);
   const y2 = await p.evaluate(() => { const d = document.getElementById('dlg'), a = d.textContent; d.close(); return { a,  n: document.querySelectorAll('#view .resvyr').length }; });
   rec('⑦-3 확인할 것이 없으면 경고 없이 "2025년 예약표 기준"', /2025년 예약표 기준/.test(y2.a) && y2.n === 0, JSON.stringify(y2));
+  await yr({ src: 2025, hold: 1, warn: [] }); await go('board'); await p.click('#resvBtn'); await p.waitForTimeout(200);
+  const y5 = await p.evaluate(() => { const d = document.getElementById('dlg'), a = d.textContent; d.close(); return { a, n: document.querySelectorAll('#view .resvyr').length }; });
+  rec('⑦-6 한 해 예약표만 쓰는 때(결정 624): "저절로 바뀜"이라고 하지 않음 · 경고 줄 없음', /2025년 예약표 기준입니다\. 2026년 예약표는 읽지 않습니다/.test(y5.a) && !/자동으로 바뀜/.test(y5.a) && y5.n === 0, y5.a.slice(0, 200));
   await yr(null);
   await fake({ last_ok_at: iso(await now() - 40 * 60000), fail_streak: 0 }); await go('work');
   const top = await p.evaluate(() => { const v = document.getElementById('view'), t = v.querySelector('.resvtop'); return { t: t ? t.textContent.replace(/\s+/g, ' ').trim() : '', first: !!t && v.firstElementChild === t, fs: t ? parseFloat(getComputedStyle(t.querySelector('.stale')).fontSize) : 0 }; });

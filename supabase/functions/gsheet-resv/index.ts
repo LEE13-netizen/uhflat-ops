@@ -39,9 +39,9 @@ async function fileStep(admin: any, b: any, now: number) {
   if (st && !stale && st.file_id === pick.file.id && (st.file_modified === tag || (st.file_modified === tag + "|h" && st.hold_at))) {
     const old = CORE.staleMsg(pick, now, two);   // 해 넘김: 앞 해 파일이 오래 안 바뀜 — "변경 없음(성공)"으로 두면 아무도 모른다
     await admin.rpc("gsheet_resv_mark", { p: old ? { status: "fail", code: "oldyear", msg: old, why: "push" } : { status: "nochange", why: "push" } });
-    return { status: "nochange" };
+    return { status: "nochange", book: pick.hold || 0 };   // book = 스크립트(정산 · 청소표 연락처)가 따를 스위치(결정 624)
   }
-  return two ? { status: "need", file: pick.file, parts: pick.parts } : { status: "need", file: pick.file };
+  return Object.assign({ status: "need", file: pick.file, book: pick.hold || 0 }, two ? { parts: pick.parts } : {});
 }
 
 async function dataStep(admin: any, b: any, now: number) {
@@ -66,7 +66,9 @@ async function dataStep(admin: any, b: any, now: number) {
         stays = m.stays; hid = m.hid; warn.push(...m.warn);
       } else warn.push(ny + "년 예약표를 읽지 못해(탭 이름 · 날짜 줄 · 호수 칸 확인) " + (ny - 1) + "년 예약표로 반영합니다");
     } else {
-      stays = CORE.clean(b.stays, drop); hid = CORE.cleanHid(b.hid);
+      // 두 파일을 읽는 사이 서버가 "한 해만"으로 바뀌었으면(배포 직후 한 번) 고른 파일 것만 쓴다
+      const src = b.stays ? b : (Array.isArray(b.parts) ? b.parts : []).find((x: any) => x && x.id === pick.file.id && !x.fail) || b;
+      stays = CORE.clean(src.stays, drop); hid = CORE.cleanHid(src.hid);
       if (hasNew && year > pick.py) warn.push(year + "년 예약표가 생겼지만 스크립트가 아직 함께 읽지 못해 " + pick.py + "년 예약표로 반영합니다");
     }
   }
@@ -95,7 +97,7 @@ async function dataStep(admin: any, b: any, now: number) {
     if (he) throw new SyncError("db", "OPS 자료 읽기 실패(" + (he.code || "") + ")");
     if (hs && hs.hold_at) held = { diff: hs.hold_diff || null };
   }
-  const yr = year > pick.py || warn.length ? { src: pick.py, two, warn: warn.slice(0, 6) } : null;
+  const yr = year > pick.py || warn.length || pick.hold ? Object.assign({ src: pick.py, two, warn: warn.slice(0, 6) }, pick.hold ? { hold: 1 } : {}) : null;
   const res = CORE.compute({ stays, hid, nowMs: now, prop: inp.prop || null, days, busy, yRooms, held, yr, file: { id: pick.file.id, name: pick.file.name, modified: b.v === 2 && hasNew ? pick.tag2 : pick.tag }, ROOMS, CT });
   const p = Object.assign({}, res.apply, { ms: Date.now() - now, why: "push" });
   let g: any = null, gFail = "";

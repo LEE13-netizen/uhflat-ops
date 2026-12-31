@@ -3658,7 +3658,7 @@
     const en = rsvEn(), v = resvView(), w = resvWord(v, en), s = resvSrc(), up = canDrop(), ys = +resvYear().src || 0, L = [];
     L.push(en ? "Read automatically 24 hours a day. Edits usually show in OPS in 15 minutes, up to about 25." : `24시간 자동으로 읽습니다. 예약표를 고치면 ${RESV_WAIT} 뒤 OPS에 나옵니다.`);
     if (s && s.at && !resvAuto(s) && OPS.SB) L.push(en ? `Rooms now follow the uploaded file: ${s.file} (${hm(s.at)}). They switch back when the Google sheet is edited again.` : `지금 객실 상태는 올린 파일 기준입니다: ${s.file} (${hm(s.at)}). 구글 예약표를 다시 고치면 자동 값으로 바뀝니다.`);
-    if (ys && ys < +OPS.ymd(Date.now()).slice(0, 4)) L.push(en ? `Based on the ${ys} sheet.` : `${ys}년 예약표 기준입니다(${ys + 1}년 예약표가 채워지면 자동으로 바뀜).`);
+    if (ys && ys < +OPS.ymd(Date.now()).slice(0, 4)) L.push(en ? `Based on the ${ys} sheet.` : resvYear().hold ? `${ys}년 예약표 기준입니다. ${ys + 1}년 예약표는 읽지 않습니다.` : `${ys}년 예약표 기준입니다(${ys + 1}년 예약표가 채워지면 자동으로 바뀜).`);
     if (v.k === "chk") L.push(en ? "This device could not read the latest time. It keeps trying." : "이 기기가 최근 시각을 읽지 못해 다시 확인하는 중입니다. 연동이 멈춘 것은 아닐 수 있습니다.");
     st.openId = null;
     $("dlgBody").innerHTML = `<div class="rsvd" data-noi18n><h3>${en ? "Reservation sheet" : "예약표 마지막 반영"}</h3>
@@ -8884,7 +8884,7 @@
     try { const x = await rcRegister(of(id, r), of(toId, t), why, memo); st.rcOpen = null; st.rcDone = { id, resv: x.resv }; flash("✓ " + x.sum); openRoom(id, true); render(); return true; }
     catch (err) { flash("룸체인지를 등록하지 못했습니다: " + ((err && err.message) || err)); return false; }
   }
-  if (OPS.RoomMove) OPS.RoomMove.init({ esc, mem, flash, copy: copyText, hm: t => hhm(t), wait: RESV_WAIT, why: rcWhyOf, whyOpts: rcWhyOpts,
+  if (OPS.RoomMove) OPS.RoomMove.init({ esc, mem, flash, copy: copyText, hm: t => hhm(t), wait: RESV_WAIT, oneBook: () => !!resvYear().hold, why: rcWhyOf, whyOpts: rcWhyOpts,
     today: () => OPS.ymd(Date.now()), rooms: () => boardM().rooms || {}, idx: () => st.stayIdx, spans: roomSpans, sheet: id => ((st.stayIdx || {}).rooms || {})[id] || [],
     stamp: () => [(st.stayIdx || {}).at, st.manual.length, (st.resvSync || {}).last_ok_at].join(), resv: () => { const v = resvView(); return v.at ? hhm(v.at) : ""; },
     phase: id => roomPhase(id, roomState(id, st.rdate)), ext: id => !!(roomState(id, st.rdate) || {}).exs,   // 602와 같은 판정: [연장]했고 퇴실 완료 · 입실 · 노쇼 기록이 없는 방

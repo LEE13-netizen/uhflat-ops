@@ -2,7 +2,8 @@
 //   막을 것: ① 새해 파일이 비어도 12월 · 손님 줄이 사라지지 않음 ② 두 파일에 같은 밤이 있어도 한 번만 · 해 넘긴 숙박은 한 숙박(입실일 그대로) ③ 새 파일을 못 읽으면 알림 ④ 연도 계산
 const fs = require('fs'), ROOT = require('path').resolve(process.argv[2] || '.'); global.window = global;
 require(ROOT + '/js/seocho-ct.js'); require(ROOT + '/js/rooms.js'); require(process.env.CORE || ROOT + '/supabase/functions/_shared/resv-sync-core.js');
-const CT = OPS.SeochoCT, RM = OPS.Rooms, C = OPS.ResvSyncCore, BM = { main: 'main', annex: 'annex' };
+// CORE.pickFile = 지금 스위치 그대로(결정 624: 2026년 예약표만). C = 스위치를 끈 때(새해 예약표로 넘어가는 규칙) — 켜면 이 규칙이 그대로 돌아야 하므로 시험은 모두 남긴다
+const CORE = OPS.ResvSyncCore, CT = OPS.SeochoCT, RM = OPS.Rooms, C = Object.assign({}, CORE, { pickFile: (f, n) => CORE.pickFile(f, n, 0) }), BM = { main: 'main', annex: 'annex' };
 let fail = 0; const ok = (c, m) => { console.log((c ? '[PASS] ' : '[FAIL] ') + m); if (!c) fail++; };
 const t = (name, f) => { try { f(); } catch (e) { ok(false, name + ' — 오류 ' + e.message); } };
 const at = s => Date.parse(s + '+09:00'), F = (id, name, m) => ({ id, name, modifiedTime: m });
@@ -26,6 +27,16 @@ t('오래됨', () => {
   const p1 = C.pickFile([F26('2027-01-03T00:00:00Z')], at('2027-01-05T09:00:00')), p2 = C.pickFile([F26('2027-01-04T12:00:00Z')], at('2027-01-05T09:00:00')), p3 = C.pickFile([F26('2027-01-04T12:00:00Z'), F27()], at('2027-01-05T09:00:00'));
   ok(/48시간째/.test(C.staleMsg(p1, at('2027-01-05T09:00:00'))) && C.staleMsg(p2, at('2027-01-05T09:00:00')) === '', '앞 해 파일이 24시간 넘게 그대로면 알림(본사가 다른 파일로 옮겼을 수 있음)');
   ok(/옮겼는지/.test(C.staleMsg(p3, at('2027-01-05T09:00:00'), false)) && C.staleMsg(p3, at('2027-01-05T09:00:00'), true) === '' && C.staleMsg(C.pickFile([F26('2026-12-01T00:00:00Z')], at('2026-12-31T23:00:00')), at('2026-12-31T23:00:00')) === '', '새 파일이 있으면 6시간 · 두 파일을 함께 읽으면 필요 없음 · 해가 바뀌기 전엔 없음');
+});
+
+// ---- 지금 쓰는 예약표의 해(대표 결정 624) ----
+t('한 해만', () => {
+  const both = [F27('2027-01-01T01:00:00Z'), F26('2027-01-01T00:00:00Z')], pk = (fs, d) => CORE.pickFile(fs, at(d)), D = ['2026-12-20T00:01:00', '2026-12-31T23:59:00', '2027-01-01T00:01:00', '2027-02-15T12:00:00', '2027-02-28T23:59:00', '2027-03-01T00:01:00', '2027-07-01T09:00:00', '2027-12-31T23:00:00'];
+  ok(CORE.BOOK_YEAR === 2026 && D.every(d => { const p = pk(both, d); return p.ok && roles(p) === 'old:f26' && p.py === 2026 && p.hold === 2026 && !p.warn.length && !p.tag2; }), '624: 12/20 ~ 이듬해 12/31 여덟 시각 모두 2026 파일 하나만 — 새해 파일은 목록에 있어도 고르지 않음 · 화면 경고 0');
+  ok(D.every(d => JSON.stringify(pk(both, d)) === JSON.stringify(pk([F26('2027-01-01T00:00:00Z')], d))), '624: 새해 파일이 있을 때와 없을 때의 답이 글자까지 같음(이름에 「사본」을 붙인 것과 같음)');
+  ok(pk([F27()], '2027-01-05T09:00:00').code === 'nofile' && /2026년 예약표를 찾지 못했습니다/.test(pk([F27()], '2027-01-05T09:00:00').msg) && pk([F26(), F('q', '02. 2026 나 예약표', '')], '2027-01-05T09:00:00').code === 'dup', '624: 2026 파일이 없으면 멈춘 새해 파일로 바꾸지 않고 알림 · 둘이면 알림');
+  ok(roles(CORE.pickFile([F27(), F('f28', '01. 2028 [가짜] 예약표', '')], at('2028-01-05T09:00:00'))) === 'old:f27,new:f28', '624: 2028년에는 저절로 해 넘김 규칙으로(스위치를 잊어도 영영 묶이지 않음)');
+  const st = (m, d) => CORE.staleMsg(pk([F26(m), F27()], d), at(d)); ok(st('2027-01-04T01:00:00Z', '2027-01-05T09:00:00') === '' && /^2026년 예약표가 48시간째.*옮겨 적기 시작했으면/.test(st('2027-01-03T00:00:00Z', '2027-01-05T09:00:00')) && st('2026-12-01T00:00:00Z', '2026-12-31T23:00:00') === '', '624: 24시간 안에 고쳤으면 "바뀌지 않음" 경고 없음 · 새해 파일이 더 최근이어도 6시간 기준을 쓰지 않음 · 이틀 멈추면 알림');
 });
 
 // ---- 두 해 합치기 ----

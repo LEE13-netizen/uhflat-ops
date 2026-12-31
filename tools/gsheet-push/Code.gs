@@ -229,7 +229,8 @@ function settleRead_(D, span) {
   var found = google_(function () { return { files: gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '50', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [] }; });
   if (found.fail) return { fail: found.fail === 'gperm' ? 'gperm' : 'gapi' };
   if (span) {
-    var f1 = (found.files || []).filter(function (x) { return yrName_(x.name) === +span[0].slice(0, 4); })[0]; if (!f1) return { fail: 'nofile', why: span[0].slice(0, 4) + '년 예약표가 보이지 않음' };
+    var fy = +span[0].slice(0, 4), bk = bookYear_(T); if (bk && fy > bk) fy = bk;   // 624: 새해 달도 지금 쓰는 예약표에서
+    var f1 = (found.files || []).filter(function (x) { return yrName_(x.name) === fy; })[0]; if (!f1) return { fail: 'nofile', why: fy + '년 예약표가 보이지 않음' };
     var o1 = settleFile_(f1, serOf_(span[0] + '-01') - 15, serOf_(ymAdd_(span[span.length - 1], 1) + '-01') + 14, span[0].slice(0, 4)); if (o1.fail) return o1;
     return { file: o1.file, api: o1.api, neu: null, y1: '', months: span, ms: Date.now() - t0, kb: o1.kb };
   }
@@ -284,11 +285,15 @@ function settleAsk_(f, lo, hi, year) {
 // 새해 파일에 앞 해 탭이 함께 남아 있으면(복사해 만든 파일) 새해 탭만 — 두 해 탭을 겹쳐 읽지 않게. 새해 이름의 본관 탭이 없으면 그대로
 function yrTabs_(tabs, year) { var t = year ? tabs.filter(function (p) { return p.title.trim().slice(0, 4) === String(year); }) : []; return t.some(function (p) { return /본관/.test(p.title); }) ? t : tabs; }
 // ---- 해 넘김: 두 해 예약표 고르기 · 합치기(2026-12-23 재검수 467 B). 사실: 2026 파일의 날짜 줄은 2027-12-31까지 이어지고, 새해 파일은 본사가 새해 들어 만든다 ----
+// 지금 쓰는 예약표의 해(대표 결정 624, 2026-12-31): 이 해 예약표만 읽고 새해 예약표는 고르지 않는다. 0 = 아래 해 넘김 규칙대로.
+//   스위치는 서버 resv-sync-core BOOK_YEAR 한 곳 — syncResv가 답(book)을 받아 BOOK_YEAR 속성에 적어 둔다. 한 번도 못 받았으면 2026. 그 해와 다음 해에만 듣는다(서버와 같음)
+function bookYear_(T) { var v = P.getProperty('BOOK_YEAR'), b = v ? +v : 2026, y = +T.slice(0, 4); return b && (y === b || y === b + 1) ? b : 0; }
 // files = 최근 수정 먼저. endMd('MM-DD')까지는 두 해를 함께 본다. → { old, neu, y1, multi } | null. 규칙은 서버 resv-sync-core pickFile과 같은 방향
 function yrPick_(files, T, endMd) {
   var re = /^\d+\.\s*(\d{4})\s.*예약표$/, y = +T.slice(0, 4), md = T.slice(5), jan = md <= endMd;
   var c = (files || []).filter(function (x) { return re.test(x.name) && !/사본|복사본/.test(x.name); });
   var of = function (yy) { return c.filter(function (x) { return +re.exec(x.name)[1] === yy; }); };
+  var bk = bookYear_(T), b0 = bk && of(bk)[0]; if (bk) return b0 ? { old: b0, neu: null, y1: '' } : null;
   if (!jan && md < '12-20') { var f = of(y)[0] || of(y - 1)[0]; return f ? { old: f, neu: null, y1: '' } : null; }
   var oy = jan ? y - 1 : y, o = of(oy)[0] || null, n = of(oy + 1), multi = false;
   if (n.length > 1 && o) { var same = n.filter(function (x) { return x.name.trim() === o.name.trim().replace(String(oy), String(oy + 1)); }); if (same.length === 1) n = same; else { n = []; multi = true; } }
@@ -752,6 +757,7 @@ function syncResv() {
       try {
         if (found.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: found.fail === 'gperm' ? 'gperm' : 'gapi', http: httpOf_() }); last.push(k + ':구글 ' + found.fail + '(' + GERR + ')'); return; }
         var r = post_(RESV_URLS[k], secret, { step: 'file', v: 2, files: found.files });   // v 2 = 두 해 파일을 함께 읽을 수 있음(해 넘김 — 옛 서버는 무시)
+        if (r.book !== undefined && (k === 'prod' || targets.length === 1) && P.getProperty('BOOK_YEAR') !== String(+r.book)) P.setProperty('BOOK_YEAR', String(+r.book));   // 624: 서버 스위치를 그대로 따름(정산 · 청소표 연락처)
         if (r.status === 'need') { need[k] = twoOf_(r) || { one: r.file }; file = r.file; } else { if (r.status === 'nochange') same++; last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : '')); }
       } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
     });

@@ -17,8 +17,9 @@ const tab = (F, rooms) => { const cells = {}, merges = [], nD = (Date.parse(F.to
   const ms = 5 + nos.length + 1; put(ms, 2, { effectiveValue: { stringValue: '매출 반영' } }); put(ms + 2, 2, { effectiveValue: { stringValue: '매출 미반영' } });
   Object.entries(F.misc || {}).forEach(([d, a]) => put(ms, C(d), { effectiveValue: { numberValue: a } }));
   return { cells, merges, rows: ms + 4, cols: 11 + nD }; };
+// o.book = 서버 스위치(결정 624). 안 적으면 0 = 새해 예약표로 넘어가는 규칙(아래 시험 대부분), 2026 = 지금 쓰는 값
 function world(files, now, o = {}) {
-  const props = { SYNC_SECRET: 's', SETTLE_TARGETS: 'staging', RESV_TARGETS: o.targets || 'staging' }, W = { props, ops: [], google: [], files, now: at(now), err: Object.assign({}, o.err), log: [] };
+  const book = o.book || 0, props = { BOOK_YEAR: String(book), SYNC_SECRET: 's', SETTLE_TARGETS: 'staging', RESV_TARGETS: o.targets || 'staging' }, W = { props, ops: [], google: [], files, now: at(now), err: Object.assign({}, o.err), log: [] };
   const res = (c, b) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(b) });
   const env = { PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: k => { delete props[k]; } }) },
     CacheService: { getScriptCache: () => ({ get: () => null, put: () => {} }) }, LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) }, ScriptApp: { getOAuthToken: () => 'g', getProjectTriggers: () => [] }, console: { log: m => W.log.push(String(m)), error: m => W.log.push('ERR ' + m) },
@@ -29,7 +30,7 @@ function world(files, now, o = {}) {
       if (/supabase/.test(url)) { const b = JSON.parse(q.payload); W.ops.push({ url, b, raw: q.payload });
         if (b.step === 'salt') return res(200, { status: 'ok', salt: 'ab'.repeat(32) });
         if (b.step === 'plan') return res(200, Object.assign({ status: 'plan' }, CORE.plan(W.now)));
-        if (b.step === 'file') { const p = CORE.pickFile(b.files, W.now), v2 = b.v === 2 && !(o.oldServer && o.oldServer.test(url)); return res(200, p.ok ? Object.assign({ status: 'need', file: p.file }, v2 && p.parts.length > 1 ? { parts: p.parts } : {}) : { status: 'fail', code: p.code }); }
+        if (b.step === 'file') { const p = CORE.pickFile(b.files, W.now, book), v2 = b.v === 2 && !(o.oldServer && o.oldServer.test(url)); return res(200, p.ok ? Object.assign({ status: 'need', file: p.file }, o.noBook ? {} : { book: p.hold || 0 }, v2 && p.parts.length > 1 ? { parts: p.parts } : {}) : { status: 'fail', code: p.code }); }
         return res(200, { status: b.step === 'fail' ? 'fail' : 'ok', code: b.code }); }
       W.google.push(du);
       if (/drive\/v3\/files\?/.test(url)) return res(200, { files: W.files.map(f => ({ id: f.id, name: f.name, modifiedTime: f.m })).sort((a, b) => (a.modifiedTime < b.modifiedTime ? 1 : -1)) });
@@ -41,7 +42,7 @@ function world(files, now, o = {}) {
       if (/values:batchGet/.test(url)) return res(200, { valueRanges: R.map(g => ({ values: grid(T(g.n), g, c => c ? c.effectiveValue.numberValue ?? c.effectiveValue.stringValue : '') })) });
       return res(200, { sheets: [...new Set(R.map(g => g.n))].map(n => { const x = T(n); return { properties: { title: n }, merges: x.merges, data: R.filter(g => g.n === n).map(g => ({ startRow: g.r1, startColumn: g.c1, rowData: grid(x, g, c => c || {}).map(values => ({ values })) })) }; }) });
     } } };
-  const N = Object.keys(env); return Object.assign(W, new Function(...N, (o.off ? SRC.replace('var PAIR_ON = true', 'var PAIR_ON = false') : SRC) + '\nreturn { syncSettleNow, settleDry, syncResv, resvStays_, yrPick_ };')(...N.map(k => env[k])));
+  const N = Object.keys(env); return Object.assign(W, new Function(...N, (o.off ? SRC.replace('var PAIR_ON = true', 'var PAIR_ON = false') : SRC) + '\nreturn { syncSettleNow, settleDry, syncResv, resvStays_, yrPick_, settleRead_ };')(...N.map(k => env[k])));
 }
 const by = o => k => o.b.step === k, puts = w => w.ops.filter(o => o.b.step === 'put').map(o => o.b.part), P = (w, ym, b) => (puts(w).find(p => p.ym === ym && p.bld === (b || 'main')) || {}).payload;
 const NAME = y => '0' + 1 + '. ' + y + ' [가짜] 예약표', MO = '2027-01-02T00:00:00.000Z', MN = '2027-01-02T01:00:00.000Z';
@@ -119,5 +120,19 @@ t('예약표', () => {
   // 연락처 넣기 쪽 예약표 읽기
   w = world([A(), Bf({ tabs: { '2027(본관)': Object.fromEntries(nos.map(n => [n, []])) } })], NOW); let st = w.resvStays_('2027-01-02', 's'); ok(!!st.main.rooms['501'].cells['2027-01-01'], '청소표 연락처 · 빈 새해 파일이면 앞 해 파일에서');
   w = world([A({ tabs: { '2026(본관)': OLD() } }), Bf({ tabs: { '2027(본관)': Object.assign(NEW(), { 999: [['2027-01-02', 1, 1, '1800012345']] }) } })], NOW); st = w.resvStays_('2027-01-02', 's'); ok(!!st.main.rooms['999'], '청소표 연락처 · 새해 파일이 다 찼으면 새해 파일에서');
+});
+t('한 해만(624)', () => {
+  const H = { book: 2026 }, go = w => { w.props.RESV_RUN = '0'; w.props.RESV_DUE = '0'; w.props.RESV_QUIET = 'null'; w.ops.length = 0; w.google.length = 0; w.syncResv(); }, askB = w => w.google.filter(u => /spreadsheets\/B/.test(u)).length, J = w => puts(w).map(p => JSON.stringify(p)).join();
+  const N9 = NEW(); N9['999'] = [['2027-01-02', 1, 77000, '1800077777']]; const O9 = OLD(); nos.forEach((n, i) => O9[n].push(['2027-04-10', 2, 120000, rn(i, 6)])); const A9 = o => A(Object.assign({ tabs: { '2026(본관)': O9, '2026(신관)': O9 } }, o)), F = [A9(), Bf({ tabs: { '2027(본관)': N9, '2027(신관)': N9 } })];
+  for (const d of ['2026-12-31T20:00:00', '2027-01-01T00:10:00', NOW, '2027-02-20T12:00:00', '2027-03-05T12:00:00', '2027-04-02T12:00:00']) {
+    const w = run(F, d, H), one = run([A9()], d, H); ok(J(w).length > 500 && J(w) === J(one) && !askB(w), '정산 ' + d.slice(5, 16) + ': 다 찬 새해 파일이 있어도 읽지 않고, 앞 해 파일 하나일 때와 글자까지 같은 묶음'); }
+  let w = world(F, NOW, H); go(w); const b = w.ops.filter(o => o.b.step === 'data')[0].b; ok(!b.v && !b.parts && b.stays && b.file.id === 'A' && !askB(w), '예약표: 서버가 한 해만 답하면 앞 해 파일 하나만 읽어 보냄(지금 붙여 둔 스크립트의 길과 같음)');
+  w = world(F, NOW, H); let st = w.resvStays_('2027-01-02', 's'); ok(!!st.main.rooms['501'].cells['2027-01-01'] && !st.main.rooms['999'] && !askB(w), '청소표 연락처: 새해 파일이 다 차 있어도 앞 해 파일에서');
+  w = world([A(), Bf()], '2027-03-05T12:00:00', H); const y = w.settleRead_(null, ['2027-01']); ok(!y.fail && y.file.id === 'A', '정산 지난 달 채우기: 2027년 1월도 앞 해 파일에서');
+  // 스위치는 서버 한 곳: 답을 받아 따른다
+  w = world(F, NOW, H); delete w.props.BOOK_YEAR; ok(w.yrPick_(F, '2027-01-02', '03-31').neu === null, '서버 답을 아직 못 받았으면 앞 해 파일만');
+  w = world(F, NOW, { book: 2026, noBook: true }); go(w); ok(w.props.BOOK_YEAR === '2026', '옛 서버(답에 스위치가 없음)면 그대로 둠');
+  w = world(F, NOW); w.props.BOOK_YEAR = '2026'; go(w); ok(w.props.BOOK_YEAR === '0' && w.ops.some(o => o.b.v === 2 && o.b.parts) && w.yrPick_([Bf(), A()], '2027-01-02', '03-31').neu.id === 'B', '서버 스위치를 끄면 다음 실행부터 두 해 규칙으로(다시 붙여 넣지 않음)'); st = w.resvStays_('2027-01-02', 's'); ok(!!st.main.rooms['999'], '끄면 청소표 연락처도 새해 파일에서');
+  w = world(F, NOW, { targets: 'staging,prod' }); w.props.BOOK_YEAR = '2026'; go(w); ok(w.props.BOOK_YEAR === '0', '보낼 곳이 둘이면 운영 서버의 답을 따름');
 });
 console.log(fail ? '보내기 스크립트 해 넘김 시험: 실패 ' + fail : '보내기 스크립트 해 넘김 시험: 통과'); process.exit(fail ? 1 : 0);

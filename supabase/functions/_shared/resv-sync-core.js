@@ -1,7 +1,7 @@
 /* 구글 예약표 자동 연동(DB 규칙 0045) — 서버 함수 gsheet-resv의 판단 부분(구글 · DB 호출 없음, Node 시험 가능).
    설계: docs/구글연동-예약표-설계.md 10 · 11장. 대표 결정 91 = 나: 메모는 스크립트가 해석하고 결과만 온다(원문 없음).
    1) 계획: 스크립트가 읽을 것(파일 검색식 · 머리 칸 이름 · 날짜 범위 · 받을 필드)
-   2) 파일 고르기: 이름 "NN. YYYY … 예약표"(사본 제외), 올해 것 하나. 해가 바뀔 때(12/20 ~ 2월 말)는 앞 해 파일 + 새해 파일(mergeYears)
+   2) 파일 고르기: 이름 "NN. YYYY … 예약표"(사본 제외), 올해 것 하나. 해가 바뀔 때(12/20 ~ 2월 말)는 앞 해 파일 + 새해 파일(mergeYears). 지금은 BOOK_YEAR가 켜져 있어 2026년 파일 하나만(결정 624)
    3) 받은 결과 검사(clean): 정한 칸 · 정한 모양만 남기고 나머지는 버림(긴 글 · 모르는 칸 = 메모가 섞였을 수 있음 → 거절)
    4) 계산(compute): 파일 올리기 importFiles(예약표만 올린 경우)와 같은 함수 — dayFrom · dayDiff(ERR-029) · masterFrom · spansFrom · guestRows
    값(손님 이름 · 예약번호 · 연락처)은 guests에만 있고 로그로 내보내지 않는다. 오류 글은 종류 코드만. */
@@ -38,9 +38,16 @@
   const HOUR = 3600e3, STALE_H = 24, STALE_NEW_H = 6, OWN = 0.95, OWN_MOVED = 0.5;
   const yearOf = f => +String(f.name).trim().match(NAME_RE)[1];
   const slim = f => ({ id: String(f.id).slice(0, 100), name: String(f.name).trim().slice(0, 100), modifiedTime: String(f.modifiedTime || "").slice(0, 40) });
+  // ---- 지금 쓰는 예약표의 해 = 스위치 한 곳(대표 결정 624, 2026-12-31) ----
+  //   BOOK_YEAR = 2026: 해가 바뀌어도 2026년 예약표 하나만 읽는다. 새해 예약표는 고르지도 읽지도 않는다(본사가 만든 새해 파일은 멈춰 있고 직원은 앞 해 파일에 계속 적음).
+  //   0 = 끔: 아래 해 넘김 규칙(두 해 파일 · 95%)대로 새해 예약표로 넘어간다. 직원이 새해 예약표에 적기 시작해 대표가 말하면 0으로 바꿔 이 함수를 배포한다
+  //     — 구글 스크립트(정산 · 청소표 연락처)는 이 값을 답에서 받아 따르므로(Code.gs bookYear_) 다시 붙여 넣지 않는다.
+  //   그 해와 다음 해에만 듣는다: 2028년이 되면 잊고 두었더라도 저절로 해 넘김 규칙으로 돌아간다.
+  const BOOK_YEAR = 2026;
+  const bookOf = (T, book) => { const y = +T.slice(0, 4); return book && (y === book || y === book + 1) ? book : 0; };
   // files = [{id, name, modifiedTime}] → { ok, file, parts: [{ role: "old" | "new", file }], tag, py, warn } | { ok:false, code, msg }
-  //   file = 파일 하나만 읽는 스크립트(지금 판)가 읽을 것. parts = 두 해를 함께 읽는 스크립트(data v: 2)가 읽을 것. py = file의 해. warn = 화면에 보일 글(값 없음)
-  function pickFile(files, nowMs) {
+  //   file = 파일 하나만 읽는 스크립트(지금 판)가 읽을 것. parts = 두 해를 함께 읽는 스크립트(data v: 2)가 읽을 것. py = file의 해. warn = 화면에 보일 글(값 없음). hold = 이 해 예약표만 쓰는 중(위 스위치)이면 그 해
+  function pickFile(files, nowMs, book = BOOK_YEAR) {
     const T = kstDate(nowMs), y = +T.slice(0, 4), season = inSeason(T), jan = +T.slice(5, 7) <= 2;
     const all = (Array.isArray(files) ? files : []).filter(f => f && f.id && !COPY_RE.test(f.name));
     const c = all.filter(f => NAME_RE.test(String(f.name || "").trim()));
@@ -48,6 +55,13 @@
     const dup = (yy, n) => ({ ok: false, code: "dup", msg: (yy === y ? "올해" : yy + "년") + " 예약표로 보이는 파일이 " + n + "개입니다" });
     const none = { ok: false, code: "nofile", msg: "올해 예약표를 찾지 못했습니다(이름 \"NN. " + y + " … 예약표\")" };
     const one = f => ({ ok: true, file: slim(f), parts: [{ role: "old", file: slim(f) }], tag: String(f.modifiedTime || "").slice(0, 40), py: yearOf(f), warn: [] });
+    const hold = bookOf(T, book);
+    if (hold) {
+      const f = of(hold);
+      if (f.length > 1) return dup(hold, f.length);
+      if (f.length) return Object.assign(one(f[0]), { hold });
+      return hold === y ? none : { ok: false, code: "nofile", msg: hold + "년 예약표를 찾지 못했습니다(이름 \"NN. " + hold + " … 예약표\") — 지금은 " + hold + "년 예약표만 읽습니다" };
+    }
     if (!season) {
       const mine = of(y), prev = of(y - 1);
       if (mine.length > 1) return dup(y, mine.length);
@@ -80,6 +94,7 @@
     if (pick.py >= y || (two && hasNew)) return "";
     const m = Date.parse(pick.file.modifiedTime), h = m ? Math.floor((nowMs - m) / HOUR) : 0;
     if (!m || h < (hasNew ? STALE_NEW_H : STALE_H)) return "";
+    if (pick.hold) return pick.py + "년 예약표가 " + h + "시간째 바뀌지 않았습니다 — " + y + "년 예약표로 옮겨 적기 시작했으면 알려 주세요(OPS는 " + pick.py + "년 예약표만 읽는 중). 그동안 고친 것이 없으면 그대로 두셔도 됩니다";
     return pick.py + "년 예약표가 " + h + "시간째 바뀌지 않았습니다 — " + (hasNew ? y + "년 파일로 옮겼는지 확인해 주세요(새 파일은 아직 읽지 않음)" : y + "년 예약표가 따로 생겼는지, 이름이 맞는지 확인해 주세요. 새 예약표가 아직 없고 그동안 고친 것이 없으면 그대로 두셔도 됩니다");
   }
 
@@ -280,6 +295,6 @@
   }
   const PUSH_FAIL = { gperm: "구글 권한이 없습니다(스크립트 계정이 예약표를 못 봄)", gapi: "구글 응답 오류", head: "예약표 머리 칸(동 · 호수 · 객실명 · 날짜 줄)이 바뀌어 읽지 못했습니다", nofile: "올해 예약표를 찾지 못했습니다", big: "예약표 결과가 너무 큽니다", script: "스크립트 오류" };
   G.OPS = G.OPS || {};
-  G.OPS.ResvSyncCore = { plan, pickFile, staleMsg, mergeYears, noPast, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad };
+  G.OPS.ResvSyncCore = { plan, pickFile, staleMsg, mergeYears, noPast, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad, BOOK_YEAR };
   if (typeof module !== "undefined") module.exports = G.OPS.ResvSyncCore;
 })(typeof window !== "undefined" ? window : globalThis);

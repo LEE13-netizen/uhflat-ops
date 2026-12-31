@@ -36,7 +36,8 @@
   const act = (main, side) => `<div class="go">${main}${side || ""}<button type="button" class="btn" data-rcroom="cancel" data-id="${esc(F.id)}">취소</button></div>`;
   const HAND = `<button type="button" class="btn" data-rmv="hand">호수 직접 적기</button>`;
   const saveBtn = r => `<button type="button" class="btn main" data-rcroom="save" data-id="${esc(F.id)}">${r ? esc(no(r)) + "호로 룸체인지" : "룸체인지 등록"}</button>`;
-  const step = (m, i, cls, end) => `<li class="${cls}"><span class="n">${cls === "done" ? CK : i + 1}</span><div><b>${esc(no(m.from))} → ${esc(no(m.to))}</b> <span class="${m.lead ? "me" : ""}">${m.s === H.today() ? "오늘" : md(m.s)}~${md(m.e)} · ${nights(m)}박${m.lead ? " · 이 손님" : ""}${m.year ? ` · <em>${m.s.slice(0, 4)} · ${m.e.slice(0, 4)} 두 파일</em>` : ""}${m.swap ? ` · <em>맞바꾸기 — 같은 표시끼리 함께</em>` : ""}</span></div>${end || "<i></i>"}</li>`;
+  const two = m => !!m.year && !(H.oneBook && H.oneBook());   // 연말을 걸친 투숙이 두 예약표에 나뉘어 있는 때만(결정 624: 지금은 한 해 예약표만 씀)
+  const step = (m, i, cls, end) => `<li class="${cls}"><span class="n">${cls === "done" ? CK : i + 1}</span><div><b>${esc(no(m.from))} → ${esc(no(m.to))}</b> <span class="${m.lead ? "me" : ""}">${m.s === H.today() ? "오늘" : md(m.s)}~${md(m.e)} · ${nights(m)}박${m.lead ? " · 이 손님" : ""}${two(m) ? ` · <em>${m.s.slice(0, 4)} · ${m.e.slice(0, 4)} 두 파일</em>` : ""}${m.swap ? ` · <em>맞바꾸기 — 같은 표시끼리 함께</em>` : ""}</span></div>${end || "<i></i>"}</li>`;
 
   // 적는 중에 창이 다시 그려져도(다른 직원의 저장) 커서를 쓰던 칸으로. 값은 F에서 다시 그린다
   function hold() {
@@ -95,7 +96,7 @@
       ${ram ? `<p class="w" role="status">이 기기에 저장하지 못했습니다. 화면을 닫으면 사라집니다. 지금 [고칠 순서 복사]를 눌러 채팅에 붙여 주세요.</p>` : `<p class="q">이 순서는 이 기기에만 남습니다. 교대할 때는 [고칠 순서 복사]로 채팅에 붙여 주세요.</p>`}
       <div class="go">${end && p.memo && p.wings ? `<button type="button" class="btn main" data-rmv="done">다 끝냈습니다</button>` : `<button type="button" class="btn main" data-rmv="copy">고칠 순서 복사</button>`}<button type="button" class="btn" data-rmv="stop">그만두기</button></div></div>`;
   }
-  const text = p => `[예약표에서 고칠 순서] ${H.bld(p.room)}\n` + p.steps.map((m, i) => `${i + 1}. ${no(m.from)} → ${no(m.to)} ${md(m.s)}~${md(m.e)} ${nights(m)}박${m.lead ? " (룸체인지 손님)" : ""}${m.year ? " · " + m.s.slice(0, 4) + " · " + m.e.slice(0, 4) + " 두 파일" : ""}${m.swap ? " · 맞바꾸기(함께)" : ""}${m.ok ? " ✓" : ""}`).join("\n") + "\n윙스 배정도 함께 바꾸고, 메모의 고정 · 층 요청을 확인해 주세요.";
+  const text = p => `[예약표에서 고칠 순서] ${H.bld(p.room)}\n` + p.steps.map((m, i) => `${i + 1}. ${no(m.from)} → ${no(m.to)} ${md(m.s)}~${md(m.e)} ${nights(m)}박${m.lead ? " (룸체인지 손님)" : ""}${two(m) ? " · " + m.s.slice(0, 4) + " · " + m.e.slice(0, 4) + " 두 파일" : ""}${m.swap ? " · 맞바꾸기(함께)" : ""}${m.ok ? " ✓" : ""}`).join("\n") + "\n윙스 배정도 함께 바꾸고, 메모의 고정 · 층 요청을 확인해 주세요.";
 
   const again = () => H.again(F.id);
   async function click(b) {

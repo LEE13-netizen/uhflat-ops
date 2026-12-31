@@ -99,3 +99,4 @@ hub-one-read-local-test.sql	15
 577-insp-all-test.sql	-	시험 DB용(통과 · 실패 줄이 없어 눈으로 읽음)
 613-ready-count.sql	-	시험이 아니라 건수를 세는 읽기 문장
 local-supabase-stub.sql	-	시험이 아니라 Supabase 흉내
+book-year-table.js	12	멈춘 새해 예약표에서 지금 쓰는 예약표로 돌아오기(결정 624)

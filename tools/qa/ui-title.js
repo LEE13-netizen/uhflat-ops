@@ -61,7 +61,7 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
     const o1 = await opts(page, '#spPend tr[data-pu="p1"] select.sp-pt'), o2 = await opts(page, '#spPend tr[data-pu="p2"] select.sp-pt'), o3 = await opts(page, '#spPend tr[data-pu="p3"] select.sp-pt');
     const old = await page.evaluate(() => document.querySelectorAll('#spPend .sp-pr, #spPend .sp-pn, #spPend input.sp-pt').length);
     const th = await page.evaluate(() => [...document.querySelectorAll('#spPend thead th')].map(x => x.textContent).join(','));
-    rec('승인 대기: 직함은 부서별 고정 목록에서 고름(적는 칸 · 권한 칸 · 야간 파트 체크 없음)', o1 === '직함 고르기/매니저/야간 매니저/총괄매니저/총괄 팀장' && o2 === '직함 고르기/룸메이드/하우스맨/본관 하우스키핑 팀장/신관 하우스키핑 팀장' && o3 === '직함 고르기/시설 팀장' && old === 0 && /직함 → 권한/.test(th) && !/직급/.test(th), `프론트 ${o1} · 키핑 ${o2} · 시설 ${o3} · 예전 칸 ${old} · 머리줄 ${th}`);
+    rec('승인 대기: 직함은 부서별 고정 목록에서 고름(적는 칸 · 권한 칸 · 야간 파트 체크 없음)', o1 === '직함 고르기/매니저/야간 매니저/총괄매니저/총괄 팀장' && o2 === '직함 고르기/룸메이드/하우스맨/본관 하우스키핑 팀장/신관 하우스키핑 팀장' && o3 === '직함 고르기/시설 매니저/시설 팀장' && old === 0 && /직함 → 권한/.test(th) && !/직급/.test(th), `프론트 ${o1} · 키핑 ${o2} · 시설 ${o3} · 예전 칸 ${old} · 머리줄 ${th}`);
     await calls(page);
     await row('p1').locator('[data-sp="approve"]').click(); await page.waitForTimeout(500);
     const c0 = await calls(page), m0 = await msgOf(page);
@@ -201,7 +201,7 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
     rec('콘솔 오류 없음(키핑 부서장)', !log.filter(x => /^(error|pageerror)/.test(x)).length, log.filter(x => /^(error|pageerror)/.test(x)).slice(0, 3).join(' | ') || '없음');
     await ctx.close();
   }
-  { // ================= 부서장(시설): 시설 직함은 "시설 팀장"(부서장)뿐 → 줄 수 있는 직함이 없다(2026-12-04 대표 결정) =================
+  { // ================= 부서장(시설): 2027-01-01 대표 지시로 「시설 매니저」(일반)가 생겨 시설 팀장도 승인 · 추가한다 =================
     const { ctx, page, log } = await open(b, { role: 'fm', time: '2026-12-04T15:00:00+09:00' });
     await mount(page, { user_id: 'u-fm', role: 'dept_admin', dept_id: 'd-fm' }, [
       P('owner1', '관리자', 'mg', { role: 'super_admin', title: '관리자' }), P('u-fm', '최부장', 'fm', { role: 'dept_admin', title: '시설 팀장' }), P('p9', '신청구', 'fm', { pending: true, active: false })]);
@@ -210,10 +210,11 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
     const f1 = await page.evaluate(() => { const r = document.querySelector('#spPend tr[data-pu="p9"]'); return { opts: [...r.querySelectorAll('select.sp-pt option')].map(o => o.textContent).join('/'), note: r.querySelector('.sp-gr').textContent, ok: r.querySelector('[data-sp="approve"]').disabled, no: !!r.querySelector('[data-sp="reject"]') && !r.querySelector('[data-sp="reject"]').disabled,
       addNote: document.getElementById('spGrade').textContent, addBtn: document.querySelector('#spAdd button.main').disabled }; });
     await calls(page);
-    await page.locator('#spPend tr[data-pu="p9"] [data-sp="approve"]').click({ force: true }).catch(() => {}); await page.waitForTimeout(400);
-    const cF = await calls(page);
-    rec('시설 부서장: 줄 수 있는 직함이 없음 → 승인 · 추가 단추가 꺼져 있고 "관리자(OWNER)만" 안내 · 거절은 가능 · 서버에 보내지 않음',
-      f1.opts === '직함 고르기' && /관리자\(OWNER\)만/.test(f1.note) && f1.ok === true && f1.no === true && /관리자\(OWNER\)만/.test(f1.addNote) && f1.addBtn === true && cF === '', JSON.stringify(f1) + ` · 요청 "${cF}"`);
+    await page.locator('#spPend tr[data-pu="p9"] select.sp-pt').selectOption('시설 매니저'); await page.waitForTimeout(200);
+    await page.locator('#spPend tr[data-pu="p9"] [data-sp="approve"]').click(); await page.waitForTimeout(700);
+    const cF = await calls(page), rF = await rowTxt(page, '신청구');
+    rec('시설 부서장: 「시설 매니저」만 줄 수 있음(시설 팀장은 안 보임) · 승인 → 권한 일반',
+      f1.opts === '직함 고르기/시설 매니저' && !/관리자\(OWNER\)만/.test(f1.note + f1.addNote) && f1.ok === false && f1.no === true && f1.addBtn === false && /^approve:p9:시설 매니저/.test(cF) && !/→|dept_admin/.test(cF) && /\| 일반$/.test(rF), JSON.stringify(f1) + ` · 요청 "${cF}" · ${rF}`);
     rec('콘솔 오류 없음(시설 부서장)', !log.filter(x => /^(error|pageerror)/.test(x)).length, log.filter(x => /^(error|pageerror)/.test(x)).slice(0, 3).join(' | ') || '없음');
     await ctx.close();
   }

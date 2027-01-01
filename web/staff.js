@@ -45,7 +45,7 @@
     FO: [{ t: "매니저", g: "staff" }, { t: "야간 매니저", g: "staff", night: true }, { t: "총괄매니저", g: "lead" }, { t: "총괄 팀장", g: "dept_admin" }],
     // 2026-12-06 대표 지시: 키핑 팀장은 동마다 1명 → 직함도 "본관 · 신관 하우스키핑 팀장"으로 나눈다. 예전 "하우스키핑 팀장"은 목록에 없는 예전 직함으로 다룬다(권한은 그대로 · 직원 목록에 "직함 다시 고르기")
     HK: [{ t: "룸메이드", g: "staff" }, { t: "하우스맨", g: "staff" }, { t: "본관 하우스키핑 팀장", g: "dept_admin" }, { t: "신관 하우스키핑 팀장", g: "dept_admin" }],
-    FM: [{ t: "시설 팀장", g: "dept_admin" }],   // 2026-12-04 대표 결정: 시설 직함은 "시설 팀장"(부서장)만 → 시설 계정 승인 · 추가는 관리자(OWNER)만
+    FM: [{ t: "시설 매니저", g: "staff" }, { t: "시설 팀장", g: "dept_admin" }],   // 2027-01-01 대표 지시 "시설 매니저 만들기"(2026-12-04 "시설 팀장만"을 바꿈) → 시설 팀장 · 책임자도 승인
     MG: [{ t: "관리자", g: "super_admin" }]
   };
   const titleOf = (dept, title) => (TITLES[dept] || []).find(x => x.t === title) || null;
@@ -56,7 +56,7 @@
   const GORD = { staff: 0, lead: 1, dept_admin: 2, super_admin: 3 };
   const downNote = (from, to) => GORD[to] < GORD[from] ? "\n※ 권한이 낮아집니다. 그 직원이 지금 쓰는 단추 일부(승인 · 배정 · 설정 등)가 보이지 않게 됩니다." : "";
   const newGrade = (dept, x) => !x ? "" : dept === "MG" ? "staff" : x.g;   // 새로 만들거나 바꿀 때 실제로 주는 등급
-  const noTitle = dept => !grantable(dept).length;   // 내가 줄 수 있는 직함이 없는 부서(시설: 부서장 직함뿐이라 관리자(OWNER)만)
+  const noTitle = dept => !grantable(dept).length;   // 내가 줄 수 있는 직함이 없는 부서(지금은 없음 — 직함 목록이 부서장뿐인 부서가 생기면)
   const gradeNote = (dept, title) => { const x = titleOf(dept, title); return noTitle(dept) && !x ? "이 부서의 직함은 관리자(OWNER)만 줄 수 있습니다. 관리자에게 요청하십시오" : !x ? "직함을 고르면 권한이 정해집니다" : "권한: " + GRADE[newGrade(dept, x)] + (x.night ? " · 프론트 야간 파트" : "") + (dept === "MG" ? " · 관리자(OWNER) 권한은 여기서 줄 수 없습니다" : ""); };
   // 직함 고르기 칸. cur가 목록에 없으면(예전에 적은 직함) 맨 위에 "그대로 두기"로 보여 준다
   const titleSel = (dept, cur, attrs) => { const L = grantable(dept), has = L.some(x => x.t === cur);

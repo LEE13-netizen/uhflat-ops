@@ -4627,9 +4627,9 @@
     return H.pick({ def: lnDef(x).v || null, out: x.type === "out", extra: rcExtra(x), edit: i ? i.rc : (st.rcEdit || {})[x.id], cleaned: x.s && x.s.cleaned }); };
   // [web] 2026-12-09 린넨 직접 입력(설계 3-5): 누가 · 언제 세는가. 키핑이 [청소 끝](퇴실) · [완료](재실, 또는 청소 끝 없이 완료한 퇴실)를 누를 때.
   //   이번 청소에 넣는 품목이 하나도 없거나(요청만 · 수건/침구 없음) 해당 없는 방(창고 등)이면 세지 않는다
-  function lnNeed(x, act) {
-    if (!x || st.role !== "HK" || !OPS.HkLinen) return null;
-    if (act === "done" && x.type === "out" && x.s && x.s.cleaned && x.s.cleaned.lnc) return null;   // 청소 끝 때 이미 셈
+  function lnNeed(x, act, fix) {   // fix = 끝난 방의 수를 부서장이 고칠 때(634 「린넨 확인」)
+    if (!x || (st.role !== "HK" && !fix) || !OPS.HkLinen) return null;
+    if (!fix && act === "done" && x.type === "out" && x.s && x.s.cleaned && x.s.cleaned.lnc) return null;   // 청소 끝 때 이미 셈
     if (!(act === "cleaned" || act === "done")) return null;
     const d = lnDef(x); if (d.why === "na" || d.why === "cfg") return null;   // 기준표가 아직 없으면 린넨 기능 자체가 꺼진 상태(예전 화면 그대로) — 부서장이 기준표를 넣으면 시작
     const w = lnWant(x); if (!w.tw && !w.bed) return null;
@@ -4644,6 +4644,22 @@
     return Object.assign({ id: x.id, act, title: rLabel(x.r), date: st.rdate, rc: nul(), ln: nul(), pick: null, split: false }, n,
       { act: act === "cleaned" ? "청소 끝" : "완료", svcAct: act, room: x.r ? { no: x.r.no, b: x.r.b } : null, canDisc: !!(OPS.LinenLedger && lgCan().write) });
   }
+  // [web] 2027-01-01 결정 634 「린넨 확인」: [기본 수량 맞음] = 확인만 / [수 고치기] = 지금 쓰는 린넨 기록 창으로 그 방 도장의 수만 바꾼다(끝낸 사람 · 시각 그대로)
+  function lnFixOpen(id) {
+    const x = svcRows().find(y => y.id === id), k = x && x.s && (x.s.cleaned ? "cleaned" : "done"), n = x && lnNeed(x, k, true); if (!n) { toast("이 방은 린넨 기본 수량이 정해지지 않아 고칠 수 없습니다 — 「재고」 기준 수량을 먼저 넣어 주세요", "hot"); return; }
+    const H = OPS.HkLinen, nul = () => Object.fromEntries(LN_KEYS.map(z => [z, null])), C = Object.assign({ id, title: rLabel(x.r), date: st.rdate, rc: nul(), ln: nul(), pick: null, split: false }, n, { act: "저장", fix: true }), S0 = x.s[k] || {};
+    const l = lnOfStamp(S0), r = H.ofStamp(S0); H.choose(C, "diff"); if (l) LN_KEYS.forEach(z => { C.ln[z] = l[z]; if (r) C.rc[z] = r[z]; });
+    st.lnCnt = C; $("dlgBody").innerHTML = H.countDlg(C); if (!$("dlg").open) $("dlg").showModal();
+  }
+  async function lnOkSave(id, v) {
+    const T = st.rdate; if (pastBlock()) return;
+    try { const H = OPS.HkLinen, x = svcRows().find(y => y.id === id), d = x && lnNeed(x, "done", true), same = (a, b) => !!b && LNH.sameDef(a, b);
+      const snap = v ? { ln: Object.assign({ mode: d && d.def && !same(v.ln, d.def) ? "edit" : "std" }, v.ln), rc: Object.assign({ mode: d && d.rcDef && !same(v.rc, d.rcDef) ? "edit" : "std" }, v.rc), lnc: { m: v.m, dev: v.dev, cnt: v.cnt } } : null;
+      const doc = await OPS.Svc.lnOk(T, id, st.svc[id], actor(), snap); if (st.rdate === T) st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc);
+      render(); toast(`✓ ${x ? rLabel(x.r) + " " : ""}린넨 확인 · ${v ? H.txt(H.vec(v.ln)) : "기본 수량 그대로"}`, "ok"); }
+    catch (e) { render(); flash(e.message || String(e)); toast(e.message || String(e), "hot"); }
+  }
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-lnfix], [data-lnsame]"); if (!t) return; e.stopPropagation(); if (t.dataset.lnfix) lnFixOpen(t.dataset.lnfix); else { t.disabled = true; lnOkSave(t.dataset.lnsame, null); } });
   // 2026-12-23 재검수 B11: 린넨을 고른 뒤 저장이 안 됐으면(서버 · 인터넷 실패, 경고 창에서 [취소]) 고른 값을 되돌려 놓는다 — 예전에는 창이 닫히고 값이 st.lnIn에만 남아
   //   줄에 "린넨 n"으로 기록된 것처럼 보였다. 실패면 같은 창을 다시 열고 "저장 안 됨 · 다시 보내기"(누름 1번으로 같은 저장을 다시)
   const svcFailOf = (id, act) => { const f = st.svcFail; return f && f.id === id && f.act === act ? f : null; };
@@ -4725,6 +4741,7 @@
       const sp = t.closest("[data-lnst]"); if (sp) { const [w, k, v] = sp.dataset.lnst.split("."); H.step(C, w, k, +v); redraw(); return; }
       if (t.closest("[data-lnsplit]")) { C.split = true; redraw(); return; }   // 걷은 수를 넣은 수와 따로
       if (t.closest("[data-lncnaopen]")) { C.naOpen = true; redraw(); return; }   // 2026-12-14 접은 "해당 없음" 품목 펼치기
+      if (t.closest("[data-lncok]") && C.fix) { const v = H.countVal(C); st.lnCnt = null; $("dlg").close(); lnOkSave(C.id, v); return; }
       if (t.closest("[data-lncok]")) { const v = H.countVal(C); (st.lnIn || (st.lnIn = {}))[C.id] = v; const id = C.id, act = C.svcAct; delete C.fail; st.lnCnt = null; $("dlg").close(); svcAct(act, id).then(() => lnBack(id, act, C)); return; }
     }
     const pm = t.closest("[data-lnpm]"); if (pm && st.lnDraft) { const k = pm.dataset.lnpm; st.lnDraft[k] = lnNum(st.lnDraft[k] + (+pm.dataset.d)); const b = $("lnv-" + k); if (b) b.textContent = st.lnDraft[k]; return; }
@@ -4955,9 +4972,9 @@
   const btrimT = t => String(t || "").trim();
   const inspWait = x => !!(x && x.type === "out" && OPS.HkInsp && OPS.HkInsp.waitFor(x.s || {}));
   // [web] 2026-12-19 대표 지시(Ops 11기 전달, 원문 "룸메이드 재실 정비나 전체정비에는 인스펙이 따로 안들어가도돼 기본 퇴실정비시에만 인스펙 체크리스트 들어가는거야"): 인스펙은 퇴실 정비만(x.type === "out")
-  const inspNeed = x => !!(x && x.type === "out" && st.role === "HK" && fieldSimple() && inspOn() && !pastLock() && !OPS.HkInsp.doneFor(x.s || {}) && !inspWait(x) && OPS.HkInsp.itemsFor(inspCfg(), inspKind(x)).length);
+  const inspNeed = x => !!(x && x.type === "out" && st.role === "HK" && fieldSimple() && !ezOn() && inspOn() && !pastLock() && !OPS.HkInsp.doneFor(x.s || {}) && !inspWait(x) && OPS.HkInsp.itemsFor(inspCfg(), inspKind(x)).length);
   // 2026-12-23 재검수 B8(결정 217 · 223): 인스펙 항목이 비었거나 꺼져 있어도 퇴실 방 [입실 가능]은 부서장 · 하우스맨. 개인 계정 룸메이드는 [청소 완료]까지(체크할 항목이 있으면 그것까지)
-  const inspNoList = x => !!(x && x.type === "out" && x.s && x.s.cleaned && !x.s.done && !x.s.ext && OPS.HkInsp && !inspWait(x) && !OPS.HkInsp.doneFor(x.s) && !(inspOn() && OPS.HkInsp.itemsFor(inspCfg(), "out").length));
+  const inspNoList = x => !!(x && x.type === "out" && x.s && x.s.cleaned && !x.s.done && !x.s.ext && OPS.HkInsp && !inspWait(x) && !OPS.HkInsp.doneFor(x.s) && (x.s.cleaned.ez === true || !(inspOn() && OPS.HkInsp.itemsFor(inspCfg(), "out").length)));   // 634: 쉬운 화면에서 끝낸 방(ez)은 항목이 있어도 체크 없이 끝남 → 이 카드에
   const maidEnd = x => !!(maidMe() && !inspFinal() && x && x.type === "out" && x.s && x.s.cleaned && !x.s.done && !inspNeed(x));
   const inspPre = id => { const x = svcRows().find(y => y.id === id); return !!(x && x.type === "out" && inspNeed(x) && OPS.HkInsp.itemsFor(inspCfg(), "out", "pre").length); };
   // 누른 답은 이 기기에 둔다(화면이 꺼지거나 새로 고쳐도 이어짐). 서버에는 끝낼 때 1번 — 항목마다 저장하면 방 하나에 기록이 수십 줄 생긴다
@@ -5098,7 +5115,7 @@
   //   결정 205 = 가: 기준표(인스펙 항목 · 린넨 기준표)가 아직 없으면 그 칸 대신 안내 한 줄, 완료는 막지 않는다.
   //   서버 · DB 변경 없음: 저장은 지금과 같은 청소 끝 · 완료 · 인스펙 도장(0020 · 0053 · 0059 검사 그대로).
   //   인스펙 항목 · 린넨 기준표가 둘 다 없으면 작업 화면을 쓰지 않는다(기록할 것이 없음 — 지금 화면 그대로: 시작 · 끝 · 완료)
-  const workOn = () => st.role === "HK" && fieldSimple() && !pastLock() && (inspOn() || !!(OPS.HkLinen && st.lnCfg && lnHasSets()));
+  const workOn = () => st.role === "HK" && fieldSimple() && !ezOn() && !pastLock() && (inspOn() || !!(OPS.HkLinen && st.lnCfg && lnHasSets()));
   function workOpen(id) {
     const x = svcRows().find(y => y.id === id); if (!x || !workOn()) return false;
     if (ownStop(id)) return true;
@@ -5309,9 +5326,12 @@
     const inB = x => !multiB() || !st.svcB || x.r.b === st.svcB || st.role !== "HK", N = OPS.Auth ? svcRows().filter(x => inB(x) && inspNoList(x)) : [];   // B8: 체크 목록 없이 청소가 끝난 방(항목이 비어 있을 때)
     const L = svcRows().filter(x => inB(x) && inspWait(x)).map(x => ({ x, m: H.waitFor(x.s) }))
       .sort((a, b) => (H.count(b.m).bad - H.count(a.m).bad) || (a.m.at - b.m.at));
-    if (!L.length && !N.length) return "";
+    const K = svcRows().filter(x => inB(x) && OPS.Svc.lnAskOpen(x.s));   // 634: 쉬운 화면 메이드가 쓴 린넨 글 — 수는 기본 수량으로 남아 있고 사람이 확인한다
+    if (!L.length && !N.length && !K.length) return "";
     return `<section class="card ipwait" id="inspWait"><h2>인스펙 대기 <b data-noi18n>${L.length + N.length}</b>실</h2>
-      ${N.length ? `<p class="sub hint">인스펙 항목이 비어 있어 체크 목록이 없는 방은 방을 직접 확인하고 [✔ 입실 가능]을 누르세요. 항목은 SYSTEM OWNER가 넣습니다.</p>${N.map(x => `<div class="srow"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b><span>체크 목록 없음</span></div>
+      ${K.length ? `<div class="lnaskb"><p class="sub hint"><b>린넨 확인 <span data-noi18n>${K.length}</span>실</b> — 메이드가 쓴 글입니다. 수량은 아직 기본 수량으로 들어가 있습니다.</p>${K.map(x => `<div class="srow" data-lnaskr="${esc(x.id)}"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b><span>글: <b data-noi18n>${esc(x.s.lnAsk.text)}</b> · <span>수량 확인</span></span></div>
+        <div class="sa"><span class="w"><span data-noi18n>${esc(whoLine(x.s.lnAsk, { short: true }))}</span></span><button type="button" class="btn sm" data-lnfix="${esc(x.id)}">수 고치기</button><button type="button" class="btn sm main" data-lnsame="${esc(x.id)}">기본 수량 맞음</button></div></div>`).join("")}</div>` : ""}
+      ${N.some(x => !x.s.cleaned.ez) ? `<p class="sub hint">인스펙 항목이 비어 있어 체크 목록이 없는 방은 방을 직접 확인하고 [✔ 입실 가능]을 누르세요. 항목은 SYSTEM OWNER가 넣습니다.</p>` : ""}${N.length ? `${N.some(x => x.s.cleaned.ez) ? `<p class="sub hint">「메이드 체크 없음」 방은 쉬운 화면에서 끝낸 방입니다. 방을 직접 확인하고 [✔ 입실 가능]을 누르세요.</p>` : ""}${N.map(x => `<div class="srow"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${x.s.cleaned.ez ? `<span class="chip wait">메이드 체크 없음</span><span>쉬운 화면</span>` : `<span>체크 목록 없음</span>`}</div>
         <div class="sa"><span class="w"><span data-noi18n>${esc(whoLine(x.s.cleaned, { short: true }))}</span></span><button type="button" class="btn sm" data-reask="${esc(x.id)}">다시 청소</button><button type="button" class="btn sm main" data-svc="done" data-id="${esc(x.id)}">✔ 입실 가능</button></div></div>`).join("")}` : ""}
       ${L.length ? `<p class="sub hint">줄을 눌러 체크 목록을 보고 [✔ 인스펙 완료 · 입실 가능]을 누릅니다.</p>` : ""}
       ${L.map(({ x, m }) => `<div class="srow"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b><span>${esc(H.sumTxt(m))}</span>${H.fast(m) ? `<span class="chip wait">너무 빠름</span>` : ""}${H.allN(m) ? `<span class="chip">${H.allTxt(m)}</span>` : ""}</div>
@@ -6129,7 +6149,7 @@
 
   // [web] 2026-12-07 청소 정산 자동: 완료를 누르는 순간 화면에 보이는 청소 종류(kChip과 같은 값) · 객실 마스터의 객실구분.
   //   청소 대상 목록에 없는 방은 종류를 추측하지 않고 비운다. 업체는 지점에 한 곳이라 여기 남기지 않는다(정산 화면이 설정에서 읽음)
-  const doneSnapOf = (id, room) => { const x = svcRows().find(y => y.id === id); return { kind: x ? x.kind : "", rtype: sheetTypeOf(id) || (room && room.type) || "", ln: x ? lnPick(x) : null, rc: x && lnPick(x) ? rcPick(x) : null, lnc: x ? lncOf(x) : null, dirty: !!(x && x.type === "out" && (st.dirtyPick || {})[id]), insp: (st.inspIn || {})[id] || null }; };   // dirty = [더티룸](2026-12-08, 재실 방만)   // ln = 린넨 투입(기준표 기본값 또는 고친 값, 없으면 null)
+  const doneSnapOf = (id, room) => { const x = svcRows().find(y => y.id === id); return { kind: x ? x.kind : "", rtype: sheetTypeOf(id) || (room && room.type) || "", ln: x ? lnPick(x) : null, rc: x && lnPick(x) ? rcPick(x) : null, lnc: x ? lncOf(x) : null, ez: ezOn(), dirty: !!(x && x.type === "out" && (st.dirtyPick || {})[id]), insp: (st.inspIn || {})[id] || null }; };   // dirty = [더티룸](2026-12-08, 재실 방만)   // ln = 린넨 투입(기준표 기본값 또는 고친 값, 없으면 null)
   // 센 값(st.lnIn) → 도장의 lnc · 퇴실 방 완료는 청소 끝 도장의 lnc를 그대로
   const lncOf = x => { const i = (st.lnIn || {})[x.id]; if (i) return { m: i.m, dev: i.dev, cnt: i.cnt }; const c = x.type === "out" && x.s && x.s.cleaned && x.s.cleaned.lnc; return c || null; };
   // ---------- [web] 2026-12-21 대표 결정 420 = 가 · 424 = 가: 중요 동작 상태 경고(설계 docs/중요동작-상태경고-420.md) ----------
@@ -6250,7 +6270,7 @@
     // [web] 2026-12-21 결정 420 · 424 2단계 ②: K2 청소 완료(판매 중지) · K4 입실 가능(판매 중지 · 끝나지 않은 시설 업무 — 사유 필수) · K5 VIP 인스펙(일반 인스펙 전) · K8 완료 취소(이미 입실)
     if (WARN_SVC2.has(act) && !pastBlock() && !wPassed(act, id)) { const r = await warnGate(id, act); if (r === false) { st.wNo = { act, id, at: Date.now() }; return; } wPass(act, id, typeof r === "string" ? r : ""); }
     // [web] 2026-12-09 린넨 직접 입력: 키핑이 청소 끝 · 완료를 누르면 먼저 세는 창(센 뒤 창의 [이대로 …]가 이 함수를 다시 부른다)
-    if ((act === "cleaned" || act === "done") && !(st.lnIn || {})[id] && !pastBlock()) { const x0 = svcRows().find(y => y.id === id); if (lnCountOpen(x0, act)) return; }
+    if ((act === "cleaned" || act === "done") && !(st.lnIn || {})[id] && !pastBlock() && !ezOn()) { const x0 = svcRows().find(y => y.id === id); if (lnCountOpen(x0, act)) return; }
     // [web] 2026-12-09 인스펙(대표 결정 136 = 나): 룸메이드가 완료를 누르면 린넨 세기 다음에 인스펙 창. 창의 맨 아래 단추가 이 함수를 다시 부른다
     if (act === "done" && !(st.inspIn || {})[id] && !pastLock()) { const x1 = svcRows().find(y => y.id === id); if (inspNeed(x1) && inspOpen(id)) return; }
     const cur = st.svc[id] || null, a = actor(), T = st.rdate, S = OPS.Svc;
@@ -6329,7 +6349,7 @@
         wDrop(act, id);
         st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc);
         st.okMsg = act === "vipset" ? "" : fieldSimple() ? fsOkText(act, id, room) : svcOkText(act, id, room, doc, T);
-        if (act === "done" || act === "cleaned") { if (st.okMsg) st.okMsg += lnDoneTxt(doc && doc[act]); if (st.lnEdit) delete st.lnEdit[id]; if (st.rcEdit) delete st.rcEdit[id]; if (st.lnIn) delete st.lnIn[id]; if (act === "done" && st.inspIn && st.inspIn[id]) { if (st.okMsg) st.okMsg += " · 인스펙 " + OPS.HkInsp.sumTxt(st.inspIn[id]); delete st.inspIn[id]; inspDrop(id); } if (st.dirtyPick && st.dirtyPick[id]) { delete st.dirtyPick[id]; if (st.okMsg && doc && doc[act] && doc[act].dirty) st.okMsg += " · 더티룸(정산: 객실청소 1 + 배달 1)"; } }   // [web] 2026-12-07 린넨 투입: 누른 뒤 한 줄에 무엇이 기록됐는지 · 고친 값은 도장에 남았으니 비운다   // VIP 지정은 위에서 따로 알림
+        if (act === "done" || act === "cleaned") { if (st.okMsg && !ezOn()) st.okMsg += lnDoneTxt(doc && doc[act]); if (st.lnEdit) delete st.lnEdit[id]; if (st.rcEdit) delete st.rcEdit[id]; if (st.lnIn) delete st.lnIn[id]; if (act === "done" && st.inspIn && st.inspIn[id]) { if (st.okMsg) st.okMsg += " · 인스펙 " + OPS.HkInsp.sumTxt(st.inspIn[id]); delete st.inspIn[id]; inspDrop(id); } if (st.dirtyPick && st.dirtyPick[id]) { delete st.dirtyPick[id]; if (st.okMsg && doc && doc[act] && doc[act].dirty) st.okMsg += " · 더티룸(정산: 객실청소 1 + 배달 1)"; } }   // [web] 2026-12-07 린넨 투입: 누른 뒤 한 줄에 무엇이 기록됐는지 · 고친 값은 도장에 남았으니 비운다   // VIP 지정은 위에서 따로 알림
         if ((act === "done" || act === "cleaned") && fieldSimple()) bkClear(id);   // 604: 취소 때 되살려 둔 값은 다시 끝냈으니 비운다
         render(); tapFresh();
         const mvd = st.movedMsg; st.movedMsg = null;   // 저장 직후 다른 화면 갱신이 먼저 "옮겨졌습니다"를 띄웠으면 합친다
@@ -9490,6 +9510,7 @@
   function dutyPrompt() {
     if (!st.store || st.locked || OPS.isMgr(st.role) || st.tab === "shift" || $("dlg").open || (st.wk && wkDlg() && wkDlg().open) || ($("ntcPop") && $("ntcPop").open)) return;   // 결정 530: 「당일 손님 입실」을 적는 동안에는 덮지 않음(닫으면 다음 확인 때 뜸)
     if (!(OPS.Auth || mem.get("dutyAskTest", "") === "1")) return;   // 실제 로그인(시험은 dutyAskTest)
+    if (ezOn() && workB()) return;   // 634 쉬운 화면: 첫 [청소 시작]이 근무 시작까지 남긴다 — 작은 글씨 창을 띄우지 않음
     if (!dutyReady()) return;   // B3: 어제 기록(밤샘 근무)까지 받은 뒤에 판단
     if (!st.master || !(st.master.buildings || []).length) return;   // R3: 건물 목록을 받기 전에 물으면 동 없는 [근무 시작]이 나와 근무 동이 빠진 기록이 생겼다
     const mine = myDuty();
@@ -11174,6 +11195,8 @@
   // [web] 2026-12-21 대표 지시(Ops 11기 전달, 원문 "그리고 룸메이드 이방 내가 할게요 기능아예 없애야함 + 자기가 배정받은 객실만 볼 수있게 해야하고"):
   //   개인 계정 룸메이드(maidMe)는 [전체 방 보기]가 없다 — 배정받은 방만. 배정이 없으면 "배정 대기" 한 줄. 공용 PIN 계정 · 로그인 없는 시험판은 지금대로
   const maidMe = () => ownGate() && !!(OPS.Auth && OPS.Auth.kind === "personal");
+  // [web] 2027-01-01 대표 지시 634 「쉬운 화면」: 부서장이 계정마다 켠다(profiles.easy_ui). 인스펙 체크 · 린넨 창 · 기록 창을 거치지 않고 [청소 시작] → [청소 끝]. 그리기 = web/easy.js
+  const ezOn = () => st.role === "HK" && !!OPS.Easy && maidMe() && OPS.Auth.easy === true && fieldSimple();
   const fsAllOn = () => !maidMe() && tabMem.get("fsAll") === OPS.ymd(Date.now());
   const fsAllMOn = () => !maidMe() && tabMem.get("fsAllM") === OPS.ymd(Date.now());   // 2026-12-17 내 방이 있을 때 [전체 방 보기](따로 기억 — 배정 전 전체 보기가 배정 뒤까지 남지 않게)
   // [web] 2026-12-23 재검수 B12: 청소를 시작한 채 자정이 지난 내 방 — 단순 화면은 오늘 방만 보여 끝낼 길이 없었다.
@@ -11389,17 +11412,16 @@
     const x = svcRows().find(y => y.id === id), b = x && bkOf(x), D = OPS.ChatData; if (!b || !b.stop || !D || st.bkBusy) return;
     st.bkBusy = id; render(); const no = x.r.no, bn = multiB() ? bName(x.r.b) + " " : "", what = bkT(x, b);
     try {
-      let to = [];
-      if (b.stop !== "pw") try { const { data } = await OPS.SB.from("profiles").select("user_id, role, home_b, departments(code)").eq("active", true); to = (data || []).filter(p => p.role === "dept_admin" && p.departments && p.departments.code === "HK" && (!p.home_b || p.home_b === x.r.b)).map(p => p.user_id); } catch (e) {}
+      const to = b.stop !== "pw" ? await hkHeads(x.r.b) : [];
       await D.send(b.stop === "pw" ? `프론트 확인 부탁드립니다 — ${bn}${no}호 「손님 나감」을 잘못 눌렀습니다. 퇴실 취소 부탁드립니다.` : `${to.length ? "" : "키핑 "}부서장님, ${bn}${no}호 「${what}」를 잘못 눌렀습니다. 취소 부탁드립니다.`, { parse: { kind: "chat" }, mentions: to });
       (st.bkSent || (st.bkSent = {}))[id] = tAt({ at: Date.now() }); st.bkBusy = ""; render(); toast("✓ 요청을 보냈습니다", "ok");
     } catch (e) { st.bkBusy = ""; render(); toast(e.message || String(e), "hot"); }
   }
   // 잘못 눌림 막기(604 4번) — 단순 화면의 단계 단추만:
   //   ① 누른 곳과 뗀 곳이 다르면(끌다가 · 스크롤 · 누르는 사이 화면이 바뀌어 다른 방 단추가 됨) 무시  ② 방금 누른 자리에 1초 안에 올라온 단추(다른 방 · 새로 열린 창)는 무시. 키보드 · 화면 읽기 누름은 막지 않는다
-  const TAP_SEL = "[data-svc], [data-fsback], [data-fsagain], [data-work], [data-insp], [data-neask], [data-fsbkask], [data-fsun]", TAP_END = "[data-workend], [data-inspend], [data-inspall], [data-lncok]", TAP_MS = 1000, TAP_PX = 48;
+  const TAP_SEL = "[data-ez], [data-svc], [data-fsback], [data-fsagain], [data-work], [data-insp], [data-neask], [data-fsbkask], [data-fsun]", TAP_END = "[data-workend], [data-inspend], [data-inspall], [data-lncok]", TAP_MS = 1000, TAP_PX = 48;
   let tapDn = null, tapAt = null;
-  const tapKey = el => { const b = el && el.closest && el.closest("button"); if (!b) return ""; const d = b.dataset; return ["svc", "id", "fsback", "fsagain", "work", "insp", "neask", "fsbkask", "fsun", "why"].map(k => d[k] || "").join("|"); };
+  const tapKey = el => { const b = el && el.closest && el.closest("button"); if (!b) return ""; const d = b.dataset; return ["ez", "svc", "id", "fsback", "fsagain", "work", "insp", "neask", "fsbkask", "fsun", "why"].map(k => d[k] || "").join("|"); };
   const tapFresh = () => { if (tapAt && Date.now() - tapAt.p < 15000) tapAt.at = Date.now(); };   // 저장이 끝나 화면이 바뀐 때부터 1초
   document.addEventListener("pointerdown", e => { tapDn = { x: e.clientX, y: e.clientY, k: tapKey(e.target), t: Date.now() }; }, true);
   document.addEventListener("click", e => {
@@ -11473,9 +11495,19 @@
   const chatBar = hk => (OPS.chatBarBtn ? OPS.chatBarBtn(hk) : "");   // [web] 2026-12-23 E2: 아래 단추 줄의 [커맨드 센터](룸메이드) · [업무 대화](시설) — web/chat.js가 붙은 뒤에만
   // 2026-12-28 결정 574: 배정 0실일 때 한 줄 — 영어 이름으로 가입해 청소표 한글 이름과 다르면 방이 안 보인다. 처음 언어가 한국어라 영어 한 줄을 늘 함께(영어 화면은 i18n 문장 하나)
   const NAME_EN = "Got rooms today but can't see them? Ask your team leader to match your name on the cleaning sheet.";
+  // 634 쉬운 화면(web/easy.js)에 넘기는 것 — 저장 · 판정은 모두 여기 있는 함수 그대로
+  const hkHeads = async b => { try { const { data } = await OPS.SB.from("profiles").select("user_id, role, home_b, departments(code)").eq("active", true); return (data || []).filter(p => p.role === "dept_admin" && p.departments && p.departments.code === "HK" && (!p.home_b || p.home_b === b)).map(p => p.user_id); } catch (e) { return []; } };
+  let ezA = null;
+  const ezApi = () => ezA || (ezA = { st, mem, en: () => mem.get("lang", "ko") === "en", on: ezOn, y: () => !!st.fsY, JUST_MS, BK_WHY, render, soon, toast, buzz, tAt, smHtml, svcRows, svcAct, fsScope, fsParts, fsReady, fsBlock, fsYRows, fsYDone, asgDiff, asgTell, bkOf, bName, multiB, myDuty, dutyReady, myName, hbAskMsg, bPickBtns, chatOn, pastLock, phShrink,
+    branch: phBranch, heads: hkHeads, pushOff: () => !!fsPushOff(), vip: id => !!vipDoc(id), oldReport: () => fsSheet("rep"), seenAll: el => { asgSeenOk(); return fsAckAll(el); },
+    dutyStart: async () => { const b = workB() || ""; if (await dutyMark("start", null, b) && b) setWorkB(b); },
+    // [청소 끝] = 린넨 기본 수량([이상 없음]과 같은 값). 기본 수량을 모르는 품목이 있으면 적지 않는다(0으로 남기지 않음 → 부서장이 셈)
+    lnStd: (x, act) => { const C = lnMake(x, act), H = OPS.HkLinen; if (!C) return; H.choose(C, "std"); if (!H.countWhy(C)) (st.lnIn || (st.lnIn = {}))[x.id] = H.countVal(C); }, lnDrop: id => { if (st.lnIn) delete st.lnIn[id]; },
+    lnAsk: async (id, t) => { const T = st.rdate, doc = await OPS.Svc.lnAsk(T, id, st.svc[id] || null, actor(), t); if (st.rdate === T) st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); } });
   function fsView() {
     if (st.role === "FM") return fmView();
     if (st.fsY && fsReady() && !$("dlg").open && !fsScope().L.length) { st.fsY = ""; st.fsYAll = false; st.rdate = st.today; svcSubscribe(); }   // 어제 방을 다 끝냄 → 오늘로
+    if (ezOn()) return OPS.Easy.view(ezApi());   // 634 쉬운 화면
     const yL = fsYRows(), yDn = fsYDone();
     const me = myName(), SC = fsScope(), L = SC.L, P = fsParts(L), duty = myDuty(), en = mem.get("lang", "ko") === "en";
     const twoB = multiB() && new Set(L.map(x => x.r.b)).size > 1, wb = duty && multiB() ? bName(workB() || duty.b) : "";

@@ -15,6 +15,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (u.pathname === "/auth/v1/user") return J({ id: me.user_id, app_metadata: {} });
   if (u.pathname === "/auth/v1/token") { log.push("pin"); return pinOk ? J({ access_token: "a.b.c", refresh_token: "r", expires_in: 3600, token_type: "bearer", user: { id: stf.user_id } }) : J({ error: "invalid_grant", error_description: "x" }, 400); }
   if (u.pathname.startsWith("/auth/v1/admin/users/")) { log.push("auth:" + r.method); return J({ id: stf.user_id }); }
+  if (t === "rpc/gsheet_make_input") return J({ prop: { buildings: [{ id: "main", name: "본관" }, { id: "annex", name: "신관" }] } });
   if (t === "rpc/clean_alt_input" && alt) { log.push("altin:" + body.p_date); return alt === "err" ? J({ message: "x" }, 500) : J({ names: [{ b: "main", n: "한나" }], accts: [{ name: "하나", clean: "", b: "main" }], alts: [] }); }
   if (t === "rpc/clean_alt_fill") { log.push("altfill=" + JSON.stringify(body)); return J({ auto: 0, ask: 1 }); }
   if (t === "rpc/ops_pin_pepper") return J("pepper");
@@ -24,7 +25,6 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (r.method === "GET") {
     if (t === "profiles") { const id = (u.searchParams.get("user_id") || "").slice(3), lid = (u.searchParams.get("login_id") || "").slice(3); if (broken === "list" && !id && !lid) return J({ message: "x" }, 500); if (!id && !lid) q0 = u.search; const L = [own, stf, ...ALL].filter(p => (!id || p.user_id === id) && (!lid || p.login_id === lid)); return J((r.headers.get("accept") || "").includes("vnd.pgrst.object") ? L[0] : L); }
     if (t === "auth_guard") return J(guard ? ((r.headers.get("accept") || "").includes("vnd.pgrst.object") ? guard : [guard]) : []);
-    if (t === "ops_docs") { const one = { data: { buildings: [{ id: "main", name: "본관" }, { id: "annex", name: "신관" }] } }; return J((r.headers.get("accept") || "").includes("vnd.pgrst.object") ? one : [one]); }
     if (t === "app_settings") return J({ otp_required: false }); if (t === "departments") return J({ id: "d2", code: "HK", name: "키핑" });
   }
   if (r.method === "HEAD") return new Response(null, { headers: { "content-range": "*/0" } });

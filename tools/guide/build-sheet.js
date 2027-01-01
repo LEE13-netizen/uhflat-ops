@@ -9,6 +9,7 @@
 //   ## 제목 [| big]                한 가지 일(big = 큰 제목) · + 그림 폭mm(그 아래 글이 그림 옆에) · 줄 = 동작 하나 · . 작은 글
 //   ### 제목 | 그림                작은 일(두 줄로 나란히) — 그 아래 글
 //   == 제목 / 이름 | 어디          뒤쪽 표
+//   ^ 그림 폭mm | 제목 | 글       아주 큰 글씨 한 줄(룸메이드간편) · ^^ 굵은 말 | 글      그 아래 큰 글
 //   = 묶음 이름                   큰 표(왼쪽 = 보이는 것, 오른쪽 = 할 일) 안의 작은 제목 — 「안 될 때」 쪽
 const fs = require('fs'), path = require('path'), { chromium } = require('playwright');
 const DIR = path.join(__dirname, '../../docs/사용가이드/책자');
@@ -28,6 +29,8 @@ h3{font-size:19pt;letter-spacing:-.02em;margin:0 0 4mm;line-height:1.15}h3.big{f
 .ld{font-size:13.5pt;line-height:1.4;margin:0 0 4mm}
 table{border-collapse:collapse;width:100%;font-size:12pt}td{padding:2.1mm 0;border-top:.4pt solid #CFCFCC;vertical-align:top}td:first-child{width:72mm;font-weight:700;padding-right:6mm}
 .w td:first-child{width:62mm}.w td.sh{width:auto;border-top:0;border-bottom:1.2pt solid #161616;font-size:15pt;padding:5mm 0 1.6mm}.w tr:first-child td.sh{padding-top:0}.w .sh+td,.w tr:has(.sh)+tr td{border-top:0}
+.z{display:grid;column-gap:9mm;align-items:center;margin-bottom:7mm}.z h2{font-size:24pt;line-height:1.2;margin:0 0 3mm;letter-spacing:-.02em;font-weight:500}.z p{font-size:33pt;line-height:1.2;margin:0;letter-spacing:-.03em}
+h1+.z{margin-top:8mm}.zz{font-size:22pt;line-height:1.3;margin:0;border-top:.6pt solid #161616;padding:2.6mm 0}.zz b:first-child{display:inline-block;min-width:60mm}
 .ft{position:absolute;left:16mm;right:16mm;bottom:7mm;display:flex;justify-content:space-between;color:#777;font-size:9pt}`;
 function build(name, at = 0, only) {
   const read = n => fs.readFileSync(path.join(DIR, n + '.md'), 'utf8').split('\n').map(x => x.trim()).filter(Boolean);
@@ -44,6 +47,8 @@ function build(name, at = 0, only) {
     else if (l.startsWith('~ ')) add(`<div class="sub">${t(l.slice(2))}</div>`);
     else if (l.startsWith('@ ')) { const [p, h, x] = l.slice(2).split('|').map(s => s.trim()); add(`<div class="d">${img(p, 82)}<div><h2>${esc(h)}</h2><p>${t(x)}</p></div></div>`); }
     else if (l.startsWith('!! ')) { const [a, x] = l.slice(3).split('|').map(s => s.trim()); add(`<div class="dg"><b>${esc(a)}</b>${t(x)}</div>`); }
+    else if (l.startsWith('^^ ')) { const [a, x] = l.slice(3).split('|').map(s => s.trim()); add(`<div class="zz"><b>${esc(a)}</b>${t(x)}</div>`); }
+    else if (l.startsWith('^ ')) { const [g, h, x] = l.slice(2).split('|').map(s => s.trim()), [p, w] = g.split(/\s+/); add(`<div class="z" style="grid-template-columns:${w}mm 1fr">${img(p, w)}<div><h2>${esc(h)}</h2><p>${t(x)}</p></div></div>`); }
     else if (l === '---') { close(); P.push(''); }
     else if (l.startsWith('### ')) { const [h, p] = l.slice(4).split('|').map(s => s.trim()); if (open === 'c') add('</div>'); else { close(); add('<div class="g">'); } open = 'c'; add(`<div><h4>${esc(h)}</h4>${p ? img(p) : ''}`); }
     else if (l.startsWith('## ')) { close(); const [h, k] = l.slice(3).split('|').map(s => s.trim()); add(`<h3${k ? ' class="big"' : ''}>${esc(h)}</h3>`); }

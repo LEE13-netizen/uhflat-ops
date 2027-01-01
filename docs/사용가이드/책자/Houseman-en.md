@@ -2,7 +2,7 @@ out: OPS 사용가이드 - 05-E Houseman (English)
 # Houseman
 ~ Your day in OPS
 @ start | Start work | Tap [Start shift].
-@ recv | Read the note | It is from the last shift. Then tap [Got it].
+@ recv | Read the note | Then tap [Got it]. New notes can come while you work.
 @ deliv | Take things to rooms | Delivered it? Tap [Done].
 @ inspbtn | Check clean rooms | The room is good? Tap [Inspected · ready].
 @ say | Something is broken | Write the building, room and problem in Command center.
@@ -92,4 +92,5 @@ On the cleaning sheet, tap [⋯] on that line, then [Undo]. For other things, ta
 Tap [Send again]. Do not refresh first.
 . Still not saved? Call your team lead.
 ### Work is not finished | left
-[End shift] shows what is left. Choose a reason, then tap [Hand over & end shift].
+Tap [End shift], choose a reason, then [Hand over & end shift].
+. Your note stays until someone taps [Done] in Archive, [Handover log].

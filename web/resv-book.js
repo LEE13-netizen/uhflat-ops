@@ -1,6 +1,6 @@
 /* 새 예약표로 바꾸기(대표 결정 637, DB 규칙 0124 · 설계 docs/시트연동-파일찾기-637.md)
    화면 맨 위 한 줄: ① 쓰던 예약표가 조용하거나 안 보일 때, 직원이 적고 있는 다른 예약표 → [이 예약표로 바꾸기]  ② 바뀐 뒤 이틀 → 누가(저절로) · 언제 + [되돌리기]
-   보는 사람 = 프론트 · 관리 · OWNER 개인 계정(서버가 다시 봄). 파일 번호는 오지 않고 열쇠만. 규칙이 아직 없거나 볼 수 없는 계정이면 조용히 아무것도 없음 */
+   보는 사람 = 프론트 · 관리 · OWNER 개인 계정, 누르는 사람 = 프론트 · 관리 부서장 · OWNER(서버가 준 can, 서버가 다시 봄 — 다른 직원에게는 "부서장에게 알려 주세요"). 파일 번호는 오지 않고 열쇠만. 규칙이 아직 없거나 볼 수 없는 계정이면 조용히 아무것도 없음 */
 (function (G) {
   const OPS = G.OPS = G.OPS || {}, doc = G.document, H = 3600e3; let X = null, D = null, at = 0, busy = false, off = false, sending = false;
   const esc = s => X.esc(String(s == null ? "" : s)), en = () => X.en(), T = (k, e) => en() ? e : k;
@@ -14,12 +14,13 @@
   // 보일 후보: 서버가 하루 안에 읽어 봤고 우리 호수(90% 이상)인 것만. 쓰던 예약표가 보이면(조용할 뿐이면) 실제로 적고 있는 것만
   const cands = gone => !D ? [] : (D.cands || []).filter(c => c.fresh && !c.fail && c.rooms >= 90 && (gone || c.mods >= 2)).slice(0, 3);
   const say = c => T(`호수 ${c.rooms}% · 2주 예약 ${c.nights}% 같음${c.mods ? ` · ${c.mods}번 고쳐짐(마지막 ${hm(c.last)})` : ` · 마지막으로 고친 때 ${hm(c.mod)}`}`, `rooms ${c.rooms}% · next 2 weeks ${c.nights}% the same${c.mods ? ` · edited ${c.mods} times (last ${hm(c.last)})` : ` · last edited ${hm(c.mod)}`}`);
+  const tell = () => `<span class="rbtell">${T("부서장에게 알려 주세요", "Please tell your manager")}</span>`;
   // s = { quiet: 오래 그대로 알림 중, gone: 안 보임 }
   function top(s) {
     if (!X || !X.can() || !OPS.SB) return ""; load();
     if (!D) return ""; let h = ""; const l = D.last;
-    if (l && l.act === "switch" && l.undo && Date.now() - Date.parse(l.at) < 48 * H) h += `<div class="stale resvbk" role="status" data-noi18n>${T(`읽는 예약표를 <b>「${esc(l.to)}」</b>로 바꿨습니다 · ${l.how === "auto" ? "저절로" : esc(l.by || "직원")} · ${hm(l.at)}<br>틀렸으면 → 앞의 것 「${esc(l.from)}」로`, `Now reading <b>${esc(l.to)}</b> · ${l.how === "auto" ? "automatic" : esc(l.by || "staff")} · ${hm(l.at)}<br>If wrong → back to ${esc(l.from)}`)} <button type="button" class="btn sm" data-rbundo="${+l.id}"${sending ? " disabled" : ""}>${T("되돌리기", "Undo")}</button></div>`;
-    if (s.quiet || s.gone) { const L = cands(s.gone); if (L.length) h += `<div class="stale resvbk" role="alert" data-noi18n><b>${s.gone ? T("어느 예약표를 읽을까요?", "Which reservation sheet should OPS read?") : T("새 예약표로 옮기셨나요?", "Did you move to a new reservation sheet?")}</b>${L.map(c => `<div class="rbk"><span>「${esc(c.name)}」<small>${esc(say(c))}${c.nights < 95 ? T(" · 예약이 많이 달라 오래된 복사본일 수 있음", " · may be an old copy") : ""}</small></span><button type="button" class="btn sm" data-rbpick="${esc(c.key)}"${sending ? " disabled" : ""}>${T("이 예약표로 바꾸기", "Read this sheet")}</button></div>`).join("")}</div>`; }
+    if (l && l.act === "switch" && l.undo && Date.now() - Date.parse(l.at) < 48 * H) h += `<div class="stale resvbk" role="status" data-noi18n>${T(`읽는 예약표를 <b>「${esc(l.to)}」</b>로 바꿨습니다 · ${l.how === "auto" ? "저절로" : esc(l.by || "직원")} · ${hm(l.at)}<br>틀렸으면 → 앞의 것 「${esc(l.from)}」로`, `Now reading <b>${esc(l.to)}</b> · ${l.how === "auto" ? "automatic" : esc(l.by || "staff")} · ${hm(l.at)}<br>If wrong → back to ${esc(l.from)}`)} ${D.can ? `<button type="button" class="btn sm" data-rbundo="${+l.id}"${sending ? " disabled" : ""}>${T("되돌리기", "Undo")}</button>` : tell()}</div>`;
+    if (s.quiet || s.gone) { const L = cands(s.gone); if (L.length) h += `<div class="stale resvbk" role="alert" data-noi18n><b>${s.gone ? T("어느 예약표를 읽을까요?", "Which reservation sheet should OPS read?") : T("새 예약표로 옮기셨나요?", "Did you move to a new reservation sheet?")}</b>${L.map(c => `<div class="rbk"><span>「${esc(c.name)}」<small>${esc(say(c))}${c.nights < 95 ? T(" · 예약이 많이 달라 오래된 복사본일 수 있음", " · may be an old copy") : ""}</small></span>${D.can ? `<button type="button" class="btn sm" data-rbpick="${esc(c.key)}"${sending ? " disabled" : ""}>${T("이 예약표로 바꾸기", "Read this sheet")}</button>` : tell()}</div>`).join("")}</div>`; }
     return h;
   }
   async function call(fn, arg, okMsg) {
@@ -29,7 +30,7 @@
     sending = false; await load(true); X.paint();
   }
   if (doc) doc.addEventListener("click", async e => {
-    const p = e.target.closest && e.target.closest("[data-rbpick],[data-rbundo]"); if (!p || !X || !D) return;
+    const p = e.target.closest && e.target.closest("[data-rbpick],[data-rbundo]"); if (!p || !X || !D || !D.can) return;
     if (p.dataset.rbundo) return call("resv_book_undo", { p_id: +p.dataset.rbundo }, () => T("되돌렸습니다 — 10분쯤 뒤 앞의 예약표로 다시 읽습니다", "Undone — the previous sheet is read in about 10 minutes"));
     const c = (D.cands || []).find(x => x.key === p.dataset.rbpick); if (!c) return;
     const w = [{ k: "resv_book", ko: `앞으로 「${c.name}」만 읽습니다. 지금 것 「${D.now || "—"}」에 적는 것은 OPS에 나오지 않습니다`, en: `OPS will read only ${c.name}. Edits in ${D.now || "the current sheet"} will not appear` }];

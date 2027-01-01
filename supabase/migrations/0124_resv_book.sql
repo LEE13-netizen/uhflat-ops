@@ -3,7 +3,7 @@
 --   저절로 바꾸기(auto_on)는 처음에 꺼짐 = 판정만 지켜봄. SYSTEM OWNER가 켠다. 저절로 바꾼 것도 같은 기록 · 같은 [되돌리기].
 --   1) private.resv_book(쓰는 파일 번호 · 켜짐) · resv_cand(후보) · resv_book_log(바꾼 기록). 파일 번호는 직원 화면으로 나가지 않는다(md5 열쇠만)
 --   2) 서버 함수만: gsheet_book_get · gsheet_book_stay · gsheet_book_seen · gsheet_book_peek · gsheet_book_auto
---   3) 프론트 · 관리 · OWNER 개인 계정: resv_book · resv_book_pick · resv_book_undo / OWNER: resv_book_auto_set
+--   3) 보기(resv_book) = 프론트 · 관리 · OWNER 개인 계정 / 바꾸기 · 되돌리기(resv_book_pick · resv_book_undo) = 프론트 · 관리 부서장 · OWNER 개인 계정 / OWNER: resv_book_auto_set
 --   이 규칙이 없어도 서버 함수는 지금처럼 돈다(함수가 없으면 마지막으로 반영한 파일). 판정 기준값은 서버 함수 한 곳(resv-sync-core BOOK).
 --   승인: 637(시험 DB 진행 · PR 합치기). 운영 적용은 합친 뒤 백업하고 적용 직전 대표에게 알림.
 
@@ -130,6 +130,17 @@ begin
   return a;
 end $f$;
 
+-- 바꾸기 · 되돌리기는 예약표 전체가 바뀌는 일이라 부서장 · OWNER만(관리 부서장도 ops_actor의 dept는 FO)
+create or replace function private.resv_book_can(a jsonb)
+returns boolean language sql immutable set search_path = '' as $f$ select coalesce((a ->> 'owner')::boolean, false) or coalesce((a ->> 'head')::boolean, false) $f$;
+create or replace function private.resv_book_head()
+returns jsonb language plpgsql stable security definer set search_path = '' as $f$
+declare a jsonb := private.resv_book_who();
+begin
+  if not private.resv_book_can(a) then raise exception '예약표를 바꾸거나 되돌리는 것은 프론트 · 관리 부서장과 OWNER만 할 수 있습니다 — 부서장에게 알려 주십시오' using errcode = '42501'; end if;
+  return a;
+end $f$;
+
 -- 열쇠(key) = md5(파일 번호): 파일 번호를 화면에 보내지 않는다
 create or replace function public.resv_book()
 returns jsonb language plpgsql stable security definer set search_path = '' as $f$
@@ -137,7 +148,7 @@ declare a jsonb := private.resv_book_who(); n record; l private.resv_book_log;
 begin
   select * into n from private.resv_book_now();
   select * into l from private.resv_book_log where act <> 'would' order by id desc limit 1;
-  return jsonb_build_object('now', n.name, 'auto', (select auto_on from private.resv_book), 'owner', coalesce((a ->> 'owner')::boolean, false),
+  return jsonb_build_object('now', n.name, 'auto', (select auto_on from private.resv_book), 'owner', coalesce((a ->> 'owner')::boolean, false), 'can', private.resv_book_can(a),
     'last', case when l.id is not null then jsonb_build_object('id', l.id, 'at', l.at, 'act', l.act, 'how', l.how, 'from', l.from_name, 'to', l.to_name, 'by', l.by_name,
                  'undo', l.act = 'switch' and l.from_id is not null and l.to_id = n.id) end,
     'would', (select jsonb_build_object('n', count(*), 'last', max(at)) from private.resv_book_log where act = 'would' and at > now() - interval '30 days'),
@@ -149,7 +160,7 @@ end $f$;
 -- 고를 수 있는 것 = 서버가 하루 안에 살펴봤고 호수가 90% 넘게 같은 파일만(다른 지점 · 못 읽는 파일은 거절)
 create or replace function public.resv_book_pick(p_key text)
 returns jsonb language plpgsql security definer set search_path = '' as $f$
-declare a jsonb := private.resv_book_who(); c private.resv_cand;
+declare a jsonb := private.resv_book_head(); c private.resv_cand;
 begin
   select * into c from private.resv_cand where md5(file_id) = p_key and seen_at > now() - interval '1 hour';
   if c.file_id is null then raise exception '그 예약표가 보이지 않습니다 — 화면을 새로 열고 다시 골라 주십시오' using errcode = '22023'; end if;
@@ -163,7 +174,7 @@ end $f$;
 -- 되돌리기: 마지막으로 바꾼 것 하나. 화면이 본 번호(p_id)와 다르면(그 사이 다른 사람이 바꿈) 거절. 되돌린 파일은 저절로 다시 바뀌지 않는다
 create or replace function public.resv_book_undo(p_id bigint)
 returns jsonb language plpgsql security definer set search_path = '' as $f$
-declare a jsonb := private.resv_book_who(); l private.resv_book_log; n record;
+declare a jsonb := private.resv_book_head(); l private.resv_book_log; n record;
 begin
   perform 1 from private.resv_book for update;
   select * into l from private.resv_book_log where act <> 'would' order by id desc limit 1;
@@ -188,7 +199,7 @@ begin
   return coalesce(p_on, false);
 end $f$;
 
-revoke execute on function private.resv_book_now(), private.resv_book_move(text, text, text, text, jsonb), private.resv_book_who() from public, anon, authenticated;
+revoke execute on function private.resv_book_now(), private.resv_book_move(text, text, text, text, jsonb), private.resv_book_who(), private.resv_book_can(jsonb), private.resv_book_head() from public, anon, authenticated;
 revoke execute on function public.gsheet_book_get(), public.gsheet_book_stay(), public.gsheet_book_seen(jsonb), public.gsheet_book_peek(jsonb), public.gsheet_book_auto(jsonb) from public, anon, authenticated;
 grant execute on function public.gsheet_book_get(), public.gsheet_book_stay(), public.gsheet_book_seen(jsonb), public.gsheet_book_peek(jsonb), public.gsheet_book_auto(jsonb) to service_role;
 revoke execute on function public.resv_book(), public.resv_book_pick(text), public.resv_book_undo(bigint), public.resv_book_auto_set(boolean) from public, anon;

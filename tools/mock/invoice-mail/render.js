@@ -1,4 +1,5 @@
 // 0원 인보이스 · [메일로 보내기] 그림(2026-12-29 대표 결정 610). 값은 모두 지어낸 것
+//   2027-01-01부터 PC는 Gmail 새 메일이 먼저 열리고 PDF는 [PDF 받기]로 받는다 → 지금 돌리면 pc 그림이 저장된 것(611 승인 그림)과 다르다
 //   진짜 web/invoice.js를 시험 페이지에 띄워 찍는다. 출력물은 진짜 html2canvas · jsPDF([PDF 저장])
 //   사용: S=<run-all 기록 폴더> LIB=<html2canvas · jspdf가 있는 node_modules> OUT=<폴더> node render.js  (시험 서버 8765가 S/site를 보여 주고 있어야 함)
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
@@ -25,7 +26,7 @@ const ISS = { name: 'SAMPLE HOTEL SEOUL', name2: 'Sample Hotel · 샘플호텔',
     await p.evaluate(on => { const m = window.matchMedia.bind(window); window.matchMedia = q => /coarse/.test(q) ? { matches: on } : m(q); navigator.canShare = () => on; navigator.share = async () => {}; window.OPS_INV.IO.mail = () => {}; }, phone);
     await set('[data-ik="email"]', 'guest@mail.example'); const f = s => p.screenshot({ path: `${OUT}/${n}-${s}.png` });
     await p.evaluate(() => { document.activeElement.blur(); document.querySelector('[data-invgo="mail"]').scrollIntoView({ block: 'end' }); }); await p.waitForTimeout(150); await f('1');
-    const dl = phone ? null : p.waitForEvent('download'); await p.click('[data-invgo="mail"]'); if (dl) await (await dl).saveAs(OUT + '/raw/zero.pdf'); await p.waitForSelector('#invMail'); await p.clock.runFor(300); await p.evaluate(() => { document.activeElement.blur(); }); await p.waitForTimeout(250); await f('2'); await ctx.close(); };
+    await p.evaluate(() => { window.open = () => ({}); }); await p.click('[data-invgo="mail"]'); const dl = phone ? null : p.waitForEvent('download'); if (dl) await p.click('[data-invsend]'); if (dl) await (await dl).saveAs(OUT + '/raw/zero.pdf'); await p.waitForSelector('#invMail'); await p.clock.runFor(300); await p.evaluate(() => { document.activeElement.blur(); }); await p.waitForTimeout(250); await f('2'); await ctx.close(); };
   fs.mkdirSync(OUT + '/raw', { recursive: true });
   await Promise.all([shot('phone', 390, 844, 'dark', true), shot('pc', 1440, 900, 'dark', false)]);
   await b.close();

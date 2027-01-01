@@ -4,7 +4,7 @@
 //   ③ 결제 문구 붙여 넣기 → 금액 · 통화 자동(USD 1,234.50) · 원은 소수 없음(255)
 //   ④ PDF(인쇄) · Word 문서에 값 · 파일 이름에 손님 이름 없음(252) · 감사 기록 = 객실 · 통화 · 금액 · 형식만(253)
 //   ⑨ 손님 이메일 · 연락처(2026-12-26 대표 지시): 늘 보이는 칸 · 연락처 자동 · 빈칸은 빈 줄(숙소 값으로 대신 안 함) · 긴 값 안 잘림 · 저장 안 됨
-//   ⑩ 0원 · [메일로 보내기](2026-12-29 대표 결정 610): 0을 직접 넣었을 때만 · 휴대폰 공유 창 · PC 메일 쓰기 창 · 값이 바뀌면 옛 PDF 버림 · 주소 저장 안 됨
+//   ⑩ 0원 · [메일로 보내기](2026-12-29 대표 결정 610): 0을 직접 넣었을 때만 · 휴대폰 공유 창 · PC는 Gmail 새 메일이 먼저 · [PDF 받기] 나중(2027-01-01 대표 지적) · 값이 바뀌면 옛 PDF 버림 · 주소 저장 안 됨
 //   ⑤ 키핑 · 공용 PIN: [인보이스] 없음(254) · ⑥ 360 넘침 없음 · 이 기기 저장에 손님 값 없음
 // 이름 · 번호 · 발행처 값은 모두 지어낸 값이다. 서버 함수는 화면 안 가짜.
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
@@ -320,28 +320,52 @@ const FAKE = (o) => {
     const box = () => p.evaluate(() => { const b = document.getElementById('invMail'); return { on: !!b, txt: b ? b.innerText : '', msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '', act: window.__act.slice(), mail: (window.__g.notes || []).filter(n => n.p.fmt === 'mail'), btn: b ? b.querySelector('[data-invsend]').textContent : '', main: [...document.querySelectorAll('#invDlg .btn.main')].filter(e => !e.closest('details')).map(e => e.textContent.trim()) }; });
     await amt('0'); await hit('[data-invgo="mail"]'); await p.waitForTimeout(100); const m0 = await box();
     rec('⑩ 메일: 이메일이 비면 막고 이유 한 줄(파일도 안 만듦)', !m0.on && !m0.act.length && /먼저 채워 주세요: 손님 이메일/.test(m0.msg), m0.msg);
-    const AD = "o'brien+a&b=c?d#%@mail.example.invalid"; await put('[data-ik="email"]', AD); await hit('[data-invgo="mail"]'); await p.waitForTimeout(200); const m1 = await box();
-    rec('⑩ PC: PDF를 받고 「아직 보내지 않았습니다」 + 다음 단추 하나 · 붙이라는 안내', m1.on && m1.act.join() === 'dl:Invoice_1215_20261129.pdf' && /아직 보내지 않았습니다/.test(m1.txt) && /파일은 저절로 붙지 않습니다/.test(m1.txt) && m1.btn === '메일 쓰기 창 열기' && m1.main.join() === '메일 쓰기 창 열기', JSON.stringify([m1.act, m1.main]));
-    await hit('[data-invsend]'); await p.waitForTimeout(100); const m2 = await box(), u = m2.act[1] || '', dec = await p.evaluate(u => { const x = new window.URL(u), q = {}; x.search.slice(1).split('&').forEach(s => { const i = s.indexOf('='); q[s.slice(0, i)] = decodeURIComponent(s.slice(i + 1)); }); return { to: decodeURIComponent(x.pathname), q, hash: x.hash }; }, u);
-    rec('⑩ PC 메일 창: 받는 사람(특수문자 그대로) · 제목 · 본문 = 숙소 이름 · 입퇴실만', /^mailto:/.test(u) && dec.to === AD && !dec.hash && Object.keys(dec.q).join() === 'subject,body' && dec.q.subject === 'Invoice - FAKE & HOTEL #1 (2026/11/29 ~ 2026/12/05)' && /Dear Guest,\r\n/.test(dec.q.body), JSON.stringify(dec));
+    // PC(2027-01-01 대표 지적 "창이 안열리네 … 미리보기 화면만 바로 뜨고"): 누른 그 순간 Gmail 새 메일이 먼저, PDF는 그 뒤 [PDF 받기]
+    await p.evaluate(() => { window.__open0 = window.open; window.__tabs = []; window.__block = false; window.open = (u, t) => { window.__tabs.push([u, t, window.__act.length]); return window.__block ? null : {}; }; });
+    const tabs = () => p.evaluate(() => window.__tabs.slice()), gap = () => p.clock.runFor(2000);
+    const AD = "o'brien+a&b=c?d#%@mail.example.invalid"; await put('[data-ik="email"]', AD);
+    const sync = await p.evaluate(() => { document.querySelector('#invDlg [data-invgo="mail"]').click(); return window.__tabs.length; }); await p.waitForTimeout(150); const m1 = await box(), t1 = await tabs();
+    rec('⑩ PC: 누른 그 순간(기다림 없이) Gmail 새 메일이 새 탭으로 열림 · PDF는 아직 안 받음(미리보기가 가리지 않게)', sync === 1 && t1[0][0].startsWith('https://mail.google.com/mail/?') && t1[0][1] === '_blank' && !m1.act.length, JSON.stringify([sync, m1.act]));
+    rec('⑩ PC: 「아직 보내지 않았습니다」 + 다음 단추 하나 [PDF 받기] · 붙이라는 안내', m1.on && /새 메일을 열었습니다 — 아직 보내지 않았습니다/.test(m1.txt) && /파일은 저절로 붙지 않습니다/.test(m1.txt) && m1.main.join() === 'PDF 받기', JSON.stringify(m1.main));
+    const u = t1[0][0], q = Object.fromEntries(new globalThis.URL(u).searchParams);
+    rec('⑩ PC 새 메일: 받는 사람(특수문자 그대로) · 제목 · 본문 = 숙소 이름 · 입퇴실만', Object.keys(q).join() === 'view,fs,to,su,body' && q.view === 'cm' && q.to === AD && !new globalThis.URL(u).hash && q.su === 'Invoice - FAKE & HOTEL #1 (2026/11/29 ~ 2026/12/05)' && /^Dear Guest,\n\n/.test(q.body), JSON.stringify(q));
     rec('⑩ 주소(URL)에 손님 이름 · 예약번호 · 연락처 · 금액 없음', ![NM[0], RN[0], '0000-1111', 'KRW'].some(x => decodeURIComponent(u).includes(x)), '');
+    await hit('[data-invgo="mail"]'); rec('⑩ 두 번 빠르게 눌러도 새 메일은 하나', (await tabs()).length === 1, '');
+    await hit('[data-invsend]'); await p.waitForTimeout(100); const m2 = await box();
+    rec('⑩ [PDF 받기] 1번 = 파일 1개 · 메일은 다시 열지 않음(누름 모두 2번)', m2.act.join() === 'dl:Invoice_1215_20261129.pdf' && (await tabs()).length === 1 && m2.btn === 'PDF 다시 받기', JSON.stringify(m2.act));
     rec('⑩ "보냈습니다"라고 쓰지 않음 · 감사 기록 mail 1줄(주소 없음)', !/보냈습니다/.test(m2.txt + m2.msg) && /\[보내기\]를 눌러야 갑니다/.test(m2.msg) && m2.mail.length === 1 && !JSON.stringify(m2.mail).includes('example'), m2.msg);
-    await hit('[data-invlang="ko"]'); await hit('[data-invsend]'); await hit('[data-invcopy]'); await p.waitForTimeout(80); const m3 = await box();
-    rec('⑩ 한국어로 바꾸면 한국어 메일 · [주소 복사] · 다시 열어도 기록은 1줄', /%EC%95%88%EB%85%95/.test(m3.act[2]) && (await p.evaluate(() => window.__clip.join())) === AD && m3.mail.length === 1, '');
-    // 값이 바뀌면 옛 PDF를 버림
-    await amt('5000'); const m4 = await box(); rec('⑩ 금액을 고치면 만들어 둔 PDF를 버리고 다시 누르라고 알림', !m4.on && /값이 바뀌었습니다/.test(m4.msg), m4.msg);
-    await p.evaluate(() => { window.__slow = new Promise(r => { window.__go = r; }); }); await hit('[data-invgo="mail"]'); await p.waitForTimeout(60); await amt('7000'); await p.evaluate(() => { window.__go(); window.__slow = null; }); await p.waitForTimeout(150); const m5 = await box();
-    rec('⑩ 만드는 사이 값을 고치면 그 PDF는 쓰지 않음', !m5.on && /만드는 사이 값이 바뀌었습니다/.test(m5.msg) && m5.act.length === 3, m5.msg);
+    await hit('[data-invlang="ko"]'); await hit('[data-invcopy]'); await hit('[data-invapp]'); await p.waitForTimeout(80); const m3 = await box(), ko = await p.evaluate(() => document.querySelector('[data-invgm]').href), ap = m3.act[1] || '';
+    rec('⑩ 한국어로 바꾸면 [Gmail 다시 열기]도 한국어 · [주소 복사] · 기록은 그대로 1줄', new globalThis.URL(ko).searchParams.get('body').startsWith('안녕하세요') && (await p.evaluate(() => window.__clip.join())) === AD && m3.mail.length === 1, '');
+    rec('⑩ [기본 메일 앱으로 열기] = mailto(받는 사람 · 제목 · 본문)', /^mailto:/.test(ap) && decodeURIComponent(ap.slice(7, ap.indexOf('?'))) === AD && /%EC%95%88%EB%85%95/.test(ap) && /%0D%0A/.test(ap), ap.slice(0, 60));
+    // 값이 바뀌면 옛 메일 칸 · PDF를 버림
+    await amt('5000'); const m4 = await box(); rec('⑩ 금액을 고치면 준비된 칸을 버리고 다시 누르라고 알림', !m4.on && /값이 바뀌었습니다/.test(m4.msg), m4.msg);
+    await gap(); await hit('[data-invgo="mail"]'); await p.evaluate(() => { window.__slow = new Promise(r => { window.__go = r; }); }); await hit('[data-invsend]'); await p.waitForTimeout(60); await amt('7000'); await p.evaluate(() => { window.__go(); window.__slow = null; }); await p.waitForTimeout(150); const m5 = await box();
+    rec('⑩ 만드는 사이 값을 고치면 그 PDF는 쓰지 않음', !m5.on && /만드는 사이 값이 바뀌었습니다/.test(m5.msg) && m5.act.length === 2, m5.msg);
+    // 브라우저가 새 창을 막으면: 누르는 진짜 링크가 첫 단추
+    await p.evaluate(() => { window.__block = true; window.__g.notes = []; }); await gap(); await hit('[data-invgo="mail"]'); await p.waitForTimeout(80); const m6 = await box();
+    const lk = await p.evaluate(() => { const a = document.querySelector('[data-invgm]'); return [a.tagName, a.target, a.rel, a.href]; });
+    rec('⑩ 새 창이 막히면 [Gmail 새 메일 열기] 링크가 다음 단추 · 열기 전에는 기록 없음', m6.main.join() === 'Gmail 새 메일 열기' && /메일 창이 안 보이면/.test(m6.txt) && lk[0] === 'A' && lk[1] === '_blank' && /noopener/.test(lk[2]) && lk[3].startsWith('https://mail.google.com/mail/?') && !m6.mail.length, JSON.stringify([m6.main, lk.slice(0, 3)]));
+    // 진짜 브라우저로: 막혔을 때의 링크 · 처음 누름이 정말 새 탭을 연다(Gmail은 가짜 쪽)
+    await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: '<title>fake mail</title>' }));
+    await p.setViewportSize({ width: 1280, height: 800 });
+    const pg = async sel => { const w = p.context().waitForEvent('page', { timeout: 5000 }).catch(() => null); await p.locator('#invDlg ' + sel).click(); const n = await w; if (!n) return ['', null]; await n.waitForLoadState(); const r = [n.url(), await n.evaluate(() => window.opener === null)]; await n.close(); return r; };
+    const r1 = await pg('[data-invgm]'); await p.clock.runFor(50); await p.waitForTimeout(80); const m7 = await box();
+    rec('⑩ 진짜 누름: 링크가 새 탭을 열고, 그다음 단추는 [PDF 받기] · 기록 1줄', r1[0].startsWith('https://mail.google.com/mail/?view=cm') && r1[1] && m7.main.join() === 'PDF 받기' && m7.mail.length === 1, JSON.stringify([r1[0].slice(0, 40), m7.main]));
+    await p.evaluate(() => { window.open = window.__open0; }); await gap(); const r2 = await pg('[data-invgo="mail"]'); const m8 = await box();
+    rec('⑩ 진짜 누름: [메일로 보내기]가 새 탭을 열고 OPS와 끊김(opener 없음)', r2[0].startsWith('https://mail.google.com/mail/?view=cm') && r2[1] && /새 메일을 열었습니다/.test(m8.txt), JSON.stringify(r2).slice(0, 60));
+    for (const w of [1280, 800]) { await p.setViewportSize({ width: w, height: 800 }); await p.waitForTimeout(80); const s = await inv(p); rec(`⑩ PC ${w}: 메일 칸 넘침 0`, s.over === 0, s.over); }
+    await p.setViewportSize({ width: 390, height: 844 });
     // 휴대폰: 공유 창
     await p.evaluate(() => { window.__touch(true); window.__sh = []; window.__shMode = 'x'; navigator.canShare = o => !!(o.files && o.files[0]); navigator.share = async o => { window.__sh.push({ f: o.files[0].name, t: o.files[0].type, title: o.title, text: o.text }); if (window.__shMode) { const e = new Error('x'); e.name = window.__shMode === 'x' ? 'AbortError' : 'NotAllowedError'; throw e; } }; window.__g.notes = []; window.__act = []; });
-    await hit('[data-invgo="mail"]'); await p.waitForTimeout(200); const s0 = await box();
+    await gap(); await hit('[data-invgo="mail"]'); await p.waitForTimeout(200); const s0 = await box();
     rec('⑩ 휴대폰: 「PDF 준비됨」 뒤 누를 때만 공유 창(아이폰) · 파일은 따로 안 받음 · 받는 사람은 안 채워진다고 밝힘', s0.on && s0.btn === '메일 앱 고르기' && !s0.act.length && !(await p.evaluate(() => window.__sh.length)) && !s0.mail.length && /받는 사람은 저절로 채워지지 않습니다/.test(s0.txt), s0.btn);
     for (const w of [390, 360, 320]) { await p.setViewportSize({ width: w, height: 780 }); await p.waitForTimeout(80); const s = await inv(p), h = await p.evaluate(() => [...document.querySelectorAll('#invMail button')].every(b => b.getBoundingClientRect().height >= 44)); rec(`⑩ ${w}: 준비됨 칸 넘침 0 · 단추 44`, s.over === 0 && h, s.over); }
     await hit('[data-invsend]'); await p.waitForTimeout(80); const s1 = await box(); rec('⑩ 공유 창을 그냥 닫으면 기록 없음 · 다시 누를 수 있음', s1.on && !s1.mail.length && /다시 누르면 열립니다/.test(s1.msg), s1.msg);
+    rec('⑩ 고른 메일 글 언어는 같은 창에서 그대로(한국어)', await p.evaluate(() => document.querySelector('[data-invlang="ko"]').getAttribute('aria-pressed') === 'true'), ''); await hit('[data-invlang="en"]');
     await p.evaluate(() => { window.__shMode = ''; }); await hit('[data-invsend]'); await p.waitForTimeout(80); const s2 = await box(), sh = await p.evaluate(() => window.__sh[1]);
     rec('⑩ 공유: PDF 파일 1개 + 제목 · 글 · 기록 mail 1줄 · "보냈습니다" 없음', sh.f === 'Invoice_1215_20261129.pdf' && sh.t === 'application/pdf' && /^Invoice - /.test(sh.title) && !sh.text.includes(NM[0]) && s2.mail.length === 1 && !/보냈습니다/.test(s2.msg), s2.msg);
     await p.evaluate(() => { window.__shMode = 'no'; }); await hit('[data-invsend]'); await p.waitForTimeout(80); const s3b = await box(); rec('⑩ 공유가 막히면 파일을 받고 메일 쓰기 창 방식으로', s3b.act.join() === 'dl:Invoice_1215_20261129.pdf' && s3b.btn === '메일 쓰기 창 열기', JSON.stringify(s3b.act));
-    await p.evaluate(() => { navigator.canShare = undefined; window.__act = []; }); await amt('8000'); await hit('[data-invgo="mail"]'); await p.waitForTimeout(150); const s4 = await box(); rec('⑩ 공유를 지원하지 않는 휴대폰 = PC와 같은 방식', s4.btn === '메일 쓰기 창 열기' && s4.act.length === 1, s4.btn);
+    await p.evaluate(() => { navigator.canShare = undefined; window.__act = []; }); await amt('8000'); await hit('[data-invgo="mail"]'); await p.waitForTimeout(150); const s4 = await box(); rec('⑩ 공유를 지원하지 않는 휴대폰 = 파일을 받고 메일 앱(mailto)', s4.btn === '메일 쓰기 창 열기' && s4.act.length === 1, s4.btn);
     const st = await p.evaluate(m => { const L = []; for (const T of [localStorage, sessionStorage]) for (let i = 0; i < T.length; i++) L.push(T.getItem(T.key(i))); return (L.join('') + JSON.stringify(window.__g.calls)).includes(m); }, AD); rec('⑩ 이메일은 이 기기 저장 · 서버 부름에 없음', !st, '');
     await hit('[data-invclose]'); await clickInv(p, id); const z = await box(); rec('⑩ 닫았다 열면 준비된 PDF 없음', !z.on, '');
     await ctx.close(); }

@@ -34,3 +34,4 @@
 .invdlg .invto{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.invdlg .invto b{flex:1 1 130px;min-width:0;overflow-wrap:anywhere;font-size:15px;user-select:all;-webkit-user-select:all}
 .invdlg .invmail .sub{font-size:13px}.invdlg .invseg .sub,.invdlg .invto .sub{white-space:nowrap}.invdlg .invseg{display:flex;gap:6px;align-items:center}.invdlg .invseg button{flex:0 1 120px;min-height:44px;font-size:14px;cursor:pointer}
 .invdlg .invhow{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.invdlg .invalt{display:flex;gap:8px;flex-wrap:wrap}.invdlg .invmail a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;text-align:center}

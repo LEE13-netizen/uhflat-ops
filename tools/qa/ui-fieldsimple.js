@@ -82,7 +82,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     rec('줄 = 큰 호수 + 청소 종류 꼬리표 + 시각 하나 + 큰 단추 1개', /퇴실 청소/.test(row(B).t) && /14:00 입실 우선/.test(row(B).t) && /시작/.test(row(B).go) && /재실청소/.test(row(S1).t) && /11:00~13:00/.test(row(S1).t) && /시작/.test(row(S1).go), `${row(B).t} / ${row(S1).t}`);   // 2026-12-21 결정 415: 재실도 [▶ 시작]
     rec('수건만 요청은 청소 종류 대신 요청 종류(수건 교체) · 사람이 쓴 메모는 그대로', /수건 교체/.test(row(S2).t) && !/재실청소/.test(row(S2).t) && /문 앞에 두기/.test(row(S1).t), `${row(S2).t} / ${row(S1).t}`);
     rec('수건 수 칸 · 확인 단추 · 완료 취소 · 담당 칩이 없음', !(await page.locator('#fsView select[id^="ts-"], #fsView [data-svc="ack"], #fsView [data-svc="undone"], #fsView .asgchip, #fsView select.asgsel').count()), '');
-    rec('요청 없는 재실(청소 X)은 접은 줄에만', !ids.includes(S3) && /청소 X\s*1/.test(v.fold), v.fold);
+    rec('요청 없는 재실(청소 X)은 아래 칸에만', !ids.includes(S3) && /청소 X\s*1/.test(v.fold), v.fold);
     // ---- 들어가지 마세요
     rec('레이트 시각 전: 빨간 줄 "들어가지 마세요 · 10:30 이후 가능" · 큰 단추 없음 · "손님 있음 → 프론트"는 남음', /\bno\b/.test(row(C).cls) && /들어가지 마세요/.test(row(C).t) && /10:30/.test(row(C).t) && !row(C).go && row(C).still, row(C).t);
     rec('판매 중지 객실: 회색 "수리 중" · 단추 없음', /\bfix\b/.test(row(F).cls) && /수리 중/.test(row(F).t) && !row(F).go && !row(F).still, row(F).t);

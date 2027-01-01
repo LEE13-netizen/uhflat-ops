@@ -34,6 +34,8 @@ const tap = async (P, sel) => { await wait1(P); await P.locator(sel).first().cli
 const back = (P, id) => tap(P, `[data-fsback="${id}"]`), toast = P => P.evaluate(() => ((document.getElementById('opsToast') || {}).textContent || '').trim());
 const shot = async (P, n) => { if (SHOT) { await P.clock.fastForward(9000); await P.waitForTimeout(300); await P.evaluate(() => { const f = document.querySelector('.fslast, #fsView .fslist'); scrollTo(0, f.getBoundingClientRect().top + scrollY - 84); }); await P.screenshot({ path: `${SHOT}/fsundo-${n}.png` }); } };
 const at = (h, m, x) => Object.assign({ at: Date.parse(`${D}T${h}:${m}:00+09:00`) }, x), ME = { by: '가메이드', uid: 'u-m', role: 'HK' }, HEAD = { by: '가부서장', uid: 'u-h', role: 'HK' };
+// 635: 「끝난 방」은 누르지 않아도 펼쳐져 있다
+const opened = async P => { const o = await P.evaluate(() => !!(document.querySelector('.fsfold') || {}).open); if (!o) rec('635 「끝난 방」이 처음부터 펼쳐져 있음', false); };
 const N = x => (x.log || []).filter(l => /^청소 완료/.test(l.act)).length;
 
 const jobs = {
@@ -41,21 +43,21 @@ const jobs = {
     const { page: P, log, ctx } = await maid(b); await shot(P, '1-before');
     await tap(P, `[data-fsrow="${S1}"] [data-svc="start"]`); await tap(P, '[data-lnpick="diff"]'); await tap(P, '[data-lnst="ln.large.1"]'); const s0 = await doc(P, S1);
     await tap(P, '[data-workend]'); let d = await doc(P, S1), c = await card(P, S1);
-    rec('⑨ 재실 완료 → 목록 맨 위에 그 방 한 줄 + [취소](접힌 칸을 열지 않음) · 6초 띠는 없음', d.done && /301/.test(c) && /청소 완료/.test(c) && /취소/.test(c) && await P.evaluate(() => { const u = document.getElementById('undoBar'); return !u || u.hidden; }), c);
+    rec('⑨ 재실 완료 → 목록 맨 위에 그 방 한 줄 + [취소](접힌 칸을 열지 않음) · 6초 띠는 없음', d.done && /301/.test(c) && /청소 완료/.test(c) && /되돌리기/.test(c) && await P.evaluate(() => { const u = document.getElementById('undoBar'); return !u || u.hidden; }), c);
     await shot(P, '2-done'); const ln0 = [d.done.large, d.done.small, d.done.pc, d.done.rc.large, d.done.lnc.m].join();
     await back(P, S1); let e = await doc(P, S1); c = await card(P, S1);
     rec('① [취소] 1번 → 청소 중(시작 시각 그대로) · 바로 [✔ 청소 완료] · 이력 "완료 취소"', !e.done && e.start.at === s0.start.at && e.log[0].act === '완료 취소' && /✔ 청소 완료/.test(c) && /시작/.test(c), c + ' / ' + await toast(P));
     await shot(P, '3-undone'); await boot(P); c = await card(P, S1); rec('⑧ 새로 고침 뒤에도 [✔ 청소 완료] · 적어 둔 린넨 그대로', /✔ 청소 완료/.test(c) && /바스 3/.test(c), c);
     await tap(P, `[data-fsagain="${S1}"]`); d = await doc(P, S1); rec('① 다시 1번에 완료 · 린넨 수 같음 · 도장 하나(완료 이력은 2줄, 취소 1줄)', d.done && [d.done.large, d.done.small, d.done.pc, d.done.rc.large, d.done.lnc.m].join() === ln0 && N(d) === 2, ln0);
     const sum = await P.evaluate(([D]) => window.OPS.HkLinen.snapFields(Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc'))).filter(x => x.date === D), null).hk.ln, [D]); rec('① 투입 합계 = 그 방 한 번만', sum.rooms === 1 && sum.large === 3, JSON.stringify(sum).slice(0, 80));
-    await back(P, S1); await back(P, S1); d = await doc(P, S1); rec('① 두 번 취소 = 시작 전 · [▶ 시작]', !d.start && !d.done && d.log[0].act === '시작 취소' && /▶ 시작/.test(await card(P, S1)) && !/취소/.test(await card(P, S1)), await card(P, S1));
+    await back(P, S1); await back(P, S1); d = await doc(P, S1); rec('① 두 번 취소 = 시작 전 · [▶ 시작]', !d.start && !d.done && d.log[0].act === '시작 취소' && /▶ 시작/.test(await card(P, S1)) && !/되돌리기/.test(await card(P, S1)), await card(P, S1));
     await tap(P, `[data-fsrow="${S1}"] [data-svc="start"]`); const v = await P.evaluate(() => [(document.querySelector('[data-lnst="ln.large.1"]') || {}).parentElement.innerText.replace(/\s+/g, ''), document.querySelector('.wkend').disabled].join()); rec('① 시작까지 취소한 방은 다시 시작하면 기록 창에 값이 채워짐(끝내기는 사람이)', /3/.test(v) && /false/.test(v), v);
     await shut(P); rec('재실 화면 오류 0', !errs(log).length, errs(log).join(' / ')); await ctx.close();
   },
   async out(b) {
     const { page: P, log, ctx } = await maid(b); await tap(P, `[data-fsrow="${O1}"] [data-svc="start"]`); await tap(P, '[data-hkdirty]'); await tap(P, '[data-lnpick="std"]'); await tap(P, '[data-workend]');
     await tap(P, '[data-inspa^="bad."]'); const nt = P.locator('#dlg [data-inspnote]').first(); if (await nt.count()) await nt.fill('가짜 얼룩'); await tap(P, '[data-inspall]'); let d = await doc(P, O1), c = await card(P, O1), m0 = d.inspM;
-    rec('② 퇴실: 체크 끝까지 → 카드에 "체크 끝 [취소]"', d.cleaned && d.cleaned.dirty && m0 && m0.bad.length === 1 && /체크 끝/.test(c) && /취소/.test(c), c); await shot(P, '4-out');
+    rec('② 퇴실: 체크 끝까지 → 카드에 "체크 끝 [취소]"', d.cleaned && d.cleaned.dirty && m0 && m0.bad.length === 1 && /체크 끝/.test(c) && /되돌리기/.test(c), c); await shot(P, '4-out');
     await back(P, O1); d = await doc(P, O1); c = await card(P, O1); rec('② 취소 1 = 체크만 뒤로(청소 끝 그대로)', d.cleaned && !d.inspM && /인스펙 ▶/.test(c) && /청소 완료/.test(c) && d.log[0].act === '인스펙 체크 취소', c);
     await tap(P, `[data-work="${O1}"]`); await tap(P, '[data-workend]'); d = await doc(P, O1); rec('② 인스펙 답 · 문제 글 그대로 다시 끝냄', d.inspM && JSON.stringify([d.inspM.bad, d.inspM.ok, d.inspM.all]) === JSON.stringify([m0.bad, m0.ok, m0.all]), JSON.stringify(d.inspM && d.inspM.bad));
     await back(P, O1); await back(P, O1); d = await doc(P, O1); c = await card(P, O1); rec('② 취소 2 = 청소 중 · 시작 그대로 · [✔ 청소 완료] 바로', !d.cleaned && d.start && d.log[0].act === '청소 끝 취소' && /✔ 청소 완료/.test(c), c);
@@ -68,7 +70,7 @@ const jobs = {
   async next(b) {
     const { page: P, log, ctx } = await maid(b); const ST = at('10', '12', ME), CL = at('10', '41', ME), n0 = async id => (await doc(P, id)).log ? (await doc(P, id)).log.length : 0;
     await P.evaluate(() => { window.__sent = []; window.OPS.Chat = Object.assign(window.OPS.Chat || {}, { state: () => ({ on: true }), mount() {}, attach() {}, detach() {}, line() {} }); window.OPS.ChatData = { send: async (t, o) => { window.__sent.push([t, o]); return { id: 1 }; } }; });
-    await set(P, O3, { start: ST, cleaned: CL, done: at('11', '02', HEAD) }); await tap(P, '.fsfold summary'); await back(P, O3);
+    await set(P, O3, { start: ST, cleaned: CL, done: at('11', '02', HEAD) }); await opened(P); await back(P, O3);
     let t = await P.evaluate(() => document.querySelector('.fsbkq').innerText.replace(/\s+/g, ' ')), d = await doc(P, O3); await shot(P, '5-blocked');
     rec('④ 부서장이 인스펙을 마친 방: 저장 안 함 + 까닭 한 줄 + [부서장에게 요청]', d.done && /인스펙을 마쳤습니다 — 부서장에게 말해 주세요/.test(t) && /부서장에게 요청/.test(t), t);
     await tap(P, `[data-fsbkask="${O3}"]`); const sent = await P.evaluate(() => window.__sent); rec('④ 요청 1번 = 커맨드 센터 글 1개 · 그 동 부서장을 부름 · 대화로 고정(청소 요청으로 안 읽힘)', sent.length === 1 && /305호/.test(sent[0][0]) && /취소 부탁/.test(sent[0][0]) && sent[0][1].mentions.join() === 'u-h' && sent[0][1].parse.kind === 'chat' && /요청을 보냈습니다/.test(await P.evaluate(() => document.querySelector('.fsbkq').innerText)), JSON.stringify(sent));
@@ -93,9 +95,9 @@ const jobs = {
     await wait1(P); q = await box(`[data-fsrow="${S1}"] .fsgo`); const cx = q.x + q.width / 2, cy = q.y + q.height / 2, all0 = await P.evaluate(() => localStorage.getItem('opsFrame:v1:roomSvc').match(/"act":/g).length); await P.mouse.click(cx, cy); await P.waitForTimeout(500);
     await P.mouse.click(cx, cy); await P.waitForTimeout(400); const all1 = await P.evaluate(() => localStorage.getItem('opsFrame:v1:roomSvc').match(/"act":/g).length); d = await doc(P, S1); rec('⑦ 완료 뒤 같은 자리에 올라온 다른 방 단추: 1초 안에는 무시', d.done && all1 === all0 + 1, `${all0} → ${all1}`);
     await wait1(P); await P.evaluate(id => document.querySelector(`[data-fsrow="${id}"] [data-svc="start"]`).click(), S2); await P.waitForTimeout(400); rec('⑦ 화면 읽기 · 키보드 누름은 막지 않음', !!(await doc(P, S2)).start);
-    rec('⑨ 기준표가 없는 때(기록 창 없음)도 [취소]', /취소/.test(await card(P, S2))); await back(P, S1); rec('① 기준표 없음: 취소 → [✔ 청소 완료]', !(await doc(P, S1)).done && /✔ 청소 완료/.test(await card(P, S1)), await card(P, S1));
+    rec('⑨ 기준표가 없는 때(기록 창 없음)도 [되돌리기]', /되돌리기/.test(await card(P, S2))); await back(P, S1); rec('① 기준표 없음: 취소 → [✔ 청소 완료]', !(await doc(P, S1)).done && /✔ 청소 완료/.test(await card(P, S1)), await card(P, S1));
     // ⑥ 오프라인
-    await P.evaluate(() => { const S = window.OPS.Store.backend; S.__mi = S.mergeIf; S.mergeIf = async () => { throw new Error('TypeError: Failed to fetch'); }; }); await back(P, S1); rec('⑥ 오프라인: 기록 그대로 · 카드 그대로 · 실패 안내', !!(await doc(P, S1)).start && /취소/.test(await card(P, S1)) && /끊겼습니다/.test(await toast(P)), await toast(P));
+    await P.evaluate(() => { const S = window.OPS.Store.backend; S.__mi = S.mergeIf; S.mergeIf = async () => { throw new Error('TypeError: Failed to fetch'); }; }); await back(P, S1); rec('⑥ 오프라인: 기록 그대로 · 카드 그대로 · 실패 안내', !!(await doc(P, S1)).start && /되돌리기/.test(await card(P, S1)) && /끊겼습니다/.test(await toast(P)), await toast(P));
     await P.evaluate(() => { const S = window.OPS.Store.backend; S.mergeIf = S.__mi; }); await back(P, S1); rec('⑥ 연결되면 다시 1번', !(await doc(P, S1)).start);
     await set(P, O4, { co: null, ext: at('09', '30', { by: '가프론트', uid: 'u-f', role: 'FO' }), reply: { type: 'time', window: '11:00~13:00', kinds: ['정비'], items: '', at: Date.parse(D + 'T09:31:00+09:00'), by: '가프론트', role: 'FO' } }); await tap(P, `[data-fsrow="${O4}"] [data-svc="start"]`); await tap(P, `[data-fsrow="${O4}"] [data-svc="done"]`); await back(P, O4); d = await doc(P, O4); rec('⑥-2 [연장]한 방(602, 재실 줄)도 완료 → 취소 → 청소 중', d.ext && d.start && !d.done && d.log[0].act === '완료 취소', await card(P, O4));
     await P.evaluate(() => { window.OPS.Auth.uid = 'u-z'; window.OPS.Auth.name = '다메이드'; }); await set(P, S2, {}); rec('④ 담당이 아닌 방에는 [취소]가 없음', !await P.locator(`[data-fsback="${S2}"]`).count()); rec('막기 화면 오류 0', !errs(log).length, errs(log).join(' / ')); await ctx.close();
@@ -115,7 +117,7 @@ const jobs = {
     // 린넨 추가 기입: 내 줄만 빼고 남의 줄은 그대로 · 합계
     await set(P, S2, { start: at('10', '00', ME), done: Object.assign({ small: 2, large: 2 }, at('10', '40', ME)), lnAdd: [Object.assign({ large: 1 }, at('10', '50', HEAD))] });
     await P.evaluate(async ([D, id]) => { const k = D + '__' + id, s = await window.OPS.Store.get('roomSvc', k); await window.OPS.Svc.lnAdd(D, id, s, { name: '가메이드', uid: 'u-m', role: 'HK' }, { large: 3 }, Date.now()); }, [D, S2]); await P.waitForTimeout(400);
-    await tap(P, '.fsfold summary'); const sum = () => P.evaluate(([D, id]) => window.OPS.HkLinen.addSum((JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc')) || {})[D + '__' + id]).large, [D, S2]), a0 = await sum(); if (SHOT) await shot(P, '8-mine-done');
+    await opened(P); const sum = () => P.evaluate(([D, id]) => window.OPS.HkLinen.addSum((JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc')) || {})[D + '__' + id]).large, [D, S2]), a0 = await sum(); if (SHOT) await shot(P, '8-mine-done');
     await un(S2, 'ln'); d = await doc(P, S2); rec('⑬ 끝난 방의 린넨 추가 기입 [취소] → 내 줄만 빠지고 합계도 줄어듦 · 완료는 그대로', a0 === 4 && await sum() === 1 && d.lnAdd.length === 1 && d.lnAdd[0].uid === HEAD.uid && !!d.done && /^린넨 추가 기입 취소 \(/.test(d.log[0].act), `${a0} → ${await sum()} · ${d.log[0].act}`);
     rec('⑪ 화면 오류 0', !errs(log).length, errs(log).join(' / ')); await ctx.close();
   },
@@ -133,13 +135,38 @@ const jobs = {
     await P.evaluate(i => { const e = document.createElement('button'); e.dataset.room = i; document.getElementById('view').append(e); e.click(); e.remove(); }, S2); await P.waitForTimeout(600); const w = await P.evaluate(() => (document.querySelector('#dlgBody .stepw') || {}).innerText || ''); rec('⑭ 객실 창에도 "10:12 시작 [취소]"', /10:12\s*시작\s*취소/.test(w), w);
     rec('⑭ 화면 오류 0', !errs(log).length, errs(log).join(' / ')); await ctx.close();
   },
+  async yday(b) {   // 635: 자정이 지난 뒤 · 어제 끝낸 방. 시계는 모두 정해 둔 시각
+    const { page: P, log, ctx } = await maid(b, { time: D + 'T23:50:00+09:00' }), D2 = '2026-12-03', ST = at('10', '12', ME), DN = Object.assign({ small: 2, large: 2, mq: 1, tq: 0, ms: 0, ts: 0, pc: 2, dc: 1, kind: '재실청소', ln: 'std', rc: { small: 2, large: 2, mq: 1, pc: 2, dc: 1, m: 'std' }, lnc: { m: 'std', cnt: [], dev: [] } }, at('23', '40', ME)), today = id => D2 + '__' + id;
+    await set(P, S1, { start: ST, done: DN }); await set(P, S2, { start: ST, done: DN }); await set(P, O1, { start: ST, cleaned: at('23', '30', ME) }); await set(P, O3, { start: ST, done: Object.assign({}, DN, HEAD) }); await set(P, O4, { start: ST });
+    rec('⑮ 자정 전에는 「어제 끝낸 방」 없음(오늘 방은 오늘 목록에)', !await P.locator('[data-fsy="all"]').count() && await P.locator(`[data-fsback="${S1}"]`).count() > 0);
+    await P.clock.fastForward(15 * 60e3); await P.waitForTimeout(900); if (!await P.evaluate(() => !!window.OPS.Auth)) { await login(P); await shut(P); }   /* 시험판은 저절로 새로 고쳐지면 가짜 로그인이 풀린다 */ await paint(P); let n = await P.locator('[data-fsy="all"]').innerText().catch(() => '');
+    rec('⑮ 화면을 켠 채 자정이 지나면 「어제 끝낸 방」이 나옴', /어제 끝낸 방\s*\d/.test(n), n); await boot(P); n = await P.locator('[data-fsy="all"]').innerText().catch(() => ''); rec('⑮ 새로 고침 뒤에도 끝낸 3실(못 끝낸 방은 「어제 시작한 방」에)', /어제 끝낸 방\s*3/.test(n), n);
+    if (SHOT) { await P.evaluate(() => document.querySelector('[data-fsy="all"]').scrollIntoView({ block: 'center' })); await P.screenshot({ path: `${SHOT}/fsundo-10-yday.png` }); }
+    const all = async () => { await tap(P, '[data-fsy="all"]'); await P.waitForTimeout(500); }; await all(); const v = await P.evaluate(() => document.getElementById('fsView').innerText.replace(/\s+/g, ' ')); rec('⑮ 누르면 어제 내 방과 [되돌리기] · 오늘로 돌아가는 단추', /어제 방/.test(v) && /오늘 방/.test(v) && await P.locator(`[data-fsback="${S1}"]`).count() > 0, v.slice(0, 200));
+    if (SHOT) { await P.evaluate(() => scrollTo(0, 0)); await P.screenshot({ path: `${SHOT}/fsundo-11-yopen.png` }); }
+    await back(P, S1); let d = await doc(P, S1); rec('⑮ 어제 방 [되돌리기] → 어제 기록에서 완료만 빠짐(시작 그대로 · 이력은 남음) · 오늘 기록은 안 생김', !d.done && d.start.at === ST.at && d.log[0].act === '완료 취소' && !await P.evaluate(k => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc')) || {})[k], today(S1)), JSON.stringify(d.log[0]));
+    await tap(P, `[data-fsagain="${S1}"]`); d = await doc(P, S1); rec('⑮ 다시 끝내면 어제 날짜에 남고 어제 화면 그대로', !!d.done && d.date === D && await P.locator(`[data-fsy="0"]`).count() === 1, d.date);
+    // 오늘 손님이 들어왔거나 오늘 일이 시작된 방
+    const tod = (id, f) => P.evaluate(async ([k, id, D2, f]) => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('roomSvc', k, Object.assign({ date: D2, roomId: id, propertyId: 'p1' }, f)); window.__guardRole = g || ''; }, [today(id), id, D2, f]);
+    await tod(O1, { ci: { at: Date.now(), by: '가프론트', uid: 'u-f', role: 'FO' } }); await back(P, O1); let t = await P.evaluate(() => (document.querySelector('.fsbkq') || {}).innerText || ''); rec('⑮ 오늘 손님이 입실한 방은 되돌리지 않음 + 까닭', !!(await doc(P, O1)).cleaned && /입실 처리했습니다/.test(t), t); await tap(P, '[data-fsbkx]');
+    await tod(S2, { start: Object.assign({}, ME, { at: Date.now() }) }); await back(P, S2); t = await P.evaluate(() => (document.querySelector('.fsbkq') || {}).innerText || ''); rec('⑮ 오늘 청소가 시작된 방은 되돌리지 않음 + 까닭', !!(await doc(P, S2)).done && /다음 일이 이미 시작/.test(t), t); await tap(P, '[data-fsbkx]');
+    await back(P, O3); t = await P.evaluate(() => (document.querySelector('.fsbkq') || {}).innerText || ''); rec('⑮ 부서장이 끝낸 어제 방은 되돌리지 않음', !!(await doc(P, O3)).done && /인스펙을 마쳤습니다/.test(t), t);
+    await tap(P, '[data-fsy="0"]'); rec('⑮ [오늘 방] → 오늘 목록', await P.locator('[data-fsy="all"]').count() === 1); rec('⑮ 화면 오류 0', !errs(log).length, errs(log).join(' / '));
+    await P.clock.setFixedTime(new Date('2026-12-04T09:00:00+09:00')); await boot(P); rec('⑮ 이틀 전 방은 나오지 않음(결정 96 — 보기만)', !await P.locator('[data-fsy="all"]').count()); await ctx.close();
+  },
+  async slow(b) {   // 느린 망: 저장이 끝나기 전에 두 번 눌러도 한 단계만
+    const { page: P, log, ctx } = await maid(b); await set(P, O1, { start: at('10', '12', ME), cleaned: at('10', '41', ME) });
+    await P.evaluate(() => { const S = window.OPS.Store.backend, mi = S.mergeIf; window.__mi = 0; S.mergeIf = async function () { window.__mi++; await new Promise(r => { window.__go = r; }); return mi.apply(S, arguments); }; });
+    await wait1(P); await P.locator(`[data-fsback="${O1}"]`).first().click(); await P.waitForTimeout(200); const dis = await P.locator(`[data-fsback="${O1}"]`).first().isDisabled(); await P.clock.fastForward(4000); await P.evaluate(id => { const x = document.querySelector(`[data-fsback="${id}"]`); x.disabled = false; x.click(); }, O1); await P.waitForTimeout(200);
+    await P.evaluate(() => window.__go()); await P.waitForTimeout(500); const d = await doc(P, O1); rec('⑯ 느린 망에서 두 번 눌러도 저장 1번 · 한 단계만', dis && await P.evaluate(() => window.__mi) === 1 && !d.cleaned && !!d.start, JSON.stringify((d.log || []).map(l => l.act))); rec('⑯ 화면 오류 0', !errs(log).length, errs(log).join(' / ')); await ctx.close();
+  },
   async look(b) {
     for (const [en, w] of [[false, 390], [false, 360], [true, 360]]) { const { page: P, log, ctx } = await maid(b, { en, w }); const ST = at('10', '12', ME), CL = at('10', '41', ME);
       await set(P, S1, { start: ST }); await set(P, S2, { start: ST, done: Object.assign({ small: 0, large: 0 }, CL) }); await set(P, O1, { start: ST, cleaned: CL }); await set(P, O3, { start: ST, cleaned: CL, done: at('11', '02', HEAD) }); await shot(P, `0-${en ? 'en' : 'ko'}${w}`); const lp = await P.evaluate(() => { const a = document.querySelector('.fslast .fsbx').getBoundingClientRect(), z = document.querySelector('#fsView .fsrow .fsgo').getBoundingClientRect(); return { right: Math.round(a.right), go: Math.round(z.left) }; }); rec(`⑩ ${en ? '영어' : '한국어'} ${w}px: 맨 위 한 줄의 [취소]는 첫 카드 큰 단추 바로 위에 오지 않음(왼쪽 열)`, lp.right <= lp.go, JSON.stringify(lp));
-      await tap(P, '.fsfold summary'); await back(P, O3); await shot(P, `6-${en ? 'en' : 'ko'}${w}`);
+      await opened(P); await back(P, O3); await shot(P, `6-${en ? 'en' : 'ko'}${w}`);
       const g = await P.evaluate(() => { const B = [...document.querySelectorAll('#fsView .fsbx, #fsView .fsbkq button')].map(e => e.getBoundingClientRect()), o = []; document.querySelectorAll('#fsView .fsrow').forEach(r => { const a = r.querySelector('.fsbx'), z = r.querySelector('.fsgo'); if (a && z) { const p = a.getBoundingClientRect(), q = z.getBoundingClientRect(); o.push(Math.round(Math.max(q.left - p.right, p.top - q.bottom, q.top - p.bottom))); } });
-        const h = [], t = document.createTreeWalker(document.getElementById('fsView'), 4); while (t.nextNode()) if (/[가-힣]/.test(t.currentNode.nodeValue) && !t.currentNode.parentElement.closest('[data-noi18n], [lang]')) h.push(t.currentNode.nodeValue.trim()); return { min: Math.min(...B.map(r => Math.min(r.height, r.width))), n: B.length, gap: Math.min(...o), over: document.documentElement.scrollWidth - innerWidth, ko: h }; });
-      rec(`⑩ ${en ? '영어' : '한국어'} ${w}px: [취소] 44px 이상 · 큰 단추와 8px 이상 · 넘침 0${en ? ' · 남은 한글 없음' : ''}`, g.n >= 4 && g.min >= 44 && g.gap >= 8 && g.over <= 0 && (!en || !g.ko.length), JSON.stringify(g)); rec('⑩ 화면 오류 0', !errs(log).length, errs(log).join(' / ')); await ctx.close(); }
+        const h = [], t = document.createTreeWalker(document.getElementById('fsView'), 4); while (t.nextNode()) if (/[가-힣]/.test(t.currentNode.nodeValue) && !t.currentNode.parentElement.closest('[data-noi18n], [lang]')) h.push(t.currentNode.nodeValue.trim()); return { un: Math.min(...[...document.querySelectorAll('#fsView .fsbx.fsun')].map(e => e.getBoundingClientRect().height)), min: Math.min(...B.map(r => Math.min(r.height, r.width))), n: B.length, gap: Math.min(...o), over: document.documentElement.scrollWidth - innerWidth, ko: h }; });
+      rec(`⑩ ${en ? '영어' : '한국어'} ${w}px: [되돌리기] 52px · [취소] 44px 이상 · 큰 단추와 8px 이상 · 넘침 0${en ? ' · 남은 한글 없음' : ''}`, g.n >= 4 && g.min >= 44 && g.un >= 52 && g.gap >= 8 && g.over <= 0 && (!en || !g.ko.length), JSON.stringify(g)); rec('⑩ 화면 오류 0', !errs(log).length, errs(log).join(' / ')); await ctx.close(); }
   }
 };
 (async () => {

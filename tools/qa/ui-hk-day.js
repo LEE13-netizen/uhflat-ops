@@ -142,9 +142,11 @@ const vp = process.env.VP || 'ip', B = process.env.BLD === 'annex' ? 'annex' : '
   // ⑫-2 (2026-12-17 Ops 9기 #466) 「청소 X · 끝난 방」 접기: 열면 새 자료로 화면이 다시 그려져도 열린 채
   const fold = P.locator('#fsView details.fsfold summary');
   if (await fold.count()) {
-    await fold.first().click(); await P.waitForTimeout(250); await paint(P);
-    rec('⑫-2 「청소 X · 끝난 방」을 열면 화면이 다시 그려져도 열린 채', await P.evaluate(() => !!(document.querySelector('#fsView details.fsfold') || {}).open), '');
-    await P.locator('#fsView details.fsfold summary').first().click(); await P.waitForTimeout(200);
+    const isO = () => P.evaluate(() => !!(document.querySelector('#fsView details.fsfold') || {}).open);   // 2027-01-01 결정 635: 처음부터 펼쳐 둠(끝난 방의 [되돌리기]가 바로 보이게)
+    await paint(P); rec('⑫-2 「청소 X · 끝난 방」은 누르지 않아도 펼쳐져 있음(635)', await isO());
+    await fold.first().click(); await P.waitForTimeout(250); await paint(P); rec('⑫-2 접으면 화면이 다시 그려져도 접힌 채', !(await isO()));
+    await fold.first().click(); await P.waitForTimeout(250); await paint(P); rec('⑫-2 다시 열면 다시 그려져도 열린 채', await isO());
+    await fold.first().click(); await P.waitForTimeout(200);
   } else rec('⑫-2 「청소 X · 끝난 방」 접기 있음', false, '없음');
   rec('⑫ 메이드 화면 오류 없음 · 가로 넘침 없음', errs(log).length === 0 && !(await wide(P)), errs(log).slice(0, 2).join(' | '));
 

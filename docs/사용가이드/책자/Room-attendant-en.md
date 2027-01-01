@@ -49,6 +49,10 @@ Tap [Linen issue]. Choose one of the three.
 Discard: throw it away. Soiled: wash it again. Lost: you cannot find it.
 . S is single, Q is queen.
 ---
+## You only delivered things
++ dlv 44
+No cleaning? Tap [Delivery only], not [✔ Done].
+You gave linen? Then tap [+ Linen].
 ### The guest has not left | guest
 Guest gone? Tap [Guest left ▶ Start]. Still inside? Tap [Guest inside → Front desk] and do another room.
 ### It says "Do not enter" | late
@@ -63,7 +67,7 @@ Tap [Problem], choose the room, then tap the picture.
 ### You found a guest's item | lost
 Tap [Problem]. Write what it is, then tap [Lost item found].
 . No guest names. No photos of faces, ID or bank cards.
-. You want a new PIN? Tap [Change PIN] at the bottom of the screen.
+. New PIN? Tap [Change PIN] at the bottom.
 ---
 ## Danger | big
 + sos 86

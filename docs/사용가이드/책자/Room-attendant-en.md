@@ -79,9 +79,9 @@ Everyone gets an alert. Then write where you are.
 Tap [Send again]. Do not refresh first.
 . Weak internet? Go to the hallway and try again.
 ### Wrong button | undo
-Tap [Undo] on the room card. One step back each time, any time. After midnight, tap [Finished yesterday] first.
+Tap [Undo] on the room card. One step back each time. After midnight, open [Finished yesterday].
 . Finished rooms: open "Done". Lost item: "My recent records" at the bottom.
 ### You need help | help
 Tap [Help], then a picture. Your team lead gets an alert.
 ### You see no rooms | norm
-Others have rooms and you do not? Ask your team lead to link your Korean name on the cleaning sheet. Then close and open the app.
+Only you have none? Ask your team lead to link your Korean name on the cleaning sheet. Then close and open the app.

@@ -44,7 +44,8 @@
   const TITLES = {
     FO: [{ t: "매니저", g: "staff" }, { t: "야간 매니저", g: "staff", night: true }, { t: "총괄매니저", g: "lead" }, { t: "총괄 팀장", g: "dept_admin" }],
     // 2026-12-06 대표 지시: 키핑 팀장은 동마다 1명 → 직함도 "본관 · 신관 하우스키핑 팀장"으로 나눈다. 예전 "하우스키핑 팀장"은 목록에 없는 예전 직함으로 다룬다(권한은 그대로 · 직원 목록에 "직함 다시 고르기")
-    HK: [{ t: "룸메이드", g: "staff" }, { t: window.OPS.EZ_TITLE, g: "staff" }, { t: "하우스맨", g: "staff" }, { t: "본관 하우스키핑 팀장", g: "dept_admin" }, { t: "신관 하우스키핑 팀장", g: "dept_admin" }],
+    // 이 파일은 로그인 전에 읽히고 js/model.js(직함 글자)는 로그인 뒤에 읽힌다(index.html OPS_APP_SCRIPTS) → 읽는 순간이 아니라 쓸 때 본다. 시험 tools/qa/ui-realorder.js
+    HK: [{ t: "룸메이드", g: "staff" }, { get t() { return window.OPS.EZ_TITLE; }, g: "staff" }, { t: "하우스맨", g: "staff" }, { t: "본관 하우스키핑 팀장", g: "dept_admin" }, { t: "신관 하우스키핑 팀장", g: "dept_admin" }],
     FM: [{ t: "시설 매니저", g: "staff" }, { t: "시설 팀장", g: "dept_admin" }],   // 2027-01-01 대표 지시 "시설 매니저 만들기"(2026-12-04 "시설 팀장만"을 바꿈) → 시설 팀장 · 책임자도 승인
     MG: [{ t: "관리자", g: "super_admin" }]
   };

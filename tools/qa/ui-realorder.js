@@ -3,8 +3,9 @@
 //   진짜 supabase-js(web/vendor)를 쓰고 서버 응답만 대신 준다. 가짜 계정 · 가짜 이름
 const { chromium } = require('playwright'), URL = process.env.GATE_URL || 'http://127.0.0.1:8765/gate.html';
 const R = []; const rec = (id, ok, n) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(n == null ? '' : n).replace(/\s+/g, ' ').slice(0, 500)}`); };
+const T0 = Date.parse('2026-12-02T08:00:00+09:00'); // 화면 시계(정한 시각에서 계속 흐름)와 토큰 만료를 같은 시각으로
 const UID = '11111111-1111-1111-1111-111111111111', EZ = '룸메이드 간편', b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
-const jwt = () => b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: UID, exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated', aud: 'authenticated' }) + '.sig';
+const jwt = () => b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: UID, exp: Math.floor(T0 / 1000) + 3600, role: 'authenticated', aud: 'authenticated' }) + '.sig';
 const USER = { id: UID, aud: 'authenticated', role: 'authenticated', email: 'qa@staff.uhc.internal', app_metadata: { kind: 'staff' }, user_metadata: {} };
 const DEPTS = [{ id: 1, code: 'FO', name: '프론트' }, { id: 2, code: 'HK', name: '키핑' }, { id: 3, code: 'FM', name: '시설' }];
 const P = (id, name, o) => Object.assign({ user_id: id, login_id: name, name, title: '룸메이드', dept_id: 2, role: 'staff', lead: false, active: true, pending: false, clean_name: null, home_b: 'main', created_at: '2026-12-01T00:00:00Z', guard: null }, o);
@@ -21,7 +22,7 @@ async function open(b, me, mobile) {
     if (/rest\/v1\/profiles/.test(u)) return j(/user_id=eq/.test(u) ? (one ? prof : [prof]) : staff.filter(x => x.active).map(x => Object.assign({ departments: { code: 'HK' } }, x)));
     if (/rest\/v1\/departments/.test(u)) return j(DEPTS); if (/rest\/v1\/staff_pledges/.test(u)) return q.method() === 'POST' ? r.fulfill({ status: 201, headers: H, body: '' }) : j([{ version: 999 }]);
     if (/rest\/v1\/rpc/.test(u)) return j(null); return j([]); });
-  const page = await ctx.newPage(); page.on('pageerror', e => errs.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 2).join('').trim())); page.on('dialog', d => d.accept());
+  const page = await ctx.newPage(); await page.clock.install({ time: new Date(T0) }); page.on('pageerror', e => errs.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 2).join('').trim())); page.on('dialog', d => d.accept());
   await page.goto(URL); await page.waitForSelector('[data-gdept="HK"]', { timeout: 20000 }); return { ctx, page, calls, errs };
 }
 async function login(page) {

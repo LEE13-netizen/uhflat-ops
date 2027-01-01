@@ -105,6 +105,7 @@
     if (window.OPS.rosterReload) await window.OPS.rosterReload();   // 결정 574: 방금 승인 · 수정한 청소표 이름까지 담긴 계정 목록(다른 동 계정 포함)
     // 2026-12-28: 부서 · 계정 목록까지 와야 표를 그린다. 전에는 승인 대기 수를 세며 먼저 받은 목록만으로 그려, 느린 망에서 "이 부서의 직함은 관리자(OWNER)만…"이라는 틀린 안내가 보이고 「청소표 이름」 칸이 없었다(시험 DB에서 확인)
     st.ready = st.depts.length > 0; if (!st.ready) throw new Error("부서 목록을 읽지 못했습니다. 이 창을 닫았다가 다시 열어 주십시오.");
+    if (A().view && st.data && st.data.staff) { const v = A(); st.data.settings = undefined; st.data.staff = st.data.staff.filter(x => { return deptCode(x.dept_id) === v.dept && (!v.homeB || !x.home_b || x.home_b === v.homeB) && (!v.lead || x.pending); }); }   // 636: 서버는 대표로 답한다 → staff-admin list와 같은 기준
     // 휴대폰 알림 켠 직원(대표 결정 487 · DB 규칙 0103) — OWNER · 부서장만, 0103 없는 서버면 카드 없음
     try { const r = await window.OPS.SB.rpc("push_coverage"); st.cov = r.error ? null : r.data; } catch (e) { st.cov = null; }
   }

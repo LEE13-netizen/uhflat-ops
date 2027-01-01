@@ -121,6 +121,7 @@
   }
   function close() { const box = $("pushPanel"); if (box) box.hidden = true; }
   async function act(fn, ok) {
+    if (window.OPS_VIEW && OPS_VIEW.on()) { OPS_VIEW.hit(); return; }
     if (st.busy) return; st.busy = true; st.msg = ""; await render();
     try { const m = await fn(); st.msg = m || ok; st.err = false; } catch (e) { st.msg = e.message || "알림 설정에 실패했습니다."; st.err = true; }
     st.busy = false; await loadMine(); await render(); peek();
@@ -155,6 +156,7 @@
 
   // 로그인 뒤 조용히: 이미 받는 기기는 서버에 "아직 켜져 있음"을 알림(기기를 바꿨거나 키가 바뀐 경우 다시 맞춤)
   async function refresh() {
+    if (window.OPS_VIEW && OPS_VIEW.on()) return;   // 636: 보는 중에는 계정이 달라 보여 대표 기기의 알림을 풀어 버린다
     try {
       if (A().kind !== "personal" || !supported() || Notification.permission !== "granted") return;
       const r = await navigator.serviceWorker.getRegistration(); const sub = r && await r.pushManager.getSubscription(), o = own(), me = A().uid || "";

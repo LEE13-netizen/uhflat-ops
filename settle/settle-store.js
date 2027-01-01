@@ -167,6 +167,7 @@
         return data;
       },
       async sheetSalt() {
+        if (G.OPS_VIEW && G.OPS_VIEW.on()) return "view";   // 636 보는 중: 이 함수는 열쇠가 없으면 새로 만든다 → 서버에 묻지 않음. 열쇠는 올린 파일을 맞춰 볼 때만 쓰고, 보는 중에는 파일 올리기가 막힌다(web/view-as.js)
         const { data, error } = await sb.rpc("settle_sheet_salt");
         if (error) throw korErr(error); return data || "";
       },
@@ -294,6 +295,10 @@
       const manage = owner || (code === "MG" && p.role !== "staff");
       S.me = { name: p.name, uid: user.id, branch: p.branch_id, owner, head: manage || (p.role === "dept_admin" && dept === "FO"), result: owner || dept === "FO", manage, hkHead: dept === "HK" && p.role === "dept_admin",
                detail: manage || (dept === "FO" && (p.role === "dept_admin" || (p.role === "staff" && p.lead === true))) };
+      if (G.OPS_VIEW && G.OPS_VIEW.on()) {   // 636 직원 화면 보기: 고른 직원의 등급으로(서버 규칙은 대표 그대로, 저장은 막힘)
+        const v = await G.OPS_VIEW.apply({ kind: "personal", owner, uid: user.id }, sb);
+        if (v.view) Object.assign(S.me, { name: v.name, owner: false, manage: false, head: v.head && v.dept === "FO", result: v.dept === "FO", hkHead: v.dept === "HK" && v.head, detail: v.dept === "FO" && (v.head || v.lead) });
+      }
     } else if (!p) {
       // 예전 공용 계정(프로필 없음): 로그인 정보의 부서 · 소유자 표시. 실제 허용은 서버가 정한다.
       const m = user.app_metadata || {}, owner = m.owner === true || m.owner === "true";

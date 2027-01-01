@@ -27,6 +27,7 @@
 | `web/push.js`, `sw.js`, `manifest.webmanifest` | 잠금 화면 알림(웹 푸시, DB 규칙 0035 · 서버 함수 `push-send` · 암호화 `supabase/functions/_shared/webpush.js`). 서비스 워커는 화면 파일을 저장하지 않는다(알림만) |
 | `web/sos.js`, `web/sos.css` | 긴급 알림 띠(대표 결정 485, DB 규칙 0103 `chat_sos`) — 사람 위험 · 화재 글이면 모든 화면 맨 위 빨간 띠 · [확인했습니다] · [상황 끝] · [잘못 울림] · [다시 알리기]. 서버 판정 `private.chat_sos_kind`와 화면 `js/chatparse.js` sos는 `tools/qa/chat-sos-same-test.js`로 맞춘다 |
 | `web/chat.js` 글 끝 상태 | 채팅 글의 상태 한 낱말(stOf) · 사람이 할 일 단추(askOf) · 글을 누르면 자세히(resLine · needLine 그대로) — 대표 지시 588. 단추와 권한 판정은 resLine · needLine 한 곳에서만 고친다. 시험 `ui-chat-quiet`, 예전 결과 줄을 보는 시험은 `OPS.Chat.all(true)` |
+| `web/view-as.js` | 직원 화면 보기(대표 지시 636) — SYSTEM OWNER가 책임자 · 부서장 · 하우스맨 · 룸메이드 화면을 보기만. 계정을 만든 직후 `OPS.Auth`를 그 직원 값으로 바꾸고, 저장은 서버로 나가는 요청(fetch) 한 곳에서 막는다(읽기 목록 `READ`에 있는 것만 지나감). **새 읽기용 서버 함수를 만들면 `READ`에 더한다**(빠지면 `view-as-test`가 실패로 알림). 서버가 「누구인가」로 답하는 화면을 새로 만들면 `OPS.Auth.view`일 때도 맞춘다. 시험 `ui-viewas` · `view-as-test` |
 | `web/photo-view.js`, `web/photo-view.css` | 사진 크게 보기 한 곳(대표 결정 605) — 채팅 · 업무 · 하자 · 분실물 · 폐기 · 택배 사진. 새 사진 칸도 `OPS.PhotoView.open({ n, i, src, title })`로 연다(받기 · 권한 · 주소 놓기는 부르는 쪽). 시험 `ui-photozoom` |
 | `web/chat-en.js` | 영어 화면의 채팅 글(대표 지시 576) — 저장된 번역 → 사전(흔한 말 · 불출) → 화면에 보이는 글만 서버 함수 `chat-ai` translate. 화면 글은 `js/i18n.js` 한 곳. 시험 `ui-en-chat` |
 | `web/store-supabase.js` | 저장 창구(`OPS.Store`)를 Supabase로 연결 |

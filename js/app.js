@@ -6972,6 +6972,7 @@
   // 사람 칩: 키핑 계정 + 계정이 없는 이름(청소표에만 있는 이름 · 직접 적은 이름)
   const asgPeople = () => { const P = hkPeople().slice(), has = new Set(P.map(u => normName(u.name))); asgNames().forEach(n => { if (!has.has(normName(n))) { has.add(normName(n)); P.push({ uid: "", name: n }); } }); return P; };
   const asgPerson = k => (k && asgPeople().find(u => pKey(u) === k)) || null;
+  OPS.asgCount = u => svcRows().filter(x => asgIs(x.id, u)).length;   // 636 직원 화면 보기: 오늘 맡은 방 수(web/view-as.js)
   const asgIs = (id, u) => { const to = asgTo(id); return u.uid && to ? to === u.uid : splitNames(asgOf(id)).some(n => normName(n) === normName(u.name) || (!!u.clean && normName(n) === normName(u.clean))); };
   // 배정 화면에 나오는 방: 지금 동의 오늘 청소할 방(끝난 방 제외)
   const asgBoardRows = () => asgToolRows().slice().sort((a, c) => (+a.r.no - +c.r.no) || a.r.no.localeCompare(c.r.no));
@@ -9476,6 +9477,7 @@
   //   오늘 근무 기록을 받은 뒤에만 판단한다(받기 전에 물으면 이미 시작한 사람에게도 뜸)
   function dutyPrompt() {
     if (!st.store || st.locked || OPS.isMgr(st.role) || st.tab === "shift" || $("dlg").open || (st.wk && wkDlg() && wkDlg().open) || ($("ntcPop") && $("ntcPop").open)) return;   // 결정 530: 「당일 손님 입실」을 적는 동안에는 덮지 않음(닫으면 다음 확인 때 뜸)
+    if (OPS.Auth && OPS.Auth.view) return;   // 636: 보는 중에는 근무 시작을 묻지 않는다
     if (!(OPS.Auth || mem.get("dutyAskTest", "") === "1")) return;   // 실제 로그인(시험은 dutyAskTest)
     if (ezOn() && workB()) return;   // 634 쉬운 화면: 첫 [청소 시작]이 근무 시작까지 남긴다 — 작은 글씨 창을 띄우지 않음
     if (!dutyReady()) return;   // B3: 어제 기록(밤샘 근무)까지 받은 뒤에 판단
@@ -11115,7 +11117,7 @@
       return;
     }
     const host = $("dlg") && $("dlg").open ? $("dlg") : document.body; if (t.parentNode !== host) host.appendChild(t);
-    { const sb = host === document.body && $("sosbar"); t.style.setProperty("--ttop", (sb && !sb.hidden ? Math.max(0, Math.round(sb.getBoundingClientRect().bottom)) : 0) + "px"); }   // 열린 창(최상위 층) 위에서도 보이게
+    { const sb = host === document.body && (($("sosbar") && !$("sosbar").hidden && $("sosbar")) || $("vwbar")); t.style.setProperty("--ttop", (sb && !sb.hidden ? Math.max(0, Math.round(sb.getBoundingClientRect().bottom)) : 0) + "px"); }   // 열린 창(최상위 층) 위에서도 보이게
     if (tone === "ok") okLast = { text, at: Date.now() };
     lastToast = { at: Date.now(), tone: tone || "" };
     clearTimeout(toastT);
@@ -12696,13 +12698,13 @@
     const hd = document.querySelector("header"), R = document.documentElement; if (!hd) return;
     const top = hd.querySelector(".top"), h = hd.getBoundingClientRect().height;
     const tall = innerWidth > 600 && !!top && (() => { const T = top.getBoundingClientRect().top; return [...top.children].some(c => { const r = c.getBoundingClientRect(); return r.height > 0 && r.top - T > 30; }); })();
-    R.classList.toggle("hd-tall", tall);
+    R.classList.toggle("hd-tall", tall); const vwh = window.OPS_VIEW ? OPS_VIEW.h() : 0;   // 636 「보는 중」 띠
     R.style.setProperty("--hh", h + "px");
     const ob = $("openbar"), obh = ob && !ob.hidden ? ob.getBoundingClientRect().height + 8 : 0;
     const rt = innerWidth > 600 ? document.querySelector(".resvtop") : null, rth = rt && getComputedStyle(rt).position === "sticky" ? rt.getBoundingClientRect().height : 0;   // 2026-12-21: PC 멈춤 경고도 붙음(web/web.css .resvtop)
-    R.style.setProperty("--stk", Math.round((getComputedStyle(hd).position === "sticky" ? h : 0) + obh + rth) + "px");
+    R.style.setProperty("--stk", Math.round((getComputedStyle(hd).position === "sticky" ? h : 0) + obh + rth + vwh) + "px");
     // [web] 2026-12-19 청소 · 재실 표 PC: 표 머리 줄을 붙어 있는 머리줄 · 미마감 띠 · 시험 환경 띠 바로 아래에(web/ui-b.css) — 띠 뒤로 숨는 줄 0
-    R.style.setProperty("--ctstk", Math.round((getComputedStyle(hd).position === "sticky" ? h : 0) + (ob && !ob.hidden ? ob.getBoundingClientRect().height : 0) + (document.body && document.body.classList.contains("has-envstrip") ? 32 : 0)) + "px");
+    R.style.setProperty("--ctstk", Math.round((getComputedStyle(hd).position === "sticky" ? h : 0) + (ob && !ob.hidden ? ob.getBoundingClientRect().height : 0) + (document.body && document.body.classList.contains("has-envstrip") ? 32 : 0) + vwh) + "px");
   }
   window.addEventListener("resize", fitHead);
   // [web] 2026-12-22 단순 화면 아래 단추 줄의 실제 높이 → --fsbar-h(화면 아래 여백 · 커맨드 센터 단추 자리). 글꼴이 넓거나 글자를 크게 쓰는 기기에서 줄이 높아져도 마지막 내용이 가리지 않게

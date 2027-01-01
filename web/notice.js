@@ -24,6 +24,7 @@
     const { data, error } = await sb().rpc("notice_list", { p_all: false });
     if (error) { if (missing(error)) { S.on = false; return; } throw error; }
     S.on = true; S.me = data && data.me || null; S.items = (data && data.items) || [];
+    if (OPS.Auth && OPS.Auth.view) { const A = OPS.Auth; S.me = Object.assign({}, S.me, { code: A.dept, uid: A.uid, lead: A.head, owner: false }); S.items.forEach(n => { n.can_edit = n.scope === A.dept && (A.head || n.by_uid === A.uid); }); }   // 636: 서버는 대표 기준으로 준다
     try { G.dispatchEvent(new CustomEvent("ops:chatpins")); } catch (e) {}   // 띠 다시(「중요」와 한 묶음)
     try { G.dispatchEvent(new CustomEvent("ops:notices")); } catch (e) {}   // 커맨드 센터 [공지 n] 다시
     paint();
@@ -187,7 +188,7 @@
     popTick(); load().catch(() => {});   // 띠 · 탭 숫자
   }
   function popStart() {
-    if (POP.ids || later() === uidMe()) return;
+    if (POP.ids || later() === uidMe() || (OPS.Auth && OPS.Auth.view)) return;
     const ids = unread().filter(n => n.by_uid !== uidMe()).map(n => n.id); if (!ids.length) return;
     POP.ids = new Set(ids); popTick();
   }

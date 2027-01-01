@@ -151,6 +151,7 @@
     if (!user) { S.mode = "nologin"; block("OPS 로그인이 끝났습니다"); return S; }
     const { data: prof } = await sb.from("profiles").select("role, branch_id, name, active").eq("user_id", user.id).maybeSingle();
     if (!prof || !prof.active) { S.mode = "nologin"; block("야간 검수를 쓸 수 있는 계정이 아닙니다"); return S; }
+    if (G.OPS_VIEW && G.OPS_VIEW.on()) { S.mode = "nologin"; block("직원 화면을 보는 중에는 야간 검수를 열지 않습니다"); return S; }   // 636
     S.sb = sb; S.branch = prof.branch_id; S.owner = prof.role === "super_admin"; S.name = prof.name; S.mode = "server";
     // 출입 표의 판이 서버 등급과 다르면(손으로 바꾼 표 · 등급이 바뀐 뒤) 서버 기준으로 고쳐 다시 연다(한 번만)
     const t = ticket(), want = S.owner ? "full" : "staff";

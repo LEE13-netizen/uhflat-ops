@@ -1,0 +1,19 @@
+/* 시안 634 쉬운 화면 — 앱 색 값(web/tokens.css)만 씀. 본문 20px 이상 · 단추 64px 이상 */
+.ez{max-width:560px;margin:0 auto;padding:10px 12px 28px;font-size:20px;line-height:1.35;word-break:keep-all;color:var(--ink)}
+.ez *{box-sizing:border-box}.ez button{font:inherit;color:inherit;cursor:pointer}
+.ez .top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:4px 4px 12px}.ez .top b{font-size:26px}.ez .top span{font-size:22px;font-weight:700}
+.ez .msg{border:2px solid var(--asgnew-line);background:var(--asgnew-bg);border-radius:16px;padding:12px 14px;margin:0 0 12px}.ez .msg b{font-size:24px}
+.ez .c{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:14px;margin:0 0 14px}
+.ez .c.ing{border-color:var(--warn-line);background:var(--warn-bg)}.ez .c.stop{border-color:var(--hot-line);background:var(--hot-bg)}.ez .c.fin{background:var(--ok-bg);border-color:var(--ok-line)}
+.ez .l1{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap}.ez .no{font-size:44px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}.ez .k{font-size:22px;font-weight:700}
+.ez .st{font-size:22px;font-weight:700;margin:6px 0 0}.ez .st small,.ez .memo,.ez .sent{font-size:20px;font-weight:500}.ez .memo{margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--soft)}.ez .sent{margin:8px 0 0;color:var(--muted)}
+.ez .go{display:block;width:100%;min-height:76px;margin:12px 0 0;border:0;border-radius:16px;background:var(--brand);color:var(--on-brand);font-size:28px;font-weight:800;padding:8px}.ez .go.ok{background:var(--ok);color:var(--on-ok)}
+.ez .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 0}.ez .two.one{grid-template-columns:1fr}
+.ez .s{display:flex;align-items:center;justify-content:center;gap:8px;min-height:64px;padding:6px 8px;border:2px solid var(--muted);border-radius:14px;background:var(--card);font-size:21px;font-weight:700}.ez .s svg{width:24px;height:24px;flex:none}.ez .s.p{border-color:var(--hot-line);color:var(--hot)}
+.ez .end{display:block;width:100%;min-height:64px;border:2px solid var(--muted);border-radius:14px;background:transparent;font-size:22px;font-weight:700}.ez .low{display:flex;justify-content:center;gap:28px;margin-top:16px;font-size:20px;color:var(--muted)}.ez .low button{min-height:64px;border:0;background:none;text-decoration:underline}
+.ez h2{font-size:30px;margin:4px 0 12px;font-weight:800}.ez textarea{width:100%;min-height:150px;font:inherit;font-size:26px;padding:14px;border:2px solid var(--ink);border-radius:16px;background:var(--card);color:var(--ink)}
+.ez .eg{margin:10px 0;padding:10px 14px;border-radius:12px;background:var(--soft)}.ez .note{margin:10px 2px;color:var(--ink)}
+.ez .sosl{margin-top:22px;padding-top:16px;border-top:2px solid var(--line)}.ez .sosl .s{width:100%;margin-top:8px;background:var(--hot);color:var(--on-hot,#fff);border:0}
+.ez .told{position:static;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:var(--ink);color:var(--card);font-weight:700;font-size:21px}
+.ez .st,.ez .k,.ez .memo,.ez .sent,.ez .go{white-space:normal}.ez .st small{display:inline}.ez p.note{border:0;background:none;padding:0}
+.ez .two{grid-template-columns:repeat(auto-fit,minmax(146px,1fr))}.ez .s{white-space:nowrap}

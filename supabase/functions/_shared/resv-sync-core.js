@@ -234,9 +234,9 @@
     }
     return o;
   }
-  // 메신저 아이디: 영문자로 시작, 영문 · 숫자 · _ . - 3~30자, 숫자 8자리 이상 이어지면(전화 · 카드 꼴) 안 됨 · 종류는 넷 중 하나
+  // 메신저 아이디(0062 · 대표 결정 638): 모양은 seocho-ct.js msgShape 한 곳(DB private.guest_msg_ok와 같은 판정), 종류는 넷 중 하나
   const MSG_KINDS = ["라인", "왓츠앱", "위챗", "카톡"];
-  const msgOk = m => !!m && typeof m === "object" && Object.keys(m).every(k => k === "id" || k === "kind") && typeof m.id === "string" && /^[A-Za-z][A-Za-z0-9_.-]{2,29}$/.test(m.id) && !/[0-9]{8}/.test(m.id) && MSG_KINDS.includes(m.kind);
+  const msgOk = m => !!m && typeof m === "object" && Object.keys(m).every(k => k === "id" || k === "kind") && G.OPS.SeochoCT.msgShape(m.id) && MSG_KINDS.includes(m.kind);
   // drop(선택) = { resNo: 버린 예약번호 수 } — 서버 함수가 응답 · 로그에 숫자로만 남긴다
   function clean(stays, drop) {
     const out = {}; let nRooms = 0, nCells = 0;

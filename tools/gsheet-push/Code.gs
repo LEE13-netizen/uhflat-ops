@@ -1212,9 +1212,9 @@ function fixedSusp_(block) {
 //   한국 휴대폰 → "문자", 없으면 메신저 줄("라인2-이름" · "위챗: 이름" · 한자 · 가나 이름 · 왓츠앱 번호)의 뒤 글 그대로 → 그 종류. 둘 다 없으면 makeContact_가 해외 번호 · 아이디(contactOf)를 봄.
 //   2026-12-25 연습 표: contactOf만 써서 19실이 빈칸 · 해외 번호가 메신저보다 먼저 나왔음 → 12/26 실제 표와 견줘 바로잡음
 var NA_CHANNEL_ = /^\s*[\\>*\d]*\s*(?:\*?연장\*?\s*)?(아고다|고다|트립닷컴|씨트립|트립|익스피디아|익스|부킹닷컴|부킹|야놀자|여기어때|스테이션|디다트래블|디다트레블|다트래블|웹베즈|현장결제|에어비앤비|비엔비|네이버|트래블로카|올마이투어|직접결제|B2B)\s*[-–]/m;
-var NA_MSG_ = /^\s*[*<]?\s*(왓츠앱|와츠앱|왓츠업|whats\s*app|위챗|wechat|라인|line|카톡|카카오톡|카카오|kakao\s*talk|kakao|텔레그램|telegram)\s*\d?\s*[:：\-]?\s*(.+)$/i;
-var NA_MSG_KO_ = /^[^\S\n]*[*<]?[^\S\n]*(?:(왓츠앱|와츠앱|왓츠업|위챗|라인|카톡|카카오톡|카카오|텔레그램)\s*\d?\s*[:：\-]?|(whats\s*app|wechat|line|kakao\s*talk|kakao|telegram)\s*\d?\s*[:：])\s*(.+)$/i;
-var NA_MSG_ID_ = /(왓츠앱|와츠앱|왓츠업|위챗|라인|카톡|카카오톡|카카오|텔레그램|whats\s*app|wechat|line|kakao\s*talk|kakao|telegram)\s*\d?\s*[:：\-]?\s*(.+)$/i;
+var NA_MSG_ = /^\s*[*<]?\s*(왓츠앱|와츠앱|왓츠업|whats\s*app|위챗|wechat|라인|line|카톡|카카오톡|카카오|kakao\s*talk|kakao|텔레그램|telegram)(?:\d(?!\d)|\s+\d(?=\s|[:：\-]))?\s*[:：\-]?\s*(.+)$/i;
+var NA_MSG_KO_ = /^[^\S\n]*[*<]?[^\S\n]*(?:(왓츠앱|와츠앱|왓츠업|위챗|라인|카톡|카카오톡|카카오|텔레그램)(?:\d(?!\d)|\s+\d(?=\s|[:：\-]))?\s*[:：\-]?|(whats\s*app|wechat|line|kakao\s*talk|kakao|telegram)(?:\d(?!\d)|\s+\d(?=\s|[:：\-]))?\s*[:：])\s*(.+)$/i;
+var NA_MSG_ID_ = /(왓츠앱|와츠앱|왓츠업|위챗|라인|카톡|카카오톡|카카오|텔레그램|whats\s*app|wechat|line|kakao\s*talk|kakao|telegram)(?:\d(?!\d)|\s+\d(?=\s|[:：\-]))?\s*[:：\-]?\s*(.+)$/i;
 var NA_STD_ = { whatsapp: '왓츠앱', 와츠앱: '왓츠앱', 왓츠업: '왓츠앱', wechat: '위챗', line: '라인', 카카오톡: '카톡', 카카오: '카톡', kakaotalk: '카톡', kakao: '카톡', telegram: '텔레그램' };
 function naMsgOk_(id) {
 var t = String(id || "").trim();
@@ -1232,7 +1232,7 @@ function naContact_(cm) {
   });
   if (!msg) c.split(/\r?\n/).some(function (raw) { var m = raw.trim().match(NA_MSG_KO_); if (m && naMsgOk_(m[3])) { msg = raw.trim(); return true; } return false; });
   if (phone) return [phone, '문자'];
-  var q = msg && msg.match(NA_MSG_ID_); return q ? [q[2].trim().replace(/^(?:id|아이디)\s*[:：]\s*/i, ''), NA_STD_[q[1].toLowerCase().replace(/\s/g, '')] || q[1]] : ['', ''];
+  var q = msg && msg.match(NA_MSG_ID_); return q ? [q[2].trim().replace(/^(?:id|아이디)(?:\s*[:：]\s*|\s+)/i, ''), NA_STD_[q[1].toLowerCase().replace(/\s/g, '')] || q[1]] : ['', ''];
 }
 // 이메일 · "연락처 없음"은 넣지 않음
 function makeContact_(cm) {
@@ -1865,6 +1865,28 @@ function diagNames(D) {
     var L = x.cm[0].split(/\r?\n/).map(function (t) { return t.trim(); }).filter(Boolean);
     console.log(x.room + ' · ' + x.day + ' · ' + (x.ch || '플랫폼 모름') + ' — ' + L.slice(0, 14).map(function (t) { return nameMark_(t); }).join(' / ') + (L.length > 14 ? ' / +' + (L.length - 14) : '')); });
 }
+// ---- 연락처 진단(2027-01-02 대표 결정 638) — 대표가 1번 실행. 오늘부터 7일 안에 묵는 숙박의 건수만. 메신저 낱말은 있는데 못 읽은 줄은 글자를 모두 가린 모양만(한글 → 가 · 영문 → A/a · 숫자 → 9). OPS로 보내지 않음 · 구글 쓰기 0 ----
+function diagContact(D) {
+  D = /^\d{4}-\d{2}-\d{2}$/.test(String(D || '')) ? String(D) : kstDay_();
+  var secret = P.getProperty('SYNC_SECRET');
+  if (!secret) throw new Error('setup을 먼저 실행하세요');
+  var stays = resvStays_(D, secret);
+  if (!stays) { console.log('연락처 진단: 예약표 파일을 찾지 못함'); return; }
+  var end = CT_.addDays(D, 7), n = 0, ph = 0, old = 0, now = 0, fill = 0, none = 0, kind = {}, miss = {};
+  ['main', 'annex'].forEach(function (b) { var S = stays[b]; if (!S) return;
+    Object.keys(S.rooms).forEach(function (r) { var R = S.rooms[r];
+      Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (c.txt || !c._cm) return;
+        var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
+        if (co < D || ci > end) return;
+        var K = CT_.contactOf(c._cm), m = CT_.msgOf(c._cm, r), o = K.idList.some(function (x) { return /^[A-Za-z][A-Za-z0-9_.-]{2,29}$/.test(x.v) && !/[0-9]{8}/.test(x.v); });
+        n++; if (K.phones.length) ph++; if (o) old++;
+        if (m) { now++; kind[m.kind] = (kind[m.kind] || 0) + 1; if (!o && !K.phones.length) fill++; return; }
+        if (K.phones.length) return; none++;
+        String(c._cm).split(/\r?\n/).forEach(function (l) { if (!/왓츠|와츠|위챗|라인|카톡|카카오|whats\s*app|wechat|(^|[^a-z])line([^a-z]|$)|kakao/i.test(l)) return; var s = nameMask_(l.trim().slice(0, 30)); miss[s] = (miss[s] || 0) + 1; }); }); }); });
+  console.log('연락처 진단 ' + D + ' ~ ' + end + ': 메모 있는 숙박 칸 ' + n + ' · 전화번호 있음 ' + ph + ' · 메신저 아이디 예전 규칙 ' + old + ' → 지금 ' + now + ' (' + Object.keys(kind).map(function (k) { return k + ' ' + kind[k]; }).join(' · ') + ')');
+  console.log('번호가 없어 비어 있다가 새로 채워지는 칸 ' + fill + ' · 번호도 아이디도 없는 칸 ' + none);
+  Object.keys(miss).sort(function (a, b) { return miss[b] - miss[a]; }).slice(0, 20).forEach(function (s) { console.log('메신저 낱말은 있는데 못 읽은 줄 ' + miss[s] + '건 — ' + s); });
+}
 // ---- 예약번호 진단(2026-12-22 대표 결정 432 = 가) — 대표가 1번 실행 → 실행 기록에 건수만(값 · 메모 글 · 객실은 기록하지 않음). OPS로 아무것도 보내지 않는다 ----
 //   D(없으면 오늘)부터 7일 안에 묵는 칸 중 플랫폼별: 칸 수 · 예약번호 찾음(고치기 전 규칙) · 찾음(432 규칙) · 아직 못 찾음 · 못 찾은 칸 메모의 숫자 덩어리 길이(카드 꼴 뺌)
 var PLAT_RE_ = /아고다|agoda|부킹|booking|익스|expedia|트립|trip\.?com|ctrip|야놀자|yanolja|에어비앤비|airbnb|스테이션|여기어때|디다|웹베즈|트래블로카|네이버/i;
@@ -2062,9 +2084,9 @@ function resvParse_(api, T, gDays, withBorders) {
       // 연락처(2026-12-12 Ops 5기 · 결정 26 · 90): 국내 휴대폰 + "+국가번호" 해외 번호까지 서버로(아이디 · 이메일은 보내지 않음). 서버 검사와 같은 꼴만, 카드번호 꼴은 버림
       k.phones.forEach(function (p) { var d = String(p).replace(/[^\d+]/g, ''); if ((/^01[016789]\d{7,8}$/.test(d) || (/^\+[1-9]\d{7,14}$/.test(d) && !CT_.cardLike(d.slice(1)))) && ph.indexOf(d) < 0) ph.push(d); });
       g.phones = ph.slice(0, 2);
-      // 메신저 아이디(2026-12-18 DB 규칙 0062 · 결정 211 · 210): 메모에서 찾은 첫 아이디 · 종류만(규칙에 맞는 것만, 없으면 null = 서버가 비움). 메모 원문은 보내지 않음(결정 91)
-      var mi = (k.idList || []).filter(function (x) { return msgOk_(x.v, x.via); })[0];
-      g.msg = mi ? { id: mi.v, kind: mi.via } : null;
+      // 메신저 아이디(DB 규칙 0062 · 결정 211 · 210 · 638 「위챗 477」): 메모에서 고른 아이디 · 종류 하나만(없으면 null = 서버가 비움). 메모 원문은 보내지 않음(결정 91)
+      var mi = CT_.msgOf(c._cm, no);
+      g.msg = mi && msgOk_(mi.id, mi.kind) ? { id: mi.id, kind: mi.kind } : null;
       if (g.name || g.resNo || g.phones.length || g.msg) c.g = g;
     }); });
   });
@@ -2078,10 +2100,9 @@ function resvOdd_(wb) {
     if (hc >= 0) for (r = hr + 1; r < R; r++) { var v = g(r, hc); if (v.length <= 12 && /(^|\D)\d{3,4}(\D|$)/.test(v) && !/^\d{3,4}\s*호?$/.test(v)) n++; }
   }); return n;
 }
-// 메신저 아이디 규칙(0062) — 서버 resv-sync-core msgOk · DB private.guest_msg_ok와 같은 규칙: 영문자로 시작, 영문 · 숫자 · _ . - 3~30자,
-//   숫자 8자리 이상 이어진 것(전화 · 카드 꼴) 안 됨, 종류는 라인 · 왓츠앱 · 위챗 · 카톡
+// 메신저 아이디 규칙(0062 · 638) — 모양은 CT_.msgShape 한 곳(서버 resv-sync-core msgOk · DB private.guest_msg_ok와 같은 판정), 종류는 라인 · 왓츠앱 · 위챗 · 카톡
 var MSG_KINDS_ = ['라인', '왓츠앱', '위챗', '카톡'];
-function msgOk_(id, kind) { return typeof id === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{2,29}$/.test(id) && !/[0-9]{8}/.test(id) && MSG_KINDS_.indexOf(kind) >= 0; }
+function msgOk_(id, kind) { return CT_.msgShape(id) && MSG_KINDS_.indexOf(kind) >= 0; }
 // 서버 검사(resv-sync-core.js clean)의 길이 · 모양 제한을 넘는 칸을 칸 이름별로 센다 — 값은 남기지 않음.
 // 서버는 첫 칸에서 멈추므로, 이 수를 RESV_LAST에 남겨 한 번 실행으로 원인 칸을 모두 본다(2026-12-09).
 function resvOver_(stays) {
@@ -2403,6 +2424,45 @@ if (items.length) { out.cell = items.join(" / "); out.kind = out.phones.length ?
 else if (out.emailList.length) { out.cell = out.emailList[0]; out.kind = "mail"; out.cellVia = "이메일"; }
 return out;
 }
+// 메신저 아이디(대표 결정 638, 원문 "위챗 477 카톡 jiny 이런식으로 들어가게") — OPS로 보낼 값 하나를 고른다. contactOf(전화 · 청소표 칸)는 건드리지 않는다.
+//   msgShape = 값의 모양. 서버 resv-sync-core · 스크립트 msgOk_가 이 함수를 부르고, DB private.guest_msg_ok(0125)는 같은 식을 SQL로 적은 것(sql/msgid-shape-table.js가 비교).
+//   ① 영문으로 시작 2~30자(2026-12 규칙의 값은 모두 그대로 받음 — 저장된 줄의 표 검사가 멈추지 않게) ② 숫자만 2~7자리 ③ 숫자로 시작하는 영문 아이디 ④ 한글 · 한자 · 가나 등 이름(세 낱말까지, 안내 글은 뺌). 숫자 8자리 이상(전화 · 카드)은 안 됨
+const MS_L = "A-Za-z\\u00C0-\\u024F\\u0400-\\u04FF\\u0E00-\\u0E7F\\u1E00-\\u1EFF", MS_K = "\\u3005\\u3040-\\u30FF\\u3400-\\u9FFF", MS_W = "[" + MS_L + MS_K + "]";
+const MS_KO = new RegExp("^[" + MS_L + MS_K + "\\uAC00-\\uD7A3]+( [" + MS_L + MS_K + "\\uAC00-\\uD7A3]+){0,2}$"), MS_NM = new RegExp("^" + MS_W + "[" + MS_L + MS_K + "0-9_.-]*( " + MS_W + "[" + MS_L + MS_K + "0-9_.-]*){0,2}$"), MS_K1 = new RegExp("^[" + MS_K + "]$");
+const MS_NG = /(안내|완료|발송|전송|확인|요청|예정|없음|없어|없는|문의|연락|답장|답변|회신|보냄|보내|대기|추가|친구|가능|불가|필요|미기재|모름|추후|고객|손님|투숙|예약|취소|환불|결제|입금|입실|퇴실|체크|객실|호실|수건|침대|청소|조식|주차|번호|아이디|이름|성함|메시지|메세지|문자|전화|상담|안됨|안 됨|거절|차단|등록|오류|변경|연장|사용|으로|에서|에게|통해|내일|오늘|금일|도착|출발|시간)/;
+function msgShape(v) {
+if (typeof v !== "string" || v.length > 30 || /[0-9]{8}/.test(v)) return false;
+if (/^[A-Za-z][A-Za-z0-9_.-]+$/.test(v) || /^[0-9]{2,7}$/.test(v) || /^[0-9]{1,7}[A-Za-z_][A-Za-z0-9_.-]{2,22}$/.test(v)) return true;
+if (/[\uAC00-\uD7A3]/.test(v)) return v.length >= 2 && v.length <= 10 && MS_KO.test(v) && !MS_NG.test(v);
+return (v.length >= 2 || MS_K1.test(v)) && MS_NM.test(v) && v.replace(/[^0-9]/g, "").length < 8;
+}
+//   msgOf(메모, 호수) = { id, kind } | null. 보는 자리 = [청소표 만들기](na/ 해석)와 같게: 줄 맨 앞의 메신저 낱말 — 플랫폼 머리줄 위는 어느 꼴이든, 아래는 한글 낱말이거나 콜론이 있을 때. 없으면 contactOf가 찾던 "낱말 ID: 아이디"(줄 중간)
+//   낱말에 붙은 숫자 하나는 직원 번호(라인2-). 한글 이름 · 띄어 쓴 이름은 구분 기호(: -)나 직원 번호가 있을 때만. 자신 없으면 비운다(다른 글이 손님 연락처로 보이는 것이 더 나쁨)
+const MO_HD = /^\s*[\\>*\d]*\s*(?:\*?연장\*?\s*)?(아고다|고다|트립닷컴|씨트립|트립|익스피디아|익스|부킹닷컴|부킹|야놀자|여기어때|스테이션|디다트래블|디다트레블|다트래블|웹베즈|현장결제|에어비앤비|비엔비|네이버|트래블로카|올마이투어|직접결제|B2B)\s*[-–]/m;
+const MO_LN = /^\s*[*<]?\s*(?:(왓츠앱|와츠앱|왓츠업|위챗|라인|카톡|카카오톡|카카오)|(whats\s*app|wechat|line|kakao\s*talk|kakao)(?![A-Za-z]))(\d(?!\d)|\s+\d(?=\s|[:：\-]))?\s*([:：\-])?\s*(.+)$/i;
+const MO_EN = /^(ok|okay|yes|no|none|null|na|nil|id|done|sent|send|sending|check|checked|confirm|confirmed|contact|contacted|message|messaged|messages|msg|call|called|talk|pay|page|channel|bank|friend|friends|unknown|please|pls|plz|guest|guests|customer|room|rooms|user|only|and|or|with|via|by|of|to|the|app|web|chat|group|add|added|later|pending|waiting|wait|reply|replied|read|unread|vip|late|early|arrive|arrives|arrival|checkin|checkout|request|requested)$/i;
+const MO_END = /^(안내|발송|전송|완료|확인|연락|보냄|답장|회신|sent|done)/i, MO_CNT = /^\d+(nights?|days?|rooms?|guests?|people|persons?|adults?|hours?|pax|mins?|hrs?)$/i;
+function msgOf(cm, no) {
+if (!cm) return null;
+const t = String(cm).normalize("NFC").replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ""), h = t.match(MO_HD), res = String(guestOf(cm).resNo || "").toUpperCase();
+const kind = w => /whats|왓츠|와츠/i.test(w) ? "왓츠앱" : /line|라인/i.test(w) ? "라인" : /wechat|위챗/i.test(w) ? "위챗" : "카톡";
+const good = (v, sep) => {
+if (!msgShape(v) || v.split(" ").some(x => MO_EN.test(x)) || MO_CNT.test(v) || (res && v.toUpperCase() === res)) return false;
+if (/^\d+$/.test(v)) return !(no && +v === +no) && !(v.length === 4 && (/^([01]\d|2[0-3])[0-5]\d$/.test(v) || /^(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(v))) && !/^2\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(v);   // 이 방 호수 · 시각 · 날짜로 읽히면 비움
+return sep || !/[\uAC00-\uD7A3 ]/.test(v);
+};
+const pick = (v, sep) => {
+v = v.trim(); const i = v.replace(/^(?:id|아이디)(?:\s*[:：]\s*|\s+)/i, ""); if (i !== v) { v = i; sep = true; }
+if (/[가-힣]\s*님$/.test(v)) v = v.replace(/\s*님$/, "");
+if (good(v, sep)) return v;
+const m = /^([^\s,(（\[\/|·]+)\s*(.*)$/.exec(v);   // "jiny 안내 완료" · "477 (발송)" → 앞의 아이디만
+return m && m[2] && /^[A-Za-z0-9_.-]{2,}$/.test(m[1]) && !/^\d{1,2}$/.test(m[1]) && (/^[,(（\[\/|·]/.test(m[2]) || MO_END.test(m[2])) && good(m[1], sep) ? m[1] : "";
+};
+const top = (h ? t.slice(0, h.index) : "").split(/\r?\n/), L = top.map(l => [l, 1]).concat(t.split(/\r?\n/).map(l => [l, 0]));
+for (const [l, up] of L) { const m = MO_LN.exec(l); if (!m || (!up && !m[1] && !/[:：]/.test(m[4] || ""))) continue; const v = pick(m[5], !!(m[3] || m[4])); if (v) return { id: v, kind: kind(m[1] || m[2]) }; }
+const o = contactOf(cm).idList.filter(x => good(x.v, true))[0];
+return o ? { id: o.v, kind: o.via } : null;
+}
 function idKeys(cm) {
 const out = {
 ids: [],
@@ -2707,6 +2767,6 @@ hops++;
 }
 return cur.e;
 }
-return { readStays: readStays, guestOf: guestOf, houseName: houseName, nameLabel: t => FL_LB.test(t) || NAME_LB.test(t) || NAME_LB2.test(t), contactOf: contactOf, resNoKnown: resNoKnown, cardLike: cardLike, otaOn: otaOn, stayStart: stayStart, stayEnd: stayEnd, addDays: addDays };
+return { readStays: readStays, guestOf: guestOf, houseName: houseName, nameLabel: t => FL_LB.test(t) || NAME_LB.test(t) || NAME_LB2.test(t), contactOf: contactOf, msgOf: msgOf, msgShape: msgShape, resNoKnown: resNoKnown, cardLike: cardLike, otaOn: otaOn, stayStart: stayStart, stayEnd: stayEnd, addDays: addDays };
 })();
 // ==== 예약표 해석 사본 끝

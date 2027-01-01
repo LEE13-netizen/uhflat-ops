@@ -63,6 +63,20 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
       await page.click('[data-ctm="next"]'); await page.waitForTimeout(700); v = await txt(page);
       rec('④ 다른 날짜: 단추 없음 + 까닭 한 줄', !v.big.length && /단추로 만들 수 없습니다/.test(v.t), v.t.slice(0, 200)); }
     await ctx.close(); }
+  // ⑥ 637: 예약표가 오래 그대로라는 알림은 막지 않고 한 번 묻기만 — 취소 = 요청 0, 그래도 만들기 = 요청 1. 정상이면 묻지 않음(위 ③)
+  for (const w of [1440, 390]) { const { ctx, page, log } = await run(w, true);
+    await page.evaluate(() => { const at = m => new Date(Date.now() - m * 60e3).toISOString(), row = { last_ok_at: at(425), last_try_at: at(-1), fail_streak: 40, last_code: 'oldyear', last_msg: '쓰던 예약표가 7시간째 바뀌지 않았습니다 — 다른 예약표에 적기 시작했으면 알려 주세요' };
+      window.OPS.SB = { from: t => ({ select: () => ({ eq: (c, v) => ({ maybeSingle: async () => ({ data: t === 'sync_state' && v === 'resv' ? row : null, error: null }) }) }) }) }; });
+    await go(page, 'svc'); await page.clock.runFor(62000); await page.waitForTimeout(400); await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+    const line = await page.evaluate(() => [...document.querySelectorAll('.stale')].map(e => e.textContent).join(' | '));
+    rec(`⑥ ${w}: 화면 위 = "예약표 확인 · 7시간째"(멈춤이라고 하지 않음)`, /예약표 확인 · 쓰던 예약표가 7시간째/.test(line) && !/자동 반영 멈춤/.test(line), line);
+    await page.evaluate(() => { window.OPS.SB = null; });
+    if (!(await page.$('#ctmCard'))) await page.click('[data-ctm="open"]'); await reopen(page); await page.click('.ctm-big'); await page.waitForTimeout(400);
+    const dlg = () => page.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? d.textContent.replace(/\s+/g, ' ') : ''; }), n = () => page.evaluate(() => window.__ctmFakeMake.n); const q = await dlg();
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/press-quiet-${w}.png` });
+    await page.click('#warnDlg [data-warn="0"]'); await page.waitForTimeout(400); const n0 = await n(), big = (await txt(page)).big.length;
+    await page.click('.ctm-big'); await page.waitForTimeout(400); await page.click('#warnDlg [data-warn="1"]'); await page.waitForTimeout(600); const n1 = await n();
+    rec(`⑥ ${w}: 누르면 한 번 물음 · 취소 = 요청 0 · 그래도 만들기 = 요청 1`, /예약표가 7시간째 그대로입니다/.test(q) && /그래도 만들까요\?/.test(q) && n0 === 0 && big === 1 && n1 === 1 && !log.some(l => /pageerror/.test(l)), [q, n0, big, n1].join(' / ')); await ctx.close(); }
   await b.close();
   const f = R.filter(x => !x).length; console.log(f ? `SOME FAIL (${f})` : 'ALL PASS'); process.exit(f ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

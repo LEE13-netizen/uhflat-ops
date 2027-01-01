@@ -254,6 +254,8 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
   MKS.resv = { last_ok_at: new Date(Date.now() - 50 * 60e3).toISOString(), fail_streak: 0 };
   let r = await post({ step: "make", date: tgt, files: [], chains: {} });
   ok(r.status === "retry" && last("gsheet_make_mark")!.body.p.code === "stale", "예약표 마지막 성공 50분 전 → 만들지 않고 retry(다음 실행에 다시)");
+  MKS.resv = { last_ok_at: new Date(Date.now() - 420 * 60e3).toISOString(), last_try_at: new Date(Date.now() - 4 * 60e3).toISOString(), last_code: "oldyear", last_msg: "쓰던 예약표가 7시간째 바뀌지 않았습니다", fail_streak: 30 };
+  { const k = MKS.rooms; MKS.rooms = {}; const q = await post({ step: "make", date: tgt, files: [], chains: {} }); ok(q.code === "norooms", "637: 예약표가 오래 그대로라는 알림만으로는 막지 않음(다음 확인으로 넘어감): " + q.code); MKS.rooms = k; }
   MKS.resv = { last_ok_at: new Date(Date.now() - 5 * 60e3).toISOString(), fail_streak: 0 };
   MKS.rooms = { "B1-1201": { stay: "퇴실", clean: "객실청소" }, "B1-1105": { stay: "연박", clean: "재실청소" }, "B2-201": { stay: "연박", clean: "전체재실" }, "B1-900": { stay: "공실", clean: "" } };
   MKS.prop = { buildings: [{ id: "B1", name: "본관" }, { id: "B2", name: "신관" }], rooms: { "B1-1201": { b: "B1", no: "1201", dong: "A", type: "디럭스" }, "B1-1105": { b: "B1", no: "1105", dong: "A", type: "스탠다드" }, "B2-201": { b: "B2", no: "201", type: "원룸" } } };

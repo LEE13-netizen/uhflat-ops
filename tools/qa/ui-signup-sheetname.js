@@ -117,6 +117,13 @@ const fit = page => page.evaluate(() => { const b = document.querySelector('#sta
       await page.locator('#spPend tr[data-pu="p-3"] [data-sp="reject"]').click(); await page.waitForTimeout(700); rec(`⑫ 책임자 ${T}: 거절`, (await calls(page)).some(x => x.action === 'reject' && x.user_id === 'p-3'), '');
     }
   }
+  { // 2027-01-01 결정 634 쉬운 화면 칸: 키핑 일반 메이드만 · 저장 값 · 서버에 칸이 없으면(0123 전) 안 나옴
+    const S = STAFF().concat([P('e-1', '가메이드', 'hk', { title: '룸메이드', home_b: 'main', easy_ui: false }), P('e-2', '나하우스', 'hk', { title: '하우스맨', home_b: 'main', easy_ui: false })]), page = await boot({ mobile: true }, HEAD, S); await panel(page);
+    const ed = async id => { await page.locator(`#staffPanel [data-sp="edit"][data-u="${id}"]`).click(); await page.waitForTimeout(250); return page.locator('#spEdit select[name="easy_ui"]').count(); };
+    rec('⑬ 하우스맨에는 「메이드 화면」 칸 없음', await ed('e-2') === 0); rec('⑬ 0123 전 서버(칸 없음)에는 안 나옴', await ed('u-old') === 0); rec('⑬ 룸메이드에는 나옴 · 처음 값 = 보통 화면', await ed('e-1') === 1 && await page.inputValue('#spEdit select[name="easy_ui"]') === '');
+    await shot(page, 'ph-easy', '#spEdit'); await page.locator('#spEdit select[name="easy_ui"]').selectOption('1'); await calls(page); await page.locator('#spEdit button.main').click(); await page.waitForTimeout(700); const c = (await calls(page)).filter(x => x.action === 'update'), m = await msg(page);
+    rec('⑬ 쉬운 화면으로 저장 → 서버에 켬 · 휴대폰을 다시 열라는 안내', c.length === 1 && c[0].easy_ui === true && /껐다 다시 열면 쉬운 화면/.test(m), m);
+  }
   { // 오늘 청소표가 비면 가장 최근 것 · OWNER가 부서를 바꾸면 칸이 따라감
     const page = await boot({ role: 'mg' }, OWNER), rm = await page.evaluate(D => Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}).filter(k => k.startsWith('main-'))[0], D);
     await page.evaluate(async () => { window.__guardRole = 'FO'; const all = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}'); for (const k in all) if (all[k].assign) await window.OPS.Store.set('roomDays', k, Object.assign({}, all[k], { assign: {} })); window.__guardRole = ''; });

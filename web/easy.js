@@ -74,7 +74,7 @@
     let cls = "", line = "", btn = "", undo = b && !ask ? `data-fsback="${id}"` : "";
     if (k === "done") { cls = "fin"; line = `${W("끝", "Done")} <small>${hm(s.done)}</small>`; }
     else if (k === "wait") line = `${W("인스펙 대기", "Waiting for check")}<br><small>${W("부서장이 확인합니다. 더 할 일은 없습니다", "The supervisor will check. Nothing more to do")}</small>`;
-    else if (k === "ing") { cls = "ing"; line = `${W("청소 중", "Cleaning")} <small>${hm(s.start)} ${W("시작", "started")}</small>`; btn = just ? `<p class="memo"><b>${W("방금 시작한 방입니다. 청소가 끝났나요?", "You just started this room. Is it finished?")}</b></p>${go("yes", W("네, 끝났습니다", "Yes, finished"), true)}<button type="button" class="s wide" data-ez="no|${id}">${W("아니요", "No")}</button>` : go("end", W("청소 끝", "Finish cleaning"), true); }
+    else if (k === "ing") { cls = "ing"; line = `${W("청소 중", "Cleaning")} <small>${W(`${hm(s.start)} 시작`, `started ${hm(s.start)}`)}</small>`; btn = just ? `<p class="memo"><b>${W("방금 시작한 방입니다. 청소가 끝났나요?", "You just started this room. Is it finished?")}</b></p>${go("yes", W("네, 끝났습니다", "Yes, finished"), true)}<button type="button" class="s wide" data-ez="no|${id}">${W("아니요", "No")}</button>` : go("end", W("청소 끝", "Finish cleaning"), true); }
     else if (k === "stop") { cls = "stop";
       if (blk.sent) { line = `${W("프론트가 확인 중입니다", "Front desk is checking")}<br><small>${W("기다려 주세요", "Please wait")}</small>`; if (s.stillIn && s.stillIn.uid === me()) undo = `data-fsun="still|${id}|0"`; }
       else line = `${W("들어가지 마세요", "Do not enter")}<br><small>${blk.k === "fix" ? W("고치는 중인 방입니다", "This room is under repair") : blk.at ? W(`${esc(blk.at)}부터 들어갈 수 있습니다`, `You can enter from ${esc(blk.at)}`) : ""}</small>`; }

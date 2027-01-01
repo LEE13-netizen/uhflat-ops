@@ -75,7 +75,7 @@
       pwTask: "비번 변경 업무 연결", vip: "VIP 지정", vipOk: "VIP 인스펙", defectOk: "하자 있는 채 입실 가능", reqTime: "청소 요청 시간", ci: "입실", ns: "노쇼" },
     tasks: { title: "제목", detail: "내용", room: "객실", toDept: "담당 부서", priority: "우선순위", category: "분류", dueAt: "기한", status: "상태", kind: "업무 종류", ack: "확인", toRoom: "옮길 객실" },
     taskEvents: { action: "동작", field: "고친 칸", note: "메모" },
-    deliveries: { items: "품목", tasks: "할 일", other: "기타 요청", method: "전달 방법", guestIn: "손님 재실", urgent: "급함", due: "희망 시각", go: "가는 중", done: "불출 완료", fail: "불출 불가", cancel: "취소", reopened: "다시 열기" },
+    deliveries: { items: "품목", tasks: "할 일", other: "기타 요청", method: "전달 방법", guestIn: "손님 재실", urgent: "급함", due: "희망 시각", go: "가는 중", done: "불출 완료", fail: "불출 불가", cancel: "취소", reopened: "다시 열기", lack: "부족해서 요청(키핑)" },
     stock: { big: "바스 타월", small: "페이스 타월", dry: "건조 중 메모" },
     lostFound: { item: "물건", place: "보관 위치", status: "상태", photo: "사진", photoDel: "사진 지움", seen: "프론트 받음", placeFix: "보관 위치 고침" },
     ooo: { on: "판매 중지", why: "사유", offWhy: "해제 사유" },

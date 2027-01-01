@@ -16,9 +16,12 @@
 .ez .sosl{margin-top:22px;padding-top:16px;border-top:2px solid var(--line)}.ez .sosl .s{width:100%;margin-top:8px;background:var(--hot);color:var(--on-hot,#fff);border:0}
 .ez .told{position:static;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:var(--ink);color:var(--card);font-weight:700;font-size:21px}
 .ez .st,.ez .k,.ez .memo,.ez .sent,.ez .go{white-space:normal}.ez .st small{display:inline}.ez p.note{border:0;background:none;padding:0}
-.ez .two{grid-template-columns:repeat(auto-fit,minmax(146px,1fr))}.ez .s{white-space:nowrap}
+.ez .two{grid-template-columns:repeat(auto-fit,minmax(136px,1fr))}.ez .s{white-space:nowrap}
 .ez .low button,.ez .s,.ez .go,.ez .end{-webkit-tap-highlight-color:transparent;touch-action:manipulation}.ez button:disabled{opacity:.55}
 .ez .s.wide{width:100%;margin:12px 0 0}.ez p{margin:0}.ez .msg p+p{margin-top:10px}.ez .msg b{overflow-wrap:anywhere}.ez .msg small{font-size:20px}.ez .who{text-align:center;margin:20px 0 0;color:var(--muted)}
 .ez .end{margin-top:14px}.ez .bad{margin:12px 0;padding:10px 14px;border:2px solid var(--hot-line);border-radius:12px;background:var(--hot-bg);color:var(--ink)}.ez .memo,.ez .sent{overflow-wrap:anywhere}
 .ez .c .shm,.ez .c .shm *{font-size:20px;white-space:normal}.ez.ezp{padding:4px 2px 12px}.ez label.s{cursor:pointer}.ez .pick .btn{min-height:64px;font-size:22px;width:100%;margin:8px 0}
 body:has(.ez#fsView) #chatFab,body:has(.ez#fsView) .copy-m{display:none}
+.ez .msg p{font-size:22px;color:var(--ink);line-height:1.35}.ez .msg b{font-size:26px;color:var(--ink)}
+#dlg #sospick .sospk{font-size:20px}#dlg #sospick .sospt{font-size:26px}#dlg #sospick .sosnote,#dlg #sospick .sos119{font-size:20px}#dlg #sospick .btn{min-height:64px;font-size:22px}
+.lnaskb .srow+.srow{margin-top:8px}

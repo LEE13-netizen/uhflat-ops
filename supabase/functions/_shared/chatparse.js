@@ -635,6 +635,8 @@
       if (nobld) { c.need = "check"; c.why = "nobld"; c.nobld = nobld; } else if (why) { c.need = "check"; c.why = why; }
       return Object.assign(out, c, c.need ? {} : nb);   // 확인 필요가 동 고르기보다 먼저 — 동을 골라도 넣을 수 없음
     }
+    // 2027-01-01 결정 634: 메이드가 쓴 린넨 보고("수건 1장만 넣음 · 3장 더 넣음")는 갖다 달라는 말이 아니다 → 대화(새 불출을 만들지 않음). 달라는 말이 있으면 지금처럼
+    if (room && !isDefect && !isLost && LNREP.test(t) && !REQW.test(t) && !any(t, DICT.request) && (/수건|타[월올]|시트|커버|패드|린넨|towel|sheet|linen/.test(t) || items.some(x => x.id === "big" || x.id === "small"))) return Object.assign(out, { kind: "chat", room, rid, rep: true });
     if (ua === "report" && room && items.length && !isDefect && !isLost && !doneD && !notDone) return Object.assign(out, { kind: "chat", room, rid });
     if (items.length && !isDefect) {
       if (!room) return Object.assign(out, { need: "room" }, doneD ? { done: true } : {});
@@ -729,6 +731,7 @@
   const HASQ = new RegExp("[0-9]+(?!\\s*(?:시|분|층|호))|(?:" + KO1 + ")\\s*" + QUNIT, "i");
   // 한 마디에 섞인 물건: 수 + 단위 또는 요청 말이 바로 붙어 있는 것만("생수 2병 에어컨 고장" · "세탁기 고장 세제 필요")
   const ITEMN = new RegExp(ITEMW + "\\s*(?:" + KO1 + "|[0-9])", "i");   // 물건 바로 뒤에 수
+  const LNREP = /(?:만|더|덜) ?(?:넣음|교체함|갈음)/;   // "오염 · 버림"은 넣지 않는다 — 프론트가 손님 말을 옮긴 글("이불커버 오염")이 말없이 사라짐. 쉬운 화면은 easy.js read()가 먼저 거른다
   const LACK = /부족|모자라|모자람|떨어졌|(?<!필요 ?)없(?:대|어요|습니다|다고|고(?! ?싶))/;
   const MIXED = new RegExp("(?:" + DICT.items.water.concat(["big", "small", "roll", "tissue", "pillow", "blanket", "bset", "topper", "detergent", "bag", "hanger", "iron"].flatMap(k => DICT.items[k]), DICT.towelFallback).join("|") + ")(?:(?:은|는|도|을|를)?\\s*(?:(?:지금|바로|빨리|먼저|우선|오늘) ?)*(?:[0-9]{1,5}|" + KO1 + ")\\s*" + QUNIT + "|(?:도|좀|을|를)?\\s*(?:좀\\s*)?(?:필요|주세요|부탁|갖다 ?주|가져다 ?주))", "gi");
   // ---- 기록에 안 쓰인 요청 말(재검수 2026-12-23 N3 · N6 · N7) --------------------------------------
@@ -821,7 +824,7 @@
   function pieces(p, body, ctx) {
     const sp = splitDone(p, body, ctx); if (sp) return sp;
     const L = withRest(p, body, ctx); if (p.amb || !p.room || !["deliv", "defect", "lost", "clean", "none", "chat"].includes(p.kind) || p.need === "room") return L;
-    if (p.ended === "sure") return L;
+    if (p.ended === "sure" || (p.kind === "chat" && p.rep)) return L;
     if (p.cxl || (p.kind === "none" && p.left)) return L;
     if (p.kind === "none" && !p.need && /^\s*(?:쓰레기|분리 ?수거|재활용)[\s.!~]*$/.test(lower(body).replace(new RegExp("(?:" + BLDW + "\\s*-?\\s*)?" + p.room + "\\s*호?"), " "))) return [Object.assign({}, p, { need: "check", left: "쓰레기" })];
     const x = leftover(p.kind === "none" || p.kind === "chat" ? [] : L, body, p.room, ctx); if (!x) return L;

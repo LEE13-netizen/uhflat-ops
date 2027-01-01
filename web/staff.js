@@ -44,10 +44,15 @@
   const TITLES = {
     FO: [{ t: "매니저", g: "staff" }, { t: "야간 매니저", g: "staff", night: true }, { t: "총괄매니저", g: "lead" }, { t: "총괄 팀장", g: "dept_admin" }],
     // 2026-12-06 대표 지시: 키핑 팀장은 동마다 1명 → 직함도 "본관 · 신관 하우스키핑 팀장"으로 나눈다. 예전 "하우스키핑 팀장"은 목록에 없는 예전 직함으로 다룬다(권한은 그대로 · 직원 목록에 "직함 다시 고르기")
-    HK: [{ t: "룸메이드", g: "staff" }, { t: "하우스맨", g: "staff" }, { t: "본관 하우스키핑 팀장", g: "dept_admin" }, { t: "신관 하우스키핑 팀장", g: "dept_admin" }],
+    // 이 파일은 로그인 전에 읽히고 js/model.js(직함 글자)는 로그인 뒤에 읽힌다(index.html OPS_APP_SCRIPTS) → 읽는 순간이 아니라 쓸 때 본다. 시험 tools/qa/ui-realorder.js
+    HK: [{ t: "룸메이드", g: "staff" }, { get t() { return window.OPS.EZ_TITLE; }, g: "staff" }, { t: "하우스맨", g: "staff" }, { t: "본관 하우스키핑 팀장", g: "dept_admin" }, { t: "신관 하우스키핑 팀장", g: "dept_admin" }],
     FM: [{ t: "시설 매니저", g: "staff" }, { t: "시설 팀장", g: "dept_admin" }],   // 2027-01-01 대표 지시 "시설 매니저 만들기"(2026-12-04 "시설 팀장만"을 바꿈) → 시설 팀장 · 책임자도 승인
     MG: [{ t: "관리자", g: "super_admin" }]
   };
+  // 634 「룸메이드 간편」: 이 직함이면 휴대폰이 간편 화면으로 고정된다. 간편 화면에는 동을 고르는 칸이 없어 담당 동이 있어야 한다
+  const isEz = v => String(v || "").trim() === window.OPS.EZ_TITLE, EZ_NOTE = " · 글자가 크고 단추가 적은 화면 · 인스펙 체크 없이 부서장 · 하우스맨이 방을 직접 봄";
+  const ezNoB = (dc, title, hb) => dc === "HK" && isEz(title) && !hb && !hbMine() && hbList().length > 1;
+  const ezAskB = f => { f.querySelectorAll(".sp-ezb").forEach(n => n.remove()); const el = f.elements.home_b; el.insertAdjacentHTML("afterend", `<span class="sp-c warn sp-ezb" role="alert">「${esc(window.OPS.EZ_TITLE)}」은(는) 담당 동을 먼저 골라 주십시오</span>`); el.focus(); };   // 다시 그리지 않아 적던 값이 남음
   const titleOf = (dept, title) => (TITLES[dept] || []).find(x => x.t === title) || null;
   const leadMe = () => { const me = A(); return !!(me && me.lead && me.kind === "personal"); };   // 책임자 = 가입 승인만 하는 작은 창
   const supMe = () => { const me = A(); return !!(me && me.owner && me.kind === "personal"); };
@@ -57,7 +62,7 @@
   const downNote = (from, to) => GORD[to] < GORD[from] ? "\n※ 권한이 낮아집니다. 그 직원이 지금 쓰는 단추 일부(승인 · 배정 · 설정 등)가 보이지 않게 됩니다." : "";
   const newGrade = (dept, x) => !x ? "" : dept === "MG" ? "staff" : x.g;   // 새로 만들거나 바꿀 때 실제로 주는 등급
   const noTitle = dept => !grantable(dept).length;   // 내가 줄 수 있는 직함이 없는 부서(지금은 없음 — 직함 목록이 부서장뿐인 부서가 생기면)
-  const gradeNote = (dept, title) => { const x = titleOf(dept, title); return noTitle(dept) && !x ? "이 부서의 직함은 관리자(OWNER)만 줄 수 있습니다. 관리자에게 요청하십시오" : !x ? "직함을 고르면 권한이 정해집니다" : "권한: " + GRADE[newGrade(dept, x)] + (x.night ? " · 프론트 야간 파트" : "") + (dept === "MG" ? " · 관리자(OWNER) 권한은 여기서 줄 수 없습니다" : ""); };
+  const gradeNote = (dept, title) => { const x = titleOf(dept, title); return noTitle(dept) && !x ? "이 부서의 직함은 관리자(OWNER)만 줄 수 있습니다. 관리자에게 요청하십시오" : !x ? "직함을 고르면 권한이 정해집니다" : "권한: " + GRADE[newGrade(dept, x)] + (x.night ? " · 프론트 야간 파트" : "") + (isEz(x.t) ? EZ_NOTE : "") + (dept === "MG" ? " · 관리자(OWNER) 권한은 여기서 줄 수 없습니다" : ""); };
   // 직함 고르기 칸. cur가 목록에 없으면(예전에 적은 직함) 맨 위에 "그대로 두기"로 보여 준다
   const titleSel = (dept, cur, attrs) => { const L = grantable(dept), has = L.some(x => x.t === cur);
     return `<select ${attrs} aria-label="직함"><option value="${has || !cur ? "" : esc(cur)}">${has || !cur ? "직함 고르기" : esc(cur) + " (그대로 두기)"}</option>${L.map(x => `<option value="${esc(x.t)}" ${x.t === cur ? "selected" : ""}>${esc(x.t)}</option>`).join("")}</select>`; };
@@ -143,7 +148,7 @@
     if (p.k === "auto") return `<span class="sp-cnn">「${esc(s.name)}」 방이 바로 보입니다</span>`;
     if (p.k === "same") return `<span class="sp-cnn">청소표 담당 칸에 「${esc(s.name)}」(으)로 적어야 방이 보입니다</span>`;
     if (n) return `<span class="sp-cnn">「${esc(n)}」 방이 이 직원에게 보입니다</span>`;
-    return title && title !== "룸메이드" ? `<span class="sp-cnn">방을 직접 맡지 않으면 안 정해도 됩니다</span>` : `<span class="sp-cnn warn">청소표 이름을 안 정하면 방이 안 보입니다</span>`;
+    return title && !window.OPS.isMaidTitle(title) ? `<span class="sp-cnn">방을 직접 맡지 않으면 안 정해도 됩니다</span>` : `<span class="sp-cnn warn">청소표 이름을 안 정하면 방이 안 보입니다</span>`;
   }
   function cnCell(s, title, si) {
     const p = cnPick(s, si), hb = s.home_b || hbMine(), L = (si && si.names) || [], free = [], taken = [];
@@ -207,6 +212,7 @@
             <label>이름<input name="name" required maxlength="20" placeholder="예: 홍길동"></label>
             <label>직함 <span class="sp-c" id="spGrade">${esc(gradeNote(addDept, st.addTitle || ""))}</span>${titleSel(addDept, titleOf(addDept, st.addTitle || "") ? st.addTitle : "", 'name="title" id="spTitle" required')}</label>
             <label>아이디 <span class="sp-c">같은 이름이 있을 때만</span><input name="login_id" maxlength="20" placeholder="비우면 이름 (예: 홍길동2)"></label>
+            ${addDept === "HK" && hbList().length > 1 ? `<label>담당 동 <span class="sp-c">이 동 방만 누를 수 있습니다</span><select name="home_b">${hbMine() ? "" : `<option value="">동 고르기</option>`}${hbOpts().map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("")}</select></label>` : ""}
             <button class="btn main" ${noTitle(addDept) ? "disabled" : ""}>추가</button></form></details>
           <section class="sp-card"><h3>직원 목록 <span class="sp-c">${st.data.staff.filter(x => !x.pending).length}명</span>${(n => n ? ` <span class="sx wait sp-tfixn">직함 다시 고를 직원 ${n}명</span>` : "")(st.data.staff.filter(x => !x.pending && oddOf(x)).length)}</h3>
           <div class="scroll"><table class="sp-t"><thead><tr><th>이름</th><th>아이디</th><th>부서</th><th>권한</th><th>상태</th><th>최근 로그인</th><th></th></tr></thead><tbody>
@@ -304,10 +310,11 @@
         if (q(".sp-pd")) body.dept_code = q(".sp-pd").value;
         const fd = body.dept_code || deptCode(s && s.dept_id), x = titleOf(fd, body.title);
         if (!x) { st.msg = (s ? s.name + " — " : "") + "직함을 골라 주십시오. 직함에 따라 권한이 정해집니다."; st.err = true; render(); return; }
+        if (ezNoB(fd, x.t, s && s.home_b)) { st.msg = `${s.name} — 담당 동이 비어 있어 「${x.t}」(으)로 바로 승인할 수 없습니다. 「룸메이드」로 승인한 뒤 직원 목록 [정보 수정]에서 담당 동과 「${x.t}」을(를) 골라 주십시오.`; st.err = true; render(); return; }
         const g = newGrade(fd, x);
         if (g === "dept_admin") body.role = "dept_admin";   // 부서장 지정은 서버가 관리자(OWNER)에게만 허용
         const cn = fd === "HK" && s ? cnPick(s, sheetInfo()) : { k: "", name: "" };   // 결정 574: 승인한 뒤 고른 청소표 이름을 이어서 저장(안 골라도 승인됨)
-        const cnMsg = !cn.k || (cn.k === "type" && !cn.name) ? (fd === "HK" && x.t === "룸메이드" ? " 청소표 이름은 아직 안 정했습니다 — 직원 목록 [정보 수정]에서 정하면 방이 보입니다." : "") : "";
+        const cnMsg = !cn.k || (cn.k === "type" && !cn.name) ? (fd === "HK" && window.OPS.isMaidTitle(x.t) ? " 청소표 이름은 아직 안 정했습니다 — 직원 목록 [정보 수정]에서 정하면 방이 보입니다." : "") : "";
         const lead = leadMe(); if (lead && cn.name) body.clean_name = cn.name;   // 책임자는 승인 뒤 계정을 고칠 수 없어 이름을 승인과 함께 저장
         const r = await act(async () => { const d = await call(body);
           if (cn.name && lead) st.msgAdd = ` 청소표 이름 「${cn.name}」(으)로 맞췄습니다.`; else if (cn.name) { try { await call({ action: "update", user_id: u, clean_name: cn.name }); st.msgAdd = ` 청소표 이름 「${cn.name}」(으)로 맞췄습니다.`; } catch (e) { st.cnFail = { uid: u, name: s.name, clean: cn.name, why: e && e.message || String(e) }; } }
@@ -352,7 +359,7 @@
       const f = e.target.form, keep = {}; if (f) new FormData(f).forEach((v, k) => { keep[k] = v; });
       if (e.target.id === "spDept") { st.addDept = e.target.value; st.addTitle = ""; } else st.addTitle = e.target.value;
       render();
-      const nf = document.getElementById("spAdd"); if (nf) ["name", "login_id"].forEach(k => { if (nf.elements[k] && keep[k] != null) nf.elements[k].value = keep[k]; });
+      const nf = document.getElementById("spAdd"); if (nf) ["name", "login_id", "home_b"].forEach(k => { if (nf.elements[k] && keep[k] != null) nf.elements[k].value = keep[k]; });
       return;
     }
     if (e.target.id === "spETitle") {   // 정보 수정: 고른 직함의 권한 안내
@@ -371,6 +378,7 @@
     if (f.id === "spAdd" || f.id === "spBoot") {
       const boot = f.id === "spBoot", dc = boot ? "MG" : v.dept_code || deptCode(st.data && st.data.me.dept_id), x = boot ? null : titleOf(dc, v.title);
       if (!boot && !x) { st.msg = "직함을 골라 주십시오. 직함에 따라 권한이 정해집니다."; st.err = true; render(); return; }
+      if (!boot && ezNoB(dc, v.title, v.home_b)) { ezAskB(f); return; }
       const g = boot ? "" : newGrade(dc, x);
       if (g === "dept_admin") v.role = "dept_admin";   // 부서장 지정은 서버가 관리자(OWNER)에게만 허용
       const r = await act(async () => { const d = await call(Object.assign({ action: boot ? "bootstrap" : "create" }, v)); if (g === "lead" && d && d.user_id) await applyGrade(d.user_id, dc, x, { role: "staff", lead: false }); return d; },
@@ -383,6 +391,7 @@
       const u = f.dataset.u, s = st.data && st.data.staff.find(z => z.user_id === u); if (!s) return;
       const dc = deptCode(s.dept_id), x = titleOf(dc, v.title), changed = v.title !== (s.title || "");
       if (!v.title) { st.msg = "직함을 골라 주십시오."; st.err = true; render(); return; }
+      if (ezNoB(dc, v.title, v.home_b)) { ezAskB(f); return; }   // 적던 값이 지워지지 않게 다시 그리지 않음
       const g = x ? newGrade(dc, x) : "", differs = !!x && g !== gradeOf(s);
       let move = false;
       if (differs && changed) { if (!confirm(`${s.name} 직함을 "${x.t}"(으)로 바꾸면 권한이 ${roleName(s)} → ${GRADE[g]}(으)로 바뀝니다.${downNote(gradeOf(s), g)}\n그 직원이 다시 로그인하면 적용됩니다. 바꿀까요?`)) return; move = true; }
@@ -391,7 +400,7 @@
       // 0053 결정 147: 키핑 직원만 청소표 이름(clean_name)을 함께 보낸다. 빈칸 = 서버가 지움(계정 이름으로 맞춤)
       const cd = dc === "HK" && s.active && String(v.clean_name || "").trim() && nn(v.clean_name) !== nn(s.clean_name) ? cnOwner(v.clean_name, u) : null;   // 결정 574: 이미 다른 계정이 쓰는 이름이면 저장은 하고 알려 준다
       const r = await act(async () => { const d = await call(Object.assign({ action: "update", user_id: u, name: v.name, title: v.title, login_id: v.login_id }, dc === "HK" ? Object.assign({ clean_name: v.clean_name || "" }, hbList().length > 1 ? { home_b: v.home_b || "" } : {}) : {})); if (move) await applyGrade(u, dc, x, { role: s.role, lead: s.lead }); return cd ? Object.assign({}, d, { warn: cnDup(String(v.clean_name).trim(), cd) }) : d; },
-        "정보를 바꿨습니다." + (move ? " 권한: " + GRADE[g] + "." : ""));
+        "정보를 바꿨습니다." + (move ? " 권한: " + GRADE[g] + "." : "") + (changed && isEz(v.title) !== isEz(s.title) && dc === "HK" ? ` ${s.name} 휴대폰은 OPS를 다시 열면 ${isEz(v.title) ? "간편 화면" : "보통 화면"}으로 바뀝니다.` : ""));
       if (r) {
         st.edit = null;
         if (changed && x && x.night && !bothHas(u)) await setNight(u, dc);

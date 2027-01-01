@@ -70,12 +70,12 @@
   const F = {
     _: { status: "상태", memo: "메모", why: "사유", note: "메모", title: "제목", detail: "내용", name: "이름", dept: "부서", toDept: "받는 부서", items: "품목", photo: "사진", priority: "우선순위",
       category: "분류", kind: "종류", room: "객실", start: "시작", nights: "박수", text: "글", due: "희망 시각", urgent: "급함", method: "전달 방법", type: "구분", ack: "확인", hkAck: "키핑 확인", foAck: "프론트 확인" },
-    roomSvc: { insp: "인스펙", was: "앞 청소 기록(옮김)", done: "청소 완료", start: "청소 시작", cleaned: "청소 끝(인스펙 대기)", co: "퇴실 완료", hkAck: "키핑 확인", foAck: "프론트 확인(입실 가능)", foCoAck: "프론트 확인(키핑 퇴실 확인)", sent: "재실 안내 보냄",
+    roomSvc: { insp: "인스펙", lnAsk: "린넨 글 · 수량 확인", was: "앞 청소 기록(옮김)", done: "청소 완료", start: "청소 시작", cleaned: "청소 끝(인스펙 대기)", co: "퇴실 완료", hkAck: "키핑 확인", foAck: "프론트 확인(입실 가능)", foCoAck: "프론트 확인(키핑 퇴실 확인)", sent: "재실 안내 보냄",
       reply: "재실 요청 · 회신", memo: "추가 내용", asg: "담당", kindSet: "청소 종류", stillIn: "손님 있음 · 못 들어감 · 배달만 함", late: "레이트 체크아웃", ext: "연장", prio: "우선 준비", pwGiven: "비번 제공 표시",
       pwTask: "비번 변경 업무 연결", vip: "VIP 지정", vipOk: "VIP 인스펙", defectOk: "하자 있는 채 입실 가능", reqTime: "청소 요청 시간", ci: "입실", ns: "노쇼" },
     tasks: { title: "제목", detail: "내용", room: "객실", toDept: "담당 부서", priority: "우선순위", category: "분류", dueAt: "기한", status: "상태", kind: "업무 종류", ack: "확인", toRoom: "옮길 객실" },
     taskEvents: { action: "동작", field: "고친 칸", note: "메모" },
-    deliveries: { items: "품목", tasks: "할 일", other: "기타 요청", method: "전달 방법", guestIn: "손님 재실", urgent: "급함", due: "희망 시각", go: "가는 중", done: "불출 완료", fail: "불출 불가", cancel: "취소", reopened: "다시 열기" },
+    deliveries: { items: "품목", tasks: "할 일", other: "기타 요청", method: "전달 방법", guestIn: "손님 재실", urgent: "급함", due: "희망 시각", go: "가는 중", done: "불출 완료", fail: "불출 불가", cancel: "취소", reopened: "다시 열기", lack: "부족해서 요청(키핑)" },
     stock: { big: "바스 타월", small: "페이스 타월", dry: "건조 중 메모" },
     lostFound: { item: "물건", place: "보관 위치", status: "상태", photo: "사진", photoDel: "사진 지움", seen: "프론트 받음", placeFix: "보관 위치 고침" },
     ooo: { on: "판매 중지", why: "사유", offWhy: "해제 사유" },
@@ -428,7 +428,7 @@
     if (r.col === "roomSvc") {
       if (has("ci") || has("co") || has("ns")) return "ci";
       if (has("insp") || has("vipOk") || (has("done") && dn && dn.kind === "객실청소" && !has("cleaned"))) return "insp";
-      return ["start", "cleaned", "done", "inspM", "lnAdd", "redo"].some(has) ? "clean" : "etc";
+      return ["start", "cleaned", "done", "inspM", "lnAdd", "lnAsk", "redo"].some(has) ? "clean" : "etc";
     }
     if (r.col === "deliveries") return "dv";
     if (r.col === "tasks" || r.col === "taskEvents") return (r.depts || []).indexOf("FM") >= 0 ? "fm" : "task";

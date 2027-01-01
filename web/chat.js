@@ -98,6 +98,7 @@
     });
     if (added) S.order = [...S.msgs.keys()].sort((a, b) => a - b);
     countUnread();
+    if (added) try { dispatchEvent(new Event("ops:chatmsg")); } catch (e) {}
   }
   function countUnread() {
     const u = me(); let n = 0;
@@ -1593,6 +1594,7 @@
   }
   OPS.ChatPins = { list: pinList, open: pinOpen, set: pinSet, reload: loadPins };
   OPS.Chat = { mount, open, close, attach, detach, line, tab: k => { S.ctab = k || "chat"; paintTabs(); },   // 2026-12-21 리허설 R4: 다른 화면에서 「오늘 업무」 탭으로 바로(불출 대기 칩)
+    msgs: () => S.order.map(i => S.msgs.get(i)),   // 634 쉬운 화면: 나를 부른 글 · 내가 쓴 방의 답을 카드로
     repaint: () => paint(), docs, all: on => { S.all = !!on; paint(); }, /* 시험용: 모든 글을 「자세히」로 */ tabs: () => { if (S.open) paintTabs(); },
     kpi: part => (S.on && S.embed ? statHtml(part || "kpi") : ""), refresh: () => Promise.all([refreshRefs(), refreshNeed()]), state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
   G.OPS_CHAT = { mount };

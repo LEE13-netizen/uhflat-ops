@@ -31,7 +31,7 @@
     const o = { large: 0, small: 0, n: 0 };
     if (since == null || !roomId) return o;
     (deliv || []).forEach(d => {
-      if (!d || d.roomId !== roomId || d.cancel || !d.done || !(d.done.at >= since)) return;
+      if (!d || d.roomId !== roomId || d.cancel || !d.done || d.lack || !(d.done.at >= since)) return;
       const it = d.items || {}, b = N(it.big), s = N(it.small);
       if (b || s) { o.large += b; o.small += s; o.n++; }
     });

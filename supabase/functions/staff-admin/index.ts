@@ -5,6 +5,10 @@
 // [2026-12-03 0025] 직급 3등급: 매니저(staff) · 책임 매니저(staff + lead) · 부서장(dept_admin). 세 등급 모두 자기 부서만.
 //   책임 매니저 지정·해제(set_lead) = 부서장(자기 부서 매니저) · SYSTEM OWNER(전체). 부서장 지정·부서 이동 때는 책임 매니저 표시를 끈다
 import { adminClient, audit, BRANCH, buildingIds, caller, cors, derivePassword, EMAIL_DOMAIN, ID_RE, json, normId, PEPPER_VERSION, randomPin } from "../_shared/common.ts";
+await import("../_shared/name-near.js");
+// 0122(632): 계정 이름 · 청소표 이름이 새로 생기거나 바뀌면 오늘 청소표의 한 글자 다른 표기를 다시 맞춰 본다. 실패해도 승인 · 수정은 그대로
+// deno-lint-ignore no-explicit-any
+const nameFill = (admin: unknown) => (globalThis as any).OPS.NameNear.fill(admin, new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), 2000);
 
 type Prof = { user_id: string; login_id: string; name: string; title: string; clean_name?: string | null; home_b?: string | null; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string; lead?: boolean; delete_at?: string | null };
 const PUBLIC = "user_id, login_id, name, title, clean_name, home_b, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at, lead, delete_at";   // delete_at: 0039 삭제 예정
@@ -127,6 +131,7 @@ Deno.serve(async (req) => {
     const up = await admin.from("profiles").update(patch).eq("user_id", t.user_id);
     if (up.error) return up.error.code === "23505" ? json(409, { error: ID_DUP }) : json(500, { error: SAVE_FAIL });
     await audit(admin, { actor_id: me.user_id, action: "staff_update", target_type: "profile", target_id: t.user_id, before: { name: t.name, title: t.title, login_id: t.login_id, clean_name: t.clean_name ?? null, home_b: t.home_b ?? null }, after: patch });
+    if (b.name !== undefined || b.clean_name !== undefined || b.home_b !== undefined) await nameFill(admin);
     return json(200, { ok: true });
   }
 
@@ -170,6 +175,7 @@ Deno.serve(async (req) => {
     if (up.error) return json(500, { error: "승인하지 못했습니다." });
     await admin.from("auth_guard").upsert({ user_id: t.user_id, failed_count: 0, locked_until: null, admin_lock: false });
     await audit(admin, { actor_id: me.user_id, action: "signup_approve", target_type: "profile", target_id: t.user_id, before: { dept_id: t.dept_id }, after: patch });
+    await nameFill(admin);
     return json(200, { ok: true });
   }
   if (action === "reject") {

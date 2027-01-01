@@ -24,6 +24,7 @@ await import("../_shared/rooms.js");
 await import("../_shared/clean-adapter.js");
 await import("../_shared/clean-sync-core.js");
 await import("../_shared/clean-make-core.js");
+await import("../_shared/name-near.js");   // 0122(632): 담당 이름의 한 글자 다른 표기
 const OPS = (globalThis as any).OPS;
 const AD = OPS.CleanAdapter, CORE = OPS.CleanSyncCore, CT = OPS.SeochoCT, ROOMS = OPS.Rooms, MK = OPS.CleanMakeCore;
 
@@ -301,6 +302,8 @@ async function saveClean(admin: any, st: any, learned: any, pick: any, t0: numbe
   const p = CORE.applyPayload(d, { date: pick.date, fileId: f.id, fileName: f.name, modified: f.modifiedTime, ms: Date.now() - t0, why });
   const { data: res, error } = await admin.rpc("gsheet_apply_clean", { p });
   if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
+  // 0122(632 · 633): 반영이 끝난 뒤 이름 맞추기 — 실패 · 늦음(3초) · 0122 없는 DB여도 반영 결과는 그대로. 기록은 숫자만
+  const nm = await OPS.NameNear.fill(admin, pick.date); if (nm !== "same") console.log(JSON.stringify({ names: nm }));
   return { prop, out: Object.assign({ status: d.changed ? "ok" : "nochange", why }, res || {}, await markWarn(admin, dw, why)) };
 }
 

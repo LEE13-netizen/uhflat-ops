@@ -29,7 +29,7 @@ declare out text := ''; np int := 0; nf int := 0; j text; u uuid[]; dHK uuid; dF
   st jsonb := '{"start":{"at":1,"by":"시험"}}'; T record;
 begin
   select id into dHK from public.departments where code = 'HK' and branch_id = 'SEOCHO'; select id into dFO from public.departments where code = 'FO' and branch_id = 'SEOCHO';
-  select array_agg(gen_random_uuid()) into u from generate_series(1, 9); insert into auth.users (id) select unnest(u);
+  select array_agg(gen_random_uuid()) into u from generate_series(1, 12); insert into auth.users (id) select unnest(u);
   insert into public.profiles (user_id, login_id, auth_email, name, clean_name, dept_id, role, title, home_b, active, lead, must_change_pin) values
     (u[1], 't1', 't1@x', '아르빈', null, dHK, 'staff', '룸메이드', 'main', true, false, false),
     (u[2], 't2', 't2@x', 'Arvin T', '아르빈', dHK, 'staff', '룸메이드', 'main', true, false, false),          -- 같은 사람의 두 번째 계정
@@ -39,6 +39,8 @@ begin
     (u[6], 't6', 't6@x', '이프론', null, dFO, 'dept_admin', '부서장', null, true, false, false),
     (u[7], 't7', 't7@x', '하나', null, dHK, 'staff', '룸메이드', 'main', true, false, false),
     (u[8], 't8', 't8@x', '고관리', null, dFO, 'super_admin', '관리자', null, true, false, false),
+    (u[10], 't10', 't10@x', '시설장', null, (select id from public.departments where code = 'FM' and branch_id = 'SEOCHO'), 'dept_admin', '시설 팀장', null, true, false, false),
+    (u[11], 't11', 't11@x', '하우스', null, dHK, 'staff', '하우스맨', 'main', true, true, false),                 -- 하우스맨 · 책임자
     (u[9], 't9', 't9@x', '아르분', null, dHK, 'staff', '룸메이드', 'main', false, false, false);             -- 비활성
   insert into public.ops_docs (col, id, data) values ('roomDays', '2030-01-16', '{"assign":{"main-9601":"아르번","main-9602":"아르 번/소피타","main-9603":"한나","main-9604":"아르번","main-9605":"아르번","main-9606":"아르번","annex-9601":"아르번","main-9607":"아르빈","main-9608":"아르번"}}');
   create temp table t(id text, want text, got text) on commit drop; grant all on t to authenticated, service_role;
@@ -49,7 +51,7 @@ begin
   perform pg_temp.who(u[1]); insert into t values ('2 채우기 전 오타 방 [시작] 거절', '담당 확인이 안 된 방', pg_temp.m('main-9601', st));
   insert into t values ('2 직원은 읽기 · 채우기 함수 · 표 쓰기 못 함', '^ERR 42501.*ERR 42501.*ERR 42501', pg_temp.q($q$select public.clean_alt_input('2030-01-16')$q$) || pg_temp.q($q$select public.clean_alt_fill('{"add":[]}')$q$) || pg_temp.q($q$insert into public.clean_alts (b, n, k, s) values ('main', '소피타', '아르빈', 'ok') returning n$q$));
   perform pg_temp.who(null); execute 'set local role service_role';
-  insert into t values ('3 채우기: 자동 1 · 물음 1', '^\{"ask": 1, "auto": 1\}$', pg_temp.q($q$select public.clean_alt_fill('{"add":[{"b":"main","n":"아르번","k":"아르빈","s":"auto"},{"b":"main","n":"한나","k":"하나","s":"ask"},{"b":"main","n":"소피타","k":"하나","s":"auto"},{"b":"main","n":"가나다","k":"없는사람","s":"auto"}]}')$q$));
+  insert into t values ('3 채우기: 자동 1 · 물음 1 · 꼴이 안 맞는 줄만 건너뜀', '^\{"ask": 1, "auto": 1\}$', pg_temp.q($q$select public.clean_alt_fill('{"add":[{"b":"main","n":"아르번","k":"아르빈","s":"auto"},{"b":"본관","n":"아르번","k":"아르빈","s":"auto"},{"b":"main","n":"가","k":"하나","s":"ask"},{"b":"main","k":"하나","s":"ask"},{"b":"main","n":"하나","k":"하나","s":"ask"},null,{"b":"main","n":"한나","k":"하나","s":"ask"},{"b":"main","n":"소피타","k":"하나","s":"auto"},{"b":"main","n":"가나다","k":"없는사람","s":"auto"}]}')$q$));
   insert into t values ('3 한 번 더 채워도 같음', '^\{"ask": 0, "auto": 0\}$', pg_temp.q($q$select public.clean_alt_fill('{"add":[{"b":"main","n":"아르번","k":"아르빈","s":"auto"},{"b":"main","n":"아르번","k":"소피타","s":"auto"},{"b":"main","n":"한나","k":"하나","s":"ask"}]}')$q$));
   execute 'reset role';
   perform pg_temp.who(u[1]); insert into t values ('4 오타 방 [시작] 됨', '^ok$', pg_temp.m('main-9601', st));
@@ -60,6 +62,10 @@ begin
   insert into t values ('6 룸메이드는 [맞음] 못 누름', '^ERR 42501', pg_temp.q($q$select public.clean_alt_set('main', '한나', '하나', 'ok')$q$));
   perform pg_temp.who(u[5]); insert into t values ('6 다른 동 부서장 못 누름', '^ERR 42501.*다른 동', pg_temp.q($q$select public.clean_alt_set('main', '한나', '하나', 'ok')$q$));
   perform pg_temp.who(u[6]); insert into t values ('6 프론트 부서장 못 누름', '^ERR 42501', pg_temp.q($q$select public.clean_alt_set('main', '한나', '하나', 'ok')$q$));
+  perform pg_temp.who(u[10]); insert into t values ('6 시설 부서장 못 누름', '^ERR 42501', pg_temp.q($q$select public.clean_alt_set('main', '한나', '하나', 'ok')$q$));
+  perform pg_temp.who(u[11]); insert into t values ('6 하우스맨(책임자) 못 누름', '^ERR 42501', pg_temp.q($q$select public.clean_alt_set('main', '한나', '하나', 'ok')$q$));
+  perform pg_temp.who(null); update public.app_settings set legacy_dept_login = true;
+  perform pg_temp.who(u[12], '{"dept":"HK","owner":"true"}'); insert into t values ('6 공용 PIN 계정 못 누름', '^legacy ERR 42501', (select private.ops_actor() ->> 'kind') || ' ' || pg_temp.q($q$select public.clean_alt_set('main', '한나', '하나', 'ok')$q$));
   perform pg_temp.who(u[4]); insert into t values ('6 없는 줄은 만들지 않음', '^ERR P0002', pg_temp.q($q$select public.clean_alt_set('main', '소피타', '하나', 'ok')$q$));
   insert into t values ('7 부서장 [맞음]', '^ERR|^$', case when pg_temp.q($q$select public.clean_alt_set('main', '한 나', '하나', 'ok')::text$q$) like 'ERR%' then '실패' else '' end);
   perform pg_temp.who(u[7]); insert into t values ('7 [맞음] 뒤 [시작] 됨', '^ok$', pg_temp.m('main-9603', st));

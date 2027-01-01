@@ -35,6 +35,7 @@ const files = {
   '_shared/common.ts': rd(path.join(SH, 'common.ts')),
   '_shared/clean-sync-core.js': rd(path.join(SH, 'clean-sync-core.js')),
   '_shared/clean-make-core.js': rd(path.join(SH, 'clean-make-core.js')),
+  '_shared/name-near.js': rd(path.join(SH, 'name-near.js')),
   '_shared/clean-adapter.js': rd(path.join(SH, 'clean-adapter.js')),
   '_shared/rooms.js': trimRooms(rd(path.join(SH, 'rooms.js'))),
   '_shared/seocho-ct.js': trimSeocho(rd(path.join(SH, 'seocho-ct.js'))),

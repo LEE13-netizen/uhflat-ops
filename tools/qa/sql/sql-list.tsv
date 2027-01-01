@@ -52,7 +52,8 @@ guard-table.js	20	서버가 거절해야 하는 저장(결정 613 ⑦)
 0117-audit-strip-local-test.sql	4	
 0118-sheet-memo-test.sql	19	
 0120-guest-replace-test.sql	21	
-0122-clean-alts-local-test.sql	29	
+0122-clean-alts-local-test.sql	32	
+0122-clean-alts-race-test.sql	3	
 129-guest-fill-test.sql	6	
 475-miss-note-test.sql	2	
 613-was-local-test.sql	73	

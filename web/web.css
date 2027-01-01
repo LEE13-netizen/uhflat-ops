@@ -1772,6 +1772,9 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .asgpp b{font-size:15px;white-space:nowrap}.asgpp small{font-size:13px;color:var(--muted);white-space:nowrap}
 .asgpp[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}.asgpp[aria-pressed=true] small{color:inherit;opacity:.85}
 .asgpp[disabled],.asgtile[disabled],.asgg[disabled]{opacity:.55;cursor:default}
+/* 결정 632: 한 글자 다르게 적힌 이름(배정 화면 안) */
+.asgnr{display:grid;gap:8px;margin:12px 0 4px}.asgnr1{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border:1px solid var(--line);border-radius:var(--r-card);font-size:15px}
+.asgnr1>span{flex:1;min-width:0;overflow-wrap:anywhere}.asgnr1 i{font-style:normal}.asgnr1 small{display:block;color:var(--muted);font-size:13px}.asgnr1.ask{border-color:var(--warn)}.asgnr1.no{color:var(--muted)}.asgnr1 .btn{flex:none}
 .asgb-t{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 4px}
 .asgsec{margin:12px 0 0}.asgsub{margin:8px 0 0}
 .asgg{display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:100%;min-height:44px;padding:4px 12px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--soft);color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}

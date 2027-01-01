@@ -65,6 +65,8 @@ begin
     delete from public.clean_alts a where a.branch_id = 'SEOCHO' and a.b = x ->> 'b' and a.n = x ->> 'n' and a.k = x ->> 'k' and a.s = 'ask';
   end loop;
   for x in select * from jsonb_array_elements(p -> 'add') loop
+    -- 꼴이 안 맞는 줄은 그 줄만 건너뛴다
+    if coalesce(x ->> 'b', '') !~ '^[a-z0-9_]{1,20}$' or coalesce(length(x ->> 'n'), 0) not between 2 and 20 or coalesce(length(x ->> 'k'), 0) not between 2 and 20 or x ->> 'n' = x ->> 'k' then continue; end if;
     if coalesce(x ->> 's', '') not in ('auto', 'ask') or private.clean_exact('SEOCHO', x ->> 'n') or not private.clean_exact('SEOCHO', x ->> 'k')
        or exists (select 1 from public.clean_alts a where a.branch_id = 'SEOCHO' and a.b = x ->> 'b' and a.n = x ->> 'n' and a.s in ('auto', 'ok')) then continue; end if;
     insert into public.clean_alts (b, n, k, s) values (x ->> 'b', x ->> 'n', x ->> 'k', x ->> 's') on conflict do nothing;
@@ -81,12 +83,13 @@ grant execute on function public.clean_alt_input(date), public.clean_alt_fill(js
 -- [맞음] · [되돌리기] = ok, [아님] = no. 이미 있는 줄만 바꾼다(마음대로 두 이름을 잇는 길이 아님)
 create or replace function public.clean_alt_set(p_b text, p_n text, p_k text, p_s text)
 returns void language plpgsql security definer set search_path = '' as $f$
-declare a jsonb := private.ops_actor(); me record; n0 text := private.own_norm(p_n); k0 text := private.own_norm(p_k); s0 text;
+declare a jsonb := private.ops_actor(); me record; n0 text := private.own_norm(p_n); k0 text := private.own_norm(p_k); s0 text; own boolean;
 begin
-  if a is null or a ->> 'kind' <> 'personal' or not ((a ->> 'owner')::boolean or ((a ->> 'head')::boolean and a ->> 'dept' = 'HK')) then
+  own := coalesce((a ->> 'owner')::boolean, false);   -- 값이 비어도 막는 쪽으로
+  if coalesce(a ->> 'kind', '') <> 'personal' or not (own or (coalesce((a ->> 'head')::boolean, false) and coalesce(a ->> 'dept', '') = 'HK')) then
     raise exception '청소표 이름은 키핑 부서장이나 관리자(OWNER)가 정합니다' using errcode = '42501'; end if;
   select pr.branch_id, pr.home_b into me from public.profiles pr where pr.user_id = auth.uid();
-  if not (a ->> 'owner')::boolean and coalesce(me.home_b, '') not in ('', p_b) then raise exception '다른 동의 이름은 그 동 부서장이 정합니다' using errcode = '42501'; end if;
+  if not own and coalesce(me.home_b, '') not in ('', coalesce(p_b, '?')) then raise exception '다른 동의 이름은 그 동 부서장이 정합니다' using errcode = '42501'; end if;
   if p_s is null or p_s not in ('ok', 'no') then raise exception '형식이 맞지 않습니다' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(hashtext('clean_alts:' || p_b || ':' || n0));
   select c.s into s0 from public.clean_alts c where c.branch_id = me.branch_id and c.b = p_b and c.n = n0 and c.k = k0 for update;

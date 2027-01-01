@@ -204,7 +204,7 @@
     ["남은 새 분실물", "New lost items left:"], ["프론트 받기 전", "Front desk has not received it yet"], ["새 분실물", "New lost items"], ["받았음을 취소했습니다 — 다시 「새 분실물」로 보입니다", "Receipt undone — it shows as a new lost item again"],
     ["받았음 취소", "Undo received"], ["받았음", "Received"], ["분실물 받았습니다", "lost item received"], ["· 받음 ", "· received "], ["— [보기]에서 확인하세요", "— see [View]"], ["분실물 보관 위치:", "lost item stored at:"],
     ["✓ 확인했습니다", "✓ Got it"], ["확인했습니다", "Got it"], ["분실물 기록", "Lost item recorded"], ["린넨실 분실물 카트에 두세요", "put it on the lost-item cart in the linen room"], ["저장됨", "Saved"],
-    ["되돌리기", "Undo"], ["퇴실 확인·청소 시작으로 바꿨습니다. 프론트에 알림이 갑니다", "Guest left · cleaning started. Front desk is notified"], ["청소 시작으로 바꿨습니다", "Cleaning started"], ["인스펙 대기로 바꿨습니다", "Cleaning finished"],
+    ["되돌리기", "Undo"], ["아님", "No"], ["비슷한 이름", "Similar names"], ["퇴실 확인·청소 시작으로 바꿨습니다. 프론트에 알림이 갑니다", "Guest left · cleaning started. Front desk is notified"], ["청소 시작으로 바꿨습니다", "Cleaning started"], ["인스펙 대기로 바꿨습니다", "Cleaning finished"],
     ["입실 가능으로 바꿨습니다. 프론트에 바로 알림이 갑니다", "Room ready. Front desk is notified"], ["청소 완료로 바꿨습니다", "Cleaning done"], ["인스펙 완료 — VIP 객실이라 부서장·관리자 VIP 인스펙 후 입실 가능이 됩니다", "Finished — VIP room: ready after the team lead's VIP inspection"],
     // ---- 시설 단순 화면 묶음(시설 일반 직원, 2026-12-06) — js/app.js fmView · 설계 5장. 자동 시험 tools/qa/ui-fieldsimple-fm.js가 영문 화면에 한글이 남는지 확인한다
     ["프론트가 대신 처리한 일", "Done by Front Desk"], ["우리 부서가 없는 시간에 프론트가 직접 끝낸 일입니다(최근 24시간). 다시 할 필요는 없고, 보고 알아 두면 됩니다.", "Front Desk finished these while your team was away (last 24 hours). Nothing to redo — just take note."], ["프론트 처리", "Front Desk"],
@@ -543,6 +543,7 @@
   Object.assign(EXACT, { "성함 없음 — 예약표 메모 확인": "No name — check the note in the reservation sheet", "성함 불러오는 중…": "Loading name…", "성함을 불러오지 못했습니다. 잠시 뒤 다시 읽습니다.": "Could not load the name. Trying again shortly.", "예약자 정보를 불러오지 못했습니다. 잠시 뒤 다시 열어 주십시오.": "Could not load guest details. Please open it again shortly." });   // 591
   Object.assign(EXACT, { "서버 답이 늦어 성함을 불러오지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and the name did not load. Trying again automatically.", "서버 답이 늦어 예약자 정보를 불러오지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and guest details did not load. Trying again automatically.", "서버 답이 늦어 도어락 비번을 읽지 못했습니다. 저절로 다시 읽습니다.": "The server is slow and the door code did not load. Trying again automatically." });   // 598
   Object.assign(EXACT, { "필수": "Must check" });
+  Object.assign(EXACT, { "맞음": "Yes", "아님": "No", "비슷한 이름": "Similar names", "님 맞나요?": " — same person?", "님으로 봄": " — treated as the same person", "님과 다른 사람": " — different person", "확인할 이름": "Names to check", "개 — 위에서 [맞음] 또는 [아님]": " — tap [Yes] or [No] above" });   // 632 한 글자 다른 이름
   Object.assign(EXACT, { "확대": "Zoom in", "축소": "Zoom out", "사진 크게 보기": "Photo, full size" });   // 605 공통 사진 보기(web/photo-view.js)
   PRE.unshift([/처음 크기로\((\d+)%\)/, "Reset size ($1%)"]);
   Object.assign(EXACT, { "바뀜": "Changed", "넣기 전": "Not in list" });   // 588 글 끝 상태 한 낱말

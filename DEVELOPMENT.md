@@ -23,6 +23,7 @@
 | `web/header.js`, `web/presence.js`, `web/feedback.js` | 머리글, 접속 중 표시, 의견 보내기 |
 | `web/roommix.js`, `web/plan-seocho.js` | 룸 믹스(건물 전체 운영 현황) 올리기, 서초 층 배치도(PC 배치도는 `PlanView` = 세 건물 윗선을 맞춘 좌표, 나머지는 원래 도면 `PlanGeo`. 칸 글자는 글자 크기를 재지 말고 칸 너비로 판단 — Safari 「최소 글꼴 크기」, 시험 `ui-board-align`) |
 | `web/room-plan.js`, `web/room-plan.css`, `web/plan-real.js` | 객실 구조(운영판 세 번째 보기, DB 규칙 0112 `roomPlan`) — 판매 타입별 호수 목록 → 방 하나 입체 그림 · 호수별 침대 배치 저장. `plan-real.js`(그리기)와 three.js는 방을 처음 열 때만 받는다. 도면 자료는 저장소에 넣지 않는다. 설계 `docs/객실구조-설계메모.md`, 시험 `ui-room-plan` |
+| `supabase/functions/_shared/name-near.js` | 청소표 담당 이름의 한 글자 다른 표기 찾기(대표 결정 632 · DB 규칙 0122 `clean_alts`). 계산은 여기 하나, 화면은 `js/app.js` canonB · namesOf로 기억한 표기만 찾는다 — 담당 이름을 비교할 때는 splitNames(asgOf(id)) 대신 namesOf(id)를 쓴다. 시험 `name-near-test` · `ui-altname` |
 | `web/staff.js` | 직원·권한 창, 일반 설정, 감사 로그 |
 | `web/push.js`, `sw.js`, `manifest.webmanifest` | 잠금 화면 알림(웹 푸시, DB 규칙 0035 · 서버 함수 `push-send` · 암호화 `supabase/functions/_shared/webpush.js`). 서비스 워커는 화면 파일을 저장하지 않는다(알림만) |
 | `web/sos.js`, `web/sos.css` | 긴급 알림 띠(대표 결정 485, DB 규칙 0103 `chat_sos`) — 사람 위험 · 화재 글이면 모든 화면 맨 위 빨간 띠 · [확인했습니다] · [상황 끝] · [잘못 울림] · [다시 알리기]. 서버 판정 `private.chat_sos_kind`와 화면 `js/chatparse.js` sos는 `tools/qa/chat-sos-same-test.js`로 맞춘다 |

@@ -311,6 +311,14 @@
     ["비번 변경 (비밀번호 제공 객실 퇴실)", "Change door code (code was given · checked out)"], ["접수로 되돌리기", "Back to received"],
     ["누르면 보낸 사람에게 받았다고 보입니다.", "The sender will see that you received it."],
     ["→ 할 일 목록에 있습니다", "→ in your to-do list"], [" 지금 닫아도 처리 대기에 남아 있습니다.", " If you close it now, it stays in Pending."], ["메모:", "Memo:"], ["이유:", "Reason:"], [" 몫)", ")"],
+    // 2027-01-01 결정 628 인수인계
+    ["읽고 [확인했습니다]를 눌러 주세요.", "Read and tap [Got it]."], ["모두 읽기 · 외 ", "Read all · +"], ["건이 왔습니다.", " new."], ["새 인수인계", "New handover"], ["안 끝난 인수인계", "Open handovers"], ["끝난 인수인계", "Finished handovers"], ["3일 넘은 인수인계", "Handovers over 3 days"], ["3일 넘음", "Over 3 days"],
+    ["새로 넘길 내용", "New items to hand over"], ["(한 줄 = 한 건 · 없으면 비워 두세요)", "(one line = one item · leave empty if none)"], ["이어지는 내용", "Still open"], ["다시 적지 않아도 그대로 넘어갑니다", "These carry over — no need to write again"], ["할 일 목록에 있어 안 적어도 됩니다", "Already in the to-do list — no need to write"],
+    ["무엇이 남았는지 보기", "See what is left"], ["넘기는 이유(필수)", "Reason (required)"], ["위에서 고르거나 직접 적기", "Choose above or type"], ["적은 내용은 고치거나 지울 수 없고, [끝남]을 누를 때까지 이어집니다.", "Notes cannot be edited or deleted, and stay open until someone taps [Done]."],
+    ["지금 근무 중인 사람 + 다음 근무자", "On duty now + next shift"], ["명 + 다음 근무자", " + next shift"], ["지금 근무 중", "on duty now:"], ["— 바로 보입니다", "— they see it right away"], ["호는 어느 동인가요?", " — which building?"],
+    ["아래 「안 끝난 인수인계」에 있습니다. 읽고 눌러 주세요.", "See “Open handovers” below, then tap."], ["처음 보는 내용", "New to you"], ["이미 확인한 내용", "Already checked"], ["본 사람:", "Seen by:"], ["아직 안 봄:", "Not seen:"], ["아직 아무도 안 봄", "Nobody has seen it yet"], ["한 줄 더 적기", "Add a line"], ["더할 내용", "What to add"], ["예) 23시 30분으로 늦어진다고 전화 옴", "e.g. called — arriving 23:30 instead"], ["손님 연락처 · 카드 정보는 적지 마세요.", "Do not write guest contacts or card details."],
+    ["끝남으로 바꿨습니다. 모두의 화면에서 내려갑니다.", "Marked done. It is removed from everyone's screen."], ["한 줄 더 적었습니다. 같은 부서 근무자에게 다시 보입니다.", "Line added. Your department will see it again."], ["되돌렸습니다. 다시 안 끝난 인수인계에 있습니다.", "Undone. It is open again."], ["이미 끝난 내용입니다", "Already done"], ["✓ 끝남:", "✓ Done:"], ["끝남", "Done"], ["동 모름", "building?"],
+    ["적은 내용은 같은 부서에서 지금 근무 중인 사람과 다음 근무자에게 보입니다.", "Your notes are shown to people in your department who are on duty now, and to the next shift."], ["누가 봤는지는 인수인계 기록에 보입니다.", "The handover log shows who has seen it."],
     // 2026-12-07 인수인계 정리: 인수인계 창([근무 끝]) · 받기 창([근무 시작]) · 인수인계 기록
     ["인수인계 기록은 고치거나 지울 수 없습니다. 남은 일은 그대로 다음 근무자에게 넘어갑니다.", "Handover records cannot be edited or deleted. Unfinished work passes to the next shift as it is."],
     ["누가 받는지는 미리 정해지지 않습니다. 다음 근무에서 근무 시작을 누른 사람이 받고, 받으면 인수인계 기록에 이름이 남습니다.", "The receiver is not fixed in advance. Whoever starts the next shift receives it, and their name is recorded in the handover log."],

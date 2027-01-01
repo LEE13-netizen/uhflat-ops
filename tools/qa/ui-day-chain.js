@@ -158,6 +158,7 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
   const ended = await endF();
   const hd = await F.evaluate(() => { const d = document.getElementById('dlg'); return d && d.open ? d.innerText.replace(/\s+/g, ' ').slice(0, 300) : ''; });
   const memo = F.locator('#dlg textarea').first(); if (await memo.count()) await memo.fill('가짜 인수인계 메모');
+  const why = F.locator('#dlg [data-hvwhy]').first(); if (await why.count()) await why.click();   // 628: 이유 칸은 새로 넘길 내용 아래
   const send = F.locator('#dlg button').filter({ hasText: /근무 끝/ }).last(); if (await send.count()) { await send.click(); await F.waitForTimeout(900); }
   await noDlg(F);
   const hos = await col(F, 'handovers');

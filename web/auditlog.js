@@ -61,7 +61,7 @@
   // 시스템이 붙이는 칸(누가 · 언제는 줄 머리에 이미 있음) — 줄로 보이지 않는다
   const HIDE = new Set(["id", "at", "by", "uid", "byUid", "role", "propertyId", "updatedAt", "createdAt", "createdBy", "createdUid", "createdRole", "date", "roomId", "room_id", "b", "building", "no",
     "part", "log", "hist", "edits", "src", "personal", "parentId", "carryCount", "photoAt", "photoBy", "photoUid", "photoRole", "toBuilding", "toRoomId", "offAt", "offBy", "taskId", "shiftStart",
-    "version", "updated_at", "updated_by", "branch_id", "basis", "rule", "left", "other_left", "startedAt", "doneAt", "assignee", "fromDept"]);
+    "version", "updated_at", "updated_by", "branch_id", "basis", "rule", "left", "other_left", "startedAt", "doneAt", "assignee", "fromDept", "k", "of", "ln", "nm", "sh", "lb"]);
   const SUBHIDE = new Set(["at", "by", "uid", "role", "n", "h", "ln", "m", "from", "to", "len", "hist"]);
   // 도장 · 묶음 안의 칸 이름("" = 이름 없이 값만)
   const SUB = { co: "퇴실", start: "시작", cleaned: "청소 끝", done: "완료", prev: "그 앞", name: "", text: "", time: "", window: "", kinds: "", via: "", kind: "", type: "", why: "사유", note: "메모", items: "메모", memo: "메모", small: "페이스 타월", large: "바스 타월", bed: "침구",
@@ -204,6 +204,7 @@
       if (on("reopened")) skip = ["reopened", "done", "fail", "go"];
     } else if (c === "duty" && r.op === "insert") s = (a.name ? a.name + " " : "") + (CODE.type[a.type] || "근무 기록") + (a.dept && DEPT[a.dept] ? "(" + DEPT[a.dept] + ")" : "");
     else if (c === "handovers" && r.op === "insert") s = "인수인계 보냄" + (a.dept && DEPT[a.dept] ? "(" + DEPT[a.dept] + ")" : "");
+    else if (c === "handoffs" && r.op === "insert" && a.k) { s = "인수인계 " + ({ seen: "확인 [확인했습니다]", line: "한 줄 더 적음", end: "끝남", reopen: "끝남 되돌림" }[a.k] || "기록") + (a.dept && DEPT[a.dept] ? "(" + DEPT[a.dept] + ")" : ""); skip = a.k === "line" ? [] : ["items"]; }   // 결정 628
     else if (c === "handoffs" && r.op === "insert") s = "인수인계 받음 [확인했습니다]" + (a.dept && DEPT[a.dept] ? "(" + DEPT[a.dept] + ")" : "");
     else if (c === "ooo" && has("on")) { s = R + (a.on ? "판매 중지 지정" : "판매 중지 해제"); skip = ["on"]; }
     else if (c === "lostFound") {

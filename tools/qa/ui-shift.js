@@ -30,7 +30,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
   await p.fill('#hvWhy', '손님 외출 중 2실, 야간에 이어서'); await p.click('#hvForm button[type=submit]'); await p.waitForTimeout(500);
   const saved = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:handovers') || '{}')));
   const h = saved[saved.length - 1] || {};
-  rec('이유 적으면 인수인계 기록(남긴 일 수·메모·카드번호 가림 · 받는 사람 = 다음 근무 시각 toAt · rule 3)', saved.length === before + 1 && h.rule === 3 && h.toAt > h.at && h.leftTotal > 0 && /1207호/.test(h.memo || '') && !/9012/.test(h.memo || ''), JSON.stringify({ leftTotal: h.leftTotal, memo: h.memo, why: h.why }).slice(0, 200));
+  rec('이유 적으면 인수인계 기록(남긴 일 수·메모·카드번호 가림 · 받는 사람 = 다음 근무 시각 toAt · rule 4)', saved.length === before + 1 && h.rule === 4 && h.toAt > h.at && h.leftTotal > 0 && /1207호/.test(h.memo || '') && !/9012/.test(h.memo || ''), JSON.stringify({ leftTotal: h.leftTotal, memo: h.memo, why: h.why }).slice(0, 200));
   // 야간 키핑 22:10: 처리 대기 「인수인계 받기」 카드
   await open('hk', '22:10'); await go('work');
   const card = (await p.locator('#hvIn').innerText().catch(() => '')).replace(/\s+/g, ' ');

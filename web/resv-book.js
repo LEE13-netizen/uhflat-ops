@@ -8,7 +8,8 @@
   async function load(now) {
     if (!X || off || busy || !OPS.SB || !X.can() || (!now && Date.now() - at < 5 * 60e3)) return;
     busy = true; const b = JSON.stringify(D);
-    try { const r = await OPS.readT(OPS.SB.rpc("resv_book")); if (r.error) { if (/^(PGRST202|42501|42883)$/.test(r.error.code || "")) { off = true; D = null; } } else D = r.data || null; } catch (e) { /* 다음에 다시 — 앞서 읽은 것을 그대로 */ }
+    try { const r = await OPS.readT(OPS.SB.rpc("resv_book")); if (r.error) { if (/^(PGRST202|42501|42883)$/.test(r.error.code || "")) { off = true; D = null; } } else { D = r.data || null; const A = OPS.Auth; if (D && A && A.view) D = Object.assign({}, D, { can: !!D.can && !!A.head, owner: false }); } }   // 직원 화면 보기(636): 서버는 대표로 답하므로 그 직원에게 보일 대로 맞춤
+    catch (e) { /* 다음에 다시 — 앞서 읽은 것을 그대로 */ }
     at = Date.now(); busy = false; if (JSON.stringify(D) !== b) X.paint();
   }
   // 보일 후보: 서버가 하루 안에 읽어 봤고 우리 호수(90% 이상)인 것만. 쓰던 예약표가 보이면(조용할 뿐이면) 실제로 적고 있는 것만

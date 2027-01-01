@@ -312,7 +312,7 @@
     ["누르면 보낸 사람에게 받았다고 보입니다.", "The sender will see that you received it."],
     ["→ 할 일 목록에 있습니다", "→ in your to-do list"], [" 지금 닫아도 처리 대기에 남아 있습니다.", " If you close it now, it stays in Pending."], ["메모:", "Memo:"], ["이유:", "Reason:"], [" 몫)", ")"],
     // 2027-01-01 결정 628 인수인계
-    ["읽고 [확인했습니다]를 눌러 주세요.", "Read and tap [Got it]."], ["건이 왔습니다.", " new."], ["새 인수인계", "New handover"], ["안 끝난 인수인계", "Open handovers"], ["끝난 인수인계", "Finished handovers"], ["3일 넘은 인수인계", "Handovers over 3 days"], ["3일 넘음", "Over 3 days"],
+    ["읽고 [확인했습니다]를 눌러 주세요.", "Read and tap [Got it]."], ["모두 읽기 · 외 ", "Read all · +"], ["건이 왔습니다.", " new."], ["새 인수인계", "New handover"], ["안 끝난 인수인계", "Open handovers"], ["끝난 인수인계", "Finished handovers"], ["3일 넘은 인수인계", "Handovers over 3 days"], ["3일 넘음", "Over 3 days"],
     ["새로 넘길 내용", "New items to hand over"], ["(한 줄 = 한 건 · 없으면 비워 두세요)", "(one line = one item · leave empty if none)"], ["이어지는 내용", "Still open"], ["다시 적지 않아도 그대로 넘어갑니다", "These carry over — no need to write again"], ["할 일 목록에 있어 안 적어도 됩니다", "Already in the to-do list — no need to write"],
     ["무엇이 남았는지 보기", "See what is left"], ["넘기는 이유(필수)", "Reason (required)"], ["위에서 고르거나 직접 적기", "Choose above or type"], ["적은 내용은 고치거나 지울 수 없고, [끝남]을 누를 때까지 이어집니다.", "Notes cannot be edited or deleted, and stay open until someone taps [Done]."],
     ["지금 근무 중인 사람 + 다음 근무자", "On duty now + next shift"], ["명 + 다음 근무자", " + next shift"], ["지금 근무 중", "on duty now:"], ["— 바로 보입니다", "— they see it right away"], ["호는 어느 동인가요?", " — which building?"],

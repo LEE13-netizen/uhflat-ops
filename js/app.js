@@ -10020,7 +10020,10 @@
     let e = $("hvNew"); const m = $("ccWrap") && $("ccWrap").parentNode; if (!m) return;
     const on = !(st.locked || !st.store || st.tab === "work" || bNeedPick() || document.body.classList.contains("gated")) && (myDuty() || st.tab === "shift"), I = on ? hvIn(st.role) : { n: 0 };
     if (!e) { if (!I.n) return; e = document.createElement("section"); e.id = "hvNew"; e.className = "hnew"; e.setAttribute("role", "status"); m.insertBefore(e, $("ccWrap")); }
-    const h = I.n ? `<h2>새 인수인계 <span class="c">${I.n}</span></h2><div class="hnb">${st.tab === "shift" && I.items.length ? `<p class="sub">아래 「안 끝난 인수인계」에 있습니다. 읽고 눌러 주세요.</p>${hvInHtml(Object.assign({}, I, { items: [] }))}` : hvInHtml(I)}</div><button type="button" class="btn main" data-hvseen="1">확인했습니다</button>` : "";
+    // 타워 검토(629): 여러 건이 커맨드 센터의 채팅 · 배치도를 밀어내지 않게 처음 2건만. 안 보인 것을 확인했다고 적지 않도록, 3건부터는 [확인했습니다] 대신 모두 읽는 받기 창으로
+    const C = { items: I.n ? I.items.slice(0, 2) : [], old: [], lefts: [] }; if (I.n) { C.old = I.old.slice(0, 2 - C.items.length); C.lefts = I.lefts.slice(0, Math.max(0, 2 - C.items.length - C.old.length)); }
+    const more = I.n && st.tab !== "shift" ? I.items.length + I.old.length - C.items.length - C.old.length : 0; if (I.n && !more) Object.assign(C, I);
+    const h = I.n ? `<h2>새 인수인계 <span class="c">${I.n}</span></h2><div class="hnb">${st.tab === "shift" && I.items.length ? `<p class="sub">아래 「안 끝난 인수인계」에 있습니다. 읽고 눌러 주세요.</p>${hvInHtml(Object.assign({}, I, { items: [] }))}` : hvInHtml(C)}</div>${more ? `<button type="button" class="btn main" data-hvrecv="1">모두 읽기 · 외 ${more}건</button>` : `<button type="button" class="btn main" data-hvseen="1">확인했습니다</button>`}` : "";
     if (e._k !== h) { e._k = h; e.innerHTML = h; e.hidden = !h; if (st.tab === "center") requestAnimationFrame(ccFit); }
   }
   // 새로 온 것은 풍선 + 소리. 처음 불러온 것 · 근무 전에 이미 있던 것은 소리 없이

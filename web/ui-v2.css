@@ -328,5 +328,7 @@ html .openbar.openbar .ob.obf.hot.dup:not(.more)::before{background:var(--muted)
 .hask{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px 72px;font-size:14px;color:var(--warn)}.hask .btn{min-height:44px}.hask .btn[aria-pressed=true]{border-color:var(--ink);font-weight:700}
 .dlg #hvForm .dacts{position:sticky;bottom:0;z-index:1;margin:8px 0 0;padding:8px 0;background:var(--card)}   /* 목록이 길어도 누를 단추는 늘 보이게 */
 #hvLeft:not(.near){display:none}
-@media(max-width:600px){.hask{margin-left:0}}
-@media(min-width:900px){.hnew:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:end}.hnew h2{grid-column:1/-1;margin:0}.hnew .btn.main{width:auto;margin:0;padding:0 28px}}
+@media(max-width:600px){.hask{margin-left:0}
+  /* 커맨드 센터 위에 얹히므로 낮게: 칸 테두리 대신 줄 사이 선 */
+  .hnew{padding:10px 12px}.hnew h2{margin:0 0 2px;font-size:16px}.hnew .hnb{max-height:32vh}.hnew .hx{gap:0;margin:0}.hnew .hx>li{gap:0;padding:6px 0;border:0;border-top:1px solid var(--hair,var(--line));border-radius:0}.hnew .hx .t{font-size:15px;line-height:1.4}.hnew .btn.main{margin-top:6px;font-size:16px}}
+@media(min-width:900px){.hnew:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:end}.hnew h2{grid-column:1/-1;margin:0}.hnew .btn.main{width:auto;margin:0;padding:0 28px}.hnew{padding:10px 14px}.hnew .hx{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.hnew .hx>li{padding:8px 12px;gap:2px;align-content:start}}   /* 두 건을 나란히: 커맨드 센터 배치도를 덜 밀게 */

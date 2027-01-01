@@ -40,8 +40,10 @@ const txt = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); r
     const ln = (await col(p, 'handoffs')).find(x => x.k === 'line') || {};
     rec('③ [한 줄 더 적기] → 그 건 밑에 남음 · 글은 items 칸(감사 기록이 번호를 가리는 칸) · 쓴 사람에게는 새것으로 안 뜸', ln.of === h1.id && ln.ln === 0 && /^23시 30분으로 늦어짐/.test(ln.items) && !ln.memo && /23시 30분으로/.test(await txt(p, '#hvOpen')) && !(await txt(p, '#hvNew')), ln);
     const all = { handovers: Object.fromEntries((await col(p, 'handovers')).map(x => [x.id, x])), handoffs: Object.fromEntries((await col(p, 'handoffs')).map(x => [x.id, x])), duty: docs.duty };
-    const q = await scr('2026-12-02T17:05', '강미들', all), tq = await txt(q, '#hvNew'); rec('② 이미들이 확인해도 강미들 화면에는 남아 있음(어제 것까지 3건, 덧글 포함)', /새 인수인계 3/.test(tq) && /23시 30분으로/.test(tq) && /로비 공사/.test(tq), tq);
-    await q.click('#hvNew [data-hvseen]'); await W(q, 300);
+    const q = await scr('2026-12-02T17:05', '강미들', all), tq = await txt(q, '#hvNew'), nq = await q.evaluate(() => [document.querySelectorAll('#hvNew li').length, document.querySelectorAll('#hvNew [data-hvseen]').length]);
+    rec('② 이미들이 확인해도 강미들 화면에는 남아 있음(어제 것까지 3건) · 화면 위에는 2건만, [확인했습니다] 대신 [모두 읽기 · 외 1건]', /새 인수인계 3/.test(tq) && /모두 읽기 · 외 1건/.test(tq) && nq.join() === '2,0', tq + nq);
+    await q.click('#hvNew [data-hvrecv]'); await W(q, 300); const dq = await txt(q, '#dlg'); await q.click('#dlg [data-handoff]'); await W(q, 500);
+    rec('② 받기 창에서 3건을 모두 읽고(덧글 포함) 확인 → 카드 내려감', /23시 30분으로/.test(dq) && /로비 공사/.test(dq) && !(await txt(q, '#hvNew')), dq);
     await q.evaluate(d => { window.__guardRole = 'FO'; return OPS.Store.add('handoffs', d); }, { dept: 'FO', role: 'FO', at: T('2026-12-02T17:06'), by: '이미들', nm: '이미들', uid: '', k: 'line', of: h1.id, ln: 1, items: '부품 왔음' }); await W(q, 400);
     const t3 = await txt(q, '#hvNew'); rec('③ 덧글이 더해지면 이미 확인한 사람에게 그 건만 다시', /새 인수인계 1/.test(t3) && /부품 왔음/.test(t3) && !/1207호/.test(t3), t3); await q.end();
     // ④ 끝남

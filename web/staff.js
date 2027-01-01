@@ -1,6 +1,7 @@
 /* 일반 설정 · 직원·권한 (관리자 전용 창)
    - 프로그램 관리자: 모든 직원, 부서 관리자 지정·해제, 부서 이동, 일반 설정, 감사 로그
    - 부서 관리자: 자기 부서 일반 직원(추가·정보 수정·PIN 초기화·잠금 해제·비활성화)
+   - 책임자(2027-01-01 대표 지시): 자기 부서 가입 신청 승인 · 거절만(키핑은 자기 동)
    - 부서 공용 '프로그램 관리자' 계정: 개인 프로그램 관리자 계정을 처음 한 번 만들기
    권한 검사는 서버 함수(staff-admin)가 한다. 이 화면은 결과만 보여 준다. */
 (function () {
@@ -8,7 +9,7 @@
   // 2026-12-12 0061 담당 동(결정 200): 건물 목록은 업무 화면이 읽은 객실 마스터에서(OPS.buildingList). 한 동뿐인 지점이면 칸을 보이지 않는다
   const hbList = () => (window.OPS && OPS.buildingList ? OPS.buildingList() : []), hbName = id => (hbList().find(b => b.id === id) || {}).name || id;
   // 키핑 부서장은 동마다 한 명(대표 2026-12-12 "각각 신관 본관. 각동마다 상주"): 담당 동이 정해진 키핑 부서장은 자기 동으로만 정한다(서버 staff-admin도 같은 검사)
-  const hbMine = () => (window.OPS && OPS.Auth && OPS.Auth.head && OPS.Auth.dept === "HK" && OPS.Auth.homeB ? OPS.Auth.homeB : "");
+  const hbMine = () => (window.OPS && OPS.Auth && (OPS.Auth.head || OPS.Auth.lead) && OPS.Auth.dept === "HK" && OPS.Auth.homeB ? OPS.Auth.homeB : "");
   const hbOpts = () => (hbMine() ? hbList().filter(b => b.id === hbMine()) : hbList());
   // [2026-12-03 0025] 권한 3등급(모두 자기 부서만) + 관리자. [2026-12-04 대표 결정] 화면 이름: 일반 · 책임자(staff + lead) · 부서장 · 관리자(OWNER). 저장 값은 그대로
   const ROLE = { super_admin: "관리자(OWNER)", dept_admin: "부서장", staff: "일반" };
@@ -44,17 +45,18 @@
     FO: [{ t: "매니저", g: "staff" }, { t: "야간 매니저", g: "staff", night: true }, { t: "총괄매니저", g: "lead" }, { t: "총괄 팀장", g: "dept_admin" }],
     // 2026-12-06 대표 지시: 키핑 팀장은 동마다 1명 → 직함도 "본관 · 신관 하우스키핑 팀장"으로 나눈다. 예전 "하우스키핑 팀장"은 목록에 없는 예전 직함으로 다룬다(권한은 그대로 · 직원 목록에 "직함 다시 고르기")
     HK: [{ t: "룸메이드", g: "staff" }, { t: "하우스맨", g: "staff" }, { t: "본관 하우스키핑 팀장", g: "dept_admin" }, { t: "신관 하우스키핑 팀장", g: "dept_admin" }],
-    FM: [{ t: "시설 팀장", g: "dept_admin" }],   // 2026-12-04 대표 결정: 시설 직함은 "시설 팀장"(부서장)만 → 시설 계정 승인 · 추가는 관리자(OWNER)만
+    FM: [{ t: "시설 매니저", g: "staff" }, { t: "시설 팀장", g: "dept_admin" }],   // 2027-01-01 대표 지시 "시설 매니저 만들기"(2026-12-04 "시설 팀장만"을 바꿈) → 시설 팀장 · 책임자도 승인
     MG: [{ t: "관리자", g: "super_admin" }]
   };
   const titleOf = (dept, title) => (TITLES[dept] || []).find(x => x.t === title) || null;
+  const leadMe = () => { const me = A(); return !!(me && me.lead && me.kind === "personal"); };   // 책임자 = 가입 승인만 하는 작은 창
   const supMe = () => { const me = A(); return !!(me && me.owner && me.kind === "personal"); };
   // 이 로그인이 줄 수 있는 직함만(권한 밖의 직함은 보이지 않는다): 부서장 = 일반·책임자까지, 관리자(OWNER) = 부서장까지. 관리 부서는 "관리자" 하나(권한은 일반으로 만들어짐)
-  const grantable = dept => (TITLES[dept] || []).filter(x => dept === "MG" ? supMe() : x.g === "staff" || x.g === "lead" || (x.g === "dept_admin" && supMe()));
+  const grantable = dept => (TITLES[dept] || []).filter(x => dept === "MG" ? supMe() : x.g === "staff" || (x.g === "lead" && !leadMe()) || (x.g === "dept_admin" && supMe()));
   const GORD = { staff: 0, lead: 1, dept_admin: 2, super_admin: 3 };
   const downNote = (from, to) => GORD[to] < GORD[from] ? "\n※ 권한이 낮아집니다. 그 직원이 지금 쓰는 단추 일부(승인 · 배정 · 설정 등)가 보이지 않게 됩니다." : "";
   const newGrade = (dept, x) => !x ? "" : dept === "MG" ? "staff" : x.g;   // 새로 만들거나 바꿀 때 실제로 주는 등급
-  const noTitle = dept => !grantable(dept).length;   // 내가 줄 수 있는 직함이 없는 부서(시설: 부서장 직함뿐이라 관리자(OWNER)만)
+  const noTitle = dept => !grantable(dept).length;   // 내가 줄 수 있는 직함이 없는 부서(지금은 없음 — 직함 목록이 부서장뿐인 부서가 생기면)
   const gradeNote = (dept, title) => { const x = titleOf(dept, title); return noTitle(dept) && !x ? "이 부서의 직함은 관리자(OWNER)만 줄 수 있습니다. 관리자에게 요청하십시오" : !x ? "직함을 고르면 권한이 정해집니다" : "권한: " + GRADE[newGrade(dept, x)] + (x.night ? " · 프론트 야간 파트" : "") + (dept === "MG" ? " · 관리자(OWNER) 권한은 여기서 줄 수 없습니다" : ""); };
   // 직함 고르기 칸. cur가 목록에 없으면(예전에 적은 직함) 맨 위에 "그대로 두기"로 보여 준다
   const titleSel = (dept, cur, attrs) => { const L = grantable(dept), has = L.some(x => x.t === cur);
@@ -180,7 +182,7 @@
         <form id="spBoot" class="sp-form"><label>이름 <span class="sp-c">로그인 아이디</span><input name="name" required maxlength="20" placeholder="예: 홍길동"></label><label>직함<select name="title"><option value="관리자">관리자</option></select></label><button class="btn main">만들기</button></form></section>`;
     } else if (st.data && st.ready) {
       const tabs = [["staff", "직원·권한"]].concat(sup ? [["settings", "일반 설정"], ["audit", "계정 기록"]] : []);
-      body = `<div class="sp-tabs">${tabs.map(([k, n]) => `<button type="button" data-sptab="${k}" aria-pressed="${st.tab === k}">${n}</button>`).join("")}</div>`;
+      body = leadMe() ? "" : `<div class="sp-tabs">${tabs.map(([k, n]) => `<button type="button" data-sptab="${k}" aria-pressed="${st.tab === k}">${n}</button>`).join("")}</div>`;
       if (st.tab === "staff") {
         const addDept = sup ? (st.addDept && st.depts.some(d => d.code === st.addDept) ? st.addDept : (st.depts.filter(d => d.code !== "MN")[0] || {}).code || "FO") : deptCode(st.data.me.dept_id);
         const pend = st.data.staff.filter(x => x.pending), pv = id => (st.pv || {})[id] || {};   // pv: 목록을 다시 불러와도 고른 직함·부서 유지
@@ -188,7 +190,7 @@
         const pt = s => { const t = pv(s.user_id).title != null ? pv(s.user_id).title : s.title || ""; return titleOf(pd(s), t) && grantable(pd(s)).some(x => x.t === t) ? t : ""; };
         const si = pend.some(x => pd(x) === "HK") ? sheetInfo() : null, cnCol = pend.some(x => pd(x) === "HK");   // 결정 574: 키핑 신청이 있을 때만 「청소표 이름」 칸
         body += `<section class="sp-card sp-pend" id="spPend"><h3>가입 신청 · 승인 대기${pend.length ? `<span class="sp-n">${pend.length}</span>` : ""}</h3>
-          <p class="sp-g">직원이 로그인 화면에서 부서를 고르고 <b>이름 + PIN</b>으로 신청한 것입니다. 본인이 맞는지 확인하고 <b>직함을 고른 뒤</b> 승인하십시오. 직함에 따라 권한이 자동으로 정해집니다. 승인하면 바로 그 이름과 PIN으로 들어옵니다. 모르는 이름은 거절하십시오(계정이 지워집니다).${sup ? "" : " 부서장은 자기 부서 신청만 보입니다."}</p>
+          <p class="sp-g">직원이 로그인 화면에서 부서를 고르고 <b>이름 + PIN</b>으로 신청한 것입니다. 본인이 맞는지 확인하고 <b>직함을 고른 뒤</b> 승인하십시오. 직함에 따라 권한이 자동으로 정해집니다. 승인하면 바로 그 이름과 PIN으로 들어옵니다. 모르는 이름은 거절하십시오(계정이 지워집니다).${sup ? "" : leadMe() ? " 우리 부서 신청만 보입니다. PIN 초기화 · 비활성화 같은 다른 계정 일은 부서장이나 관리자(OWNER)에게 요청하십시오." : " 부서장은 자기 부서 신청만 보입니다."}</p>
           ${pend.length ? `<div class="scroll"><table class="sp-t"><thead><tr><th>이름</th><th>신청 부서</th><th>신청 시각</th><th>직함 → 권한</th>${cnCol ? "<th>청소표 이름</th>" : ""}<th></th></tr></thead><tbody>
           ${pend.map(s => `<tr data-pu="${s.user_id}"><td><b>${esc(s.name)}</b> <span class="sp-c">${esc(s.login_id)}</span></td>
             <td>${sup ? `<select class="sp-pd" aria-label="부서">${st.depts.filter(d => ["FO", "HK", "FM"].includes(d.code)).map(d => `<option value="${esc(d.code)}" ${(pv(s.user_id).dept ? pv(s.user_id).dept === d.code : d.id === s.dept_id) ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>` : esc(deptName(s.dept_id))}</td>
@@ -197,7 +199,7 @@
             ${cnCol ? (pd(s) === "HK" ? `<td class="sp-cnc">${cnCell(s, pt(s), si)}</td>` : `<td class="sp-cnc none"></td>`) : ""}
             <td class="sp-a"><button type="button" class="btn sm main" data-sp="approve" data-u="${s.user_id}" ${noTitle(pd(s)) ? "disabled" : ""}>승인</button><button type="button" class="btn sm sp-del" data-sp="reject" data-u="${s.user_id}">거절</button></td></tr>`).join("")}
           </tbody></table></div>` : `<p class="sp-g">승인 대기 중인 신청이 없습니다.</p>`}</section>
-          ${covCard()}
+          ${leadMe() ? "" : `${covCard()}
           <details class="sp-card" id="spAddBox" ${st.addOpen ? "open" : ""}><summary><b>직원 직접 추가</b> <span class="sp-c">예외 — 보통은 직원이 가입 신청하고 여기서 승인</span></summary>
           <p class="sp-g">휴대폰이 없거나 직접 신청하기 어려운 직원만 여기서 만듭니다. 저장하면 <b>임시 PIN이 한 번만</b> 나옵니다 — 직원에게 직접 전하고, 직원은 첫 로그인 때 자기 PIN으로 바꿉니다.</p>
           <form id="spAdd" class="sp-form">
@@ -235,7 +237,7 @@
               <button class="btn main">저장</button><button type="button" class="btn" data-sp="edit_close">취소</button></form></td></tr>` : "";
             return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${s.clean_name && deptCode(s.dept_id) === "HK" ? ` <span class="sp-c sp-cn">청소표: ${esc(s.clean_name)}</span>` : ""}${cnTwin(s)}${deptCode(s.dept_id) === "HK" && hbList().length > 1 && s.active ? (s.home_b ? ` <span class="sp-c sp-hb">${esc(hbName(s.home_b))}</span>` : ` <span class="sx wait sp-hb">담당 동 없음</span>`) : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '프론트 야간 파트'에 켜져 있음">야간 파트</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
           }).join("")}</tbody></table></div>
-          <p class="sp-g">비활성화해도 그 직원이 남긴 업무 기록은 지워지지 않습니다. 잠금: PIN을 10번 틀리면 30분, 그 뒤 5번 틀릴 때마다 다시 30분. 시간이 지나면 저절로 풀리고, 급하면 [잠금 해제].</p></section>`;
+          <p class="sp-g">비활성화해도 그 직원이 남긴 업무 기록은 지워지지 않습니다. 잠금: PIN을 10번 틀리면 30분, 그 뒤 5번 틀릴 때마다 다시 30분. 시간이 지나면 저절로 풀리고, 급하면 [잠금 해제].</p></section>`}`;
       } else if (st.tab === "settings") {
         const s = st.data.settings || {};
         if (rs.counts == null && !rs.loading) { rs.loading = true; resetLoad(); }
@@ -250,7 +252,7 @@
           ${st.logs.map(l => `<tr><td>${fmt(l.at)}</td><td>${esc(nameOf(l.actor_id))}</td><td>${esc(ACTION[l.action] || l.action)}</td><td>${esc(l.target_id && l.target_id !== l.actor_id ? (l.before && l.before.name && l.action === "staff_delete" ? l.before.name : nameOf(l.target_id)) : "")}${l.after && l.after.login_id ? " (" + esc(l.after.login_id) + ")" : ""}</td></tr>`).join("")}</tbody></table></div>` : "불러오는 중…"}</section>`;
       }
     } else body = st.err ? "" : `<p class="sp-g" role="status">불러오는 중…</p>`;
-    box.innerHTML = `<div class="sp-head"><b>일반 설정 · 직원·권한</b><button type="button" class="x2" data-sp="close" aria-label="닫기">×</button></div>
+    box.innerHTML = `<div class="sp-head"><b>${leadMe() ? "가입 승인" : "일반 설정 · 직원·권한"}</b><button type="button" class="x2" data-sp="close" aria-label="닫기">×</button></div>
       ${st.msg ? `<p class="sp-msg ${st.err ? "err" : ""}">${esc(st.msg)}</p>` : ""}
       ${cnFailBar()}
       ${st.shown ? `<div class="sp-pin"><span>${esc(st.shown.name)} 임시 PIN</span><b>${esc(st.shown.pin)}</b><span>아이디 <b>${esc(st.shown.login_id || "")}</b> · 이 화면을 닫으면 다시 볼 수 없습니다</span><button type="button" class="btn sm" data-sp="hidepin">확인했습니다</button></div>` : ""}
@@ -306,8 +308,9 @@
         if (g === "dept_admin") body.role = "dept_admin";   // 부서장 지정은 서버가 관리자(OWNER)에게만 허용
         const cn = fd === "HK" && s ? cnPick(s, sheetInfo()) : { k: "", name: "" };   // 결정 574: 승인한 뒤 고른 청소표 이름을 이어서 저장(안 골라도 승인됨)
         const cnMsg = !cn.k || (cn.k === "type" && !cn.name) ? (fd === "HK" && x.t === "룸메이드" ? " 청소표 이름은 아직 안 정했습니다 — 직원 목록 [정보 수정]에서 정하면 방이 보입니다." : "") : "";
+        const lead = leadMe(); if (lead && cn.name) body.clean_name = cn.name;   // 책임자는 승인 뒤 계정을 고칠 수 없어 이름을 승인과 함께 저장
         const r = await act(async () => { const d = await call(body);
-          if (cn.name) { try { await call({ action: "update", user_id: u, clean_name: cn.name }); st.msgAdd = ` 청소표 이름 「${cn.name}」(으)로 맞췄습니다.`; } catch (e) { st.cnFail = { uid: u, name: s.name, clean: cn.name, why: e && e.message || String(e) }; } }
+          if (cn.name && lead) st.msgAdd = ` 청소표 이름 「${cn.name}」(으)로 맞췄습니다.`; else if (cn.name) { try { await call({ action: "update", user_id: u, clean_name: cn.name }); st.msgAdd = ` 청소표 이름 「${cn.name}」(으)로 맞췄습니다.`; } catch (e) { st.cnFail = { uid: u, name: s.name, clean: cn.name, why: e && e.message || String(e) }; } }
           if (g === "lead") await applyGrade(u, fd, x, { role: "staff", lead: false }); return d; },
           (s ? s.name : "") + " 승인했습니다(" + x.t + " · 권한 " + GRADE[g] + (hbMine() && s && !s.home_b ? " · 담당 동 " + hbName(hbMine()) : "") + "). 이제 그 이름과 PIN으로 들어올 수 있습니다." + cnMsg);   // 0061: 서버가 승인한 부서장의 동으로 정함
         if (r && x.night) await setNight(u, fd);
@@ -419,16 +422,17 @@
 
   // 승인 대기 건수: 직원·권한 버튼과 내 계정 메뉴에 빨간 숫자(관리자만). 5분마다 다시 센다
   let pendN = 0, sentN = -1;
+  const btnName = () => A().kind === "legacy" ? "관리자 계정 만들기" : leadMe() ? "가입 승인" : "직원·권한";
   function paintBadge() {
     if (st.data) pendN = st.data.staff.filter(x => x.pending).length;
     if (window.OPS_STAFF) window.OPS_STAFF.pendingN = pendN;
     if (sentN !== pendN) { sentN = pendN; dispatchEvent(new Event("ops-pending")); }   // 앱이 메뉴 "설정" 숫자·설정 탭을 다시 그린다
-    const sb = document.getElementById("staffBtn"); if (sb) sb.innerHTML = (A().kind === "legacy" ? "관리자 계정 만들기" : "직원·권한") + (pendN ? `<span class="wbadge" title="가입 승인 대기">${pendN}</span>` : "");
+    const sb = document.getElementById("staffBtn"); if (sb) sb.innerHTML = btnName() + (pendN ? `<span class="wbadge" title="가입 승인 대기">${pendN}</span>` : "");
     const ab = document.querySelector("#acctDD .wddb");
     if (ab) { let x = ab.querySelector(".wbadge"); if (pendN) { if (!x) { x = document.createElement("span"); x.className = "wbadge"; ab.insertBefore(x, ab.lastChild); } x.textContent = pendN; x.title = "가입 승인 대기 " + pendN + "건"; } else if (x) x.remove(); }
   }
   async function countPending() {
-    if (!A() || A().kind !== "personal" || !A().admin) return;
+    if (!A() || A().kind !== "personal" || !(A().admin || A().lead)) return;
     try { const d = await call({ action: "list" }); pendN = (d.staff || []).filter(x => x.pending).length; if (!st.open) st.data = d; } catch (e) {}
     paintBadge();
   }
@@ -440,7 +444,7 @@
       if (!me) { setTimeout(() => this.mount(), 300); return; }
       if (document.getElementById("staffBtn")) return;
       const b = document.createElement("button"); b.type = "button"; b.className = "tgl"; b.id = "staffBtn";
-      b.textContent = A().kind === "legacy" ? "관리자 계정 만들기" : "직원·권한";
+      b.textContent = btnName();
       const lb = document.getElementById("lockBtn");
       if (lb && lb.parentNode) lb.parentNode.insertBefore(b, lb); else me.appendChild(b);
       setTimeout(countPending, 1500); setInterval(countPending, 5 * 60000);

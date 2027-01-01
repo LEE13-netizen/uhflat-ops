@@ -99,6 +99,24 @@ const fit = page => page.evaluate(() => { const b = document.querySelector('#sta
     await page.locator('#spEdit button.main').click(); await page.waitForTimeout(700); c = await calls(page);
     rec('⑧ 이름을 누르면 칸에 채워지기만 하고, [저장]을 눌러야 저장', nv === '보라' && c0 === 0 && c.length >= 1 && c[0].action === 'update' && c[0].clean_name === '보라', JSON.stringify([nv, c0, c]));
   }
+  { // 2027-01-01 대표 지시: 책임자도 자기 부서 가입 신청을 승인(그 밖의 계정 일은 없음) — 서버는 신청만 돌려준다
+    const LEAD = { me: { user_id: 'ld', role: 'staff', dept_id: 'd-hk' }, auth: { uid: 'ld', name: '문책임', dept: 'HK', role: 'staff', title: '하우스맨', owner: false, head: false, lead: true, admin: false, allowed: ['HK'], homeB: 'main', hbKnown: true } };
+    for (const mobile of [false, true]) {
+      const page = await boot({ mobile }, LEAD, STAFF().filter(x => x.pending && x.dept_id === 'd-hk')), T = mobile ? '휴대폰' : 'PC';
+      const rm = await page.evaluate(D => Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}).filter(k => k.startsWith('main-'))[0], D);
+      await sheet(page, D, { [rm]: '하나' });
+      await page.evaluate(() => { document.querySelectorAll('#staffBtn').forEach(b => b.remove()); window.OPS_STAFF.mount(); }); await page.waitForFunction(() => window.OPS_STAFF.pendingN === 3, null, { timeout: 8000 });
+      await panel(page);
+      const v = await page.evaluate(() => { const b = document.querySelector('#staffPanel'); return { btn: document.querySelector('#staffBtn').textContent, head: b.querySelector('.sp-head b').textContent, rows: b.querySelectorAll('#spPend tr[data-pu]').length, cards: b.querySelectorAll('.sp-card').length, other: b.querySelectorAll('#spAddBox,.sp-tabs,[data-sp="reset_pin"],[data-sp="delete"],[data-sp="set_lead"],[data-sp="set_active"],[data-sp="edit"]').length, ttl: [...b.querySelector('.sp-pt').options].map(o => o.textContent).join() }; });
+      rec(`⑫ 책임자 ${T}: 「가입 승인」 단추 · 숫자, 신청 3건만 · 다른 계정 단추 없음`, v.btn === '가입 승인3' && v.head === '가입 승인' && v.rows === 3 && v.cards === 1 && v.other === 0, JSON.stringify(v));
+      rec(`⑫ 책임자 ${T}: 줄 수 있는 직함 = 룸메이드 · 하우스맨`, v.ttl === '직함 고르기,룸메이드,하우스맨', v.ttl);
+      await page.locator('#spPend tr[data-pu="p-1"] .sp-cs').selectOption('n:하나'); await page.waitForTimeout(200); await page.locator('#spPend tr[data-pu="p-1"] .sp-pt').selectOption('룸메이드'); await page.waitForTimeout(200);
+      await shot(page, (mobile ? 'ph' : 'pc') + '-lead'); const f = await fit(page); rec(`⑫ 책임자 ${T}: 넘침 0`, f.over <= 0 && f.scroll <= 0 && !f.out.length && (!mobile || !f.low.length), JSON.stringify(f));
+      await calls(page); await approve(page, 'p-1'); const c = await calls(page), m = await msg(page);
+      rec(`⑫ 책임자 ${T}: 승인 1번에 직함 · 청소표 이름까지(따로 고치기 없음)`, c.length === 1 && c[0].action === 'approve' && c[0].title === '룸메이드' && c[0].clean_name === '하나' && !('role' in c[0]) && /승인했습니다/.test(m) && /「하나」/.test(m), JSON.stringify(c) + ' ' + m);
+      await page.locator('#spPend tr[data-pu="p-3"] [data-sp="reject"]').click(); await page.waitForTimeout(700); rec(`⑫ 책임자 ${T}: 거절`, (await calls(page)).some(x => x.action === 'reject' && x.user_id === 'p-3'), '');
+    }
+  }
   { // 오늘 청소표가 비면 가장 최근 것 · OWNER가 부서를 바꾸면 칸이 따라감
     const page = await boot({ role: 'mg' }, OWNER), rm = await page.evaluate(D => Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}).filter(k => k.startsWith('main-'))[0], D);
     await page.evaluate(async () => { window.__guardRole = 'FO'; const all = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}'); for (const k in all) if (all[k].assign) await window.OPS.Store.set('roomDays', k, Object.assign({}, all[k], { assign: {} })); window.__guardRole = ''; });

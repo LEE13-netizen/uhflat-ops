@@ -2,7 +2,7 @@
    1) 개인 계정: 아이디 + PIN 6자리 → 서버 함수 login(잠금 검사) → 세션
       첫 로그인(임시 PIN)이면 새 PIN을 정하기 전에는 다른 화면을 쓸 수 없다.
    2) 부서 공용 PIN(4자리): 병행 기간에만 — SYSTEM OWNER 설정의 스위치(서버 app_settings.legacy_dept_login)
-   3) [2026-12-02] 가입 신청: 부서를 고른 뒤 이름 + PIN 6자리 → 승인 대기 → SYSTEM OWNER·부서장이 승인하면 로그인
+   3) [2026-12-02] 가입 신청: 부서를 고른 뒤 이름 + PIN 6자리 → 승인 대기 → SYSTEM OWNER·부서장·책임자가 승인하면 로그인
    - 프로그램 관리자는 모든 부서, 나머지는 자기 부서로 고정
    - 화면 조작이 없으면 설정한 시간 뒤 자동 잠금 */
 (function () {
@@ -79,7 +79,7 @@
     [/^계정이 잠겼습니다\. (\d+)분 뒤 다시 시도하거나 부서 관리자에게 요청하십시오\.$/, (m, n) => `Your account is locked. Try again in ${n} min, or ask your department manager.`],
     [/^같은 곳에서 로그인 실패가 많습니다\. (\d+)분 뒤 다시 하십시오\. 급하면 부서장에게 요청하십시오\.$/, (m, n) => `Too many failed logins from this network. Try again in ${n} min. If urgent, ask your department head.`],   // 2026-12-18 결정 302(DB 규칙 0080)
     [/^(.+) 소속 계정입니다\. .+ 눌러 다시 로그인해 주십시오$/, (m, d) => `This account belongs to ${gDeptEn(d)}. Choose ${gDeptEn(d)} and log in again`],
-    [/^SYSTEM OWNER 또는 (.+) 부서장이 승인하면 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오\. 승인 전에는 로그인되지 않습니다\.$/, (m, d) => `After the SYSTEM OWNER or the ${gDeptEn(d)} head approves, log in here with your name and the PIN you just chose. You cannot log in before approval.`]
+    [/^SYSTEM OWNER 또는 (.+) 부서장 · 책임자가 승인하면 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오\. 승인 전에는 로그인되지 않습니다\.$/, (m, d) => `After the SYSTEM OWNER or the ${gDeptEn(d)} head or lead approves, log in here with your name and the PIN you just chose. You cannot log in before approval.`]
   ];
   function tr(v) {
     const t = String(v == null ? "" : v); if (!gEn() || !t) return t;
@@ -314,7 +314,7 @@
     addEventListener("ops-conn", downNow); downNow();
     addHeader();
     startIdle();
-    if (window.OPS_STAFF && (OPS.Auth.admin || OPS.Auth.legacyOwner)) window.OPS_STAFF.mount();
+    if (window.OPS_STAFF && (OPS.Auth.admin || OPS.Auth.lead || OPS.Auth.legacyOwner)) window.OPS_STAFF.mount();
     if (window.OPS_FEEDBACK) window.OPS_FEEDBACK.mount();   // 의견 보내기(모든 계정)
     if (window.OPS_PUSH) window.OPS_PUSH.mount();   // 잠금 화면 알림(웹 푸시 0035, 개인 계정)
     if (window.OPS_AUDITLOG) setTimeout(() => window.OPS_AUDITLOG.mount(), 600);   // 감사 로그(OWNER · 부서장 — 0052, 서버 0039가 있을 때만)
@@ -540,7 +540,7 @@
       const u = S.su;
       if (u.done) {
         body = `${deptHead(S.dept)}<div class="gdone" role="status"><b>${esc(tr("가입 신청을 보냈습니다"))}</b><span>${esc(dBig(gDept(S.dept)))} · ${esc(u.name)}</span>
-          ${gEn() ? `<p>${esc(tr(`SYSTEM OWNER 또는 ${gDept(S.dept).name} 부서장이 승인하면 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오. 승인 전에는 로그인되지 않습니다.`))}</p>` : `<p>SYSTEM OWNER 또는 ${esc(gDept(S.dept).name)} 부서장이 <b>승인하면</b> 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오. 승인 전에는 로그인되지 않습니다.</p>`}</div>
+          ${gEn() ? `<p>${esc(tr(`SYSTEM OWNER 또는 ${gDept(S.dept).name} 부서장 · 책임자가 승인하면 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오. 승인 전에는 로그인되지 않습니다.`))}</p>` : `<p>SYSTEM OWNER 또는 ${esc(gDept(S.dept).name)} 부서장 · 책임자가 <b>승인하면</b> 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오. 승인 전에는 로그인되지 않습니다.</p>`}</div>
           <button type="button" class="gback" id="gSuDone">${esc(tr("로그인 화면으로"))}</button>`;
       } else {
         const lab = u.step === 0 ? "이름을 적고 다음을 누르십시오" : u.step === 1 ? "사용할 PIN 6자리를 누르십시오" : "같은 PIN을 한 번 더 누르십시오";

@@ -76,7 +76,7 @@ function world(D) {
       }
       W.google.push({ m: (o.method || 'get').toLowerCase(), u }); W.now += W.slow;
       if (/sheets\.googleapis/.test(url)) { W.reads.push(W.now); if (D.limit && W.reads.filter(t => t > W.now - 60e3).length > D.limit) return res(429, {}); if (D.always429) return res(429, {}); }   // 1분 읽기 한도 흉내
-      if (/drive\/v3\/files\?/.test(url)) return res(200, { files: D.files.filter(f => u.includes("name = '" + f.name + "'")).map(f => ({ id: f.id, name: f.name, createdTime: f.c, modifiedTime: f.m, parents: ['MONTHMONTH'] })) });
+      if (/drive\/v3\/files\?/.test(url)) return res(200, { files: D.files.filter(f => u.includes("name contains '" + f.name.slice(0, 4) + "'") && (!/createdTime > '([^']+)'/.test(u) || f.c > /createdTime > '([^']+)'/.exec(u)[1])).map(f => ({ id: f.id, name: f.name, createdTime: f.c, modifiedTime: f.m, parents: ['MONTHMONTH'] })) });
       if (/drive\/v3\/files\//.test(url)) return res(200, { parents: u.includes('MONTHMONTH') ? ['YEARYEAR'] : u.includes('YEARYEAR') ? ['ROOTROOT'] : [] });
       const id = /spreadsheets\/([^/?]+)/.exec(url)[1], f = D.files.find(x => x.id === id); if (f.err) return res(f.err, {});
       if (/values:batchGet/.test(url)) return res(200, { valueRanges: [...url.matchAll(/ranges=([^&]+)/g)].map(m => rangeOf(f.sheets, decodeURIComponent(m[1]), W.asked)) });

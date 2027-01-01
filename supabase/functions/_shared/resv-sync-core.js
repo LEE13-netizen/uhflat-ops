@@ -10,6 +10,7 @@
   const kstDate = ms => new Date(ms + KST).toISOString().slice(0, 10);
   const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const NAME_RE = /^\d+\.\s*(\d{4})\s.*예약표$/, COPY_RE = /사본|복사본|copy/i;
+  const nm = v => String(v == null ? "" : v).normalize("NFC").replace(/\s+/g, " ").trim();   // 맥에서 자모가 나뉜 이름 · 앞뒤 빈칸 · 겹친 띄어쓰기를 같은 이름으로(Code.gs nmOf_와 같게)
   const PLAN = {
     head: ["동", "호수", "객실명"],          // 머리 칸은 이 이름의 칸만 받는다(비밀번호 칸 등은 받지 않음)
     win: [-45, 91],                          // 날짜 칸: 오늘 −45일(긴 연박의 시작 칸) ~ +91일(투숙 기간 90일)
@@ -36,8 +37,8 @@
   // 해 넘김 기준값(여기 한 곳) — 작업 세션이 고른 값, 대표 결정 아님(Ops 11기 판단으로 유지):
   //   STALE_H · STALE_NEW_H = 앞 해 파일이 이만큼(시간) 그대로면 알림(새 파일이 없을 때 · 있을 때) / OWN = 새 파일로 넘어가는 그 달 밤 수 비율 / OWN_MOVED = 앞 해 파일이 멈춘 뒤의 비율
   const HOUR = 3600e3, STALE_H = 24, STALE_NEW_H = 6, OWN = 0.95, OWN_MOVED = 0.5;
-  const yearOf = f => +String(f.name).trim().match(NAME_RE)[1];
-  const slim = f => ({ id: String(f.id).slice(0, 100), name: String(f.name).trim().slice(0, 100), modifiedTime: String(f.modifiedTime || "").slice(0, 40) });
+  const yearOf = f => +(nm(f.name).match(NAME_RE) || [0, 0])[1];   // 이름이 꼴과 다르면 0
+  const slim = f => ({ id: String(f.id).slice(0, 100), name: nm(f.name).slice(0, 100), modifiedTime: String(f.modifiedTime || "").slice(0, 40) });
   // ---- 지금 쓰는 예약표의 해 = 스위치 한 곳(대표 결정 624, 2026-12-31) ----
   //   BOOK_YEAR = 2026: 해가 바뀌어도 2026년 예약표 하나만 읽는다. 새해 예약표는 고르지도 읽지도 않는다(본사가 만든 새해 파일은 멈춰 있고 직원은 앞 해 파일에 계속 적음).
   //   0 = 끔: 아래 해 넘김 규칙(두 해 파일 · 95%)대로 새해 예약표로 넘어간다. 직원이 새해 예약표에 적기 시작해 대표가 말하면 0으로 바꿔 이 함수를 배포한다
@@ -47,15 +48,22 @@
   const bookOf = (T, book) => { const y = +T.slice(0, 4); return book && (y === book || y === book + 1) ? book : 0; };
   // files = [{id, name, modifiedTime}] → { ok, file, parts: [{ role: "old" | "new", file }], tag, py, warn } | { ok:false, code, msg }
   //   file = 파일 하나만 읽는 스크립트(지금 판)가 읽을 것. parts = 두 해를 함께 읽는 스크립트(data v: 2)가 읽을 것. py = file의 해. warn = 화면에 보일 글(값 없음). hold = 이 해 예약표만 쓰는 중(위 스위치)이면 그 해
-  function pickFile(files, nowMs, book = BOOK_YEAR) {
+  // pin(대표 결정 637 = 가, 2027-01-01) = 마지막으로 읽은 예약표의 구글 파일 번호(sync_state.file_id). 스위치가 켜진 동안 이름보다 번호가 먼저다:
+  //   이름이 무엇으로 바뀌어도 같은 파일이면 계속 읽고(pinned), 그 파일이 목록에 없으면 이름이 맞는 다른 파일로 넘어가지 않고 멈춘다(gone — 복사본 · 본사가 만든 새해 파일 · 다른 지점 예약표)
+  function pickFile(files, nowMs, book = BOOK_YEAR, pin = "") {
     const T = kstDate(nowMs), y = +T.slice(0, 4), season = inSeason(T), jan = +T.slice(5, 7) <= 2;
     const all = (Array.isArray(files) ? files : []).filter(f => f && f.id && !COPY_RE.test(f.name));
-    const c = all.filter(f => NAME_RE.test(String(f.name || "").trim()));
+    const c = all.filter(f => NAME_RE.test(nm(f.name)));
     const of = yy => c.filter(f => yearOf(f) === yy);
     const dup = (yy, n) => ({ ok: false, code: "dup", msg: (yy === y ? "올해" : yy + "년") + " 예약표로 보이는 파일이 " + n + "개입니다" });
     const none = { ok: false, code: "nofile", msg: "올해 예약표를 찾지 못했습니다(이름 \"NN. " + y + " … 예약표\")" };
     const one = f => ({ ok: true, file: slim(f), parts: [{ role: "old", file: slim(f) }], tag: String(f.modifiedTime || "").slice(0, 40), py: yearOf(f), warn: [] });
     const hold = bookOf(T, book);
+    if (hold && pin) {
+      const f = (Array.isArray(files) ? files : []).find(x => x && String(x.id) === String(pin));
+      if (!f) return { ok: false, code: "gone", msg: "쓰던 예약표가 보이지 않습니다 — 휴지통에 들어갔는지, 공유가 풀렸는지, 이름에 「예약표」가 있는지 확인해 주세요. 다른 파일로 저절로 바꾸지 않았습니다" };
+      return Object.assign(one(f), { py: yearOf(f) || hold, hold, pinned: true });
+    }
     if (hold) {
       const f = of(hold);
       if (f.length > 1) return dup(hold, f.length);
@@ -72,7 +80,7 @@
     let news = of(ny); const warn = [];
     if (olds.length > 1) return dup(oy, olds.length);
     if (news.length > 1 && olds.length) {   // 새 파일이 둘 이상: 앞 해 파일과 이름이 해만 다른 것 하나로, 못 고르면 앞 해 파일로 계속하고 알림
-      const same = news.filter(f => String(f.name).trim() === String(olds[0].name).trim().replace(String(oy), String(ny)));
+      const same = news.filter(f => nm(f.name) === nm(olds[0].name).replace(String(oy), String(ny)));
       if (same.length === 1) news = same; else { warn.push(ny + "년 예약표로 보이는 파일이 " + news.length + "개라 고르지 못했습니다"); news = []; }
     }
     if (news.length > 1) return dup(ny, news.length);
@@ -84,12 +92,21 @@
       const nm = String(news[0].modifiedTime || "");
       // 두 파일을 읽을 때의 "바뀜" 표식: 더 늦은 수정 시각 + 새 파일 표시(스크립트를 바꾸거나 새 파일이 생기면 다시 읽게). 40자 안
       r.tag2 = (nm > r.tag ? nm : r.tag).slice(0, 30) + "|" + String(news[0].id).slice(-6);
-    } else if (all.some(f => String(f.name || "").indexOf(String(ny)) >= 0 && /예약표/.test(f.name))) warn.push(ny + "년 예약표로 보이는 파일이 있는데 이름이 정한 꼴(\"NN. " + ny + " … 예약표\")과 달라 읽지 않았습니다");
+    } else if (all.some(f => String(f.name || "").indexOf(String(ny)) >= 0 && /예약표/.test(nm(f.name)))) warn.push(ny + "년 예약표로 보이는 파일이 있는데 이름이 정한 꼴(\"NN. " + ny + " … 예약표\")과 달라 읽지 않았습니다");
     r.warn = warn;
     return r;
   }
   // 앞 해 파일로 이어 가는 중인데 그 파일이 오래 안 바뀜 = 본사가 다른 파일로 옮겼을 수 있음 → 조용히 "변경 없음"으로 두지 않고 알린다. 글 또는 ""
+  // 쓰던 파일이 낮에 오래 조용함(637) = 직원이 다른 파일에 적기 시작했을 수 있다. 운영 기록(12/11~1/1, 1,152번): 낮(10~23시)에는 70분을 넘게 조용한 적이 없고 밤에는 최대 3시간 50분
+  //   → 6시간 넘게 그대로이고 그중 낮이 3시간 이상일 때만 알린다(밤새 조용한 것으로는 울리지 않게)
+  const QUIET_H = 6, QUIET_DAY_H = 3;
+  function dayHours(a, b) { let n = 0; for (let t = a, k = 0; t < b && k < 2000; t += 10 * 60e3, k++) { const h = new Date(t + KST).getUTCHours(); if (h >= 10 && h < 23) n++; } return n / 6; }
   function staleMsg(pick, nowMs, two) {
+    if (pick.pinned) {
+      const m0 = Date.parse(pick.file.modifiedTime), h0 = m0 ? Math.floor((nowMs - m0) / HOUR) : 0;
+      if (!m0 || h0 < QUIET_H || dayHours(m0, nowMs) < QUIET_DAY_H) return "";
+      return "쓰던 예약표가 " + h0 + "시간째 바뀌지 않았습니다 — 다른 예약표에 적기 시작했으면 알려 주세요(OPS는 「" + pick.file.name.slice(0, 40) + "」만 읽는 중). 그동안 고친 것이 없으면 그대로 두셔도 됩니다";
+    }
     const y = +kstDate(nowMs).slice(0, 4), hasNew = pick.parts.length > 1;
     if (pick.py >= y || (two && hasNew)) return "";
     const m = Date.parse(pick.file.modifiedTime), h = m ? Math.floor((nowMs - m) / HOUR) : 0;
@@ -158,6 +175,24 @@
     const T = kstDate(nowMs), y1 = T.slice(0, 4) + "-01-01";
     if (addDays(T, PLAN.win[0]) >= y1) return false;
     return !["main", "annex"].some(b => stays[b] && Object.values(stays[b].rooms).some(R => Object.keys(R.cells).some(d => d < y1)));
+  }
+
+  // ---- 우리 예약표가 맞나(637): 탭 둘 다 있음 + 호수가 OPS 객실과 같음. 글만 돌려줌("" = 맞음) ----
+  //   운영 실측(2027-01-01): 예약표 호수 = OPS 객실 235실과 100% 같음. pinned = 번호로 고른(쓰던) 파일 — 객실을 더하고 빼는 것은 막지 않고, 통째로 다른 내용일 때만 멈춘다
+  //   처음 읽는 파일은 엄격하게: 다른 지점 예약표는 이름 꼴이 같고, 재실 수가 줄지 않으면 큰 변화 멈춤(결정 92)에도 걸리지 않는다(시험으로 확인)
+  const SAME_NEW = 0.9, SAME_PIN = 0.5;
+  function notOurs(stays, prop, bm, pinned) {
+    const P = (prop && prop.rooms) || {}, B = bm || { main: "main", annex: "annex" }, ids = Object.keys(P);
+    if (!ids.length) return "";   // 아직 객실 정보가 없음(처음 켤 때)
+    for (const b of ["main", "annex"]) {
+      const t = b === "main" ? "본관" : "신관", known = ids.filter(id => id.indexOf(B[b] + "-") === 0).map(id => id.slice(B[b].length + 1));
+      if (!known.length) continue;
+      const got = new Set(Object.keys((stays[b] || {}).rooms || {}));
+      if (!got.size) return "예약표에서 " + t + " 탭을 찾지 못했습니다 — 탭 이름이 「연도(" + t + ")」인지 확인해 주세요. 반영하지 않고 앞의 값을 그대로 둡니다";
+      const hit = known.filter(n => got.has(String(+n))).length, rate = pinned ? hit / known.length : hit / (known.length + got.size - hit);
+      if (rate < (pinned ? SAME_PIN : SAME_NEW)) return "이 파일은 우리 예약표로 보이지 않습니다(" + t + " 호수 " + Math.round(rate * 100) + "% 일치) — 반영하지 않았습니다";
+    }
+    return "";
   }
 
   // ---- 받은 결과 검사: 아는 칸만 · 길이 제한. 모르는 칸이나 긴 글이 있으면 거절(메모 원문이 섞였을 수 있음) ----
@@ -293,8 +328,8 @@
       if (Object.prototype.hasOwnProperty.call(r, "msg")) o.msg = r.msg ? { id: "testid" + n, kind: r.msg.kind } : null;   // 0062: 시험 DB엔 가짜 아이디(종류만 그대로)
       return o; });
   }
-  const PUSH_FAIL = { gperm: "구글 권한이 없습니다(스크립트 계정이 예약표를 못 봄)", gapi: "구글 응답 오류", head: "예약표 머리 칸(동 · 호수 · 객실명 · 날짜 줄)이 바뀌어 읽지 못했습니다", nofile: "올해 예약표를 찾지 못했습니다", big: "예약표 결과가 너무 큽니다", script: "스크립트 오류" };
+  const PUSH_FAIL = { gperm: "구글 권한이 없습니다(스크립트 계정이 예약표를 못 봄)", gapi: "구글 응답 오류", head: "예약표 머리 칸(동 · 호수 · 객실명 · 날짜 줄)이 바뀌어 읽지 못했습니다", nofile: "올해 예약표를 찾지 못했습니다", tabs: "예약표에 같은 동의 탭이 둘 이상 보여 어느 것인지 정하지 못했습니다 — 쓰지 않는 탭을 숨겨 주세요(반영하지 않고 앞의 값을 그대로 둡니다)", big: "예약표 결과가 너무 큽니다", script: "스크립트 오류" };
   G.OPS = G.OPS || {};
-  G.OPS.ResvSyncCore = { plan, pickFile, staleMsg, mergeYears, noPast, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad, BOOK_YEAR };
+  G.OPS.ResvSyncCore = { plan, pickFile, staleMsg, notOurs, dayHours, nm, mergeYears, noPast, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad, BOOK_YEAR };
   if (typeof module !== "undefined") module.exports = G.OPS.ResvSyncCore;
 })(typeof window !== "undefined" ? window : globalThis);

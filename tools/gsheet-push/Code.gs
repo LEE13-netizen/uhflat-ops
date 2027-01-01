@@ -139,6 +139,7 @@ function syncSettle_(force) {
           got.push(p.ym.slice(5) + p.bld.charAt(0) + ':' + d.status);
           if (d.status === 'fail') { okAll = false; delete mine[id]; } else mine[id] = fp;
         });
+        if (r.half) { post_(SETTLE_URLS[k], secret, { step: 'fail', code: 'tab' }); }   // 637: 한 동 탭만 보임 — 보이는 동은 보냈고, 안 보이는 동은 옛 자료라는 것을 화면에
         if (x.hold) { okAll = false; post_(SETTLE_URLS[k], secret, { step: 'fail', code: 'gapi' }); }   // 새해 파일을 잠깐 못 읽음 — 새해 달은 안 보냈으니 다음 칸에 다시
         last.push(k + ' ' + got.join(' '));
       } catch (e) { okAll = false; last.push(k + ':오류'); console.error('정산 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
@@ -230,7 +231,10 @@ function settleRead_(D, span) {
   if (found.fail) return { fail: found.fail === 'gperm' ? 'gperm' : 'gapi' };
   if (span) {
     var fy = +span[0].slice(0, 4), bk = bookYear_(T); if (bk && fy > bk) fy = bk;   // 624: 새해 달도 지금 쓰는 예약표에서
-    var f1 = (found.files || []).filter(function (x) { return yrName_(x.name) === fy; })[0]; if (!f1) return { fail: 'nofile', why: fy + '년 예약표가 보이지 않음' };
+    // 637: 쓰는 예약표(번호)가 먼저. 그 해 이름의 다른 파일은 이름이 연도만 다를 때만(다른 지점 예약표를 읽지 않게)
+    var pf = bookFile_(found.files), stem = function (v) { return nmOf_(v).replace(/\d+/g, '#'); }, fs = (found.files || []).filter(function (x) { return yrName_(x.name) === fy; });
+    if (P.getProperty('BOOK_FILE')) fs = pf ? fs.filter(function (x) { return x.id === pf.id || stem(x.name) === stem(pf.name); }) : [];
+    var f1 = fs.filter(function (x) { return pf && x.id === pf.id; })[0] || (fs.length > 1 ? null : fs[0] || pf); if (!f1) return { fail: 'nofile', why: fy + '년 예약표가 보이지 않음' };
     var o1 = settleFile_(f1, serOf_(span[0] + '-01') - 15, serOf_(ymAdd_(span[span.length - 1], 1) + '-01') + 14, span[0].slice(0, 4)); if (o1.fail) return o1;
     return { file: o1.file, api: o1.api, neu: null, y1: '', months: span, ms: Date.now() - t0, kb: o1.kb };
   }
@@ -245,10 +249,30 @@ function settleRead_(D, span) {
   var o = two ? two[0] : settleFile_(pick.old, lo, hi), n = two ? two[1] : null;
   if (o.fail) return o;
   if (pick.neu) { n = n || settleFile_(pick.neu, nlo, hi, pick.y1.slice(0, 4)); n.file = pick.neu; }
-  return { file: o.file, api: o.api, neu: n, y1: pick.y1, multi: !!pick.multi, months: [ym(-1), ym(0), ym(1)], ms: Date.now() - t0, kb: o.kb + (n && n.kb || 0) };
+  return { half: !!(o.half || n && n.half), file: o.file, api: o.api, neu: n, y1: pick.y1, multi: !!pick.multi, months: [ym(-1), ym(0), ym(1)], ms: Date.now() - t0, kb: o.kb + (n && n.kb || 0) };
 }
 function ymAdd_(ym, k) { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + k, 1)).toISOString().slice(0, 7); }
-function yrName_(name) { var m = /^\d+\.\s*(\d{4})\s.*예약표$/.exec(name); return m && !/사본|복사본/.test(name) ? +m[1] : 0; }   // yrPick_과 같은 이름 규칙
+// ---- 파일 · 탭 이름을 너그럽게(대표 결정 637 = 가, docs/시트연동-파일찾기-637.md) ----
+function nmOf_(v) { return String(v === null || v === undefined ? '' : v).normalize('NFC').replace(/\s+/g, ' ').trim(); }   // 서버 nm과 같게
+// 청소표 이름 맞추기: 서버 clean-sync-core cleanRank · cleanPick과 글자까지 같은 규칙(tools/qa/sheet-pin-test.js가 비교)
+var CLEAN_NOT_ = /사본|복사|copy|만드는|시험|연습|실험|test|백업|backup|이전|예전|옛|old|삭제|폐기|샘플|양식|임시/i;
+function cleanRank_(name, iso) {
+  var n = nmOf_(name); if (n === cleanName_(iso)) return 0;
+  var m = /^(?:(20\d\d)년?[ ._-]*)?(\d\d)[ ._\/-]?(\d\d) ?청소표(.*)$/.exec(n);
+  if (!m || (m[1] && m[1] !== iso.slice(0, 4)) || m[2] + m[3] !== iso.slice(5, 7) + iso.slice(8, 10) || CLEAN_NOT_.test(n)) return -1;
+  return !m[4].trim() ? 1 : m[4].length <= 12 && !/\d/.test(m[4]) ? 2 : -1;
+}
+function cleanPick_(files, iso) {
+  var L = (files || []).map(function (f) { return { f: f, k: cleanRank_(f.name, iso) }; }).filter(function (x) { return x.k >= 0; }), k = Math.min.apply(null, L.map(function (x) { return x.k; }));
+  var A = L.filter(function (x) { return x.k === k; }).map(function (x) { return x.f; }); return { n: A.length, file: A.length === 1 ? A[0] : null };
+}
+function cleanQ_(iso) { return "name = '" + cleanName_(iso) + "' or name contains '" + cleanName_(iso).slice(0, 4) + "'"; }   // 드라이브 contains는 낱말의 앞부분만 맞춤
+var CLEAN_OLD_MS = 20 * 864e5;   // 만든 지 이보다 오래된 같은 이름(작년 표)은 보지 않음 — 서버 MAX_AGE_MS와 같게
+// 탭 이름 → '2026(본관)' 꼴(아니면 ''). 띄어쓰기 · 전각 괄호 · 맥에서 나뉜 자모만 너그럽게, 연도가 없으면 받지 않음
+function tabKey_(title) { var t = nmOf_(title).replace(/（/g, '(').replace(/）/g, ')').replace(/\s+/g, ''); return /^\d{4}\((본관|신관)\)$/.test(t) ? t : ''; }
+// 같은 동의 탭이 둘 이상인가 — 두 탭을 겹쳐 읽으면 새 탭에서 지운 예약이 옛 탭 값으로 되살아난다(637 시험) → 읽지 않고 멈춤
+function tabTwice_(tabs) { var c = {}; return tabs.some(function (p) { var b = tabKey_(p.title).slice(4); c[b] = (c[b] || 0) + 1; return c[b] > 1; }); }
+function yrName_(name) { name = nmOf_(name); var m = /^\d+\.\s*(\d{4})\s.*예약표$/.exec(name); return m && !/사본|복사본/.test(name) ? +m[1] : 0; }   // yrPick_과 같은 이름 규칙
 function serOf_(iso) { return Math.round((Date.parse(iso + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5); }
 // 예약표 파일 하나를 날짜 lo ~ hi(시트 날짜 숫자)만 읽음
 function settleFile_(f, lo, hi, year) { var s = settleAsk_(f, lo, hi, year); while (s.reqs) s = s.next(fetchList_(s.reqs)); return s; }
@@ -259,41 +283,46 @@ function settleAsk_(f, lo, hi, year) {
   var meta = google_(function () { return gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기'); });
   if (meta.fail) return { fail: meta.fail === 'gperm' ? 'gperm' : 'gapi' };
   var all = (meta.sheets || []).map(function (x) { return x.properties; });
-  var tabs = all.filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; }), legendTab = all.filter(function (p) { return /플랫폼\s*색상/.test(p.title); })[0];
+  var tabs = all.filter(function (p) { return tabKey_(p.title) && !p.hidden; }), legendTab = all.filter(function (p) { return /플랫폼\s*색상/.test(p.title); })[0];
   tabs = yrTabs_(tabs, year);
-  if (!tabs.some(function (p) { return /본관/.test(p.title); })) return { fail: 'head', why: '연도 탭(본관) 없음' };   // 신관 탭만 보이면 엔진이 신관 방을 본관으로 읽음
+  if (!tabs.some(function (p) { return /본관/.test(tabKey_(p.title)); })) return { fail: 'head', why: '연도 탭(본관) 없음' };   // 신관 탭만 보이면 엔진이 신관 방을 본관으로 읽음
   return { reqs: [Object.assign({ url: base + '/values:batchGet?' + tabs.map(function (p) { return 'ranges=' + encodeURIComponent(nm(p.title) + '!A1:' + colL_(p.gridProperties.columnCount) + '6'); }).join('&') + '&valueRenderOption=UNFORMATTED_VALUE' }, tok)], next: function (rs0) { var heads = rs0[0];
   if (heads.getResponseCode() !== 200) return { fail: heads.getResponseCode() === 403 ? 'gperm' : 'gapi', why: '머리 줄 ' + heads.getResponseCode() };
   var hv = (JSON.parse(heads.getContentText()).valueRanges || []).map(function (x) { return x.values || []; }), ranges = [];
+  var used = [];
   tabs.forEach(function (p, i) {
     var rows = hv[i] || [], dr = -1, best = 0, c1 = -1, c2 = -1;
     rows.forEach(function (row, r) { var n = row.filter(function (v) { return typeof v === 'number' && v > 4e4 && v < 6e4; }).length; if (n > best) { best = n; dr = r; } });
     if (dr >= 0) (rows[dr] || []).forEach(function (v, c) { if (typeof v === 'number' && v >= lo && v <= hi) { if (c1 < 0) c1 = c; c2 = c; } });
     if (c1 < 0) return;
-    ranges.push(nm(p.title) + '!A1:K' + p.gridProperties.rowCount, nm(p.title) + '!' + colL_(c1 + 1) + '1:' + colL_(c2 + 1) + p.gridProperties.rowCount);
+    used.push(p); ranges.push(nm(p.title) + '!A1:K' + p.gridProperties.rowCount, nm(p.title) + '!' + colL_(c1 + 1) + '1:' + colL_(c2 + 1) + p.gridProperties.rowCount);
   });
   if (!ranges.length) return { fail: 'head', why: '날짜 칸 없음' };
+  if (tabTwice_(used)) return { fail: 'tabs', why: '같은 동의 탭이 둘 이상' };
+  var half = !used.some(function (p) { return /신관/.test(tabKey_(p.title)); }) || !used.some(function (p) { return /본관/.test(tabKey_(p.title)); });
   if (legendTab) ranges.push(nm(legendTab.title) + '!A1:T200');
   var fields = 'sheets(properties(title),merges,basicFilter(filterSpecs,criteria),data(startRow,startColumn,rowMetadata(hiddenByUser),rowData(values(effectiveValue,userEnteredValue.formulaValue,note,userEnteredFormat(backgroundColor,numberFormat)))))';
   return { reqs: [Object.assign({ url: base + '?' + ranges.map(function (x) { return 'ranges=' + encodeURIComponent(x); }).join('&') + '&fields=' + encodeURIComponent(fields) }, tok)], next: function (rs1) { var res = rs1[0];
   if (res.getResponseCode() !== 200) return { fail: res.getResponseCode() === 403 ? 'gperm' : 'gapi', why: '읽기 ' + res.getResponseCode() };
   var txt = res.getContentText();
-  return { file: f, api: JSON.parse(txt), kb: Math.round(txt.length / 1024) };
+  return { file: f, api: JSON.parse(txt), kb: Math.round(txt.length / 1024), half: half };
   } };
   } };
 }
 // 새해 파일에 앞 해 탭이 함께 남아 있으면(복사해 만든 파일) 새해 탭만 — 두 해 탭을 겹쳐 읽지 않게. 새해 이름의 본관 탭이 없으면 그대로
-function yrTabs_(tabs, year) { var t = year ? tabs.filter(function (p) { return p.title.trim().slice(0, 4) === String(year); }) : []; return t.some(function (p) { return /본관/.test(p.title); }) ? t : tabs; }
+function yrTabs_(tabs, year) { var t = year ? tabs.filter(function (p) { return tabKey_(p.title).slice(0, 4) === String(year); }) : []; return t.some(function (p) { return /본관/.test(tabKey_(p.title)); }) ? t : tabs; }
 // ---- 해 넘김: 두 해 예약표 고르기 · 합치기(2026-12-23 재검수 467 B). 사실: 2026 파일의 날짜 줄은 2027-12-31까지 이어지고, 새해 파일은 본사가 새해 들어 만든다 ----
 // 지금 쓰는 예약표의 해(대표 결정 624, 2026-12-31): 이 해 예약표만 읽고 새해 예약표는 고르지 않는다. 0 = 아래 해 넘김 규칙대로.
 //   스위치는 서버 resv-sync-core BOOK_YEAR 한 곳 — syncResv가 답(book)을 받아 BOOK_YEAR 속성에 적어 둔다. 한 번도 못 받았으면 2026. 그 해와 다음 해에만 듣는다(서버와 같음)
 function bookYear_(T) { var v = P.getProperty('BOOK_YEAR'), b = v ? +v : 2026, y = +T.slice(0, 4); return b && (y === b || y === b + 1) ? b : 0; }
+// 쓰는 예약표(637): syncResv가 서버 답(use)을 적어 둔 파일 번호. 목록에 없으면 null — 다른 파일로 대신하지 않는다
+function bookFile_(files) { var id = P.getProperty('BOOK_FILE'); return id ? (files || []).filter(function (x) { return x.id === id; })[0] || null : null; }
 // files = 최근 수정 먼저. endMd('MM-DD')까지는 두 해를 함께 본다. → { old, neu, y1, multi } | null. 규칙은 서버 resv-sync-core pickFile과 같은 방향
 function yrPick_(files, T, endMd) {
-  var re = /^\d+\.\s*(\d{4})\s.*예약표$/, y = +T.slice(0, 4), md = T.slice(5), jan = md <= endMd;
-  var c = (files || []).filter(function (x) { return re.test(x.name) && !/사본|복사본/.test(x.name); });
-  var of = function (yy) { return c.filter(function (x) { return +re.exec(x.name)[1] === yy; }); };
-  var bk = bookYear_(T), b0 = bk && of(bk)[0]; if (bk) return b0 ? { old: b0, neu: null, y1: '' } : null;
+  var bk = bookYear_(T), pf = bookFile_(files); if (bk && P.getProperty('BOOK_FILE')) return pf ? { old: pf, neu: null, y1: '' } : null;
+  var y = +T.slice(0, 4), md = T.slice(5), jan = md <= endMd;
+  var of = function (yy) { return (files || []).filter(function (x) { return yrName_(x.name) === yy; }); };
+  var b0 = bk && of(bk).length === 1 && of(bk)[0]; if (bk) return b0 ? { old: b0, neu: null, y1: '' } : null;
   if (!jan && md < '12-20') { var f = of(y)[0] || of(y - 1)[0]; return f ? { old: f, neu: null, y1: '' } : null; }
   var oy = jan ? y - 1 : y, o = of(oy)[0] || null, n = of(oy + 1), multi = false;
   if (n.length > 1 && o) { var same = n.filter(function (x) { return x.name.trim() === o.name.trim().replace(String(oy), String(oy + 1)); }); if (same.length === 1) n = same; else { n = []; multi = true; } }
@@ -457,15 +486,15 @@ function csMonth_(ym, targets, secret, left) {
   return { done: done, note: '파일 ' + days.length + ' · 읽음 ' + n + (fails ? ' · 읽지 못한 것 ' + fails : '') + (L.dup.length ? ' · 같은 이름 ' + L.dup.length : '') + (bad.length ? ' · 보내기 실패 ' + bad.join(',') : '') };
 }
 function csMark_(f) { return CS_VER + '|' + f.modifiedTime; }
-// 그 달 "MMDD 청소표" 목록. 이름에 해가 없어 만든 날이 그 날짜 앞뒤 5일 안인 것만(작년 같은 이름 파일 거르기). 같은 날짜가 2개면 읽지 않음
+// 그 달 "MMDD 청소표" 목록. 이름에 해가 없어 만든 날이 그 날짜 앞뒤 20일 안인 것만(작년 같은 이름 파일 거르기). 같은 날짜가 2개면 읽지 않음
 function csList_(ym) {
-  var n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), t = kstDay_(), names = [], by = {}, out = { files: {}, dup: [] }, i, d;
-  for (i = 1; i <= n; i++) { d = ym + '-' + (i < 10 ? '0' : '') + i; if (d <= t) names.push(cleanName_(d)); }
-  if (!names.length) return out;
-  var q = '(' + names.map(function (x) { return "name = '" + x + "'"; }).join(' or ') + ") and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", tok = '';
+  var n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), t = kstDay_(), days = [], out = { files: {}, dup: [] }, i, d;
+  for (i = 1; i <= n; i++) { d = ym + '-' + (i < 10 ? '0' : '') + i; if (d <= t) days.push(d); }
+  if (!days.length) return out;
+  var lo = new Date(Date.parse(ym + '-01T00:00:00+09:00') - CLEAN_OLD_MS).toISOString().slice(0, 19) + 'Z';
+  var q = '(' + days.map(function (x) { return "name contains '" + cleanName_(x).slice(0, 4) + "'"; }).join(' or ') + ") and createdTime > '" + lo + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", tok = '';
   var r = google_(function () { var all = []; do { var g = gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'nextPageToken,files(id,name,createdTime,modifiedTime,parents)', pageSize: '100', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true' }) + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''), '청소표 목록'); all = all.concat(g.files || []); tok = g.nextPageToken || ''; } while (tok);
-    all.forEach(function (f) { var m = /^(\d\d)(\d\d) 청소표$/.exec(String(f.name).trim()); if (!m || m[1] !== ym.slice(5)) return; var day = ym + '-' + m[2]; if (Math.abs(Date.parse(f.createdTime) - Date.parse(day + 'T00:00:00+09:00')) > 5 * 864e5) return; (by[day] = by[day] || []).push(f); });
-    Object.keys(by).forEach(function (x) { if (by[x].length > 1) { out.dup.push(x); return; } by[x][0].chain = chainOf_((by[x][0].parents || [])[0]); out.files[x] = by[x][0]; }); return {}; });
+    days.forEach(function (x) { var p = cleanPick_(all.filter(function (f) { return Math.abs(Date.parse(f.createdTime) - Date.parse(x + 'T00:00:00+09:00')) <= CLEAN_OLD_MS; }), x); if (p.n > 1) { out.dup.push(x); return; } if (p.file) { p.file.chain = chainOf_((p.file.parents || [])[0]); out.files[x] = p.file; } }); return {}; });
   if (r.fail) out.fail = r.fail;
   return out;
 }
@@ -710,7 +739,7 @@ function sync() {
     quietSet_('CLEAN_QUIET', allOk ? fp : '');
     if (!allOk) P.setProperty('CLEAN_PLAN', 'null');
     if (kstHour_() >= NIGHT_END) { if (allOk) P.setProperty('CLEAN_SLOT', hourSlot_()); else P.setProperty('CLEAN_RETRY', String(Date.now() + RETRY_MS)); }
-    if (allOk && kstHour_() < NIGHT_END && found.files.some(function (f) { return String(f.name || '').trim() === cleanName_(kstDay_()); })) P.setProperty('CLEAN_NIGHT', kstDay_());
+    if (allOk && kstHour_() < NIGHT_END && found.files.some(function (f) { return cleanRank_(f.name, kstDay_()) >= 0; })) P.setProperty('CLEAN_NIGHT', kstDay_());
   } catch (e) {
     P.setProperty('CLEAN_PLAN', 'null');
     if (kstHour_() >= NIGHT_END) P.setProperty('CLEAN_RETRY', String(Date.now() + RETRY_MS));   // 결정 175: 낮에는 실패해도 15분 뒤 다시
@@ -758,6 +787,8 @@ function syncResv() {
         if (found.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: found.fail === 'gperm' ? 'gperm' : 'gapi', http: httpOf_() }); last.push(k + ':구글 ' + found.fail + '(' + GERR + ')'); return; }
         var r = post_(RESV_URLS[k], secret, { step: 'file', v: 2, files: found.files });   // v 2 = 두 해 파일을 함께 읽을 수 있음(해 넘김 — 옛 서버는 무시)
         if (r.book !== undefined && (k === 'prod' || targets.length === 1) && P.getProperty('BOOK_YEAR') !== String(+r.book)) P.setProperty('BOOK_YEAR', String(+r.book));   // 624: 서버 스위치를 그대로 따름(정산 · 청소표 연락처)
+        // 637: 정산 · 청소표 연락처도 서버가 고른 예약표 번호를 그대로 따름(이름으로 따로 고르지 않음). 번호를 주지 않는 옛 서버면 비워서 예전 이름 규칙으로
+        if ((k === 'prod' || targets.length === 1) && (r.status === 'need' || r.status === 'nochange') && (P.getProperty('BOOK_FILE') || '') !== String(r.use || '')) P.setProperty('BOOK_FILE', String(r.use || ''));
         if (r.status === 'need') { need[k] = twoOf_(r) || { one: r.file }; file = r.file; } else { if (r.status === 'nochange') same++; last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : '')); }
       } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
     });
@@ -790,18 +821,18 @@ function syncResv() {
     var parsed = {}, parse = function (f, from) { var id = f.id + '|' + (from || ''); return parsed[id] || (parsed[id] = resvParse_(read(f, from).api, plan.today, plan.gDays, !!plan.borders)); };
     var bodies = {}, bmax = 0, bodyOf = function (x) { var id = x.one ? x.one.id : x.old.id + '+' + x.neu.id; if (bodies[id]) return bodies[id];
       var o = { step: 'data', files: found.files, file: x.one || x.old, today: plan.today }, a = parse(x.one || x.old), n = x.neu && read(x.neu, x.from);
-      if (x.one) { o.stays = a.stays; o.hid = a.hid; }
+      if (x.one) { o.stays = a.stays; o.hid = a.hid; if (a.odd) o.odd = a.odd; }
       else { o.v = 2; o.parts = [{ id: x.old.id, stays: a.stays, hid: a.hid }, n.fail ? { id: x.neu.id, fail: n.fail === 'head' ? 'head' : n.fail === 'gperm' ? 'gperm' : 'gapi' } : (function (c) { return { id: x.neu.id, stays: c.stays, hid: c.hid }; })(parse(x.neu, x.from))]; }
       bodies[id] = JSON.stringify(o); bmax = Math.max(bmax, bodies[id].length); return bodies[id]; };
     Object.keys(need).forEach(function (k) {
       try {
-        if (got.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: got.fail === 'head' ? 'head' : got.fail === 'gperm' ? 'gperm' : 'gapi', http: got.http }); last.push(k + ':' + got.fail + '(' + got.err + ')'); return; }
+        if (got.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: /^(head|gperm|tabs)$/.test(got.fail) ? got.fail : 'gapi', http: got.http }); last.push(k + ':' + got.fail + '(' + got.err + ')'); return; }
         var d = postRaw_(RESV_URLS[k], secret, bodyOf(need[k]));
         last.push(k + ':' + d.status + (d.code ? '(' + d.code + ')' : '') + (d.n !== undefined ? ' 바뀐 방 ' + d.n : ''));
       } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
     });
     if (!got.fail) last.push('읽기 ' + got.ms + 'ms · ' + got.kb + 'KB' + (neu && !neu.fail ? ' + 새해 ' + neu.ms + 'ms · ' + neu.kb + 'KB' : '') + ' · 보냄 ' + Math.round(bmax / 1024) + 'KB');
-    Object.keys(parsed).forEach(function (id) { var out = parsed[id]; if (out.lmax) last.push('객실명 최대 ' + out.lmax + '자'); if (out.cut) last.push('객실명 자름 ' + out.cut); var ov = resvOver_(out.stays); if (ov) last.push('서버 제한 넘는 칸: ' + ov); });
+    Object.keys(parsed).forEach(function (id) { var out = parsed[id]; if (out.lmax) last.push('객실명 최대 ' + out.lmax + '자'); if (out.cut) last.push('객실명 자름 ' + out.cut); if (out.odd) last.push('호수로 못 읽은 줄 ' + out.odd); var ov = resvOver_(out.stays); if (ov) last.push('서버 제한 넘는 칸: ' + ov); });
   } catch (e) {
     P.setProperty('RESV_PLAN', 'null');
     last.push('전체 오류: ' + String(e && e.message || e).slice(0, 120));
@@ -1348,14 +1379,16 @@ function makeReal_(secret, date, y, trial) {
     return '만들기: ' + say;
   };
   try {
-    var found = driveList_("(name = '" + cleanName_(date) + "' or name = '" + cleanName_(y) + "' or name = '" + cleanName_(date) + MAKE_ING + "') and " + SS, FF);
+    // 637: 조금 다르게 적은 이름(「0101청소표」)도 — 바탕으로 쓰거나 "이미 있음"으로 봄(두 장 만들지 않게)
+    var NEW60 = "createdTime > '" + new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 19) + "Z' and ";
+    var found = driveList_('(' + cleanQ_(date) + ' or ' + cleanQ_(y) + " or name = '" + cleanName_(date) + MAKE_ING + "') and " + NEW60 + SS, FF), like = function (iso) { return found.files.filter(function (f) { return cleanRank_(f.name, iso) >= 0; }); };
     var by = function (n) { return found.files.filter(function (f) { return String(f.name || '').trim() === n; }); };
     if (!trial) by(cleanName_(date) + MAKE_ING).forEach(function (f) { makeTrash_(f.id); });   // 앞 실행이 중간에 끊겨 남은 것(이 이름은 이 스크립트만 씀)
-    var yc = by(cleanName_(y)).filter(function (f) { return Date.parse(f.createdTime || 0) >= Date.now() - 4 * 864e5; }), Y = null;
+    var yl = like(y).filter(function (f) { return Date.parse(f.createdTime || 0) >= Date.now() - CLEAN_OLD_MS; }), yp = cleanPick_(yl, y), yc = yp.file ? [yp.file] : yl, Y = null;
     if (yc.length === 1) { Y = makeRead_(yc[0].id); if (!Y) return fail('cols', '전날 청소표 칸 위치가 다름'); }
     var again = yc.length === 1 ? makeReread_(url, secret, yc[0], found.chains) : 0;
     var dn = function (b) { return Y ? Object.keys(Y[b].room).filter(function (no) { return Y[b].room[no].done; }) : []; };
-    var r = post_(url, secret, { step: 'make', date: date, try: trial || undefined, files: by(cleanName_(date)), yfiles: by(cleanName_(y)), chains: found.chains, yid: yc.length === 1 ? yc[0].id : '', ydone: { main: dn('main'), annex: dn('annex') } });
+    var r = post_(url, secret, { step: 'make', date: date, try: trial || undefined, files: like(date), yfiles: like(y), chains: found.chains, yid: yc.length === 1 ? yc[0].id : '', ydone: { main: dn('main'), annex: dn('annex') } });
     if (r.status === 'retry') P.setProperty('MAKE_SLOT', '');   // 낮에도 다시 해 볼 것은 5분 뒤에
     if (r.status !== 'go') return (trial ? '연습: ' : '만들기: ') + r.status + (r.code ? '(' + r.code + ')' : '') + (trial && r.msg ? ' — ' + r.msg : '');
     if (!r.real || r.date !== date || r.name !== cleanName_(date) || !Y || r.template !== yc[0].id || !r.folder || r.folder !== (yc[0].parents || [])[0]) return fail('script', '서버 답이 예상과 다름');
@@ -1430,7 +1463,7 @@ function makeReal_(secret, date, y, trial) {
     var line = '본관 ' + r.main + ' · 신관 ' + r.annex + ' · 넘긴 전체재실 ' + r.carried + ' · 비번 없음 ' + chk.p.length + ' · 고정 메모 확인 ' + (chk.o.length + chk.l.length + chk.s.length) + ' · 전날 표에만 있는 방 ' + chk.g.length + ' · 연락처 빈 방 ' + chk.k.length + (stays ? '' : ' · 연락처 못 넣음') + (FM ? '' : ' · 서식 못 맞춤') + (again ? ' · 전날 표를 다시 못 읽음(마지막 연동 값으로)' : ' · 전날 표 다시 읽음');
     if (trial) return '연습: 시험 폴더에 만듦(' + line + ')' + makeCheck_(W, Y, N, stays, chk, date, keep) + makeFmtLine_(tmp, Y, W, FM, fitN, ft);
     // 이름 바꾸기 직전에 한 번 더: 그 사이 사람이 만든 같은 이름이 있으면 덮지 않고 버린다
-    var again = driveList_("name = '" + cleanName_(date) + "' and " + SS, FF).files.filter(function (f) { return Date.parse(f.createdTime || 0) >= Date.now() - 60 * 864e5; });
+    var again = driveList_('(' + cleanQ_(date) + ') and ' + NEW60 + SS, FF).files.filter(function (f) { return f.id !== tmp && cleanRank_(f.name, date) >= 0 && Date.parse(f.createdTime || 0) >= Date.now() - 60 * 864e5; });
     if (again.length) return fail('exists', '같은 이름이 생김');
     var nm = makeName_(tmp, cleanName_(date));
     if (nm !== 200) return fail('google', '이름 바꾸기 ' + nm);
@@ -1588,10 +1621,14 @@ function resvRead_(fileId, plan, from) { var s = resvAsk_(fileId, plan, from); r
 function resvAsk_(fileId, plan, from) {
   var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(fileId);
   var meta = gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기');
-  var tabs = (meta.sheets || []).map(function (s) { return s.properties; }).filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; });
+  var tabs = (meta.sheets || []).map(function (s) { return s.properties; }).filter(function (p) { return tabKey_(p.title) && !p.hidden; });
   if (!tabs.length) throw { gfail: 'head' };
   tabs = yrTabs_(tabs, from && from.slice(0, 4));
-  var H = resvHead_(fileId, base, tabs, plan.head), ts = Math.round((Date.parse(plan.today + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5), ranges = [], want = [], bcols = [];
+  var H = resvHead_(fileId, base, tabs, plan.head), ts = Math.round((Date.parse(plan.today + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5);
+  // 637: 읽을 날짜와 겹치지 않는 탭(지난해 탭)은 빼고, 그래도 같은 동이 둘이면 멈춤
+  var live = tabs.filter(function (p) { var h = H.tabs[p.title]; return h.s0 <= ts + plan.win[1] && h.s0 + h.n - 1 >= ts + plan.win[0]; }); if (live.length) tabs = live;
+  if (tabTwice_(tabs)) { GERR = '같은 동의 탭이 둘 이상'; throw { gfail: 'tabs' }; }
+  var ranges = [], want = [], bcols = [];
   var split = !!(plan.vmask && plan.bmask);   // 새 서버: 값 · 메모와 월 경계 테두리를 따로(32.7MB → 측정 크기 수준). 옛 서버: 한 번에(mask)
   tabs.forEach(function (p) {
     var h = H.tabs[p.title], nm = "'" + p.title.replace(/'/g, "''") + "'", tc = h.c0 + (ts - h.s0);
@@ -1954,8 +1991,8 @@ function redSide_(b) {   // 파일 올리기 readMonthBorders의 isRed와 같은
 function resvWb_(api) {
   var wb = { SheetNames: [], Sheets: {} }, hid = {}, brd = {};
   (api.sheets || []).forEach(function (sh) {
-    var t = String((sh.properties || {}).title || '').trim();
-    if (!/^\d{4}\((본관|신관)\)$/.test(t)) return;
+    var t = tabKey_((sh.properties || {}).title);   // 해석 · 서버는 '2026(본관)' 꼴로만 본다
+    if (!t) return;
     var ws = {}, mr = 0, mc = 0, rows = [], bm = {};
     (sh.data || []).forEach(function (d) {
       var r0 = d.startRow || 0, c0 = d.startColumn || 0;
@@ -1984,7 +2021,7 @@ function resvWb_(api) {
 // withBorders = 응답에 테두리(userEnteredFormat.borders)를 받았는지. 돌려주는 것: { stays, hid, borders } — 메모 원문 없음
 var RESV_LABEL_MAX = 120;   // 서버 resv-sync-core.js clean의 label 한도와 같게(바꿀 때 두 곳 같이)
 function resvParse_(api, T, gDays, withBorders) {
-  var x = resvWb_(api), stays = CT_.readStays(x.wb), to = CT_.addDays(T, gDays), cutAll = 0, lmax = 0;
+  var x = resvWb_(api), stays = CT_.readStays(x.wb), to = CT_.addDays(T, gDays), cutAll = 0, lmax = 0, odd = resvOdd_(x.wb);
   [['본관', 'main'], ['신관', 'annex']].forEach(function (p) {
     var S = stays[p[1]]; if (!S) return;
     // 객실명(label)은 서버가 RESV_LABEL_MAX자까지만 받는다(그 이상이면 "칸 값 모양 label 길이"로 전체 거절, 2026-12-09 시험 DB).
@@ -2016,7 +2053,15 @@ function resvParse_(api, T, gDays, withBorders) {
       if (g.name || g.resNo || g.phones.length || g.msg) c.g = g;
     }); });
   });
-  return { stays: stays, hid: x.hid, cut: cutAll, lmax: lmax };
+  return { stays: stays, hid: x.hid, cut: cutAll, lmax: lmax, odd: odd };
+}
+// 호수 칸에 방 번호처럼 보이는 글(「본 501」 · 「501/502」)이 있는데 호수로 읽지 못한 줄 수(637) — 그 방은 조용히 빠지므로 서버에 수만 알림
+function resvOdd_(wb) {
+  var n = 0; wb.SheetNames.forEach(function (t) {
+    var ws = wb.Sheets[t], g = function (r, c) { var x = ws[colL_(c + 1) + (r + 1)]; return x && x.v !== undefined ? String(x.v).trim() : ''; }, R = +/(\d+)$/.exec(ws['!ref'])[1], hr = -1, hc = -1;
+    for (var r = 0; r < 14 && hc < 0; r++) for (var c = 0; c < 20; c++) if (g(r, c) === '호수') { hr = r; hc = c; break; }
+    if (hc >= 0) for (r = hr + 1; r < R; r++) { var v = g(r, hc); if (v.length <= 12 && /(^|\D)\d{3,4}(\D|$)/.test(v) && !/^\d{3,4}\s*호?$/.test(v)) n++; }
+  }); return n;
 }
 // 메신저 아이디 규칙(0062) — 서버 resv-sync-core msgOk · DB private.guest_msg_ok와 같은 규칙: 영문자로 시작, 영문 · 숫자 · _ . - 3~30자,
 //   숫자 8자리 이상 이어진 것(전화 · 카드 꼴) 안 됨, 종류는 라인 · 왓츠앱 · 위챗 · 카톡
@@ -2560,7 +2605,8 @@ for (let cc = c + 1; cc <= span[k]; cc++) covered[r + "|" + cc] = 1;
 const out = {};
 for (let r = dateRow + 1; r <= R.e.r; r++) {
 const rv = s((g(r, roomCol) || {}).v);
-if (!/^\d{3,4}$/.test(rv)) continue;
+const rm = /^(\d{3,4})\s*호?$/.exec(rv);
+if (!rm) continue;
 const cells = {};
 Object.keys(dc).forEach(cs => {
 const c = +cs;
@@ -2589,7 +2635,7 @@ rc: [ r, c, end ]
 };
 Object.defineProperty(cells[dc[c]], "_cm", { value: cm, enumerable: false });   // [web] 0028: 메모 원문은 이 화면 메모리에만(저장 · JSON에 안 들어감)
 });
-out[String(+rv)] = {
+out[String(+rm[1])] = {
 dong: dongCol >= 0 ? s((g(r, dongCol) || {}).v) : "",
 label: s(typeByRow[r] !== undefined ? typeByRow[r] : (g(r, nameCol) || {}).v),
 cells: cells,

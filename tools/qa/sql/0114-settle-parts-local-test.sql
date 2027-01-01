@@ -48,7 +48,7 @@ create or replace function t.run(side text) returns void language plpgsql as $w$
     perform t.who(null);
     insert into t.log values (side, s.i, 'put', left(regexp_replace(t.x(format('select public.settle_sheet_put(p)::text from t.step where i = %s', s.i)), '(violates check|8MB).*', 'check'), 5));
     foreach m in array array['2026-10', '2026-11', '2026-12'] loop
-      foreach b in array array['main', 'annex'] loop insert into t.log values (side, s.i, 'srv ' || m || b, (select (public.settle_sheet_srv('SEOCHO', m, b) - 'changed_at')::text)); end loop;
+      foreach b in array array['main', 'annex'] loop insert into t.log values (side, s.i, 'srv ' || m || b, (select (public.settle_sheet_srv('SEOCHO', m, b) - 'changed_at' - 'parts')::text)); end loop;
       perform t.who((select id from t.u where k = 'FO'));
       m := (select m || '=' || coalesce(string_agg(q.bld || q.payload::text || q.src_modified || q.fp || (q.changed_at = q.synced_at), '§' order by q.bld), '') from public.settle_sheet_read(m) q);
       perform t.who(null); insert into t.log values (side, s.i, 'read ' || left(m, 7), md5(m) || ' ' || length(m));

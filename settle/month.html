@@ -203,15 +203,15 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     steps(0);
   });
   // 기준 시각: 맨 위 크게 + 월 합계 옆
-  function asOf(at, ym) { const e = $("asOf"), s = SettleSheet.stamp(at), file = st.loaded && st.res && st.loaded.source !== "sync"; e.hidden = !s; e.className = "asof" + (s && (s.old || SettleSheet.missed(at, st.sync && st.sync.state)) ? " w" : ""); e.innerHTML = SettleSheet.stampHtml(at, ym === SettleSheet.kstYm(), 0, st.sync && st.sync.state) + (file ? " · 플랫폼 대조는 올린 예약표 파일 기준" : ""); st.asOf = s; }
+  function asOf(at, ym, F) { const e = $("asOf"), s = SettleSheet.stamp(at), file = st.loaded && st.res && st.loaded.source !== "sync"; e.hidden = !s; e.className = "asof" + (s && (s.old || (F && F.cls) || SettleSheet.missed(at, st.sync && st.sync.state)) ? " w" : ""); e.innerHTML = SettleSheet.stampHtml(at, ym === SettleSheet.kstYm(), 0, st.sync && st.sync.state, F) + (file ? " · 플랫폼 대조는 올린 예약표 파일 기준" : ""); st.asOf = s; }
   function syncLine() {
     const y = st.sync && st.sync.ok, F = y ? SettleSheet.fresh(st.sync, [$("amtMon").value || SettleSheet.kstYm()], BLD()) : null;   // 재검수 ③ C16: 보고 있는 달 × 동의 묶음
     $("syncLine").textContent = y && F.cls ? "! " + F.text : y ? "✓ " + SettleSheet.ago(F.at || st.sync.synced) + " — 그 달 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"
       : "! 예약표 연동 자료를 쓸 수 없습니다(" + ((st.sync && st.sync.err) || "확인 중") + ") — 예약표 파일을 플랫폼 파일과 함께 올려 주세요";
     $("syncLine").className = "sub" + (y && !F.cls ? "" : " warnTxt");
     $("syncLine").hidden = !!(y && !F.cls);   // 520: 정상이면 맨 위 기준 시각과 같은 말이라 숨김
-    asOf(y ? F.at || st.sync.synced : 0, $("amtMon").value || SettleSheet.kstYm());
-    $("srcSheet").innerHTML = y ? `<span class="av-dot ${F.cls}"></span>연동 · ${A.esc(F.miss.length ? F.miss.join(" · ") + " 자료 없음" : F.old.length ? F.old.join(" · ") + " 반영" : SettleSheet.ago(F.at || st.sync.synced))}` : `<span class="av-dot w"></span>연동 없음 — 파일 함께`;
+    asOf(y ? F.at || st.sync.synced : 0, $("amtMon").value || SettleSheet.kstYm(), F);
+    $("srcSheet").innerHTML = y ? `<span class="av-dot ${F.cls}"></span>연동 · ${A.esc(F.miss.length ? F.miss.join(" · ") + " 자료 없음" : F.fail.length ? F.fail.map(f => f.n).join(" · ") + " 저장 실패" : F.old.length ? F.old.join(" · ") + " 반영" : SettleSheet.ago(F.at || st.sync.synced))}` : `<span class="av-dot w"></span>연동 없음 — 파일 함께`;
   }
 
   // ---------- ① 일자별 금액(2026-12-21 대표 지시 "세로 표로 진행") — 날짜 줄, 시트 칸 금액 그대로 ----------

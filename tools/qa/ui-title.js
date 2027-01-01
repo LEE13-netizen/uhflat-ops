@@ -61,7 +61,7 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
     const o1 = await opts(page, '#spPend tr[data-pu="p1"] select.sp-pt'), o2 = await opts(page, '#spPend tr[data-pu="p2"] select.sp-pt'), o3 = await opts(page, '#spPend tr[data-pu="p3"] select.sp-pt');
     const old = await page.evaluate(() => document.querySelectorAll('#spPend .sp-pr, #spPend .sp-pn, #spPend input.sp-pt').length);
     const th = await page.evaluate(() => [...document.querySelectorAll('#spPend thead th')].map(x => x.textContent).join(','));
-    rec('승인 대기: 직함은 부서별 고정 목록에서 고름(적는 칸 · 권한 칸 · 야간 파트 체크 없음)', o1 === '직함 고르기/매니저/야간 매니저/총괄매니저/총괄 팀장' && o2 === '직함 고르기/룸메이드/하우스맨/본관 하우스키핑 팀장/신관 하우스키핑 팀장' && o3 === '직함 고르기/시설 매니저/시설 팀장' && old === 0 && /직함 → 권한/.test(th) && !/직급/.test(th), `프론트 ${o1} · 키핑 ${o2} · 시설 ${o3} · 예전 칸 ${old} · 머리줄 ${th}`);
+    rec('승인 대기: 직함은 부서별 고정 목록에서 고름(적는 칸 · 권한 칸 · 야간 파트 체크 없음)', o1 === '직함 고르기/매니저/야간 매니저/총괄매니저/총괄 팀장' && o2 === '직함 고르기/룸메이드/룸메이드 간편/하우스맨/본관 하우스키핑 팀장/신관 하우스키핑 팀장' && o3 === '직함 고르기/시설 매니저/시설 팀장' && old === 0 && /직함 → 권한/.test(th) && !/직급/.test(th), `프론트 ${o1} · 키핑 ${o2} · 시설 ${o3} · 예전 칸 ${old} · 머리줄 ${th}`);
     await calls(page);
     await row('p1').locator('[data-sp="approve"]').click(); await page.waitForTimeout(500);
     const c0 = await calls(page), m0 = await msgOf(page);
@@ -193,8 +193,8 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
     const o1 = await opts(page, '#spPend tr[data-pu="p5"] select.sp-pt');
     const k = await page.evaluate(() => { const g = u => { const tr = [...document.querySelectorAll('#staffPanel .sp-t tbody tr')].find(t => t.querySelector(`[data-sp="edit"][data-u="${u}"]`)); const m = tr && tr.querySelector('.sp-tfix'); return m ? { tag: m.tagName, h: Math.round(m.getBoundingClientRect().height) } : null; };
       const h = document.querySelector('#staffPanel .sp-tfixn'); return { self: g('u-hkh'), rm: g('u-rm'), x: g('u-x'), head: h ? h.textContent.trim() : '' }; });
-    rec('키핑 부서장(본관 팀장): 줄 수 있는 직함 = 룸메이드 · 하우스맨(팀장 직함 없음) · 자기 줄 "본관 하우스키핑 팀장"에는 표시 없음',
-      o1 === '직함 고르기/룸메이드/하우스맨' && k.self === null && k.rm === null, `승인 ${o1} · 내 줄 ${JSON.stringify(k.self)}`);
+    rec('키핑 부서장(본관 팀장): 줄 수 있는 직함 = 룸메이드 · 룸메이드 간편 · 하우스맨(팀장 직함 없음) · 자기 줄 "본관 하우스키핑 팀장"에는 표시 없음',
+      o1 === '직함 고르기/룸메이드/룸메이드 간편/하우스맨' && k.self === null && k.rm === null, `승인 ${o1} · 내 줄 ${JSON.stringify(k.self)}`);
     await page.locator('#staffPanel .sp-tfix[data-u="u-x"]').click(); await page.waitForTimeout(300);
     const fx = await page.evaluate(() => { const f = document.getElementById('spEdit'); if (!f) return null; const r = f.getBoundingClientRect(); return { u: f.dataset.u, l: Math.round(r.left), rt: Math.round(r.right), w: innerWidth, opts: [...f.elements.title.options].map(o => o.textContent).join('/') }; });
     rec('휴대폰 폭: 표시 단추 높이 32 이상 · 머리에 1명 · 누르면 정보 수정이 화면 폭 안에 열림', !!k.x && k.x.tag === 'BUTTON' && k.x.h >= 32 && /1명/.test(k.head) && !!fx && fx.u === 'u-x' && fx.l >= 0 && fx.rt <= fx.w, JSON.stringify(k.x) + ` · ${k.head} · ${JSON.stringify(fx)}`);

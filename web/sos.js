@@ -115,13 +115,13 @@
       <button type="button" class="btn sospx" data-sospk="fire">${esc(T("fire"))}</button>
       <p class="sosnote">${esc(T("note"))}</p><div class="sospr" aria-live="assertive"></div>
       <button type="button" class="btn" data-sospk="cancel">${esc(T("cancel"))}</button></div>`;
-    document.body.appendChild(d);
+    const dl = $("dlg"); (SRC === "ezText" && dl && dl.open ? dl : document.body).appendChild(d);   // 634: 열린 창(최상위 층) 안에서 눌렀으면 그 창 위에
     const f = d.querySelector("[data-sospk=person]"); if (f) f.focus();
   }
   const cid = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   async function send(kind, id) {
     const d = $("sospick"), pr = d && d.querySelector(".sospr"), inp = $(SRC);
-    const body = inp ? inp.value : "";
+    const body = inp ? (SRC === "ezText" && OPS.Easy && OPS.Easy.sosBody ? OPS.Easy.sosBody(inp.value) : inp.value) : "";
     if (pr) pr.textContent = "…";
     try {
       const q = sb().rpc("chat_sos_send", { p_kind: kind, p_body: body, p_client_id: id });
@@ -139,7 +139,7 @@
     }
   }
   document.addEventListener("click", e => {
-    const b = e.target.closest("[data-sosbtn]"); if (b) { e.preventDefault(); SRC = b.closest(".chline") ? "chLineIn" : "chatIn"; return pick(); }
+    const b = e.target.closest("[data-sosbtn]"); if (b) { e.preventDefault(); SRC = b.dataset.sossrc === "ezText" ? "ezText" : b.closest(".chline") ? "chLineIn" : "chatIn"; return pick(); }
     const k = e.target.closest("#sospick [data-sospk]");
     if (k) { const v = k.dataset.sospk; if (v === "cancel") return $("sospick").remove(); return send(v, cid()); }
     const r = e.target.closest("#sospick [data-sosretry]"); if (r) return send(r.dataset.sosretry, r.dataset.cid);   // 같은 보내기 번호(두 번 안 올라감)

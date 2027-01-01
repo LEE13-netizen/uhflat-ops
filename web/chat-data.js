@@ -286,7 +286,7 @@
           await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: same.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: same.id });
           return { col, id: same.id, joined: true, by: same.by || "" };
         }
-        made = await OPS.Desk.request({ roomId: pz.rid, b, building: BN[b] || b, no, items, tasks, other: pz.other || "", method: pz.how || "hang", urgent: !!pz.urgent }, me);
+        made = await OPS.Desk.request({ roomId: pz.rid, b, building: BN[b] || b, no, items, tasks, other: pz.other || "", method: pz.how || "hang", urgent: !!pz.urgent, lack: me.role === "HK" && /없|부족|모자|missing|short(?![a-z])|not enough/i.test(body || "") }, me);
         if (pz.done && made && made.id) { D.half.set(hk, Object.assign({}, made, { todo: true })); await OPS.Desk.done(Object.assign({}, made), me); made.doneNow = true; }   // 이미 한 불출(결정 331 = 가): 누가 · 언제 = 글 쓴 사람 · 지금, 연결 전에 완료 → 키핑 할 일에 안 올라감
       } else if (pz.kind === "defect") {
         if (!OPS.Core) throw new Error("업무 기능을 불러오지 못했습니다");

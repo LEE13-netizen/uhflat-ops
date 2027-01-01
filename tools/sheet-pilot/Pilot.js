@@ -13,6 +13,9 @@ function pilotRead_(tab) {
   var b = pilotBook_(), id = b.getId(), sh = b.getSheetByName(tab), F = pilotF_(), q = "'" + tab.replace(/'/g, "''") + "'!"; if (!sh) throw new Error("탭이 없습니다: " + tab);
   var R = sh.getLastRow(), C = sh.getLastColumn(), h = sh.getRange(1, 1, 8, C).getValues(), no = -1, d0 = -1; h.forEach(function (r) { if (no < 0) { var k = r.slice(0, 12).map(function (v) { return String(v).trim(); }).indexOf("호수"); if (k >= 0) { no = k; r.forEach(function (v, c) { if (d0 < 0 && c > k && (Object.prototype.toString.call(v) === "[object Date]" || typeof v === "number" && v > 40000)) d0 = c; }); } } });
   if (no < 0 || d0 < 0) throw new Error("「호수」나 날짜 줄을 찾지 못했습니다");
+  // 날짜는 45일 전부터 150일 뒤까지, 줄은 마지막 호수까지만(1년 치를 다 읽으면 오래 걸린다). 밖의 날짜는 「예약표에 읽은 날짜 밖」으로 알린다
+  var v0 = h.filter(function (r) { return String(r[no]).trim() === "호수"; })[0][d0], n0 = typeof v0 === "number" ? v0 - 25569 : Math.round(Date.parse(Utilities.formatDate(v0, b.getSpreadsheetTimeZone(), "yyyy-MM-dd") + "T00:00:00Z") / 864e5), t0 = Math.round(Date.parse(pilotToday_() + "T00:00:00Z") / 864e5), c0 = Math.max(d0, d0 + t0 - 45 - n0); C = Math.min(C, d0 + t0 + 150 - n0);
+  var rn = sh.getRange(1, no + 1, R, 1).getValues(); while (R > 9 && !/^\d{3,4}$/.test(String(rn[R - 1][0]).trim())) R--; if (C <= c0) throw new Error("이 탭에는 오늘 앞뒤 날짜가 없습니다"); d0 = c0;
   var g = Sheets.Spreadsheets.get(id, { ranges: [q + "A1:" + pilotCol_(no) + R, q + pilotCol_(d0) + "1:" + pilotCol_(C - 1) + R], fields: "sheets(properties(sheetId,title),merges,data(startRow,startColumn,rowMetadata(hiddenByUser),rowData(values(userEnteredValue,note,userEnteredFormat(backgroundColor,borders)))))" });
   return F.read(g.sheets[0], { guestOf: globalThis.OPS.SeochoCT.guestOf, chan: F.chanOf });
 }

@@ -13,6 +13,9 @@ function pilotRead_(tab) {
   var b = pilotBook_(), id = b.getId(), sh = b.getSheetByName(tab), F = pilotF_(), q = "'" + tab.replace(/'/g, "''") + "'!"; if (!sh) throw new Error("탭이 없습니다: " + tab);
   var R = sh.getLastRow(), C = sh.getLastColumn(), h = sh.getRange(1, 1, 8, C).getValues(), no = -1, d0 = -1; h.forEach(function (r) { if (no < 0) { var k = r.slice(0, 12).map(function (v) { return String(v).trim(); }).indexOf("호수"); if (k >= 0) { no = k; r.forEach(function (v, c) { if (d0 < 0 && c > k && (Object.prototype.toString.call(v) === "[object Date]" || typeof v === "number" && v > 40000)) d0 = c; }); } } });
   if (no < 0 || d0 < 0) throw new Error("「호수」나 날짜 줄을 찾지 못했습니다");
+  // 날짜는 45일 전부터 150일 뒤까지, 줄은 마지막 호수까지만(1년 치를 다 읽으면 오래 걸린다). 밖의 날짜는 「예약표에 읽은 날짜 밖」으로 알린다
+  var v0 = h.filter(function (r) { return String(r[no]).trim() === "호수"; })[0][d0], n0 = typeof v0 === "number" ? v0 - 25569 : Math.round(Date.parse(Utilities.formatDate(v0, b.getSpreadsheetTimeZone(), "yyyy-MM-dd") + "T00:00:00Z") / 864e5), t0 = Math.round(Date.parse(pilotToday_() + "T00:00:00Z") / 864e5), c0 = Math.max(d0, d0 + t0 - 45 - n0); C = Math.min(C, d0 + t0 + 150 - n0);
+  var rn = sh.getRange(1, no + 1, R, 1).getValues(); while (R > 9 && !/^\d{3,4}$/.test(String(rn[R - 1][0]).trim())) R--; if (C <= c0) throw new Error("이 탭에는 오늘 앞뒤 날짜가 없습니다"); d0 = c0;
   var g = Sheets.Spreadsheets.get(id, { ranges: [q + "A1:" + pilotCol_(no) + R, q + pilotCol_(d0) + "1:" + pilotCol_(C - 1) + R], fields: "sheets(properties(sheetId,title),merges,data(startRow,startColumn,rowMetadata(hiddenByUser),rowData(values(userEnteredValue,note,userEnteredFormat(backgroundColor,borders)))))" });
   return F.read(g.sheets[0], { guestOf: globalThis.OPS.SeochoCT.guestOf, chan: F.chanOf });
 }
@@ -2238,7 +2241,7 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.sdb = SDB;
     const fit = n => { const q = S.rooms[n.want]; return q && (!n.type || q.type === n.type || n.must) && !busy(n.want, n.c.s, n.c.e, n.c); };
     need.forEach(n => { if (fit(n)) { n.c.at = n.want; res[n.x.id] = { ok: 1, room: n.want, moves: 0 }; } });
     need.filter(n => !n.c.at).forEach(n => { const R = res[n.x.id] = { ok: 0 };
-      if (!(n.c.s < n.c.e) || n.c.s < L.from || n.c.e > L.to) { R.why = "예약표에 없는 날짜"; return; } if (n.c.s < today) { R.why = "이미 지난 입실일"; return; } if (!n.type) { R.why = "객실 타입을 골라 주세요"; return; }
+      if (!(n.c.s < n.c.e) || n.c.s < L.from || n.c.e > L.to) { R.why = "예약표에서 읽은 날짜 밖"; return; } if (n.c.s < today) { R.why = "이미 지난 입실일"; return; } if (!n.type) { R.why = "객실 타입을 골라 주세요"; return; }
       load(); const V = "new-0"; S.rooms[V] = { b: L.bld, type: n.type, cap: 0 }; S.stays[V] = [[n.c.s, n.c.e]]; S.block[V] = "새 예약"; if (n.must) Object.keys(S.rooms).forEach(id => { if (id !== V && id !== n.want && S.rooms[id].type === n.type) S.only = 1; });
       const p = T.plan(S, { room: V, from: n.c.s, oldOk: false, ms: opt.ms || 2000, max: opt.max }); delete S.rooms[V]; delete S.stays[V]; delete S.block[V];
       const f = p.fit.filter(q => !q.note); if (f.length) { n.c.at = f[0].room; R.ok = 1; R.room = f[0].room; R.moves = 0; R.alt = f.slice(1, 4).map(q => q.room); return; }
@@ -2282,11 +2285,10 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.sdb = SDB;
   // 합친 칸은 선을 첫 칸에만 적어 둔다(사본에서 확인) → 덩어리(합친 칸 전체) 단위로 읽고 긋는다. 일부만 그으면 구글이 나머지를 지운다
   const unit = (X, r, c) => X.own[r + "," + c] || [c, c + 1], sides = (X, r, c) => ((X.at[r + "," + unit(X, r, c)[0]] || {}).userEnteredFormat || {}).borders || {}, SD = ["top", "bottom", "left", "right"];
   const hL = (X, r, c) => bd(sides(X, r - 1, c).bottom) || bd(sides(X, r, c).top), vL = (X, r, c) => bd(sides(X, r, c).left) || bd(sides(X, r, c - 1).right);   // r줄 위 가로선 · c칸 왼쪽 세로선
-  // 옆 덩어리(이번에 바뀌지 않은 것)는 원래 선 그대로 다시 긋는다. 한 칸짜리에 맞닿은 두 선이 다르게 적혀 있으면 보이는 쪽(hL · vL)으로
-  function beside(X, t, id) { const q = [], done = {}; Object.values(t.U).forEach(([r, c]) => [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].forEach(([y, x]) => { if (t.U[y + "," + x] || x < X.c0 || x >= X.c1 || y <= X.hr + 1) return; const m = unit(X, y, x), k = y + "," + m[0]; if (done[k]) return; done[k] = 1; const b = sides(X, y, x), u = { range: R4(id, y, m[0], m[1]) }; SD.forEach(w => { if (b[w]) u[w] = unB(m[1] - m[0] > 1 ? bd(b[w]) : w === "top" ? hL(X, y, x) : w === "right" ? vL(X, y, x + 1) : bd(b[w])); }); if (Object.keys(u).length > 1) q.push({ updateBorders: u }); }));
-    // 나란한 한 칸짜리가 네 변 모두 같은 선이면 한 번에
-    const one = [], rest = q.filter(x => { const u = x.updateBorders, g = u.range, k = SD.map(w => JSON.stringify(u[w])); if (g.endColumnIndex - g.startColumnIndex > 1 || !u.top || k.some(y => y !== k[0])) return true; one.push([g.startRowIndex, g.startColumnIndex, k[0]]); return false; });
-    return rest.concat(runs(one).map(([r, a, z, k]) => { const b = JSON.parse(k), u = { range: R4(id, r, a, z), top: b, bottom: b, left: b, right: b }; if (z - a > 1) u.innerVertical = b; return { updateBorders: u }; })); }
+  // 옆 덩어리(이번에 바뀌지 않은 것)는 이쪽과 맞닿은 변만 원래 선으로 다시 긋는다. 반대쪽 변까지 그으면 그 너머 칸의 선이 지워진다(신관 자료에서 찾음).
+  // 맞닿은 두 선이 다르게 적혀 있으면 보이는 쪽(hL = 위 칸의 아랫선, vL = 오른쪽 칸의 왼선)이 이기게 그것을 나중에 긋는다
+  function beside(X, t, id) { const done = {}, L = { top: [], bottom: [], right: [], left: [] }; Object.values(t.U).forEach(([r, c]) => [[r + 1, c, "top"], [r - 1, c, "bottom"], [r, c - 1, "right"], [r, c + 1, "left"]].forEach(([y, x, w]) => { if (t.U[y + "," + x] || x < X.c0 || x >= X.c1 || y <= X.hr + 1) return; const m = unit(X, y, x), k = y + "," + m[0] + w, b = bd(sides(X, y, x)[w]); if (done[k] || !b) return; done[k] = 1; L[w].push([y, m[0], m[1], b]); }));
+    return ["top", "bottom", "right", "left"].reduce((q, w) => { const o = []; L[w].sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(x => { const p = o[o.length - 1]; if (p && w !== "right" && w !== "left" && p[0] === x[0] && p[2] === x[1] && p[3] === x[3]) p[2] = x[2]; else o.push(x.slice()); }); return q.concat(o.map(([y, a, z, k]) => ({ updateBorders: { range: R4(id, y, a, z), [w]: unB(k) } }))); }, []); }
   // 줄 자리에 있던 굵은 선(타입 · 동 · 달 구분)은 그 자리에 남기고, 예약을 따라다니던 중간 굵기 테두리는 옮긴 자리에 남기지 않는다. 옮긴 · 넣은 예약은 형광 테두리
   function borders(X, t, id, markOn) {
     const keep = k => k && !isG(k) && !/^SOLID_MEDIUM/.test(k) ? k : "", box = (r, a, z, k) => ({ updateBorders: { range: R4(id, r, a, z), top: unB(k), bottom: unB(k), left: unB(k), right: unB(k) } }), K = bd(THIN), g = bd(GREEN), q = [], H = [], V = [], G1 = [];
@@ -2298,8 +2300,8 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.sdb = SDB;
     return Q.concat(beside(X, t, id), G1, tails(X, t, id));
   }
   // 선을 그은 범위 안에 첫 칸이 있는 위 · 아래 예약은 그쪽 선을 통째로 잃는다(사본에서 확인) → 범위 밖으로 남는 부분을 이쪽 줄 칸에서 다시 긋는다
-  function tails(X, t, id) { const o = [], done = {}; Object.values(t.U).forEach(([r, c]) => [[r - 1, "top", r], [r + 1, "bottom", r + 1]].forEach(([y, w, l]) => { const m = unit(X, y, c); if (y <= X.hr + 1 || m[0] !== c || m[1] - m[0] < 2) return;
-      for (let x = c + 1; x < m[1] && x < X.c1; x++) { const u = unit(X, r, x), k = r + w + u[0], L = hL(X, l, x); if (t.U[r + "," + x] || done[k] || !L) continue; done[k] = 1; const p = o[o.length - 1]; if (p && p[0] === r && p[4] === w && p[2] === u[0] && p[3] === L) p[2] = u[1]; else o.push([r, u[0], u[1], L, w]); } }));
+  function tails(X, t, id) { const o = [], done = {}; Object.values(t.U).forEach(([r, c]) => [[r - 1, "top", r], [r + 1, "bottom", r + 1]].forEach(([y, w, l]) => { const m = unit(X, y, c); if (y <= X.hr + 1 || w === "top" && m[0] !== c || m[1] - m[0] < 2) return;
+      for (let x = w === "top" ? c + 1 : m[0]; x < m[1] && x < X.c1; x++) { const u = unit(X, r, x), k = r + w + u[0], L = hL(X, l, x); if (t.U[r + "," + x] || done[k] || !L) continue; done[k] = 1; const p = o[o.length - 1]; if (p && p[0] === r && p[4] === w && p[2] === u[0] && p[3] === L) p[2] = u[1]; else o.push([r, u[0], u[1], L, w]); } }));
     return o.map(([r, a, z, k, w]) => ({ updateBorders: { range: R4(id, r, a, z), [w]: unB(k) } })); }
   // 한 번에 보낼 요청 묶음(하나라도 틀리면 구글이 전부 거절한다). bak = 보관 탭 id(같은 칸 자리에 옮기기 전 모습을 둔다)
   function requests(X, ch, opt) {

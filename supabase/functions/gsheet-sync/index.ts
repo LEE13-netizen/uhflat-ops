@@ -169,7 +169,8 @@ async function makeStep(admin: any, b: any, t0: number) {
     await mark({ date: mk.date, status: "held", auto, code: "noy", msg });
     return { status: "held", code: "noy", msg };
   }
-  const { data: resv } = await admin.from("sync_state").select("last_ok_at, fail_streak, hold_at").eq("source", "resv").maybeSingle();
+  const { data: resv0 } = await admin.from("sync_state").select("last_ok_at, last_try_at, last_code, fail_streak, hold_at").eq("source", "resv").maybeSingle();
+  const resv = MK.resvOf(resv0);   // 637: 「오래 그대로」 알림은 만들기를 막지 않음
   // ops_docs는 service_role이 직접 읽지 못한다(설계상 함수로만) — 만들기에 필요한 칸만 DB 규칙 0064 함수 한 번으로(12/13 01:00 norooms 원인)
   const { data: inp, error: inErr } = await admin.rpc("gsheet_make_input", { p_date: mk.date });
   if (inErr || !inp) {
@@ -273,8 +274,8 @@ async function dateGuard(admin: any, learned: any, cf: any, date: string, inp: a
   let m = null, rs = null;
   try {
     if (inp) m = CORE.contentMatch(cf.kinds, inp.rooms);
-    const { data: r } = await admin.from("sync_state").select("last_ok_at, hold_at").eq("source", "resv").maybeSingle();
-    rs = r || null;
+    const { data: r } = await admin.from("sync_state").select("last_ok_at, last_try_at, last_code, hold_at").eq("source", "resv").maybeSingle();
+    rs = MK.resvOf(r) || null;
   } catch (_e) { m = null; }
   const j = CORE.judgeDateDiff(dc, m, rs, Date.now());
   console.log(JSON.stringify({ guard: "datediff", ok: j.ok, code: j.ok ? j.warn : j.code, n: m && m.n, same: m && m.same, sheet: m && m.sheet, resv: m && m.resv }));

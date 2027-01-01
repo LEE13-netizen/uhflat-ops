@@ -157,10 +157,11 @@
   //   ctx = { nowMs, resv: sync_state(resv) 줄 | null, ySheetN: 전날 청소표 연동 방 수, prop } → { checks: [{ k, t, rooms }], info: [{ k, t, rooms }] }
   function checks(res, inp, ctx) {
     const c = [], info = [], M = MK(), P = (inp.prop && inp.prop.rooms) || {}, no = id => (P[id] && P[id].no) || String(id).slice(String(id).indexOf("-") + 1);
-    const r = (ctx && ctx.resv) || null, ok = r && r.last_ok_at ? Date.parse(r.last_ok_at) : 0, now = (ctx && ctx.nowMs) || Date.now();
+    const r = M.resvOf((ctx && ctx.resv) || null), ok = r && r.last_ok_at ? Date.parse(r.last_ok_at) : 0, now = (ctx && ctx.nowMs) || Date.now();
     if (!r) c.push({ k: "resv", t: "예약표 연동 상태를 읽지 못했습니다 — 최신 예약표가 반영됐는지 확인한 뒤 붙여 넣으세요", rooms: [] });
     else if (r.hold_at) c.push({ k: "resv", t: "예약표가 크게 바뀌어 반영을 멈춘 상태입니다 — 「청소 · 재실」에서 [확인하고 반영] 뒤 다시 만드세요", rooms: [] });
     else if ((r.fail_streak || 0) > 0 || !ok || now - ok > M.FRESH_MS) c.push({ k: "resv", t: "예약표 마지막 반영이 30분을 넘었거나 실패 중입니다 — 결과가 최신 예약표와 다를 수 있습니다", rooms: [] });
+    else if (M.quietH(r)) c.push({ k: "resv", t: "예약표가 " + M.quietH(r) + "시간째 그대로입니다 — 다른 예약표에 적고 있지 않은지 확인하세요", rooms: [] });
     if (!(ctx && ctx.ySheetN)) c.push({ k: "ysheet", t: "어제 청소표 연동 자료가 없습니다 — 전체재실 넘김 · 준비완료를 판단하지 못한 방이 있을 수 있습니다", rooms: [] });
     const rows = (res.rows.main || []).concat(res.rows.annex || []), fixed = res.memos || {};
     const notStay = rows.filter(x => fixed[x.id] && (x.kind === "객실청소" || x.kind === "준비완료")).map(x => x.room);

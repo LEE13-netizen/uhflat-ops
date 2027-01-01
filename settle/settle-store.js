@@ -167,6 +167,7 @@
         return data;
       },
       async sheetSalt() {
+        if (G.OPS_VIEW && G.OPS_VIEW.on()) return "view";   // 636 보는 중: 이 함수는 열쇠가 없으면 새로 만든다 → 서버에 묻지 않음. 열쇠는 올린 파일을 맞춰 볼 때만 쓰고, 보는 중에는 파일 올리기가 막힌다(web/view-as.js)
         const { data, error } = await sb.rpc("settle_sheet_salt");
         if (error) throw korErr(error); return data || "";
       },

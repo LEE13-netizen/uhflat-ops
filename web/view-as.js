@@ -9,7 +9,7 @@
   const KEY = "ops.as", CFG = G.OPS_CONFIG || {}, MSG = "보는 중이라 저장되지 않았습니다";
   const READ = new Set(("ops_login_cfg audit_list audit_logins audit_mine chat_need chat_ref_status chat_dict_preview chat_sos_list clean_sheet_done door_pw_can door_pw_list"
     + " guest_board guest_contacts guest_first_can guest_get guest_heavy guest_list guest_log_list guest_note_board guest_recon guest_search linen_loss_list notice_list notice_reads_of"
-    + " papa_can papa_get papa_list papa_pick_list parcel_find parcel_list parcel_photo parcel_room push_coverage push_my_subs settle_clean_read settle_sheet_checks settle_sheet_fails settle_sheet_parts settle_sheet_read settle_sheet_salt"
+    + " papa_can papa_get papa_list papa_pick_list parcel_find parcel_list parcel_photo parcel_room push_coverage push_my_subs settle_clean_read settle_sheet_checks settle_sheet_fails settle_sheet_parts settle_sheet_read"
     + " stock_chat_status stock_moves_list").split(" "));
   const QUIET = /\/rpc\/(chat_read|audit_note|push_\w+|clean_make_seen)\b|functions\/v1\/(push-send|chat-ai)\b/;   // 사람이 누른 것이 아니라 화면이 저절로 보내는 것 — 막되 안내는 안 띄움
   // 요청 하나를 지나가게 할까(시험이 그대로 부름). m = GET · POST …, u = 주소, body = 보낸 글
@@ -44,6 +44,8 @@
       P.removeItem = function (k) { if (on && this === LS) M.set(String(k), null); else S0.r.call(this, k); };
     }
     if (C0) HTMLAnchorElement.prototype.click = function () { if (on && this.hasAttribute("download")) { hit("보는 중에는 파일을 내려받지 않습니다"); return; } return C0.call(this); };   // CSV · 엑셀(내려받은 기록을 남길 수 없으므로)
+    const noFile = e => { if (!on) return; const t = e.target, f = t && t.matches && t.matches('input[type="file"]'); if (!f && !(e.type === "drop" && e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files"))) return; e.preventDefault(); e.stopImmediatePropagation(); if (f) try { t.value = ""; } catch (x) {} hit("보는 중에는 파일을 올리지 않습니다"); };   // 사진 · 엑셀 · 예약표
+    ["click", "change", "input", "drop"].forEach(t => G.addEventListener(t, noFile, true));
     ["pointerdown", "keydown"].forEach(t => document.addEventListener(t, e => { if (e.isTrusted !== false) lastTap = Date.now(); }, true));
     document.addEventListener("click", e => { const a = on && e.target.closest && e.target.closest("a[download]"); if (a) { e.preventDefault(); e.stopPropagation(); hit("보는 중에는 파일을 내려받지 않습니다"); } }, true);
   }

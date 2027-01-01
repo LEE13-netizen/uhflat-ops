@@ -90,6 +90,7 @@
     // 숙박·청소 상태
     ["퇴실·입실", "C/O + C/I"], ["퇴·입", "C/O+C/I"], ["퇴실→입실", "C/O→C/I"], ["전체 화면 끝내기", "Exit full screen"], ["전체 화면", "Full screen"], ["퇴→입", "C/O→C/I"], ["퇴실 완료·청소 대기", "Checked out · to clean"], ["손님 아직 있음", "Guest still in"], 
     ["무응답·청소 없음", "No reply · no cleaning"], ["쓰레기·수건만", "Trash/towels only"], ["입실 가능", "Inspected · ready"], ["청소 끝(인스펙 대기)", "Cleaned (to inspect)"],
+    ["메이드 체크 없음", "Not checked by maid"], ["룸메이드 간편", "Room attendant · Easy"], ["린넨 확인", "Linen to confirm"], ["수 고치기", "Change count"], ["기본 수량 맞음", "Standard count is right"], ["수량 확인", "check count"],
     ["인스펙 대기", "To inspect"], ["청소 대기", "To clean"], ["청소 중", "Cleaning"], ["청소 시작", "Start cleaning"], ["시작 없이 바로 청소 완료", "Done without start"], ["청소 완료", "Cleaned"], ["청소 없음", "No cleaning"],
     ["회신 대기", "Waiting reply"], ["발송 전", "Not sent"], ["시간 확정", "Time set"], ["요청만", "Requests only"],
     ["전체재실", "Full stay-over"], ["재실청소", "Stay-over service"], ["VIP 인스펙 대기", "VIP inspection pending"], ["VIP 인스펙", "VIP inspection"], ["전체 청소", "Full clean"], ["일반 청소", "Light service"], ["퇴실 완료", "Checked out"], ["객실청소", "Check-out cleaning"], ["당일 입실", "Same-day check-in"], ["퇴실 전", "Before check-out"], 
@@ -368,6 +369,8 @@
     ["세탁 7일 누적 차이(업체 − 우리)", "Laundry 7-day diff (vendor − ours):"], ["세탁: 최근 7일 업체 숫자 없음", "Laundry: no vendor counts in the last 7 days"],
     ["세탁 7일 누적 일치", "Laundry 7-day totals match"], ["오늘 린넨실 수 다 셈", "Linen room counted today"], ["오늘 안 센 동", "Buildings not counted today:"],
     ["업체 숫자 안 적은 날", "Days without vendor count:"], ["업체 품목을 일부만 적은 날", "Days with some items left blank:"], ["세탁: 적은 품목은 7일 누적 같음", "Laundry: entered items match over 7 days"], ["폐기 확인 대기", "Discards to confirm:"],
+    // 2027-01-01 635: 카드 [되돌리기] · 어제 끝낸 방
+    ["어제 끝낸 방", "Finished yesterday"], ["어제 방", "Yesterday's rooms"], ["잘못 누른 방만 되돌리세요", "Undo only what was tapped by mistake"], ["오늘 이 방의 다음 일이 이미 시작됐습니다", "Today's work in this room has already started"],
     // 2026-12-29 604: 카드 [취소]
     ["손님 있음 알림", "Guest-inside alert"], ["린넨 추가", "Extra linen"], ["시설이 시작했습니다", "Maintenance started"], ["이미 취소된 기록입니다.", "Already undone"], ["이미 끝났거나 취소된 업무입니다.", "Already finished or cancelled"],
     ["손님 나감 · 시작", "Guest left · started"], ["체크 끝", "Checklist done"], ["부서장에게 말해 주세요", "please tell your team leader"], ["프론트에 말해 주세요", "please tell the front desk"], ["부서장에게 요청", "Ask team leader"], ["프론트에 요청", "Ask front desk"], ["요청을 보냈습니다", "Request sent"],

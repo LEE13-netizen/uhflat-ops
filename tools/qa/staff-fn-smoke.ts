@@ -17,6 +17,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (u.pathname.startsWith("/auth/v1/admin/users/")) { log.push("auth:" + r.method); return J({ id: stf.user_id }); }
   if (t === "rpc/clean_alt_input" && alt) { log.push("altin:" + body.p_date); return alt === "err" ? J({ message: "x" }, 500) : J({ names: [{ b: "main", n: "한나" }], accts: [{ name: "하나", clean: "", b: "main" }], alts: [] }); }
   if (t === "rpc/clean_alt_fill") { log.push("altfill=" + JSON.stringify(body)); return J({ auto: 0, ask: 1 }); }
+  if (u.pathname === "/auth/v1/admin/users") return J({ id: "00000000-0000-0000-0000-0000000000e9" });
+  if (t === "rpc/gsheet_make_input") return J({ prop: { buildings: [{ id: "main", name: "본관" }, { id: "annex", name: "신관" }] } });
   if (t === "rpc/ops_pin_pepper") return J("pepper");
   if (t === "rpc/staff_sessions_end") { log.push("cut:" + body.p_uid); return sess === null ? J({ code: "PGRST202", message: "none" }, 404) : J(sess); }
   if (t === "rpc/login_ip_count" || t === "rpc/login_ip_fail_add") return J(0);
@@ -62,6 +64,11 @@ for (const [n, b] of [["다른 동", { action: "approve", user_id: q2.user_id, t
 me = ld; (ld as any).lead = false; r = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: "룸메이드" }); ok(r.s === 403, "일반 직원 승인 거절"); (ld as any).lead = true; (ld as any).active = false; r = await call("staff-admin", { action: "list" }); ok(r.s === 403, "비활성 책임자 거절");
 for (const md of ["", "on", "err"]) { alt = md; me = hd; const z = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: "룸메이드" }); const f = has('altfill={"p":{"add":[{"b":"main","n":"한나","k":"하나","s":"ask"}]'); me = own; const y = await call("staff-admin", { action: "update", user_id: U, clean_name: "하나" }); ok(z.s === 200 && y.s === 200 && f === (md === "on") && has("altin:") === !!md, `0122(632) 승인 · 이름 수정 뒤 다시 맞춰 봄 — ${md || "0122 없는 DB"}: 승인 · 수정은 그대로 됨`); }
 alt = "";
+{ // 2027-01-01 대표 지시 634: 새 직함 「룸메이드 간편」은 서버를 고치지 않아도 그대로 저장된다(승인 · 수정, 책임자 · 부서장 · OWNER)
+  const EZ = "룸메이드 간편", was = ld.active; ld.active = true; for (const [n, w] of [["책임자", ld], ["부서장", hd], ["OWNER", own]] as any[]) { me = w; r = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: EZ }); ok(r.s === 200 && has(`"title":"${EZ}"`), `634 ${n} 승인: 직함 글자 그대로 저장`); }
+  for (const w of [hd, own]) { me = w; r = await call("staff-admin", { action: "update", user_id: use.user_id, title: EZ, home_b: "main" }); ok(r.s === 200 && has(`"title":"${EZ}"`), "634 정보 수정: 직함 글자 그대로 저장"); }
+  me = own; r = await call("staff-admin", { action: "create", name: "새메이드", title: EZ, dept_code: "HK", home_b: "main" }); ok(r.s === 200 && has(`"title":"${EZ}"`) && has('"home_b":"main"'), "634 직접 추가: 직함 · 담당 동 저장"); ld.active = was;
+}
 me = hd; r = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: "룸메이드" }); ok(r.s === 200 && has("signup_approve"), "부서장 승인은 그대로"); r = await call("staff-admin", { action: "list" }); ok(r.s === 200 && !/pending=eq/.test(q0), "부서장 목록은 그대로(직원 전체)");
 me = stf; const L = { login_id: "stf", pin: "482915" }, C = { current_pin: "482915", new_pin: "739164" };
 guard = { user_id: U, failed_count: 10, locked_until: new Date(Date.now() + 9 * 60000).toISOString(), admin_lock: false }; const l1 = await call("login", L), p1 = await call("change-pin", C);

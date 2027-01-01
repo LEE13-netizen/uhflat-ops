@@ -148,7 +148,7 @@
   }
   async function loadRead() {
     if (!personal()) { try { S.lastRead = +(localStorage.getItem("ops.chat.read." + me()) || 0); } catch (e) {} return; }
-    const { data } = await rdT(OPS.SB.from("chat_reads").select("last_id").eq("uid", me()).maybeSingle());
+    const { data } = await rdT(OPS.SB.from("chat_reads").select("last_id").eq("uid", (window.OPS_VIEW && OPS_VIEW.on() && OPS_VIEW.real() || {}).uid || me()).maybeSingle());
     S.lastRead = data ? +data.last_id || 0 : 0; S.readSent = S.lastRead;
   }
   async function loadPeople() {

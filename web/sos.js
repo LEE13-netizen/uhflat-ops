@@ -65,7 +65,7 @@
     const drow = x => `<div class="sosrow sosdone" data-sos="${x.id}"><span>${x.end_why === "false" ? W("잘못 울림", "False alarm") : W("상황 끝", "Situation over")} · ${esc(kindW(x.kind))} · ${esc(placeW(x.rid))} · ${esc(x.ended_name || "")} ${esc(agoW(x.ended_at))}</span>
         <button type="button" class="btn" data-sosmsg="${x.msg_id}">${W("글 보기", "View message")}</button> <button type="button" class="btn" data-sosre="${x.id}">${W("다시 알리기", "Alert again")}</button></div>`;
     bar.className = open.length ? "sosbar open" : "sosbar";
-    bar.innerHTML = open.map(row).join("") + done.slice(0, 2).map(drow).join("") + (S.msg ? `<div class="sosmsg">${esc(S.msg)}</div>` : "");
+    bar.innerHTML = (window.OPS_VIEW && OPS_VIEW.on() && open.length ? `<div class="sosmsg">보는 중에는 [확인했습니다]가 저장되지 않습니다. <button type="button" class="btn" data-vwx="1">원래 화면으로</button></div>` : "") + open.map(row).join("") + done.slice(0, 2).map(drow).join("") + (S.msg ? `<div class="sosmsg">${esc(S.msg)}</div>` : "");
   }
   async function act(fn, args, ok) {
     if (S.busy) return; S.busy = 1; S.msg = "";

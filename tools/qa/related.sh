@@ -28,6 +28,7 @@ for f in $FILES; do
     tools/qa/*|tools/sim/*|tools/deploy/*|supabase/*|.github/*) add base;;
     js/settle/*|settle/*) addglob 'ui-settle-.*'; add base;;
     na/*|js/naudit.js) addglob 'ui-na.*' ui-night ui-nlog; add base;;
+    web/view-as.js) add ui-viewas ui-ia base;;
     web/easy.js|web/easy.css) add ui-easy ui-fsundo ui-fieldsimple ui-chatparse base;;
     web/hk-linen.js|web/linen-ledger.js|web/laundry.js) addglob 'ui-linen.*' ui-laundry ui-settle-hk ui-hk-stock-width;;
     web/hk-insp.js) addglob 'ui-insp.*' ui-vip; add base;;

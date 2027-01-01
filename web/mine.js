@@ -14,7 +14,7 @@
   let off = false;                       // 서버 함수 없음 · 공용 계정 → 이번 접속 동안 그리지 않음
   const cache = new Map();               // 거르기 → { at, rows, p(진행 중) }
   const msgs = new Map();                // 거르기 → 한 줄 안내(되돌렸습니다 · 거절 이유)
-  const usable = () => !off && OPS.Auth && OPS.Auth.kind === "personal" && OPS.SB && typeof OPS.SB.rpc === "function";
+  const usable = () => !off && OPS.Auth && !OPS.Auth.view && OPS.Auth.kind === "personal" && OPS.SB && typeof OPS.SB.rpc === "function";
 
   async function rpc(fn, args) {
     const { data, error } = await OPS.SB.rpc(fn, args);

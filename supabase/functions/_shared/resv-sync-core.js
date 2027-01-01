@@ -61,7 +61,7 @@
     const hold = bookOf(T, book);
     if (hold && pin) {
       const f = (Array.isArray(files) ? files : []).find(x => x && String(x.id) === String(pin));
-      if (!f) return { ok: false, code: "gone", msg: "쓰던 예약표가 보이지 않습니다 — 휴지통에 들어갔는지, 공유가 풀렸는지, 이름에 「예약표」가 있는지 확인해 주세요. 다른 파일로 저절로 바꾸지 않았습니다" };
+      if (!f) return { ok: false, code: "gone", msg: "쓰던 예약표가 보이지 않습니다 — 휴지통에 들어갔는지, 공유가 풀렸는지 확인해 주세요. 다른 파일로 저절로 바꾸지 않았습니다" };
       return Object.assign(one(f), { py: yearOf(f) || hold, hold, pinned: true });
     }
     if (hold) {

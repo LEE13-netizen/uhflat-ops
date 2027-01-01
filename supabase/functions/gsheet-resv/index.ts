@@ -41,7 +41,7 @@ const useOf = (pick: any) => pick.hold ? pick.file.id : null;
 async function fileStep(admin: any, b: any, now: number) {
   const { st, pin } = await stateOf(admin);
   const pick = CORE.pickFile(b.files, now, undefined, pin);
-  if (!pick.ok) throw new SyncError(pick.code, pick.msg);
+  if (!pick.ok) throw pick.code === "gone" ? Object.assign(new SyncError(pick.code, pick.msg), { use: pin }) : new SyncError(pick.code, pick.msg);   // gone: 번호를 알려 줘 스크립트가 다음 실행에서 번호로 직접 찾아보게
   const stale = st && st.hold_at && Date.parse(st.hold_at) < now - 25 * 60e3;   // 큰 변화 대기가 오래되면 다시 읽어 새로 판단
   const two = b.v === 2 && pick.parts.length > 1, tag = two ? pick.tag2 : pick.tag;   // v 2 = 두 해 파일을 함께 읽는 스크립트(없으면 지금처럼 파일 하나)
   // 손님 줄만 못 넣은 때의 표식은 끝에 "|g"(D5): 아래 비교에 맞지 않아 파일이 그대로여도 다시 읽는다
@@ -176,6 +176,6 @@ Deno.serve(async (req) => {
     const msg = e instanceof SyncError ? e.message : "알 수 없는 오류";   // 다른 오류의 원문은 값이 섞일 수 있어 내보내지 않는다
     if (!(e instanceof SyncError)) console.error("gsheet-resv: 알 수 없는 오류(종류: " + (e && (e as Error).name) + ")");
     await admin.rpc("gsheet_resv_mark", { p: { status: "fail", code, msg, why: "push" } });
-    return json(200, { status: "fail", code, msg });
+    return json(200, Object.assign({ status: "fail", code, msg }, (e as any) && (e as any).use ? { use: (e as any).use } : {}));
   }
 });

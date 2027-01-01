@@ -5,6 +5,7 @@
 //   ④ PDF(인쇄) · Word 문서에 값 · 파일 이름에 손님 이름 없음(252) · 감사 기록 = 객실 · 통화 · 금액 · 형식만(253)
 //   ⑨ 손님 이메일 · 연락처(2026-12-26 대표 지시): 늘 보이는 칸 · 연락처 자동 · 빈칸은 빈 줄(숙소 값으로 대신 안 함) · 긴 값 안 잘림 · 저장 안 됨
 //   ⑩ 0원 · [메일로 보내기](2026-12-29 대표 결정 610): 0을 직접 넣었을 때만 · 휴대폰 공유 창 · PC는 Gmail 새 메일이 먼저 · [PDF 받기] 나중(2027-01-01 대표 지적) · 값이 바뀌면 옛 PDF 버림 · 주소 저장 안 됨
+//   ⑪ 바로 보내기(2027-01-01 대표 결정 625): 확인 → [보내기] 1번 · 결과를 모르면 모른다고 · 같은 요청 번호
 //   ⑤ 키핑 · 공용 PIN: [인보이스] 없음(254) · ⑥ 360 넘침 없음 · 이 기기 저장에 손님 값 없음
 // 이름 · 번호 · 발행처 값은 모두 지어낸 값이다. 서버 함수는 화면 안 가짜.
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
@@ -368,6 +369,46 @@ const FAKE = (o) => {
     await p.evaluate(() => { navigator.canShare = undefined; window.__act = []; }); await amt('8000'); await hit('[data-invgo="mail"]'); await p.waitForTimeout(150); const s4 = await box(); rec('⑩ 공유를 지원하지 않는 휴대폰 = 파일을 받고 메일 앱(mailto)', s4.btn === '메일 쓰기 창 열기' && s4.act.length === 1, s4.btn);
     const st = await p.evaluate(m => { const L = []; for (const T of [localStorage, sessionStorage]) for (let i = 0; i < T.length; i++) L.push(T.getItem(T.key(i))); return (L.join('') + JSON.stringify(window.__g.calls)).includes(m); }, AD); rec('⑩ 이메일은 이 기기 저장 · 서버 부름에 없음', !st, '');
     await hit('[data-invclose]'); await clickInv(p, id); const z = await box(); rec('⑩ 닫았다 열면 준비된 PDF 없음', !z.on, '');
+    await ctx.close(); }
+  // ⑪ 바로 보내기(2027-01-01 대표 결정 625 = 가): 연결이 켜져 있으면 확인 → [보내기] 1번 · 답이 온 뒤에만 "보냈습니다" · 모르면 모른다고 · 같은 번호로 다시
+  { const { ctx, p } = await open('fo', {}); await upload(p); const id = await id15of(p);
+    await p.evaluate(() => { window.__guardRole = 'MG'; window.OPS.Auth = Object.assign({}, window.OPS.Auth, { owner: true }); });
+    await p.evaluate(() => window.OPS_SET.save({ invoice: { name: 'FAKE HOTEL', addr: 'FAKE ADDR', ceo: 'FAKE CEO', bizNo: '000-00-00000', email: 'front@hotel.example' } }));
+    await p.evaluate(() => { window.__guardRole = ''; window.OPS.Auth = Object.assign({}, window.OPS.Auth, { owner: false });
+      window.__tabs = 0; window.open = () => { window.__tabs++; return {}; }; window.__dl = 0; HTMLAnchorElement.prototype.click = function () { window.__dl++; };
+      window.html2canvas = async () => ({ width: 700, height: 900, toDataURL: () => 'data:image/jpeg;base64,AA' }); window.jspdf = { jsPDF: function () { this.addImage = () => {}; this.output = () => new Blob(['%PDF-1.3 fake'], { type: 'application/pdf' }); } };
+      window.__on = false; window.__sent = []; window.__re = () => ({ data: { ok: true, at: Date.now() } });
+      window.__err = (code, error) => ({ data: null, error: { context: { json: async () => ({ code, error }) } } });
+      window.OPS.SB.functions = { invoke: async (fn, o) => { const b = o.body; if (b.act === 'status') return { data: { on: window.__on } }; window.__sent.push(JSON.parse(JSON.stringify(Object.assign({ fn }, b)))); if (window.__hold) await window.__hold; return window.__re(); } }; });
+    await roomWin(p, id); await p.waitForTimeout(300);
+    const put = (q, v) => p.evaluate(([q, v]) => { const e = document.querySelector('#invDlg ' + q); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, [q, v]), hit = async q => { await p.evaluate(q => document.querySelector('#invDlg ' + q).click(), q); await p.waitForTimeout(120); };
+    const re = (code, error) => p.evaluate(([c, e]) => { window.__re = c ? () => window.__err(c, e) : () => ({ data: { ok: true, at: Date.now() } }); }, [code, error]);
+    const box = () => p.evaluate(() => { const b = document.getElementById('invMail'), s = b && b.querySelector('[data-invsend]'); return { on: !!b, h: b ? b.querySelector('.invmailh').textContent : '', txt: b ? b.innerText : '', msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '', btn: s ? s.textContent : '', dis: !!(s && s.disabled), sent: window.__sent.slice(), tabs: window.__tabs, dl: window.__dl, notes: (window.__g.notes || []).length }; });
+    const AD = 'guest@mail.example.invalid', start = async amt => { await put('[data-lk="amt"]', amt); await put('[data-ik="email"]', AD); await hit('[data-invgo="mail"]'); };
+    await clickInv(p, id); await p.waitForTimeout(80); await start('150000'); const a0 = await box(); rec('⑪ 연결이 꺼져 있으면 예비 길(Gmail 새 메일)', a0.tabs === 1 && /새 메일을 열었습니다/.test(a0.h), a0.h);
+    await p.evaluate(() => { window.__on = true; window.__tabs = 0; }); await hit('[data-invclose]'); await clickInv(p, id); await p.waitForTimeout(100); await start('150000'); const a1 = await box();
+    rec('⑪ 켜지면 먼저 확인: 받는 주소 · 객실 · 금액 + [보내기] 하나, 아직 아무것도 안 보냄', /보내기 전에 확인하세요/.test(a1.h) && [AD, '1215', 'KRW 150,000', '되돌릴 수 없습니다'].every(x => a1.txt.includes(x)) && a1.btn === '보내기' && !a1.sent.length && !a1.tabs && !a1.dl, a1.txt);
+    for (const w of [390, 360, 320]) { await p.setViewportSize({ width: w, height: 780 }); await p.waitForTimeout(80); const s = await inv(p), h = await p.evaluate(() => [...document.querySelectorAll('#invMail button')].every(b => b.getBoundingClientRect().height >= 44)); rec(`⑪ ${w}: 확인 칸 넘침 0 · 단추 44`, s.over === 0 && h, s.over); }
+    await p.evaluate(() => { window.__hold = new Promise(r => { window.__go = r; }); }); await p.evaluate(() => { const b = document.querySelector('#invDlg [data-invsend]'); b.click(); b.click(); document.querySelector('#invDlg [data-invsend]').click(); }); await p.waitForTimeout(150); const a2 = await box();
+    rec('⑪ 세 번 눌러도 요청 하나 · 답이 오기 전에는 "보내는 중"(보냈다고 안 함)', a2.sent.length === 1 && /보내는 중/.test(a2.h) && a2.dis && !/보냈습니다/.test(a2.txt), JSON.stringify([a2.sent.length, a2.h]));
+    await p.evaluate(() => { window.__go(); window.__hold = null; }); await p.waitForTimeout(120); const a3 = await box(), q = a3.sent[0];
+    rec('⑪ 답이 온 뒤에만 「보냈습니다 · 시각」 · 다시 보내는 단추 없음 · 파일 안 받음', /^✓ 보냈습니다 · \d\d:\d\d$/.test(a3.h) && !a3.btn && !a3.dl && !a3.tabs, a3.h);
+    rec('⑪ 보낸 값: 주소 1 · 객실 · 금액 · PDF · 요청 번호(손님 이름 · 예약번호 · 글은 따로 안 보냄)', q.fn === 'invoice-mail' && q.to === AD && q.n === 150000 && q.cur === 'KRW' && q.file === 'Invoice_1215_20261129.pdf' && q.pdf.startsWith('JVBERi0') && q.id.length >= 16 && !('subject' in q) && !JSON.stringify(q).includes(NM[0]) && !JSON.stringify(q).includes(RN[0]), Object.keys(q).join());
+    await hit('[data-invclose]'); await clickInv(p, id); await start('150000'); const a4 = await box(); rec('⑪ 같은 인보이스를 또 보내려 하면 이미 보낸 시각을 알림(막지 않음)', /이미 보냈습니다. 또 보내면 한 통 더/.test(a4.txt) && a4.btn === '보내기', a4.txt);
+    // 결과를 모를 때
+    await re('unknown', ''); await start('160000'); await hit('[data-invsend]'); const a5 = await box(); rec('⑪ 결과를 모르면 그렇게 말하고 보낸 편지함 안내', a5.h === '갔는지 확인하지 못했습니다' && /보낸 편지함/.test(a5.txt) && a5.btn === '다시 확인' && !/보냈습니다/.test(a5.txt), a5.txt);
+    await re('busy', '바쁨'); await hit('[data-invsend]'); const a5b = await box(); rec('⑪ [다시 확인]이 거절돼도 "안 보냄"이라고 하지 않음', a5b.h === '갔는지 확인하지 못했습니다', a5b.h);
+    await re(); await hit('[data-invsend]'); const a6 = await box(), L = a6.sent.slice(1); rec('⑪ [다시 확인]은 같은 요청 번호 · 같은 PDF(한 통만) → 확인되면 보냈습니다', L.length === 3 && new Set(L.map(x => x.id)).size === 1 && L[2].again === true && L[0].pdf === L[2].pdf && /보냈습니다/.test(a6.h), JSON.stringify(L.map(x => x.id)));
+    await p.evaluate(() => { window.__re = () => { throw new Error('net'); }; }); await start('170000'); await hit('[data-invsend]'); rec('⑪ 인터넷이 끊겨도 모른다고 함', (await box()).h === '갔는지 확인하지 못했습니다', '');
+    await re('stuck', ''); await hit('[data-invsend]'); const a7 = await box(); rec('⑪ 보내다 멈춘 것은 다시 보내는 단추 없음', !a7.btn && /보낸 편지함/.test(a7.txt), a7.txt);
+    // 확실히 안 간 것
+    await re('addr', '받는 주소를 메일 서버가 받지 않았습니다.'); await start('180000'); await hit('[data-invsend]'); const a8 = await box(); await re(); await hit('[data-invsend]'); const a9 = await box(), z = a9.sent.slice(-2); rec('⑪ 안 갔으면 이유 + [다시 보내기](새 번호)', a8.h === '보내지 않았습니다' && /받지 않았습니다/.test(a8.txt) && a8.btn === '다시 보내기' && z[0].id !== z[1].id && /보냈습니다/.test(a9.h), a8.txt);
+    // 값이 바뀌거나 창을 닫아도
+    await start('190000'); await put('[data-lk="amt"]', '191000'); const b1 = await box(); rec('⑪ 확인 뒤 금액을 고치면 그 확인은 버림', !b1.on && /값이 바뀌었습니다/.test(b1.msg), b1.msg);
+    await start('200000'); await p.evaluate(() => { window.__hold = new Promise(r => { window.__go = r; }); }); await hit('[data-invsend]'); await put('[data-lk="amt"]', '201000'); await p.evaluate(() => { window.__go(); window.__hold = null; }); await p.waitForTimeout(120); const b2 = await box(); rec('⑪ 보내는 중에 값을 고쳐도 앞 메일의 결과를 알림', /앞서 누른 메일을 보냈습니다/.test(b2.msg) && b2.sent.slice(-1)[0].n === 200000, b2.msg);
+    await start('210000'); await hit('[data-invself]'); const b3 = await box(); rec('⑪ [Gmail로 직접 보내기]로 예비 길을 고를 수 있음', b3.tabs === 1 && /새 메일을 열었습니다/.test(b3.h), b3.h);
+    await re('off', '연결 안 됨'); await p.clock.runFor(2000); await start('220000'); await hit('[data-invsend]'); await hit('[data-invself]'); rec('⑪ 연결이 도중에 꺼지면 안 보냈다고 말하고 예비 길', (await box()).tabs === 2, '');
+    const st = await p.evaluate(m => { const L = []; for (const T of [localStorage, sessionStorage]) for (let i = 0; i < T.length; i++) L.push(T.getItem(T.key(i))); return (L.join('') + JSON.stringify(window.__g)).includes(m); }, AD); rec('⑪ 이메일은 이 기기 저장 · 감사 기록에 없음', !st, '');
     await ctx.close(); }
   for (const [tag, auth] of [['pin', { kind: 'legacy' }], ['hk', { dept: 'HK', allowed: ['HK'], uid: 'u-hk', name: '시험키' }]]) {
     const { ctx, p } = await open('fo', {}); await upload(p); await p.evaluate(a => { window.OPS.Auth = Object.assign({}, window.OPS.Auth, a); if (window.OPS.Guest.clear) window.OPS.Guest.clear(); }, auth);

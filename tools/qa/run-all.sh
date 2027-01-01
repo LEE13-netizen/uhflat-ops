@@ -139,6 +139,7 @@ say "4-3. WINGS 명단 ↔ OPS 전체 고객 목록 대조 계산(0050 · 대표
 XLSX_PATH="$W/node_modules/xlsx" node "$QA/settle-db-recon-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "4-4. 정산 연동(결정 270): 구글 안 경로(Settle.gs) = 파일 올리기(엔진 입력 8가지 · 같은 가짜 예약표)"
 python3 "$QA/sales-fixture.py" "$W/stfx" >/dev/null 2>&1 || { echo "[FAIL] 가짜 예약표를 만들지 못함"; FAIL=1; }
+echo "인보이스 메일 바로 보내기(625):"; node "$QA/invoice-mail-test.js" "$ROOT" || FAIL=1
 echo "PAPA 시트 줄 해석(545):"; node "$QA/papa-core-test.js" || FAIL=1; node "$QA/gsheet-papa-test.js" "$ROOT" || FAIL=1
 node "$QA/gsheet-settle-test.js" "$ROOT" "$W/node_modules/xlsx" "$W/stfx/예약표_시험.xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 node "$QA/settle-tok-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "FAIL|통과"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1   # 결정 620: 가짜 예약번호 만들기가 끝나지 않던 것

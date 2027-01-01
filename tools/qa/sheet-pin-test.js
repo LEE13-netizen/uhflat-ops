@@ -33,6 +33,17 @@ t('사라짐', () => {
   ok(!puts(w).length && w.ops.some(x => x.b.code === 'nofile') && !w.google.some(u => /spreadsheets/.test(u)) && w.resvStays_('2027-01-02', 's') === null, '번호를 받은 뒤 파일이 사라짐: 정산은 까닭을 알리고 멈춤 · 연락처는 빈칸(다른 파일을 열지 않음)');
   const p = CORE.pickFile([{ id: 'C', name: NAME(2026), modifiedTime: 'x' }], at(NOW), 2026, 'A'); ok(p.code === 'gone' && /저절로 바꾸지 않았습니다/.test(p.msg), '화면 글: 쓰던 예약표가 보이지 않음 + 다른 파일로 바꾸지 않음');
 });
+t('같은 폴더의 복사본(2027-01-01 실제로 생긴 꼴)', () => {   // 탭 · 호수 · 예약이 모두 같아 내용 확인은 통과한다 → 번호로만 막을 수 있다
+  const cp = o => A(Object.assign({ id: 'G', name: 'ㅁㅁㅁㅁㅁㅁㅁ', m: '2027-01-02T02:57:00.000Z' }, o)), cb = A({ id: 'K', name: '01. 2026 [가짜] 예약표  - 복사본', m: '2027-01-02T02:58:00.000Z' });
+  let r = all([cp(), cb, A()]); ok(r.resv === 'A' && r.set === 'A' && r.cid === 'A' && same(r) && !r.rf && !r.sf, '뜻 없는 이름의 복사본이 방금 고쳐졌어도 쓰던 파일 그대로', [r.resv, r.set, r.cid]);
+  r = all([cp(), cb]); ok(r.resv === '-' && r.set === '-' && !r.puts.length && r.cid === '-', '쓰던 파일이 사라지고 복사본만 남음: 저절로 넘어가지 않고 셋 다 멈춤', [r.resv, r.set, r.cid]);
+  r = all([cp(), cb], { sv: { file_id: '' } }); ok(r.resv === '-' && !r.puts.length, '기억한 번호가 없을 때도 복사본은 고르지 않음', [r.resv, r.puts.length]);
+});
+t('예약표 탭과 비슷한 이름', () => {   // 보이는 요금표 탭 · 숨겨 둔 사본 탭(누가 숨김을 풀 수 있음) — 이름으로도 걸러야 한다
+  const like = { '2026년 객실요금표 본관(가짜연동)': NEW(), '2027년 객실요금표 본관': NEW(), '2027년 객실요금표 신관': NEW(), '2026(신관)의 사본': NEW(), '2026(신관) 10월 전 삭제됨': NEW(), '사본 2026(본관)': NEW() };
+  let r = all([A({ tabs: Object.assign({}, like, { '2026(본관)': OLD(), '2026(신관)': OLD() }) })]); ok(same(r) && !r.rf && !r.sf, '요금표 · 사본 · 삭제됨 탭이 모두 보여도 예약표 탭 둘만 읽음(결과 같음)', [r.rf, r.sf]);
+  r = all([A({ tabs: like })]); ok(r.resv === '-' && r.rf === 'head' && !r.puts.length, '예약표 탭이 없고 비슷한 이름만 있으면 읽지 않고 알림', [r.rf, r.sf]);
+});
 t('우리 예약표인가', () => {
   let r = all([O({ name: NAME(2026) })], { sv: { file_id: '' } }); ok(r.resv === '-' && /우리 예약표로 보이지 않습니다/.test(r.w.refused), '번호가 아직 없는 첫 읽기: 다른 지점 파일은 호수로 걸러 반영하지 않음', r.w.refused);
   r = all([A()], { sv: { file_id: '' } }); ok(r.resv === 'A' && !r.w.refused, '첫 읽기: 우리 파일은 통과 · 번호를 기억');

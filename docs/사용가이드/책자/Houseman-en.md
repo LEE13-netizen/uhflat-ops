@@ -31,7 +31,7 @@ Gave nothing? Tap [Can't do]. Write why.
 ## Is the room ready for a guest? | big
 + todo 86
 At the top, tap [To inspect].
-+ wait 86
++ wait 76
 Pick a room. Tap [View checks · Inspect ▶].
 . Rooms with a guest today come first.
 + insp 86
@@ -39,12 +39,15 @@ Go into the room and look.
 All good? Tap [Inspected · ready].
 . The front desk can give the room to a guest now.
 ## It is not clean
-+ redo 86
++ redo 78
 Write what is wrong. Tap [Clean again].
 . The room goes back to the attendant.
+## The floor plan says "Check cleaning"
+Nobody recorded cleaning after the last guest. Go and look.
+Clean? Write "Main 1003 is clean" in chat. Not clean? Clean it.
 ---
 ## Count what we lend to guests | big
-+ count 100
++ count 96
 Every morning, tap [Enter] next to "Available today".
 Count the store room. Write the numbers.
 Tap [Share today's count].
@@ -54,6 +57,10 @@ Tap [Share today's count].
 Guest left? "Items to collect" shows at the top. Tap [View].
 See the item in the store room, then tap [Returned].
 . Something missing? Tap [Partly / not returned].
+## You only delivered things
++ dlv 66
+Before [Start cleaning], tap [⋯] on that line, then [Delivery only].
+. It does not count as cleaning.
 ---
 ### Guest left. Clean the room | row1
 In Cleaning sheet, tap [All] and find the room. Tap [Guest left · Start].

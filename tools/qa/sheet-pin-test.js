@@ -44,6 +44,18 @@ t('예약표 탭과 비슷한 이름', () => {   // 보이는 요금표 탭 · �
   let r = all([A({ tabs: Object.assign({}, like, { '2026(본관)': OLD(), '2026(신관)': OLD() }) })]); ok(same(r) && !r.rf && !r.sf, '요금표 · 사본 · 삭제됨 탭이 모두 보여도 예약표 탭 둘만 읽음(결과 같음)', [r.rf, r.sf]);
   r = all([A({ tabs: like })]); ok(r.resv === '-' && r.rf === 'head' && !r.puts.length, '예약표 탭이 없고 비슷한 이름만 있으면 읽지 않고 알림', [r.rf, r.sf]);
 });
+t('이름에서 「예약표」가 빠짐', () => {   // 구글 검색에는 안 나오지만 번호로 직접 물어 계속 읽는다
+  const w = world([A({ name: '2027 객실 현황' }), Bf()], NOW, { book: 2026, sv: { file_id: 'A' }, prop: PROP }), step = () => { w.props.RESV_RUN = '0'; w.props.RESV_DUE = '0'; w.props.RESV_READ_AT = '0'; w.now += 6 * 60e3; w.syncResv(); };
+  step(); const first = !w.applied && w.props.BOOK_FILE === 'A'; step(); ok(first && w.applied && w.applied.file.id === 'A', '처음 한 번은 번호를 받고, 5분 뒤 다음 실행부터 번호로 찾아 계속 읽음', [first, w.props.BOOK_FILE]);
+  w.syncSettleNow(); ok(puts(w).length === 6 && w.resvStays_('2027-01-02', 's'), '정산 · 청소표 연락처도 계속');
+  w.files[0].trash = true; w.applied = null; w.ops.length = 0; step(); ok(!w.applied && w.ops.some(x => x.b.step === 'file' && !x.b.files.some(f => f.id === 'A')), '휴지통에 들어가면 읽지 않음(서버가 「보이지 않음」)');
+  w.files[0].trash = false; w.driveErr = 503; w.ops.length = 0; step(); ok(!w.applied && w.ops.some(x => x.b.step === 'fail' && x.b.code === 'gapi') && !w.ops.some(x => x.b.step === 'file'), '구글이 잠깐 아프면 「사라짐」이 아니라 구글 오류로 알림');
+});
+t('후보 살펴보기(C에서 씀)', () => {
+  const w = world([Bf()], NOW, { book: 2026, sv: { file_id: 'A' }, prop: PROP, peek: { id: 'B', modifiedTime: 'm' } }); w.syncResv(); const s = JSON.stringify(w.peeked || {});
+  ok(w.peeked && w.peeked.id === 'B' && Object.keys(w.peeked.rooms.main).length === 20 && w.peeked.rooms.main['501'][0].length === 2 && !w.applied, '서버가 고른 파일을 읽어 방마다 기간만 보냄 · 반영은 하지 않음', s.slice(0, 200));
+  ok(!/김가짜|1234|18000|아고다|00000/.test(s), '손님 이름 · 전화 · 예약번호 · 금액 · 플랫폼 없음', s.slice(0, 200));
+});
 t('우리 예약표인가', () => {
   let r = all([O({ name: NAME(2026) })], { sv: { file_id: '' } }); ok(r.resv === '-' && /우리 예약표로 보이지 않습니다/.test(r.w.refused), '번호가 아직 없는 첫 읽기: 다른 지점 파일은 호수로 걸러 반영하지 않음', r.w.refused);
   r = all([A()], { sv: { file_id: '' } }); ok(r.resv === 'A' && !r.w.refused, '첫 읽기: 우리 파일은 통과 · 번호를 기억');

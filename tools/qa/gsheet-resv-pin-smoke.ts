@@ -28,7 +28,7 @@ let r = await go([OT, HQ, f("A", "새 이름 예약표 27")], good);
 ok(r.a.status === "need" && r.a.file.id === "A" && r.a.use === "A" && !r.a.parts && r.d.status === "ok" && state.file_id === "A", "이름이 통째로 바뀌고 다른 파일이 더 있어도 쓰던 파일로 반영 · 번호를 스크립트에 알려 줌", r);
 ok((await go([HQ, f("A", "새 이름 예약표 27")], good)).a.use === "A" && last("gsheet_resv_mark").status === "nochange", "변경 없음 답에도 번호가 들어감");
 state.file_modified = "old"; r = await go([HQ, OT, f("C", "01. 2026 [가짜] 예약표")], good);
-ok(r.a.code === "gone" && !r.a.use && !last("gsheet_apply_resv") && /저절로 바꾸지 않았습니다/.test(last("gsheet_resv_mark").msg), "쓰던 파일이 안 보임: 이름이 맞는 다른 파일이 있어도 멈추고 까닭을 남김", r);
+ok(r.a.code === "gone" && r.a.use === "A" && !last("gsheet_apply_resv") && /저절로 바꾸지 않았습니다/.test(last("gsheet_resv_mark").msg), "쓰던 파일이 안 보임: 이름이 맞는 다른 파일이 있어도 멈추고 까닭을 남김 · 번호는 알려 줘 스크립트가 직접 찾아보게", r);
 stateFail = true; r = await go([f("C", "01. 2026 [가짜] 예약표")], good); ok(r.a.code === "db" && !last("gsheet_apply_resv"), "기억한 번호를 읽지 못하면 이름으로 고르지 않고 멈춤", r); stateFail = false;
 state.file_id = null; const far = Array.from({ length: 20 }, (_, i) => String(901 + i)); r = await go([OT], { main: B(far), annex: B(far) });
 ok(r.d.code === "other" && !last("gsheet_apply_resv") && !calls.some(c => c.f === "guest_put_sync") && state.file_id === null, "처음 읽는 파일이 다른 지점 예약표: 판 · 손님 줄 저장 0 · 번호도 기억하지 않음", r);

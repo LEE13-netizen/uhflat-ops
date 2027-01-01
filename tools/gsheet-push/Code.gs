@@ -227,7 +227,7 @@ function settleFp_(payload) {
 function settleRead_(D, span) {
   var t0 = Date.now(), T = D || kstDay_(), y = +T.slice(0, 4), m = +T.slice(5, 7), ym = function (k) { return new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7); };
   var q = "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
-  var found = google_(function () { return { files: gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '50', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [] }; });
+  var found = google_(function () { return { files: withBook_(gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '50', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files) }; });
   if (found.fail) return { fail: found.fail === 'gperm' ? 'gperm' : 'gapi' };
   if (span) {
     var fy = +span[0].slice(0, 4), bk = bookYear_(T); if (bk && fy > bk) fy = bk;   // 624: 새해 달도 지금 쓰는 예약표에서
@@ -316,6 +316,12 @@ function yrTabs_(tabs, year) { var t = year ? tabs.filter(function (p) { return 
 //   스위치는 서버 resv-sync-core BOOK_YEAR 한 곳 — syncResv가 답(book)을 받아 BOOK_YEAR 속성에 적어 둔다. 한 번도 못 받았으면 2026. 그 해와 다음 해에만 듣는다(서버와 같음)
 function bookYear_(T) { var v = P.getProperty('BOOK_YEAR'), b = v ? +v : 2026, y = +T.slice(0, 4); return b && (y === b || y === b + 1) ? b : 0; }
 // 쓰는 예약표(637): syncResv가 서버 답(use)을 적어 둔 파일 번호. 목록에 없으면 null — 다른 파일로 대신하지 않는다
+// 쓰던 파일이 검색에 안 나오면(이름에서 「예약표」가 빠짐 등) 번호로 직접 물어 목록에 더한다. 휴지통 · 공유 풀림(404)이면 그대로 = 서버가 멈춰 알림. 구글이 잠깐 아픈 것(5xx · 429)은 오류로 올려 「사라짐」으로 오해하지 않게
+function withBook_(files) {
+  files = files || []; var id = P.getProperty('BOOK_FILE'); if (!id || files.some(function (x) { return x.id === id; })) return files;
+  var f = null; try { f = gfetch_('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?' + qs_({ fields: 'id,name,modifiedTime,trashed', supportsAllDrives: 'true' }), '쓰던 예약표 보기'); } catch (e) { if (!e || e.gfail !== 'gperm') throw e; }
+  return f && f.id === id && !f.trashed ? files.concat([{ id: f.id, name: f.name, modifiedTime: f.modifiedTime }]) : files;
+}
 function bookFile_(files) { var id = P.getProperty('BOOK_FILE'); return id ? (files || []).filter(function (x) { return x.id === id; })[0] || null : null; }
 // files = 최근 수정 먼저. endMd('MM-DD')까지는 두 해를 함께 본다. → { old, neu, y1, multi } | null. 규칙은 서버 resv-sync-core pickFile과 같은 방향
 function yrPick_(files, T, endMd) {
@@ -778,23 +784,24 @@ function syncResv() {
     var targets = (P.getProperty('RESV_TARGETS') || 'staging').split(',').filter(function (k) { return RESV_URLS[k]; });   // 청소표(OPS_TARGETS)와 따로 — 처음엔 시험 DB만
     if (!targets.length) return;
     var plan = planOf_(RESV_URLS[targets[0]], secret, 'RESV_PLAN');
-    var found = google_(function () { return { files: (gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: plan.q, fields: plan.fields, pageSize: '50', orderBy: 'modifiedTime desc', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true' }), '예약표 찾기').files || []) }; });
+    var found = google_(function () { return { files: withBook_((gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: plan.q, fields: plan.fields, pageSize: '50', orderBy: 'modifiedTime desc', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true' }), '예약표 찾기').files || [])) }; });
     var fp = found.fail ? '' : [kstDay_(), targets.join(','), filesKey_(found.files)].join('|');
     if (fp && quiet_('RESV_QUIET', fp)) { last.push('변경 없음 — 서버 안 부름'); return; }   // A: 예약표 파일 수정 시각이 그대로면 약 10분에 1번만 알림
-    var need = {}, file = null, same = 0;
+    var need = {}, file = null, same = 0, peek = null;
     targets.forEach(function (k) {
       try {
         if (found.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: found.fail === 'gperm' ? 'gperm' : 'gapi', http: httpOf_() }); last.push(k + ':구글 ' + found.fail + '(' + GERR + ')'); return; }
         var r = post_(RESV_URLS[k], secret, { step: 'file', v: 2, files: found.files });   // v 2 = 두 해 파일을 함께 읽을 수 있음(해 넘김 — 옛 서버는 무시)
         if (r.book !== undefined && (k === 'prod' || targets.length === 1) && P.getProperty('BOOK_YEAR') !== String(+r.book)) P.setProperty('BOOK_YEAR', String(+r.book));   // 624: 서버 스위치를 그대로 따름(정산 · 청소표 연락처)
         // 637: 정산 · 청소표 연락처도 서버가 고른 예약표 번호를 그대로 따름(이름으로 따로 고르지 않음). 번호를 주지 않는 옛 서버면 비워서 예전 이름 규칙으로
-        if ((k === 'prod' || targets.length === 1) && (r.status === 'need' || r.status === 'nochange') && (P.getProperty('BOOK_FILE') || '') !== String(r.use || '')) P.setProperty('BOOK_FILE', String(r.use || ''));
+        if ((k === 'prod' || targets.length === 1) && (r.status === 'need' || r.status === 'nochange' || r.code === 'gone' && r.use) && (P.getProperty('BOOK_FILE') || '') !== String(r.use || '')) P.setProperty('BOOK_FILE', String(r.use || ''));
+        if (r.peek && r.peek.id && !peek) peek = { url: RESV_URLS[k], f: r.peek };
         if (r.status === 'need') { need[k] = twoOf_(r) || { one: r.file }; file = r.file; } else { if (r.status === 'nochange') same++; last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : '')); }
       } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
     });
     quietSet_('RESV_QUIET', fp && same === targets.length ? fp : '');   // 모든 곳이 "변경 없음"일 때만 기억(읽은 실행은 다음 확인에서 "변경 없음"을 받고 기억)
     if (!fp || same + Object.keys(need).length < targets.length) P.setProperty('RESV_PLAN', 'null');
-    if (!file) return;
+    if (!file) { if (peek) last.push(resvPeek_(peek, plan, secret)); return; }   // 후보 살펴보기는 쓰는 예약표를 읽지 않는 실행에서만(실행 시간)
     var lastRead = +(P.getProperty('RESV_READ_AT') || 0), gap = resvGap_() * 6e4, two = Object.keys(need).some(function (k) { return !!need[k].neu; });
     if (two) gap = Math.max(gap, 10 * 60e3);   // 두 파일을 읽으면 시간이 두 배 — 하루 한도 보호
     // 다음 읽을 때 = 앞 예정 + 간격(늦게 온 만큼 밀리지 않게 — 평균이 간격과 같아짐, 오래 쉰 뒤에는 5분까지만 당김)
@@ -966,6 +973,7 @@ function resvStays_(D, secret) {
   var plan = planOf_(RESV_URLS.prod, secret, 'RESV_PLAN_TEST');
   var rq = "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
   var files = gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: rq, fields: 'files(id,name,modifiedTime)', pageSize: '50', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [];
+  files = withBook_(files);
   var pk = yrPick_(files, D, '02-28'), rf = pk && (pk.old || pk.neu);
   if (!rf) return null;
   var stays = resvParse_(resvRead_(rf.id, plan).api, D, 1, false).stays;
@@ -1617,6 +1625,13 @@ function resvHead_(fileId, base, tabs, names) {
   return c;
 }
 // from('YYYY-MM-DD', 새해 파일만): 그날 앞의 날짜 칸은 읽지 않음
+// 새 예약표 후보 살펴보기(637 C): 서버가 고른 파일 하나를 읽어 「방마다 묵는 기간」만 보낸다 — 손님 이름 · 번호 · 금액 · 메모는 보내지 않음. 판정 · 바꾸기는 서버
+function resvPeek_(p, plan, secret) {
+  var g = google_(function () { return resvRead_(p.f.id, plan); }), o = { step: 'peek', id: p.f.id, modified: p.f.modifiedTime || '' };
+  if (g.fail) o.fail = g.fail;
+  else { var S = resvParse_(g.api, plan.today, 0, false).stays; o.rooms = {}; ['main', 'annex'].forEach(function (b) { if (!S[b]) return; var R = o.rooms[b] = {}; Object.keys(S[b].rooms).forEach(function (no) { var C = S[b].rooms[no].cells; R[no] = Object.keys(C).map(function (k) { return [C[k].s, C[k].e]; }); }); }); }
+  try { var r = post_(p.url, secret, o); return '후보 살펴봄: ' + (r.say || r.status || '') + (g.fail ? '(' + g.fail + ')' : ''); } catch (e) { return '후보 살펴보기 오류'; }
+}
 function resvRead_(fileId, plan, from) { var s = resvAsk_(fileId, plan, from); return s.next(fetchList_(s.reqs)); }
 function resvAsk_(fileId, plan, from) {
   var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(fileId);

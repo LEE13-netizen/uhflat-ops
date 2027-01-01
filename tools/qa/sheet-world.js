@@ -28,13 +28,16 @@ function world(files, now, o = {}) {
       if (/supabase/.test(url)) { const b = JSON.parse(q.payload); W.ops.push({ url, b, raw: q.payload });
         if (b.step === 'salt') return res(200, { status: 'ok', salt: 'ab'.repeat(32) });
         if (b.step === 'plan') return res(200, Object.assign({ status: 'plan' }, CORE.plan(W.now)));
-        if (b.step === 'file') { const sv = o.sv || null, p = (o.core || CORE).pickFile(b.files, W.now, book, sv ? sv.file_id : ''), v2 = b.v === 2 && !(o.oldServer && o.oldServer.test(url)); return res(200, p.ok ? Object.assign({ status: 'need', file: p.file }, o.noBook ? {} : { book: p.hold || 0 }, sv ? { use: p.hold ? p.file.id : null } : {}, v2 && p.parts.length > 1 ? { parts: p.parts } : {}) : { status: 'fail', code: p.code }); }
+        if (b.step === 'file') { const sv = o.sv || null, p = (o.core || CORE).pickFile(b.files, W.now, book, sv ? sv.file_id : ''), v2 = b.v === 2 && !(o.oldServer && o.oldServer.test(url)); const pe = sv && o.peek ? { peek: o.peek } : {}; return res(200, p.ok ? Object.assign({ status: 'need', file: p.file }, o.noBook ? {} : { book: p.hold || 0 }, sv ? { use: p.hold ? p.file.id : null } : {}, v2 && p.parts.length > 1 ? { parts: p.parts } : {}) : Object.assign({ status: 'fail', code: p.code }, sv && p.code === 'gone' ? { use: sv.file_id } : {}, pe)); }
+        if (b.step === 'peek') { W.peeked = b; return res(200, { status: 'ok' }); }
         if (b.step === 'data' && o.sv) {   // 서버 dataStep 흉내: 우리 예약표인지 보고(o.prop) 반영한 파일 번호를 기억
           const c = o.core || CORE, no = o.prop ? c.notOurs(c.clean(b.stays), o.prop, null, o.sv.file_id === b.file.id) : ''; if (no) { W.refused = no; return res(200, { status: 'fail', code: 'other' }); }
           o.sv.file_id = b.file.id; W.applied = b; }
         return res(200, { status: b.step === 'fail' ? 'fail' : 'ok', code: b.code }); }
       W.google.push(du);
-      if (/drive\/v3\/files\?/.test(url)) return res(200, { files: W.files.map(f => ({ id: f.id, name: f.name, modifiedTime: f.m })).sort((a, b) => (a.modifiedTime < b.modifiedTime ? 1 : -1)) });
+      // 번호로 직접 보기: 검색에 안 나오는 이름도 나옴 · trash = 휴지통 · W.driveErr = 구글이 잠깐 아픔 · 없는 파일 = 404
+      const one = /drive\/v3\/files\/([^/?]+)\?/.exec(url); if (one) { if (W.driveErr) return res(W.driveErr, { error: { status: 'X' } }); const f = W.files.find(x => x.id === one[1]); return f ? res(200, { id: f.id, name: f.name, modifiedTime: f.m, trashed: !!f.trash }) : res(404, { error: { status: 'NOT_FOUND' } }); }
+      if (/drive\/v3\/files\?/.test(url)) return res(200, { files: W.files.filter(f => !f.trash && /예약표/.test(f.name.normalize('NFC'))).map(f => ({ id: f.id, name: f.name, modifiedTime: f.m })).sort((a, b) => (a.modifiedTime < b.modifiedTime ? 1 : -1)) });
       const F = W.files.find(f => f.id === /spreadsheets\/([^/?]+)/.exec(url)[1]), e = W.err[F.id]; if (e && e.length && /ranges=/.test(url)) { const c = e.shift(); if (c) return res(c, { error: { status: 'X' } }); }
       const T = n => tab(F, F.tabs[n]);
       if (!/ranges=/.test(url)) return res(200, { sheets: Object.keys(F.tabs).map(n => { const x = T(n); return { properties: { title: n, hidden: (F.hide || []).includes(n) || undefined, gridProperties: { rowCount: x.rows, columnCount: x.cols } } }; }) });

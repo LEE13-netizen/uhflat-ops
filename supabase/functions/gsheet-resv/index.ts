@@ -28,10 +28,20 @@ function same(a: string, b: string) {
 }
 function isProd() { try { return new URL(Deno.env.get("SUPABASE_URL") || "").hostname.split(".")[0] === PROD_REF; } catch { return false; } }
 
+// 쓰는 예약표의 번호(637): ① 함수 비밀 GDRIVE_RESV_FILE(쓰던 파일을 잃어 사람이 정할 때만) ② 마지막으로 반영한 파일. 못 읽으면 이름으로 고르지 않고 멈춘다
+//   「확인 대기」로 멈춘 파일의 번호도 file_id에 남지만, 번호가 있는 동안에는 같은 파일만 읽으므로 처음 켤 때 말고는 다른 파일이 들어오지 않는다
+async function stateOf(admin: any) {
+  const { data: st, error } = await admin.from("sync_state").select("file_id, file_modified, hold_at").eq("source", "resv").maybeSingle();
+  if (error) throw new SyncError("db", "OPS 자료 읽기 실패(" + (error.code || "") + ")");
+  return { st, pin: Deno.env.get("GDRIVE_RESV_FILE") || (st && st.file_id) || "" };
+}
+// 스크립트(정산 · 청소표 연락처)가 따라 읽을 파일 번호. null = 번호 없이 예전 이름 규칙으로
+const useOf = (pick: any) => pick.hold ? pick.file.id : null;
+
 async function fileStep(admin: any, b: any, now: number) {
-  const pick = CORE.pickFile(b.files, now);
+  const { st, pin } = await stateOf(admin);
+  const pick = CORE.pickFile(b.files, now, undefined, pin);
   if (!pick.ok) throw new SyncError(pick.code, pick.msg);
-  const { data: st } = await admin.from("sync_state").select("file_id, file_modified, hold_at").eq("source", "resv").maybeSingle();
   const stale = st && st.hold_at && Date.parse(st.hold_at) < now - 25 * 60e3;   // 큰 변화 대기가 오래되면 다시 읽어 새로 판단
   const two = b.v === 2 && pick.parts.length > 1, tag = two ? pick.tag2 : pick.tag;   // v 2 = 두 해 파일을 함께 읽는 스크립트(없으면 지금처럼 파일 하나)
   // 손님 줄만 못 넣은 때의 표식은 끝에 "|g"(D5): 아래 비교에 맞지 않아 파일이 그대로여도 다시 읽는다
@@ -39,13 +49,13 @@ async function fileStep(admin: any, b: any, now: number) {
   if (st && !stale && st.file_id === pick.file.id && (st.file_modified === tag || (st.file_modified === tag + "|h" && st.hold_at))) {
     const old = CORE.staleMsg(pick, now, two);   // 해 넘김: 앞 해 파일이 오래 안 바뀜 — "변경 없음(성공)"으로 두면 아무도 모른다
     await admin.rpc("gsheet_resv_mark", { p: old ? { status: "fail", code: "oldyear", msg: old, why: "push" } : { status: "nochange", why: "push" } });
-    return { status: "nochange", book: pick.hold || 0 };   // book = 스크립트(정산 · 청소표 연락처)가 따를 스위치(결정 624)
+    return { status: "nochange", book: pick.hold || 0, use: useOf(pick) };   // book = 스크립트(정산 · 청소표 연락처)가 따를 스위치(결정 624)
   }
-  return Object.assign({ status: "need", file: pick.file, book: pick.hold || 0 }, two ? { parts: pick.parts } : {});
+  return Object.assign({ status: "need", file: pick.file, book: pick.hold || 0, use: useOf(pick) }, two ? { parts: pick.parts } : {});
 }
 
 async function dataStep(admin: any, b: any, now: number) {
-  const pick = CORE.pickFile(b.files, now);
+  const { pin } = await stateOf(admin), pick = CORE.pickFile(b.files, now, undefined, pin);
   if (!pick.ok) throw new SyncError(pick.code, pick.msg);
   if (!b.file || b.file.id !== pick.file.id) throw new SyncError("shape", "보낸 파일이 고른 예약표와 다릅니다");
   const T0 = CORE.kstDate(now);
@@ -81,6 +91,10 @@ async function dataStep(admin: any, b: any, now: number) {
   //   계산에 필요한 칸만 DB 규칙 0065 함수 한 번으로. 못 읽으면 빈 값으로 계산하지 않고 실패로 멈춘다(멈춤 장치 · 객실 정보를 지키기 위해)
   const { data: inp, error: inErr } = await admin.rpc("gsheet_resv_input", { p_today: T0 });
   if (inErr || !inp) throw new SyncError("db", "OPS 자료 읽기 실패(" + ((inErr && inErr.code) || "") + ")");
+  const other = CORE.notOurs(stays, inp.prop, ROOMS.bmapOf(inp.prop || null), !!pick.pinned);   // 637: 다른 지점 · 다른 표면 반영하지 않음
+  if (other) throw new SyncError("other", other);
+  const odd = Number.isInteger(b.odd) && b.odd > 0 && b.odd < 1000 ? b.odd : 0;   // 호수로 읽지 못한 줄 수(스크립트가 셈)
+  if (odd) warn.push("예약표 호수 칸에서 읽지 못한 줄 " + odd + "개 — 그 방은 빠져 있습니다. 호수는 숫자로 적어 주세요");
   const S = inp.settings || {};
   OPS.CTX = Object.assign(OPS.CTX || {}, { stayCycle: +S.stayCycle || 3, forceDays: +S.forceDays || 7 });   // 화면 app.js와 같은 설정값
   const days = CORE.daysFromInput(inp.days);

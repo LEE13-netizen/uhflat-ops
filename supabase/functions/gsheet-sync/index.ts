@@ -155,13 +155,15 @@ async function makeStep(admin: any, b: any, t0: number) {
   const mark = (p: any) => trial ? null : admin.rpc("gsheet_make_mark", { p });
   const root = Deno.env.get("GDRIVE_CLEAN_FOLDER") || "", test = Deno.env.get("GDRIVE_CLEAN_MAKE_FOLDER") || "";
   const auto = mk.why === "auto";
-  const files = cleanFiles(b.files).filter((f: any) => String(f.name || "").trim() === mk.name);
+  const files = cleanFiles(b.files).filter((f: any) => real ? CORE.cleanRank(f.name, mk.date) >= 0 : String(f.name || "").trim() === mk.name);   // 637: 「0102청소표」처럼 조금 다르게 적은 표도 "이미 있음"(두 장 만들지 않게)
   // 실제로 만들 때: 지난해 같은 날짜의 「MMDD 청소표」(같은 맨 위 폴더 아래 연도 폴더)는 "이미 있음"으로 보지 않는다
   const inRoot = files.filter((f: any) => !real || !(Date.parse(f.createdTime || "") < t0 - 60 * 864e5)).filter((f: any) => CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
   // 복사 원본 = 전날 실제 청소표(2026-12-11, 결정 188 배경 — 조건부 서식 · 머리 칸을 그대로 쓰기 위해). 청소표 폴더 안의 것만. 없으면 양식 파일
   const yName = MK.fileNameOf(MK.addDays(mk.date, -1));
   // 지난해 같은 날짜의 「MMDD 청소표」(같은 맨 위 폴더 아래 연도 폴더)는 빼고 최근 4일 안에 만든 것만(청소표 연동 pickFile의 MAX_AGE와 같은 뜻, 2026-12-12 — 2025년 「1212 청소표」가 함께 잡혀 두 개로 보이던 것)
-  const yIn = cleanFiles(b.yfiles).filter((f: any) => String(f.name || "").trim() === yName && Date.parse(f.createdTime || "") >= t0 - 4 * 864e5 && CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
+  //   637: 이름이 조금 다른 표(「0101청소표」)도 바탕으로. 더 정확한 이름이 있으면 그것만 · 만든 지 20일 안
+  const yAll = cleanFiles(b.yfiles).filter((f: any) => Date.parse(f.createdTime || "") >= t0 - CORE.MAX_AGE_MS && CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root)), yp = CORE.cleanPick(yAll, MK.addDays(mk.date, -1));
+  const yIn = yp.file ? [yp.file] : yAll.filter((f: any) => CORE.cleanRank(f.name, MK.addDays(mk.date, -1)) >= 0);
   const from = yIn.length === 1 ? yIn[0].id : Deno.env.get("GDRIVE_CLEAN_TEMPLATE");
   if (real && yIn.length !== 1) {   // 버튼은 전날 청소표가 바탕이어야 한다(비번 · 고정 메모 · 정산 · 린넨 탭이 거기 있음) — 양식 파일로 대신하지 않음
     const msg = (yIn.length ? "「" + yName + "」가 두 개 이상입니다" : "바탕이 될 「" + yName + "」를 찾지 못했습니다") + " — 구글 드라이브에서 확인하고 다시 누르세요";
@@ -237,9 +239,16 @@ function cleanFiles(files: any): any[] {
 }
 
 // 오늘 파일 고르기 + 폴더 확인(file · data 단계 공통)
-function chooseFile(b: any, root: string, t0: number) {
-  const files = cleanFiles(b.files);
-  const pick = CORE.pickFile(files, t0);
+//   637: 같은 이름이 둘이면 [청소표 만들기] 버튼이 만든 파일 번호를 보고 한 번 더(둘일 때만 DB를 읽음). 폴더 밖 파일은 고르기 전에 뺀다 — 다른 곳의 「0102 …」가 함께 잡혀 멈추지 않게
+async function chooseFile(admin: any, b: any, root: string, t0: number) {
+  const all = cleanFiles(b.files), inRoot = all.filter((f: any) => CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root)), files = inRoot.length ? inRoot : all;
+  let pick = CORE.pickFile(files, t0);
+  if (!pick.ok && pick.code === "dup") {
+    const { data: m } = await admin.from("clean_make").select("status, msg").eq("branch_id", "SEOCHO").eq("date", pick.date).maybeSingle();
+    let id = ""; try { id = m && m.status === "made" ? String(JSON.parse(m.msg || "{}").f || "") : ""; } catch { /* 옛 글 */ }
+    if (id) pick = CORE.pickFile(files, t0, { [pick.date]: id });
+    if (pick.ok) console.log(JSON.stringify({ guard: "twin", n: pick.twin }));   // 숫자만
+  }
   if (!pick.ok) {
     if (pick.code === "nofile" && !files.length) throw new SyncError("nofile", pick.msg + " — 스크립트 계정이 청소표 폴더를 볼 수 있는지도 확인");
     throw new SyncError(pick.code, pick.msg);
@@ -312,7 +321,7 @@ async function run(admin: any, b: any, t0: number) {
   if (!root) throw new SyncError("nofolder", "청소표 폴더가 설정되지 않았습니다");
   const { data: st } = await admin.from("sync_state").select("file_id, file_modified, layout, last_code, last_msg").eq("source", "clean").maybeSingle();
   const layout = (st && st.layout) || AD.LAYOUT;
-  const pick = chooseFile(b, root, t0);
+  const pick = await chooseFile(admin, b, root, t0);
   const f = pick.file;
   const head = AD.headerRanges(layout), data = AD.dataRanges(layout, { memo: true });   // 허용 칸만(4장) — 스크립트에는 칸 목록이 없다
   if (b.step === "file") {

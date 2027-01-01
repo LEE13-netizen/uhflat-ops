@@ -125,6 +125,11 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   const n = W.writes.length; W.now += 3e5; ok(W.tick() === '' && W.writes.length === n, '만든 뒤 다음 5분 실행은 구글에 아무것도 쓰지 않음'); }
 
 // ---- ② 덮어쓰지 않음 · 실패하면 만들던 것만 버림 ----
+// 637: 이름을 조금 다르게 적은 표 — 바탕으로 쓰고, 만들 날짜에 이미 있으면 두 장 만들지 않음
+{ for (const nm of ['1224청소표', '1224 청소표(수정)']) { const W = world({ files: F => { F.Y1.name = nm; } }); W.tick(); ok(live(W, '1225 청소표').length === 2 && W.F.Y1.name === nm && !W.F.Y1.trashed && W.marks[0].status === 'made', '전날 표 이름이 「' + nm + '」여도 그것을 바탕으로 만듦(전날 표는 그대로)'); }
+  const two = world({ files: F => { F.Y2 = Object.assign(clone(F.Y1), { name: '1224청소표' }); } }); two.tick(); ok(two.ops.find(b => b.step === 'make').yid === 'Y1', '정확한 이름이 있으면 그 표가 바탕');
+  const W = world({ google: (w, u, me) => { if (me === 'post' && /values:batchUpdate/.test(u)) w.F.HUMAN = { name: '1225청소표', parents: ['D12'], createdTime: '2026-12-24T14:00:00Z', tabs: { x: 1 } }; } }), line = W.tick();
+  ok(/같은 이름이 생김/.test(line) && W.F[W.last].trashed && live(W, '1225 청소표').length === 1 && !W.F.HUMAN.trashed, '만드는 사이 사람이 「1225청소표」로 만들어도 두 장이 되지 않음'); }
 { const human = { name: '1225 청소표', parents: ['D12'], createdTime: '2026-12-24T14:00:00Z', tabs: { x: 1 } };
   const W = world({ google: (w, u, me) => { if (me === 'post' && /values:batchUpdate/.test(u)) w.F.HUMAN = clone(human); } }), line = W.tick();   // 만드는 사이 사람이 만듦
   ok(/같은 이름이 생김/.test(line) && JSON.stringify(W.F.HUMAN) === JSON.stringify(human) && W.F[W.last].trashed && live(W, '1225 청소표').length === 2 && W.marks[0].status === 'held' && W.marks[0].code === 'exists', '만드는 사이 사람이 같은 이름을 만들면 그 파일은 그대로 · 만들던 복사본만 휴지통 · 멈춤(held)');

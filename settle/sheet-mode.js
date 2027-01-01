@@ -91,20 +91,25 @@
     if (state && state.last_code === "budget" && at("last_try_at") >= due) return `${name(due)} 연동을 건너뜀(구글 실행 한도)`;
     return `${name(due)}에 새 자료가 안 들어옴(예약표가 안 바뀌었거나 연동이 멈춤)`;
   }
-  const stampHtml = (ms, today, now, state) => { const s = stamp(ms, now); const why = s ? missed(ms, state, now) : ""; return s ? `<b>예약표 ${s.at} 기준</b>${why ? ` · <b class="miss">${why}</b>` : ""} · 그 뒤 시트에서 고친 것은 아직 안 들어옴 · 다음 받기 ${s.next}${today && s.old ? " · <b>오늘이 든 달이라 지금 시트와 금액이 다를 수 있습니다</b>" : ""}` : ""; };
+  const stampHtml = (ms, today, now, state, F) => { const s = stamp(ms, now); const why = s ? (F && failTxt(F.fail)) || missed(ms, state, now) : ""; return s ? `<b>예약표 ${s.at} 기준</b>${why ? ` · <b class="miss">${why}</b>` : ""} · 그 뒤 시트에서 고친 것은 아직 안 들어옴 · 다음 받기 ${s.next}${today && s.old ? " · <b>오늘이 든 달이라 지금 시트와 금액이 다를 수 있습니다</b>" : ""}` : ""; };
 
   // 묶음 상태(재검수 ③ C16, Ops 11기): 달 × 동마다 자료가 있는지 · 얼마나 됐는지. 예전에는 가장 늦은 시각 하나만 보여 신관이 없거나 멈춰도 초록이었다.
   //   오래됨 = 26시간 넘음 — 연동은 하루 첫 실행(08:00)에 두 동을 모두 다시 보내므로(tools/gsheet-push/Code.gs) 정상이면 하루를 넘지 않는다
-  //   → { cls: "" | "w", at: 보고 있는 묶음 중 가장 이른 시각, miss:["신관 12월"…], old:[…], text: 안내(문제 있을 때만) }
+  //   저장 실패(2027-01-01, DB 규칙 0121): 묶음 하나(신관 12월)만 실패해도 다음 묶음이 성공하면 연동 상태가 정상으로 덮여 화면이 조용했다 → 묶음마다 남긴 실패(sync.state.fails)를 본다.
+  //   실패가 그 묶음의 마지막 저장보다 나중일 때만(다시 성공하면 저절로 사라짐)
+  //   → { cls: "" | "w", at: 보고 있는 묶음 중 가장 이른 시각, miss:["신관 12월"…], old:[…], fail:[{n:"신관 12월", at, was}], text: 안내(문제 있을 때만) }
   const STALE = 26 * 3600e3, BN = { main: "본관", annex: "신관" };
+  const mdhm = ms => { const k = new Date(ms + 9 * 3600e3).toISOString(); return `${+k.slice(5, 7)}/${+k.slice(8, 10)} ${k.slice(11, 16)}`; };
+  const failTxt = L => (L && L.length ? L.map(f => `${f.n}은 ${mdhm(f.at)} 저장 실패`).join(" · ") : "");
   function fresh(sync, yms, bld, now) {
-    const o = { cls: "", at: 0, miss: [], old: [], text: "" }, P = (sync && sync.parts) || [], t = now || Date.now();
+    const o = { cls: "", at: 0, miss: [], old: [], fail: [], text: "" }, FL = (sync && sync.state && sync.state.fails) || [], P = (sync && sync.parts) || [], t = now || Date.now();
     [...new Set(yms)].sort().forEach(ym => (bld === "main" || bld === "annex" ? [bld] : ["main", "annex"]).forEach(b => {
       const p = P.find(x => x.ym === ym && x.bld === b), n = `${BN[b]} ${+ym.slice(5, 7)}월`;
       if (!p || !(p.payload.cells || []).length && !(p.payload.nights || []).length) { o.miss.push(n); return; }
-      if (p.synced) { if (!o.at || p.synced < o.at) o.at = p.synced; if (t - p.synced > STALE) o.old.push(`${n}(${ago(p.synced, t).replace(/^예약표 반영 [\d:]+ \(|\)$/g, "")})`); }
+      const f = FL.find(x => x.ym === ym && x.bld === b), fa = f ? Date.parse(f.at || "") || 0 : 0, bad = fa > (p.synced || 0); if (bad) o.fail.push({ n, at: fa, was: p.synced || 0 });
+      if (p.synced) { if (!o.at || p.synced < o.at) o.at = p.synced; if (!bad && t - p.synced > STALE) o.old.push(`${n}(${ago(p.synced, t).replace(/^예약표 반영 [\d:]+ \(|\)$/g, "")})`); }
     }));
-    o.text = [o.miss.length ? `${o.miss.join(" · ")} 예약표 자료가 없습니다 — 아래 금액에서 빠져 있습니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다` : "", o.old.length ? `${o.old.join(" · ")} 뒤로 새 반영이 없습니다 — 그 뒤 고친 예약은 아직 안 들어왔을 수 있습니다` : ""].filter(Boolean).join(" · ");
+    o.text = [o.miss.length ? `${o.miss.join(" · ")} 예약표 자료가 없습니다 — 아래 금액에서 빠져 있습니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다` : "", o.fail.length ? `${o.fail.map(f => `${f.n}은 ${mdhm(f.at)}에 저장하지 못해 ${f.was ? mdhm(f.was) + " 자료" : "옛 자료"}입니다`).join(" · ")} — 그 뒤 고친 예약은 아직 안 들어왔습니다. 급하면 그 달 예약표 파일을 함께 올려 대조하세요` : "", o.old.length ? `${o.old.join(" · ")} 뒤로 새 반영이 없습니다 — 그 뒤 고친 예약은 아직 안 들어왔을 수 있습니다` : ""].filter(Boolean).join(" · ");
     if (o.text) o.cls = "w";
     return o;
   }

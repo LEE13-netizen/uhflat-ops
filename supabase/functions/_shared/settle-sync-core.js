@@ -89,5 +89,54 @@
     return { code: "", was, now };
   }
 
-  G.OPS = G.OPS || {}; G.OPS.SettleSyncCore = { checkPart, stampLedger, guardPart, SHRINK_MIN, SHRINK_RATIO, Bad, MAX_PART, ymAdd, kstYm };
+  // ---- 나눠 저장(대표 결정 626 = 가, DB 규칙 0121) ----
+  // 묶음을 통째로 보내면 저장 1번이 메모리를 많이 써 8초 한도를 넘었다. 조각(0114 settle_sheet_split과 같은 나눔)마다 지문을 내 바뀐 조각만, 한 번에 CHUNK 바이트 안쪽 토막으로 맡긴 뒤 한 번에 바꾼다.
+  const CHUNK = 600 * 1024, PARTS = { memo: ["memo", "tk", "rmap"], ledger: ["ledger"], checks: ["checks"] };
+  const utf = t => new TextEncoder().encode(t), bytes = v => utf(typeof v === "string" ? v : JSON.stringify(v)).length;
+  const hex32 = async t => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", utf(t))).slice(0, 16), b => b.toString(16).padStart(2, "0")).join("");
+  const partOf = k => Object.keys(PARTS).find(p => PARTS[p].includes(k)) || "base";
+  // 칸 하나 → 토막들. CHUNK보다 크면 배열은 순서대로, 객체는 DB의 칸 순서(이름 바이트 길이 → 글자)대로 자른다 — 이어 붙이면 통째로 저장한 글과 같아진다
+  function slices(part, k, v) {
+    if (v === undefined) return [];
+    const whole = [{ part, k, seq: 0, kind: "v", data: v, size: bytes(v) + k.length + 60 }];
+    if (whole[0].size <= CHUNK || !v || typeof v !== "object") return whole;
+    const arr = Array.isArray(v), out = []; let cur = null;
+    const keys = arr ? v : Object.keys(v).map(x => [bytes(x), x]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)).map(x => x[1]);
+    keys.forEach(x => {
+      const n = arr ? bytes(x) + 1 : bytes(JSON.stringify(x)) + bytes(v[x]) + 2;
+      if (!cur || cur.size + n > CHUNK) out.push(cur = { part, k, seq: out.length, kind: arr ? "a" : "o", data: arr ? [] : {}, size: k.length + 60 });
+      if (arr) cur.data.push(x); else cur.data[x] = v[x]; cur.size += n;
+    });
+    return out.length > 1 ? out : whole;
+  }
+  // have = 서버에 있는 조각 지문({ base: "…" }). → { parts: { base: { fp, n }, … }, batches: [[토막…]…] } n = 0이면 안 보냄
+  async function planPieces(P, have) {
+    const G4 = { base: {}, memo: {}, ledger: {}, checks: {} }, parts = {}, batches = []; let cur = null, size = 0;
+    Object.keys(P).forEach(k => { if (P[k] !== undefined) G4[partOf(k)][k] = P[k]; });
+    for (const name of Object.keys(G4)) {
+      const fp = await hex32(JSON.stringify(G4[name])), items = have && have[name] === fp ? [] : Object.keys(G4[name]).reduce((a, k) => a.concat(slices(name, k, G4[name][k])), []);
+      parts[name] = { fp, n: items.length };
+      items.forEach(i => { if (!cur || size + i.size > CHUNK) { batches.push(cur = []); size = 0; } size += i.size; cur.push({ part: i.part, k: i.k, seq: i.seq, kind: i.kind, data: i.data }); });
+    }
+    return { parts, batches };
+  }
+  const noFn = e => !!e && (e.code === "PGRST202" || e.code === "42883"), again = e => !!e && (e.code === "57014" || !e.code);   // 함수 없음 = 규칙 적용 전 서버 / 한도 · 끊김 = 그 토막만 한 번 더
+  // head = { branch, ym, bld, fp, src_modified, cells, nights }, P = 장부 시각까지 붙인 묶음(null = 저장된 것과 지문이 같음 → "받음"만), have = 조각 지문
+  //   rpc(이름, 인자) → { data, error }. → { data: { changed }, error, sent: 보낸 토막 묶음 수, whole: 통째로 보냈는지 }
+  async function savePart(rpc, head, P, have) {
+    const call = async (n, p) => { let r = await rpc(n, { p }); if (again(r.error)) r = await rpc(n, { p }); return r; };
+    const whole = async pl => Object.assign({ sent: 0, whole: true }, await rpc("settle_sheet_put", { p: Object.assign({}, head, { payload: pl }) }));
+    let sent = 0;
+    for (let turn = 0; turn < 2; turn++) {
+      const run = crypto.randomUUID(), plan = P ? await planPieces(P, turn ? {} : have) : { parts: { base: { fp: "", n: 0 }, memo: { fp: "", n: 0 }, ledger: { fp: "", n: 0 }, checks: { fp: "", n: 0 } }, batches: [] };
+      for (const items of plan.batches) { const r = await call("settle_sheet_piece", { run, items }); if (noFn(r.error)) return whole(P); if (r.error) return { data: null, error: r.error, sent }; sent++; }
+      const c = await call("settle_sheet_commit", Object.assign({}, head, { run, parts: plan.parts }));
+      if (noFn(c.error)) return whole(P || { v: 1 });
+      if (c.error || !(c.data && c.data.stale)) return { data: c.data, error: c.error, sent };
+      if (!P) break;   // 그 사이 다른 실행이 바꿈
+    }
+    return { data: null, error: { code: "stale" }, sent };
+  }
+
+  G.OPS = G.OPS || {}; G.OPS.SettleSyncCore = { checkPart, stampLedger, guardPart, planPieces, savePart, CHUNK, SHRINK_MIN, SHRINK_RATIO, Bad, MAX_PART, ymAdd, kstYm };
 })(typeof window !== "undefined" ? window : globalThis);

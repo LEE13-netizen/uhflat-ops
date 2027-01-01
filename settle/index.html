@@ -175,16 +175,16 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     drawLedger();
   });
   // 기준 시각: 예약표 파일을 올렸으면 그 파일이 기준
-  function asOf(at, dates) { const e = $("asOf"), file = st.res && st.res.source !== "sync", s = SettleSheet.stamp(at), t = dates.some(d => String(d).slice(0, 7) === SettleSheet.kstYm());
-    e.hidden = !s && !file; e.className = "asof" + (!file && s && (s.old || SettleSheet.missed(at, st.sync && st.sync.state)) ? " w" : ""); e.innerHTML = file ? "<b>올린 예약표 파일 기준</b>" : SettleSheet.stampHtml(at, t, 0, st.sync && st.sync.state); }
+  function asOf(at, dates, F) { const e = $("asOf"), file = st.res && st.res.source !== "sync", s = SettleSheet.stamp(at), t = dates.some(d => String(d).slice(0, 7) === SettleSheet.kstYm());
+    e.hidden = !s && !file; e.className = "asof" + (!file && s && (s.old || (F && F.cls) || SettleSheet.missed(at, st.sync && st.sync.state)) ? " w" : ""); e.innerHTML = file ? "<b>올린 예약표 파일 기준</b>" : SettleSheet.stampHtml(at, t, 0, st.sync && st.sync.state, F); }
   function syncLine() {
     const y = st.sync && st.sync.ok, F = y ? SettleSheet.fresh(st.sync, selDates().map(d => String(d).slice(0, 7)), SettleBld.get()) : null;   // 재검수 ③ C16: 보고 있는 달 × 동의 묶음
     $("syncLine").textContent = y && F.cls ? "! " + F.text : y ? "✓ " + SettleSheet.ago(F.at || st.sync.synced) + " — 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"
       : "! 예약표 연동 자료를 쓸 수 없습니다(" + ((st.sync && st.sync.err) || "확인 중") + ") — 예약표 파일을 플랫폼 파일과 함께 올려 주세요";
     $("syncLine").className = "sub" + (y && !F.cls ? "" : " warnTxt");
     $("syncLine").hidden = !!(y && !F.cls);   // 520: 정상이면 맨 위 기준 시각과 같은 말이라 숨김
-    asOf(y ? F.at || st.sync.synced : 0, selDates());
-    $("srcSheet").innerHTML = y ? `<span class="av-dot ${F.cls}"></span>연동 · ${A.esc(F.miss.length ? F.miss.join(" · ") + " 자료 없음" : F.old.length ? F.old.join(" · ") + " 반영" : SettleSheet.ago(F.at || st.sync.synced))}` : `<span class="av-dot w"></span>연동 없음 — 파일 함께`;
+    asOf(y ? F.at || st.sync.synced : 0, selDates(), F);
+    $("srcSheet").innerHTML = y ? `<span class="av-dot ${F.cls}"></span>연동 · ${A.esc(F.miss.length ? F.miss.join(" · ") + " 자료 없음" : F.fail.length ? F.fail.map(f => f.n).join(" · ") + " 저장 실패" : F.old.length ? F.old.join(" · ") + " 반영" : SettleSheet.ago(F.at || st.sync.synced))}` : `<span class="av-dot w"></span>연동 없음 — 파일 함께`;
   }
   // 다음 할 일: ① 파일 올리기 → ② 결과 확인 → ③ 불일치 줄마다 특이사항(결과 등급 단추만 안내)
   function steps(cur, one, two, three) { SettleStore.steps($("steps"), [one || (st.sync && st.sync.ok ? "플랫폼 정산 파일 올리기(여러 개 한 번에)" : "예약표 + 플랫폼 파일을 한 번에 올리기"), two || "결과 확인", three || "불일치가 있으면 줄마다 [특이사항 남기기]"], cur); }

@@ -32,9 +32,11 @@ async function sha(s: string) {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
   return Array.from(h.slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
 }
-async function fail(admin: any, code: string, msg?: string) {
-  await admin.rpc("settle_sheet_fail", { p: { code, msg: msg || FAIL[code] || "" } });
+// at = 어느 묶음인지(달 · 동) — 그 묶음에도 실패를 남겨 화면이 "신관 12월"처럼 보인다(DB 규칙 0121. 규칙 전 서버는 더한 칸을 보지 않음)
+async function fail(admin: any, code: string, msg?: string, at?: { ym: string; bld: string }) {
+  await admin.rpc("settle_sheet_fail", { p: { code, msg: msg || FAIL[code] || "", ...(at ? { branch: BRANCH, ym: at.ym, bld: at.bld } : {}) } });
 }
+const nameOf = (x: { ym: string; bld: string }) => (x.bld === "main" ? "본관" : "신관") + " " + Number(x.ym.slice(5, 7)) + "월";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -74,26 +76,32 @@ Deno.serve(async (req) => {
   try { part = CORE.checkPart(b.part, now); }
   catch (e) {
     const msg = "보낸 정산 줄 모양이 올바르지 않습니다(" + String((e as Error).message).slice(0, 30) + ")";
-    await fail(admin, "shape", msg);
+    await fail(admin, "shape", msg, { ym: String(b.part && b.part.ym || ""), bld: String(b.part && b.part.bld || "") });
     return json(200, { status: "fail", code: "shape", msg });
   }
+  const at = { ym: part.ym, bld: part.bld }, rpc = (n: string, a: any) => admin.rpc(n, a);
   const P = part.payload, fp = await sha(JSON.stringify(P));
-  const { data: old, error: oe } = await admin.rpc("settle_sheet_srv", { p_branch: BRANCH, p_ym: part.ym, p_bld: part.bld });
-  if (oe) { await fail(admin, "db", "이전 장부 읽기 실패(" + (oe.code || "") + ")"); return json(200, { status: "fail", code: "db" }); }
+  const readOld = () => admin.rpc("settle_sheet_srv", { p_branch: BRANCH, p_ym: part.ym, p_bld: part.bld });
+  let { data: old, error: oe } = await readOld();
+  if (oe && oe.code === "57014") ({ data: old, error: oe } = await readOld());   // 작은 읽기라 서버가 잠깐 느린 때면 한 번 더
+  if (oe) { await fail(admin, "db", nameOf(at) + " 이전 장부 읽기 실패(" + (oe.code || "") + ")", at); return json(200, { status: "fail", code: "db" }); }
   // 2026-12-23: 칸 0 · 크게 줄어든 묶음은 저장하지 않고 옛 자료 유지(해가 바뀌어 새 예약표가 비었을 때 12월이 덮이는 것 막기)
   const g = CORE.guardPart(part, old);
   if (g.code === "skip") return json(200, { status: "skip", ym: part.ym, bld: part.bld });
   if (g.code) {
     const msg = part.ym + " " + (part.bld === "main" ? "본관" : "신관") + (g.code === "empty" ? " 칸 0 — 옛 자료 유지" : " 장부 " + g.was + " → " + g.now + "줄(절반 미만) — 옛 자료 유지, 예약표 확인");
-    await fail(admin, g.code, msg);
+    await fail(admin, g.code, msg, at);
     return json(200, { status: "hold", code: g.code, ym: part.ym, bld: part.bld, msg });
   }
+  // 저장(대표 결정 626 = 가): 바뀐 조각만 나눠 맡긴 뒤 한 번에 바꿈. 중간에 실패하면 옛 자료 그대로. 규칙 0121 전 서버면 통째로(settle-sync-core savePart)
+  const head = { branch: BRANCH, ...at, fp, src_modified: String(b.src_modified || "").slice(0, 40), cells: P.cells.length, nights: P.nights.length };
   if (old && old.fp === fp) {   // 같은 묶음 — 장부 시각을 다시 붙이지 않고 "받음"만 남김
-    const { error } = await admin.rpc("settle_sheet_put", { p: { branch: BRANCH, ym: part.ym, bld: part.bld, fp, payload: { v: 1 }, src_modified: String(b.src_modified || "").slice(0, 40), cells: part.cells | 0, nights: part.nights | 0 } });
-    return json(200, error ? { status: "fail", code: "db" } : { status: "nochange", ym: part.ym, bld: part.bld });
+    const r = await CORE.savePart(rpc, head, null, null);
+    if (!r.error) return json(200, { status: "nochange", ...at });
+    if (r.error.code !== "stale") { await fail(admin, "db", nameOf(at) + " 저장 실패(" + (r.error.code || "") + ")", at); return json(200, { status: "fail", code: "db" }); }
   }
   P.ledger = CORE.stampLedger(P.ledger, old && old.ledger, new Date(now).toISOString());
-  const { data: put, error } = await admin.rpc("settle_sheet_put", { p: { branch: BRANCH, ym: part.ym, bld: part.bld, fp, payload: P, src_modified: String(b.src_modified || "").slice(0, 40), cells: P.cells.length, nights: P.nights.length } });
-  if (error) { await fail(admin, "db", "저장 실패(" + (error.code || "") + ")"); return json(200, { status: "fail", code: "db" }); }
-  return json(200, { status: put && put.changed ? "ok" : "nochange", ym: part.ym, bld: part.bld, ledger: P.ledger.length, kb: Math.round(raw.length / 1024) });
+  const { data: put, error, sent } = await CORE.savePart(rpc, head, P, old && old.parts);
+  if (error) { await fail(admin, "db", nameOf(at) + " 저장 실패(" + (error.code || "") + ")", at); return json(200, { status: "fail", code: "db" }); }
+  return json(200, { status: put && put.changed ? "ok" : "nochange", ym: part.ym, bld: part.bld, ledger: P.ledger.length, sent, kb: Math.round(raw.length / 1024) });
 });

@@ -161,7 +161,10 @@
       // 정산 연동 상태 한 줄(0041 · 0072 sync_state) — 정한 시각에 자료가 안 들어왔을 때 까닭을 보이려고. 못 읽으면 null(까닭 없이 표시)
       async sheetState() {
         const { data, error } = await sb.from("sync_state").select("last_ok_at, last_try_at, last_code, last_msg").eq("source", "settle").maybeSingle();
-        return error ? null : data || null;
+        if (error || !data) return null;
+        // 묶음(달 × 동)마다의 저장 실패(DB 규칙 0121). 규칙 적용 전이거나 못 읽으면 빈 목록 — 예전처럼 보임
+        try { const F = await sb.rpc("settle_sheet_fails"); data.fails = (!F.error && F.data) || []; } catch (e) { data.fails = []; }
+        return data;
       },
       async sheetSalt() {
         const { data, error } = await sb.rpc("settle_sheet_salt");

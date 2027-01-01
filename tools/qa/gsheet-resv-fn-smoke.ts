@@ -30,7 +30,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       return J({ today: body.p_today, prop: { buildings: [{ id: "main", name: "본관" }, { id: "annex", name: "신관" }], rooms: { "main-201": { b: "main", no: "201" }, "main-202": { b: "main", no: "202" }, "main-203": { b: "main", no: "203" }, "main-204": { b: "main", no: "204" }, "main-206": { b: "main", no: "206" }, "main-999": { b: "main", no: "999", keep: 1 } }, extra: "그대로" },
         days: curRooms ? { [fx.T]: { rooms: curRooms } } : {}, settings: { stayCycle: 3 }, busy: [] });
     }
-    if (m[1] === "gsheet_resv_mark") return J(null);
+    if (m[1] === "gsheet_resv_mark" || m[1] === "gsheet_book_get") return J(null);
     if (m[1] === "gsheet_apply_resv") { state.file_id = body.p.file.id; state.file_modified = body.p.file.modified; return J(body.p.hold ? { hold: true } : { n: body.p.n, propSkip: false }); }
     if (m[1] === "guest_put_sync") return J({ ok: body.p_rows.length, changed: body.p_rows.length, skipped: 0 });
   }

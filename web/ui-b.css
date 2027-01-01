@@ -604,4 +604,7 @@ html[lang="en"] table.ct .shm .shmen{font-size:12px;line-height:16px}
 .fs .fsdn{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:4px 10px;border-top:1px solid var(--hair)}
 .fs .fsdn .fsbk{margin:0}
 .fs .fsbkq{grid-column:1/-1}.fs .fsbkq>b{font-size:15px;line-height:1.4}.fs .fsbkq .lnk{min-width:44px}.fs .fsbkq .fs2{width:auto;justify-self:start;padding:6px 16px}
+/* 2027-01-01 대표 지시(결정 635): 되돌리기를 바로 알아보게 — 화살표 · 52px · 굵은 글자 · 진한 테두리 */
+.fs .fsbk{flex-wrap:wrap}.fs .fsun{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:52px;padding:0 14px;border:1.5px solid var(--muted);background:var(--card);color:var(--ink);font-size:17px;font-weight:700;white-space:nowrap}
+.fs .fsun svg{width:20px;height:20px;flex:none}.fs .fslast{padding-left:8px;gap:4px 8px}.fs .fslast .fsun{padding:0 8px;gap:4px;font-size:16px}   /* 맨 위 한 줄: 아래 첫 카드의 큰 단추(오른쪽) 위로 넘어가지 않게 */
 .fs.fshk .fsgo[data-fsagain]{background:var(--ok-line);color:var(--on-ok)}

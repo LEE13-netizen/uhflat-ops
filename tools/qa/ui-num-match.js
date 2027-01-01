@@ -28,7 +28,7 @@ const shut = p => p.evaluate(() => { const d = document.getElementById('dlg'); i
   // ④ ⑤
   await p.evaluate(async X => { const g = window.__guardRole; window.__guardRole = 'FO'; const D0 = OPS.Desk, w = { role: 'FO', name: '김프론', uid: 'u-f' }, r = { b: X.split('-')[0], building: '본관', no: X.split('-')[1] };
     await D0.request(Object.assign({ roomId: X, items: { [D0.ITEMS[0].id]: 2 }, method: 'hang' }, r), w); await D0.request(Object.assign({ roomId: X, items: { [D0.ITEMS[1].id]: 1 }, method: 'hang', urgent: true }, r), w); window.__guardRole = g; }, X); await p.waitForTimeout(500);
-  await go(p, 'shift'); await p.waitForTimeout(400); await shut(p); await p.evaluate(() => document.querySelector('#hvEnd [data-hvsend]').click()); await p.waitForTimeout(400);
+  await go(p, 'shift'); await p.waitForTimeout(400); await shut(p); await p.evaluate(() => document.querySelector('#hvEnd [data-hvsend]').click()); await p.waitForTimeout(400); await p.evaluate(() => { document.querySelector('#dlg .hvlf').open = true; });   // 628: 무엇이 남았는지는 펼쳐 본다
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/hv.png' });
   const d = await p.evaluate(() => ({ sent: (document.querySelector('#dlg .hvsent') || {}).innerText || '', li: [...document.querySelectorAll('#dlg .hvul li')].map(e => e.innerText.replace(/\s+/g, ' ')), tot: +(document.querySelector('#dlg .hvh4 .c') || {}).textContent, h: Math.max(0, ...[...document.querySelectorAll('#dlg .hvul li')].map(e => e.getBoundingClientRect().height)) }));
   rec('④ A13 보낸 일 = 불출 2건 · 긴급 불출 호수', /아직 안 끝남 2/.test(d.sent) && d.sent.includes(X.split('-')[1] + ' 불출 긴급'), d.sent);

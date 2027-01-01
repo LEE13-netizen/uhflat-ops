@@ -520,8 +520,8 @@
   // [web] 2026-12-04 인수 확인 본관/신관 따로(대표 승인): 본관 업무 = 본관 근무자, 신관 업무 = 신관 근무자, 위치 없는 업무 = 부서 공통(그 근무에 먼저 확인한 기록에 들어감).
   //       야간 파트(본관·신관 모두 보는 직원)는 한 번에 두 동을 확인하되 기록은 동별로 하나씩. 부서장은 고른 동을 대신 확인할 수 있다.
   //       예전 기록(동 없음 b 없음) = 부서 전체 확인으로 본다. 기록 형식은 칸(b · proxy)만 더함 — DB 변경 없음
-  const hoFor = (dept, since, b) => (st.handoffs || []).filter(h => h.dept === dept && h.at >= since && (!h.b || h.b === b)).sort((a, b2) => b2.at - a.at)[0] || null;
-  const hoAny = (dept, since) => (st.handoffs || []).some(h => h.dept === dept && h.at >= since);
+  const hoFor = (dept, since, b) => (st.handoffs || []).filter(h => !h.k && h.dept === dept && h.at >= since && (!h.b || h.b === b)).sort((a, b2) => b2.at - a.at)[0] || null;
+  const hoAny = (dept, since) => (st.handoffs || []).some(h => !h.k && h.dept === dept && h.at >= since)   /* 628: k가 있는 줄(본 것 · 한 줄 더 · 끝남)은 넘겨받은 일 확인이 아니다 */;
   // 이 사람이 인수 확인할 동: 동이 하나면 [""](부서 전체) · 야간 파트 = 모든 동 · 근무 건물 고정 직원 = 근무 건물 · 부서장 = 지금 고른 동
   const hoScope = () => !multiB() ? [""] : bothOk() ? st.master.buildings.map(b => b.id) : [bScoped() ? scopeB() : st.rb].filter(bOk);
   // 넘어온 것(이번 근무 시작 전에 생겨 아직 안 끝난 것) 가운데 아직 인수 확인 안 된 동의 것 + (그 근무에 아무도 확인 안 했으면) 위치 없는 공통 업무
@@ -594,10 +594,10 @@
     try { return await fn(); } finally { busyNow.delete(key); }
   }
   // [web] 인수 확인: 넘어온 것을 이 부서가 넘겨받았다는 기록(누가·언제·몇 건). 넘어온 업무는 함께 확인 처리한다
-  function handoff() { return oneAtATime("handoff", handoffNow); }
-  async function handoffNow() {
-    const r = st.role, a = actor(), S0 = shiftStart(), C = carryOf(r, S0, hubParts(r));
-    const ts = C.T, ds = C.D, hv = hvPending(r).map(h => h.id);   // [web] 2026-12-07 인수인계 정리: 받는 메모(인수인계 id)를 같은 기록에 남긴다 = "메모 읽음"
+  function handoff(only) { return oneAtATime("handoff", () => handoffNow(only)); }   // only: 화면 위 「새 인수인계」 카드 — 본 글만 남기고 넘겨받은 일은 건드리지 않는다(카드에 안 보인 것을 확인했다고 적지 않게)
+  async function handoffNow(only) {
+    const r = st.role, a = actor(), S0 = shiftStart(), C = only ? { T: [], D: [], need: [] } : carryOf(r, S0, hubParts(r)), I0 = hvIn(r);
+    const ts = C.T, ds = C.D, hv = I0.ids;   // [web] 2026-12-07 인수인계 정리: 받는 메모(인수인계 id)를 같은 기록에 남긴다 = "메모 읽음"
     if (!C.need.length && !hv.length) { if ($("dlg").open && $("dlgBody").querySelector("[data-handoff]")) $("dlg").close(); render(); return; }
     // 동별로 한 건씩. 위치 없는 공통 업무는 첫 기록에 함께(공통 표시 c). 넘어온 것이 없는 동은 기록하지 않는다(그 동 근무자 화면에도 카드가 없으므로)
     const it = (t, x) => t === "task" ? { t, id: x.id, days: carryDays(x.createdAt) } : { t, id: x.id, days: carryDays(x.at) };
@@ -606,13 +606,13 @@
     const common = multiB() ? ts.filter(t => !bOfT(t)).map(t => Object.assign(it("task", t), { c: 1 })).concat(ds.filter(d => !bOfD(d)).map(d => Object.assign(it("deliv", d), { c: 1 }))) : [];
     if (common.length) { const k = recs.find(x => x.items.length) || recs[0]; k.items = k.items.concat(common); }
     if (multiB()) recs = recs.filter(x => x.items.length);
-    if (!recs.length && hv.length) recs = [{ b: multiB() && !bothOk() ? hoScope()[0] || "" : "", items: [] }];   // 넘겨받은 일은 없고 메모만 받는 경우
+    if (!recs.length && hv.length) recs = [{ b: multiB() && !bothOk() ? hoScope()[0] || "" : "", items: [], k: "seen" }];   // 넘겨받은 일은 없고 메모만 받는 경우(628: k = 본 것만)
     // 부서장 · SYSTEM OWNER가 자기 근무 건물이 아닌 동을 확인하면 "대신 확인"으로 남긴다(야간 파트·근무 건물 고정 직원은 자기 몫)
     const proxy = b => multiB() && !bScoped() && !bothOk() && workB() !== b;
     try {
       let first = true;
       for (const x of recs) {
-        await Store.add(COL_HO, Object.assign({ dept: r, at: Date.now(), shiftStart: S0, by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, items: x.items },
+        await Store.add(COL_HO, Object.assign({ dept: r, at: Date.now(), shiftStart: S0, role: r, propertyId: OPS.CTX.propertyId, items: x.items }, hvSign(), x.k ? { k: x.k } : {},
           x.b ? { b: x.b } : {}, x.b && proxy(x.b) ? { proxy: true } : {}, first && hv.length ? { hv } : {}));
         first = false;
       }
@@ -620,7 +620,7 @@
       const where = recs.map(x => hoBName(x.b)).filter(Boolean).join("·");
       const n = ts.length + ds.length;
       if ($("dlg").open && $("dlgBody").querySelector("[data-handoff]")) $("dlg").close();   // 창을 먼저 닫아야 아래 안내(토스트)가 창과 함께 사라지지 않는다
-      flash(`${OPS.deptName(r)}${where ? " " + where : ""} 인수인계를 받았습니다${hv.length ? ` · 메모 ${hv.length}건` : ""}${n ? ` · 넘겨받은 일 ${n}건 → 할 일 목록에 있습니다` : ""}.`);
+      flash(`${OPS.deptName(r)}${where ? " " + where : ""} 인수인계를 받았습니다${hv.length ? ` · 메모 ${I0.n}건` : ""}${n ? ` · 넘겨받은 일 ${n}건 → 할 일 목록에 있습니다` : ""}.`);
     } catch (e) { flash("인수인계 받기 실패: " + eWhy(e)); }
     if ($("dlg").open && $("dlgBody").querySelector("[data-handoff]")) $("dlg").close();
     render();
@@ -1801,7 +1801,7 @@
       note = "";   // 안내는 카드 위 한 줄(보관 중인 것은 바로 위 「분실물」 칸)
     } else if (k === "hand") {
       const hv = (st.handovers || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.memo, h.why, h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `인수인계 보냄${h.leftTotal ? ` · 남긴 일 ${(+h.leftTotal||0)}건` : ""}`, `${esc(whoLine(h))}${h.memo ? ` · <span data-noi18n>${esc(hvPartsTxt(h.memo))}</span>` : ""}${h.why ? ` · 이유: ${esc(h.why)}` : ""}`) }));
-      const ho = (st.handoffs || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `${multiB() ? esc(hoBName(h.b)) + " " : ""}인수인계 받음${h.proxy ? " (대신 확인)" : ""}${Array.isArray(h.hv) && h.hv.length ? ` · 메모 ${h.hv.length}건` : ""} · 넘겨받은 일 ${(h.items || []).length}건`, esc(whoLine(h))) }));
+      const ho = (st.handoffs || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), h.k && h.k !== "seen" ? `인수인계 ${h.k === "line" ? "한 줄 더" : h.k === "end" ? "끝남" : "끝남 되돌림"}${h.k === "line" ? ` · <span data-noi18n>${esc(String(h.items || ""))}</span>` : ""}` : h.k ? `인수인계 확인 · 메모 ${(h.hv || []).length}건` : `${multiB() ? esc(hoBName(h.b)) + " " : ""}인수인계 받음${h.proxy ? " (대신 확인)" : ""}${Array.isArray(h.hv) && h.hv.length ? ` · 메모 ${h.hv.length}건` : ""} · 넘겨받은 일 ${(h.items || []).length}건`, esc(whoLine(h))) }));
       rows = hv.concat(ho).sort((a, b) => b.at - a.at).map(x => x.h);
       note = "인수인계를 보낸 기록(근무 끝)과 받은 기록(근무 시작)입니다. 고치거나 지울 수 없습니다.";
     } else if (k === "ooo") {
@@ -4870,7 +4870,7 @@
     deliv: { title: "불출", kind: "deliveries", load: async (from, to) => ({ cols: OPS.CsvSets.delivCols(), rows: OPS.CsvSets.delivRows(st.delivAll || [], from, to) }) },
     task: { title: "업무 이력", kind: "tasks", load: async (from, to) => ({ cols: OPS.CsvSets.TASK_COLS, rows: OPS.CsvSets.taskRows((st.tasks || []).filter(t => OPS.isMgr(st.role) || t.fromDept === st.role || t.toDept === st.role), from, to, bName) }) },
     insp: { title: "인스펙", kind: "insp", load: async (from, to) => { if (!inspBoss()) throw new Error("인스펙 기록은 키핑 부서장 · 책임 매니저가 내려받습니다."); const per = {}; for (const d of OPS.Csv.dates(from, to)) per[d] = await loadDayStrict(COL.roomSvc, d, `${d} 청소 기록`); const T = new Map(inspCfg().items.map(x => [x.id, x.t])); return { cols: OPS.CsvSets.INSP_COLS, rows: OPS.CsvSets.inspRows(per, csvRoomOf, k => T.get(k) || "") }; } },   // [web] 2026-12-09 인스펙 PR ③
-    hv: { title: "인수인계", kind: "handovers", load: async (from, to) => ({ cols: OPS.CsvSets.HV_COLS, rows: OPS.CsvSets.hvRows(hvOf(st.role), from, to, hvRecv, bName, nameOf) }) },
+    hv: { title: "인수인계", kind: "handovers", load: async (from, to) => ({ cols: OPS.CsvSets.HV_COLS, rows: OPS.CsvSets.hvRows(hvOf(st.role), from, to, hvRecv, bName, nameOf, hvCsv) }) },
     // [web] 2026-12-09 린넨 폐기 · 세탁 대조(보는 사람 = 그 카드를 보는 사람, 서버 규칙이 다시 막음). 기간만큼 서버에서 다시 받는다
     disc: { title: "린넨 폐기", kind: "linen-discard", load: async (from, to) => ({ cols: OPS.LinenLedger.CSV_COLS, rows: OPS.LinenLedger.csvRows(await lgApi().list(new Date(from + "T00:00:00").toISOString()), from, to, bName) }) },
     // [web] 2026-12-19 점검 C2 · C3(docs/린넨기록-CSV-점검-20261219.md, 12/8 대표 지시 "모든 자동 자료 기록화는 csv로") — 린넨실 수 · 분실물(설명 뺌, 결정 85) · 컴플레인 · 예약 오류 모음
@@ -6663,7 +6663,7 @@
         asgBoss() ? it("c-owed", "정비 확인", "warn", "board", "지난 손님 뒤에 정비를 끝낸 기록을 찾지 못한 빈 방 · 입실 예정 방입니다. 방을 보고, 정비가 됐으면 그대로 입실하면 됩니다.") : null, it("need", "새로 온 것", "acc"), it("todo", "할 청소", "acc", "svc"), it("c-insp", "인스펙 대기", "warn"), chatOn() ? Object.assign(it("deliv", "불출 대기", "warn", "center", "누르면 커맨드 센터 「오늘 업무」 — 불출마다 [가는 중] · [완료]"), { ctab: "todo", k: "", id: "deliv", n: n("deliv") }) : it("deliv", "불출 대기", "warn")];   // [web] 2026-12-21 리허설 R4: 운영판 거르기(단추 없음) 대신 할 단추가 있는 「오늘 업무」로
     } else if (r === "FM") L = [it("o-indefect", "오늘 입실 객실 하자", "hot"), it("hot", "긴급", "hot"), it("late", "기한 초과", "hot"), { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work", fx: 1 }, it("need", "미확인 객실", "acc")];
     else L = [chkIt(), it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-indefect", "입실 예정 객실 하자", "hot"), arrIt(), it("c-owed", "정비 확인", "warn", "board", "지난 손님 뒤에 정비를 끝낸 기록을 찾지 못한 빈 방 · 입실 예정 방입니다. 방을 보고, 정비가 됐으면 그대로 입실하면 됩니다."), it("o-staylate", "요청 시간 지난 재실", "warn"), nowMin >= 11 * 60 ? it("pre", "퇴실 시간 지남", "warn") : null, { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work", fx: 1 }];
-    if (hvBoss(r)) { const lateN = hvLate(r).length; if (lateN) L.push({ k: "", id: "hvlate", label: "받지 않은 인수인계", tone: "warn", n: lateN, tab: "shift", title: "다음 근무가 시작되고 1시간이 지났는데 아무도 받지 않은 인수인계입니다. 누르면 인수인계 기록으로 갑니다." }); }   // [web] 2026-12-07 인수인계 정리
+    if (hvBoss(r)) { const lateN = hvLate(r).length; if (lateN) L.push({ k: "", id: "hvlate", label: "받지 않은 인수인계", tone: "warn", n: lateN, tab: "shift", title: "다음 근무가 시작되고 1시간이 지났는데 아무도 받지 않은 인수인계입니다. 누르면 인수인계 기록으로 갑니다." }); const oldN = hvOpen(r).filter(hvOld).length; if (oldN) L.push({ k: "", id: "hvold", label: "3일 넘은 인수인계", tone: "warn", n: oldN, tab: "shift", title: "적은 지 3일이 넘었는데 [끝남]을 누르지 않은 인수인계입니다. 누르면 인수인계 기록으로 갑니다." }); }   // [web] 2026-12-07 인수인계 정리
     L = L.filter(x => x && x.n > 0).map(x => Object.assign(x, { urg: obUrgent(x, nowMin) }));
     return L.filter(x => x.urg).concat(L.filter(x => !x.urg));   // 긴급 먼저(같은 묶음 안 순서는 그대로)
   }
@@ -6760,7 +6760,7 @@
     // [web] 2026-12-19 결정 366 = 가: 커맨드 센터에서는 미마감 · 진행 막대 · 근무 시작/인수인계 받기를 한 줄(ccline)로 — 같은 단추 · 숫자 · 누르면 가는 곳 그대로, 자리만
     const ccL = !st.locked && ccLineOn(), ex = ccL ? hvBar() : "";   // 근무 시작은 근무 칸(dutyPaint) 한 곳 — 띠에는 인수인계 받기만(542)
     // 진행 막대로 옮긴 것: 퇴실 처리(pre)는 띠에서 뺀다. 입실 준비(o-arrnot)는 긴급(빨강)일 때만 띠에 남긴다
-    const L = off ? [] : chatPins().concat(openItems().filter(x => !(inProg.has(x.k) && (noP ? !x.urg : x.k === "pre" || !x.urg))));
+    const L = off ? [] : chatPins().concat(openItems().filter(x => !(x.k && inProg.has(x.k) && (noP ? !x.urg : x.k === "pre" || !x.urg))));
     const NP = P.find(x => x.note); if (NP && NP.late) L.push(noteLate(NP));
     const PB = !off && OPS.Papa ? OPS.Papa.band() : null; if (PB) L.push(PB);   // 결정 545: PAPA 1시간 전(빨강 아님)
     const P0 = P; P = ccL || noP ? [] : P0;   // 결정 367 = 가: 커맨드 센터는 진행 막대를 위 KPI 한 줄(ccKpi)에서 보이므로 띠에서는 뺌(같은 숫자 두 번 안 보이게)
@@ -9911,11 +9911,11 @@
       ${P.other.length ? `<h3 class="hvoh">따로 보는 것 <span class="c">${P.oth}</span></h3><p class="sub hint">상대 확인 대기 · 다른 부서나 동 몫 · 아직 때가 안 된 것</p><div class="hvl">${P.other.map(x => hvRow(x, "oth")).join("")}</div>` : ""}</section>`;
     const onD = !!myDuty();
     const form = `<section class="card" id="hvEnd"><h2>근무 끝</h2>${mine ? `<p class="sub">이번 근무에 보낸 인수인계: ${esc(hm(mine.at))} · ${esc(nameOf(mine.uid, mine.by) || mine.by || "")}. 다시 보내면 새 기록이 더해집니다.</p>` : ""}
-      <p class="sub">남은 내 일과 메모가 다음 근무자에게 <b>인수인계</b>됩니다.${onD ? "" : " 근무 시작을 누르지 않았어도 인수인계를 남길 수 있습니다."}</p>
+      <p class="sub">적은 내용은 같은 부서에서 지금 근무 중인 사람과 다음 근무자에게 보입니다.${onD ? "" : " 근무 시작을 누르지 않았어도 인수인계를 남길 수 있습니다."}</p>
       <div class="acts"><button type="button" class="btn main" data-hvsend="1">근무 끝${tot ? ` · 남은 내 일 ${tot}건` : ""}</button></div></section>`;
     const list = `<section class="card"><h2>인수인계 기록 <span class="c">${hos.length}</span></h2>${hos.length ? `<div class="hvh">${hos.map(h => `<div class="hvr"><div class="sh"><b>${esc(hm(h.at))}</b> <span class="dc dc-${esc(h.dept)}">${icon(h.dept, 14)}${esc(OPS.deptName(h.dept))}</span> ${esc(nameOf(h.uid, h.by) || h.by || "")}${h.leftTotal ? ` · <span class="warnt">남긴 일 ${(+h.leftTotal||0)}건</span>` : " · 남긴 일 없음"}${h.other && h.other.length ? ` · 따로 ${h.other.reduce((n, x) => n + (+x.n || 0), 0)}건` : ""}${chatOn() && OPS.ChatData && h.shiftStart && h.at > h.shiftStart ? ` · <button type="button" class="lnk" data-chshift="${+h.shiftStart}|${+h.at}">이 근무 대화</button>` : ""}</div>
-        ${h.toAt ? `<div class="sx">받는 사람: ${esc(hvToText(h.dept, h.b || "", h.toAt))}</div>` : ""}${hvParts(h.memo)}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + (+x.n||0) + hvNos(x)).join(" · ")}</div>` : ""}${h.other && h.other.length ? `<div class="sx">따로: ${h.other.map(x => esc(x.label) + " " + (+x.n||0)).join(" · ")}</div>` : ""}${hvStatus(h)}</div>`).join("")}</div>` : `<div class="empty">아직 인수인계 기록이 없습니다.</div>`}</section>`;
-    return `<div class="cols"><div>${dutyCard()}${leftCard}${form}</div><div>${list}${csvBox("hv", "인수인계 기록")}</div></div>`;
+        ${h.toAt && !(h.rule >= 4) ? `<div class="sx">받는 사람: ${esc(hvToText(h.dept, h.b || "", h.toAt))}</div>` : ""}${hvParts(h.memo)}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + (+x.n||0) + hvNos(x)).join(" · ")}</div>` : ""}${h.other && h.other.length ? `<div class="sx">따로: ${h.other.map(x => esc(x.label) + " " + (+x.n||0)).join(" · ")}</div>` : ""}${hvStatus(h)}</div>`).join("")}</div>` : `<div class="empty">아직 인수인계 기록이 없습니다.</div>`}</section>`;
+    return `${hvOpenCards(r)}<div class="cols"><div>${dutyCard()}${leftCard}${form}</div><div>${list}${csvBox("hv", "인수인계 기록")}</div></div>`;
   }
   function closeShift() { return oneAtATime("closeShift", closeShiftNow); }
   async function closeShiftNow() {
@@ -9924,12 +9924,12 @@
     if (memo.length > HV_MAX) { flash(`메모가 ${memo.length - HV_MAX}자 넘습니다(네 칸 합계 ${HV_MAX}자). 줄여 주십시오.`); hvLeftPaint(); return; }
     if (tot && !why) { flash("남은 일이 있으면 넘기는 이유를 적어 주십시오."); if ($("hvWhy")) $("hvWhy").focus(); return; }
     try {
-      const b = hvToB(), toAt = nextShiftStart(), onD = !!myDuty();
-      await Store.add(COL_HV, Object.assign({ dept: r, date: OPS.ymd(Date.now()), at: Date.now(), shiftStart: shiftStart(), by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, memo, why, leftTotal: tot, left: L.map(x => Object.assign({ label: x.label, n: x.n }, x.nos && x.nos.length ? { nos: x.nos } : {})), other: P.other.map(x => Object.assign({ label: x.label, n: x.n }, x.key ? { key: x.key } : {}, x.nos && x.nos.length ? { nos: x.nos } : {})), basis: P.basis, toAt, rule: 3 }, b ? { b } : {}));   // rule 2 = 내 몫만 셈(ERR-037) · rule 3 = 받는 사람(동 b · 다음 근무 toAt) + 받음 표시(2026-12-07 인수인계 정리)
-      hvDraft = null;   // 618: 남긴 글은 기억에서 지움
+      const b = hvToB(), toAt = hvNext(r), onD = !!myDuty(), lb = hvLb(memo), sg = hvSign();   // hvSign은 근무 끝을 적기 전에(근무 이름)
+      await Store.add(COL_HV, Object.assign({ dept: r, date: OPS.ymd(Date.now()), at: Date.now(), shiftStart: shiftStart(), role: r, propertyId: OPS.CTX.propertyId, memo, why, leftTotal: tot, left: L.map(x => Object.assign({ label: x.label, n: x.n }, x.nos && x.nos.length ? { nos: x.nos } : {})), other: P.other.map(x => Object.assign({ label: x.label, n: x.n }, x.key ? { key: x.key } : {}, x.nos && x.nos.length ? { nos: x.nos } : {})), basis: P.basis, toAt, rule: 4 }, sg, b ? { b } : {}, lb.some(Boolean) ? { lb } : {}));   // rule 4(2027-01-01 결정 628) = 메모 한 줄이 한 건 · [끝남]까지 이어짐 · lb = 줄마다 동 · sh = 근무 이름 /   // rule 2 = 내 몫만 셈(ERR-037) · rule 3 = 받는 사람(동 b · 다음 근무 toAt) + 받음 표시(2026-12-07 인수인계 정리)
+      hvDraft = null; hvPick = {};   // 618: 남긴 글은 기억에서 지움
       if (onD) await dutyEndMine();   // 인수인계를 남기면 근무 끝도 함께
       if ($("dlg").open && $("dlgBody").querySelector("#hvForm")) $("dlg").close();
-      flash(`인수인계를 남겼습니다${tot ? ` (남긴 일 ${tot}건)` : ""}${onD ? " · 근무 끝" : ""}. 받는 사람: ${hvToText(r, b, toAt)} — 받으면 인수인계 기록에 "받음"으로 보입니다.`);
+      flash(`인수인계를 남겼습니다${tot ? ` (남긴 일 ${tot}건)` : ""}${onD ? " · 근무 끝" : ""}. 받는 사람: ${hvToNow(r, b)} — 누가 봤는지는 인수인계 기록에 보입니다.`);
     } catch (e) { flash("인수인계 실패: " + eWhy(e)); }
     render();
   }
@@ -9949,12 +9949,127 @@
   const hvToB = () => multiB() && bScoped() && bOk(scopeB()) ? scopeB() : "";   // 보내는 사람의 근무 동(동을 나누지 않는 부서는 빈칸 = 전체)
   // 받는 사람(글): 부서 · 동 · 다음 근무 시각. 사람 이름은 미리 알 수 없다(근무 시작을 누를 때 정해진다)
   const hvToText = (r, b, at) => [OPS.deptName(r), multiB() ? (b ? bName(b) : st.master.buildings.map(x => x.name).join("·") + " 전체") : "", at ? `다음 근무(${hm(at).split(" ")[1]}부터)` : "다음 근무"].filter(Boolean).join(" · ");
-  // 내가 받을 인수인계: 우리 부서 · 내 동(동 기록이 없으면 부서 전체) · 최근 36시간(하루 쉬는 부서도 다음 근무자가 받게 — 부서장 알림과 같은 기간) · 아직 아무도 안 받음 · 내가 보낸 것 아님 · 내 근무 시작(또는 근무 바뀜)보다 앞
+  // ---------- 2027-01-01 대표 결정 628 = 가(그림 승인 원문 "그림대로 만들기") ----------
+  //   적는 순간 같은 부서에서 근무 중인 모두에게 뜨고(화면 위 「새 인수인계」 카드), 뒤에 근무를 시작하는 사람에게도 뜬다. 시각으로 거르지 않고 "그 사람이 아직 안 본 것"으로만 정한다
+  //   사람마다 확인 · 메모 한 줄 = 한 건 · [끝남]을 누를 때까지 이어짐 · 밑에 한 줄씩 더함 · 3일(72시간) 넘으면 부서장 띠. 저절로 끝내거나 지우지 않는다
+  //   저장(DB 변경 없음, 모두 추가만): 글 = handovers rule 4 / 본 것 = handoffs { k: "seen" | 없음, hv: [글 · 덧글 id] } / handoffs { k: "line" | "end" | "reopen", of: 글 id, ln: 줄 번호 }
+  //   덧글은 꼭 items 칸에 둔다 — 감사 기록(0039)이 전화번호를 가리는 칸이 items뿐이다. handovers에 넣으면 업무 대화에 "인수인계 보냄"이 매번 올라온다
+  //   근무 이름은 이름표로만 쓴다(받는 때와 상관없음). 키핑 · 시설 시간표는 아직 몰라 프론트만. 설정의 어두운 화면 시작(22:00)은 청소표 만들기 허용 시간(0056)도 써서 건드리지 않는다
+  const HV_SHIFT = { FO: [["day", "주간", "08:00"], ["mid", "미들", "14:00"], ["night", "야간", "23:00"]] }, HV_OLD = 72 * 3600000;
+  const hvNext = (r, now = Date.now()) => HV_SHIFT[r] ? Math.min(...HV_SHIFT[r].map(x => nextClock(x[2], now))) : nextShiftStart(now);
+  const shName = id => { for (const k in HV_SHIFT) { const x = HV_SHIFT[k].find(y => y[0] === id); if (x) return x[1]; } return ""; };
+  function shOf(r, t) {   // 근무 시작 시각에서 가장 가까운 근무 이름(22:50 시작 = 야간)
+    if (!HV_SHIFT[r] || !t) return ""; const d = new Date(t), m = d.getHours() * 60 + d.getMinutes(), gap = x => { const g = Math.abs(hm2m(x[2]) - m); return Math.min(g, 1440 - g); };
+    return HV_SHIFT[r].slice().sort((a, b) => gap(a) - gap(b))[0][0];
+  }
+  // 누가: 개인 계정은 계정, 공용 PIN · 시험판은 근무 시작 때 고른 이름(nm)
+  const hvPersonal = () => !!(OPS.Auth && OPS.Auth.kind === "personal");
+  const hvKey = x => x.nm ? "n:" + normName(x.nm) : x.uid ? "u:" + x.uid : "n:" + normName(x.by);
+  const hvMyName = () => { const m = dutyMe(); return (m && m.name) || actor().name || ""; };
+  const hvMe = () => hvPersonal() ? "u:" + OPS.Auth.uid : "n:" + normName(hvMyName());
+  // 이름을 고르지 않은 공용 화면은 누가 적었는지 모르므로 "내가 적은 것"으로 빼지 않는다
+  const hvOwn = (x, me) => hvKey(x) === me && (me !== hvMe() || hvPersonal() || !!mem.get("dutyMe:" + st.role, ""));
+  const hvSign = () => { const a = actor(), d = myDuty(), sh = d ? shOf(st.role, d.start) : ""; return Object.assign(hvPersonal() ? { by: a.name || OPS.Auth.name || "", uid: OPS.Auth.uid || a.uid || "" } : { by: hvMyName(), nm: hvMyName(), uid: a.uid || "" }, sh ? { sh } : {}); };
+  const hvName = x => x.nm || nameOf(x.uid, x.by) || x.by || "";
+  // 받은 기록을 글 · 사람별로 한 번만 묶는다(목록이 바뀔 때만 다시)
+  let hvIx = null;
+  function hvIdx() {
+    const src = st.handoffs || []; if (hvIx && hvIx.src === src) return hvIx;
+    const ev = {}, seen = {};
+    src.slice().sort((a, b) => a.at - b.at || (String(a.id) < String(b.id) ? -1 : 1)).forEach(x => { if (x.of) (ev[x.of] = ev[x.of] || []).push(x); if (Array.isArray(x.hv)) x.hv.forEach(id => (seen[id] = seen[id] || []).push(x)); });
+    return hvIx = { src, ev, seen };
+  }
+  const hvSaw = (id, me) => (hvIdx().seen[id] || []).some(x => hvKey(x) === me);
+  // 메모 → 줄(한 줄 = 한 건). 글은 고칠 수 없으므로 줄 번호가 바뀌지 않는다
+  const hvLines = memo => { const P = hvSplit(memo); return HV_PARTS.flatMap(([k, n]) => P[k].split("\n").map(t => t.trim()).filter(Boolean).map(t => ({ k, n, t }))); };
+  function hvItems(r) {
+    const X = hvIdx(), sc = bScoped() ? scopeB() : "";
+    return (st.handovers || []).filter(h => h.rule >= 4 && h.memo && (OPS.isMgr(r) || h.dept === r) && (!h.b || !sc || h.b === sc)).flatMap(h => hvLines(h.memo).map((L, i) => {
+      const ev = (X.ev[h.id] || []).filter(x => (+x.ln || 0) === i), last = ev.filter(x => x.k === "end" || x.k === "reopen" || x.k === "line").pop();   // 끝난 뒤에 덧글이 들어오면(거의 동시에 누름) 다시 열린다 — 쓴 글이 안 보이게 되지 않게
+      return { h, i, key: h.id + "." + i, k: L.k, n: L.n, t: L.t, b: h.b || (h.lb || [])[i] || "", lines: ev.filter(x => x.k === "line"), end: last && last.k === "end" ? last : null };
+    })).sort((a, b) => a.h.at - b.h.at || a.i - b.i);
+  }
+  const hvOpen = r => hvItems(r).filter(x => !x.end), hvOld = x => Date.now() - x.h.at > HV_OLD;
+  const hvNewTo = (it, me) => (!hvOwn(it.h, me) && !hvSaw(it.h.id, me)) || it.lines.some(l => !hvOwn(l, me) && !hvSaw(l.id, me));
+  // 남은 일 · 이유(rule 4): 할 일 목록에 이미 있으므로 이어지지 않고 36시간만, 안 본 사람에게 한 번
+  const hvLeftHas = h => !!(h.leftTotal || h.why || hvSent(h).some(x => x.nos && x.nos.length));
+  function hvIn(r) {
+    const none = { items: [], lefts: [], old: [], ids: [], n: 0 }; if (OPS.isMgr(r) || fieldSimple() || !st.hvGot || !st.hoGot) return none;   // 둘 다 받은 뒤에만(하나만 오면 본 것도 안 본 것으로 보인다)
+    const me = hvMe(), now = Date.now(), sc = bScoped() ? scopeB() : "", items = hvOpen(r).filter(x => hvNewTo(x, me));
+    const lefts = st.handovers.filter(h => h.rule >= 4 && h.dept === r && h.at >= now - 2 * HV_WIN && (!h.b || !sc || h.b === sc) && hvLeftHas(h) && !hvOwn(h, me) && !hvSaw(h.id, me)), old = hvPending(r);
+    const ids = [...new Set(items.flatMap(x => [x.h.id].concat(x.lines.map(l => l.id))).concat(lefts.map(h => h.id), old.map(h => h.id)))], withItem = new Set(items.map(x => x.h.id));
+    return { items, lefts, old, ids, n: items.length + old.length + lefts.filter(h => !withItem.has(h.id)).length };
+  }
+  const hvWhen = t => { const d = OPS.ymd(t), T = OPS.ymd(Date.now()), c = hm(t).split(" "); return d === T ? "오늘 " + c[1] : d === OPS.Rooms.addDays(T, -1) ? "어제 " + c[1] : c.join(" "); };
+  const hvBy = x => `${x.sh ? esc(shName(x.sh)) + " " : ""}<span data-noi18n>${esc(hvName(x))}</span> · ${esc(hvWhen(x.at))}`;
+  // 누가 봤나: 프론트만 "근무 중인데 아직 안 본 사람"까지(키핑 · 시설은 근무 중인 일반 직원에게 인수인계가 없어 잘못 셀 수 있다). 시작 10시간이 넘은 사람은 퇴근했을 수 있어 빼고 센다
+  function hvSeenHtml(it) {
+    const X = hvIdx(), ids = [it.h.id].concat(it.lines.map(l => l.id)), auth = hvKey(it.h), by = new Map();
+    ids.forEach(id => (X.seen[id] || []).forEach(x => { const k = hvKey(x); if (k !== auth) by.set(k, x); }));
+    const wait = it.h.dept !== "FO" ? [] : onDuty().filter(sp => sp.dept === "FO" && Date.now() - sp.start < DUTY_LATE && hvNewTo(it, sp.uid ? "u:" + sp.uid : "n:" + normName(sp.name)));
+    return `<div class="m">${by.size ? `본 사람: ${[...by.values()].map(x => `<span data-noi18n>${esc(hvName(x))}</span> ${esc(OPS.ymd(x.at) === OPS.ymd(Date.now()) ? hm(x.at).split(" ")[1] : hvWhen(x.at))}`).join(" · ")}` : "아직 아무도 안 봄"}${wait.length ? ` · <span class="warnt">아직 안 봄: ${wait.map(sp => `<span data-noi18n>${esc(sp.name)}</span>`).join(" · ")}(근무 중)</span>` : ""}</div>`;
+  }
+  const hvTag = it => multiB() ? `<span class="b">${it.b === "?" ? "동 모름" : it.b && bOk(it.b) ? esc(bName(it.b)) : "공통"}</span>` : "";
+  const hvLi = (it, o = {}) => `<li data-hvit="${esc(it.key)}"><div class="t">${hvOld(it) && !it.end ? `<span class="b old">3일 넘음</span>` : ""}${OPS.isMgr(st.role) ? `<span class="b">${esc(OPS.deptName(it.h.dept))}</span>` : ""}${hvTag(it)}${it.k !== "gen" ? `<span class="b">${esc(it.n)}</span>` : ""}<span data-noi18n>${esc(it.t)}</span></div><div class="m">${hvBy(it.h)}</div>${it.lines.map(l => `<div class="l"><span data-noi18n>${esc(String(l.items || ""))}</span><small>${hvBy(l)}</small></div>`).join("")}${o.seen ? hvSeenHtml(it) : ""}${it.end ? `<div class="m">✓ 끝남: ${hvBy(it.end)} ${hvMayReopen(it) ? `<button type="button" class="lnk" data-hvreopen="${esc(it.key)}">되돌리기</button>` : ""}</div>` : o.acts ? `<div class="acts hact"><button type="button" class="lnk" data-hvline="${esc(it.key)}">한 줄 더 적기</button><button type="button" class="btn sm" data-hvdone="${esc(it.key)}">끝남</button></div>` : ""}</li>`;
+  const hvLeftHtml = h => `<details class="hvlf"><summary><span><span data-noi18n>${esc(hvName(h))}</span> · 남긴 일 ${+h.leftTotal || 0}건${h.why ? ` · 이유: ${esc(h.why)}` : ""}</span></summary>${hvMemoHtml(Object.assign({}, h, { memo: "" }))}</details>`;
+  const hvInHtml = I => `${I.items.length ? `<ul class="hx">${I.items.map(x => hvLi(x)).join("")}</ul>` : ""}${I.old.map(h => hvMemoHtml(h)).join("")}${I.lefts.map(hvLeftHtml).join("")}`;
+  // 되돌리기 = 누른 본인 · 그 부서 부서장 · OWNER(결정 35)
+  const hvMayReopen = it => hvKey(it.end) === hvMe() || (OPS.Auth ? !!(OPS.Auth.owner || OPS.headOf(it.h.dept)) : hvBoss(st.role));
+  // 근무 중인 사람 화면 위 「새 인수인계」: 창으로 덮지 않는다(입실 처리 · 입력 중에 막히지 않게). 처리 대기에는 같은 카드가 목록에 있어 생략
+  function hvNewPaint() {
+    let e = $("hvNew"); const m = $("ccWrap") && $("ccWrap").parentNode; if (!m) return;
+    const on = !(st.locked || !st.store || st.tab === "work" || bNeedPick() || document.body.classList.contains("gated")) && (myDuty() || st.tab === "shift"), I = on ? hvIn(st.role) : { n: 0 };
+    if (!e) { if (!I.n) return; e = document.createElement("section"); e.id = "hvNew"; e.className = "hnew"; e.setAttribute("role", "status"); m.insertBefore(e, $("ccWrap")); }
+    // 타워 검토(629): 여러 건이 커맨드 센터의 채팅 · 배치도를 밀어내지 않게 처음 2건만. 안 보인 것을 확인했다고 적지 않도록, 3건부터는 [확인했습니다] 대신 모두 읽는 받기 창으로
+    const C = { items: I.n ? I.items.slice(0, 2) : [], old: [], lefts: [] }; if (I.n) { C.old = I.old.slice(0, 2 - C.items.length); C.lefts = I.lefts.slice(0, Math.max(0, 2 - C.items.length - C.old.length)); }
+    const more = I.n && st.tab !== "shift" ? I.items.length + I.old.length - C.items.length - C.old.length : 0; if (I.n && !more) Object.assign(C, I);
+    const h = I.n ? `<h2>새 인수인계 <span class="c">${I.n}</span></h2><div class="hnb">${st.tab === "shift" && I.items.length ? `<p class="sub">아래 「안 끝난 인수인계」에 있습니다. 읽고 눌러 주세요.</p>${hvInHtml(Object.assign({}, I, { items: [] }))}` : hvInHtml(C)}</div>${more ? `<button type="button" class="btn main" data-hvrecv="1">모두 읽기 · 외 ${more}건</button>` : `<button type="button" class="btn main" data-hvseen="1">확인했습니다</button>`}` : "";
+    if (e._k !== h) { e._k = h; e.innerHTML = h; e.hidden = !h; if (st.tab === "center") requestAnimationFrame(ccFit); }
+  }
+  // 새로 온 것은 풍선 + 소리. 처음 불러온 것 · 근무 전에 이미 있던 것은 소리 없이
+  function hvArrive() {
+    hvNewPaint(); if (!st.hvGot || !st.hoGot) return; if (!st.locked && hvBoss(st.role)) try { paintOpenBar(); } catch (e) {}   // 부서장 띠(3일 넘음 · 받지 않음)
+    const I = hvIn(st.role), was = inSeen.hv; inSeen.hv = new Set((was ? [...was] : []).concat(I.ids));
+    if (!was || was.role !== st.role) { inSeen.hv.role = st.role; return; } inSeen.hv.role = st.role;
+    if (st.locked || !myDuty() || !I.ids.some(id => !was.has(id))) return;
+    toast(`새 인수인계 ${I.n}건이 왔습니다. 읽고 [확인했습니다]를 눌러 주세요.`, "hot"); buzz();
+  }
+  // 인수인계 기록 화면 맨 위: 안 끝난 것 · 최근 7일에 끝난 것
+  function hvOpenCards(r) {
+    const A = hvItems(r), O = A.filter(x => !x.end), E = A.filter(x => x.end && Date.now() - x.end.at < 7 * 864e5).sort((a, b) => b.end.at - a.end.at).slice(0, 10), may = !fieldSimple();
+    return (O.length ? `<section class="card" id="hvOpen"><h2>안 끝난 인수인계 <span class="c">${O.length}</span></h2><ul class="hx">${O.map(x => hvLi(x, { acts: may, seen: 1 })).join("")}</ul></section>` : "") + (E.length ? `<section class="card" id="hvEnded"><h2>끝난 인수인계</h2><ul class="hx">${E.map(x => hvLi(x)).join("")}</ul></section>` : "");
+  }
+  const hvCsv = h => { if (!(h.rule >= 4)) return null; const I = hvItems(st.role).filter(x => x.h.id === h.id), W = new Map(); (hvIdx().seen[h.id] || []).forEach(x => { if (hvKey(x) !== hvKey(h) && !W.has(hvKey(x))) W.set(hvKey(x), hvName(x)); }); return { who: [...W.values()].join(", "), open: I.filter(x => !x.end).length, end: I.filter(x => x.end).length }; };
+  // 끝남 · 되돌리기 · 한 줄 더: 누르기 전에 지금 상태를 다시 본다(다른 사람이 먼저 눌렀을 수 있다)
+  const hvAct = (k, key, text) => oneAtATime("hvact:" + key, async () => {
+    const it = hvItems(st.role).find(x => x.key === key); if (!it) return false;
+    if (k !== "reopen" && it.end) { flash(`이미 끝난 내용입니다 · ${hvName(it.end)} ${hvWhen(it.end.at)}`); return true; }
+    if (k === "reopen" && (!it.end || !hvMayReopen(it))) return true;
+    try {
+      const d = Object.assign({ dept: it.h.dept, at: Date.now(), role: st.role, propertyId: OPS.CTX.propertyId, k, of: it.h.id, ln: it.i, items: k === "line" ? text : [] }, hvSign(), it.h.b ? { b: it.h.b } : {}), id = await Store.add(COL_HO, d);
+      if (typeof id === "string" && !(st.handoffs || []).some(x => x.id === id)) st.handoffs = (st.handoffs || []).concat([Object.assign({ id }, d)]);   // 실시간 목록이 오기 전에도 바로 보이게(오면 서버 것으로 바뀜)
+      flash(k === "end" ? "끝남으로 바꿨습니다. 모두의 화면에서 내려갑니다." : k === "line" ? "한 줄 더 적었습니다. 같은 부서 근무자에게 다시 보입니다." : "되돌렸습니다. 다시 안 끝난 인수인계에 있습니다."); return true;
+    } catch (e) { flash("저장 실패: " + eWhy(e)); return false; }
+  });
+  function hvLineOpen(key) {
+    const it = hvItems(st.role).find(x => x.key === key); if (!it || $("dlg").open) return;
+    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>한 줄 더 적기</h3><ul class="hx">${hvLi(it)}</ul><form id="hvLineForm" data-key="${esc(key)}" class="hvf"><label class="f">더할 내용<textarea id="hvLineTx" rows="2" maxlength="300" required placeholder="예) 23시 30분으로 늦어진다고 전화 옴"></textarea></label><p class="sub hint">손님 연락처 · 카드 정보는 적지 마세요.</p><div class="acts dacts"><button type="submit" class="btn main">적기</button></div></form>`;
+    $("dlg").showModal(); $("hvLineTx").focus();
+  }
+  document.addEventListener("submit", async e => { const f = e.target; if (f.id !== "hvLineForm") return; e.preventDefault(); const v = OPS.mask($("hvLineTx").value.replace(/\s*\n\s*/g, " ").trim()).slice(0, 300); if (!v) return; if (await hvAct("line", f.dataset.key, v)) { if ($("dlg").open && $("hvLineForm")) $("dlg").close(); render(); } });
+  document.addEventListener("click", async e => {
+    const q = a => e.target.closest && e.target.closest("[data-" + a + "]"); let b;
+    if (q("hvseen")) { handoff(true); return; }
+    if ((b = q("hvline"))) { hvLineOpen(b.dataset.hvline); return; }
+    if ((b = q("hvdone"))) { await hvAct("end", b.dataset.hvdone); if ($("hvGoOn")) { $("hvGoOn").innerHTML = hvGoOn(); render(); } else render(); return; }
+    if ((b = q("hvreopen"))) { await hvAct("reopen", b.dataset.hvreopen); render(); return; }
+    if ((b = q("hvpb"))) { hvPick[b.dataset.t] = b.dataset.hvpb; hvAskPaint(); }
+  });
+  // 예전 기록(rule 3 이하)에서 내가 받을 것: 최근 36시간 · 아직 아무도 안 받음 · 내가 보낸 것 아님. 이어지지 않는다([끝남]이 없던 기록)
   function hvPending(r) {
     if (OPS.isMgr(r) || fieldSimple()) return [];
-    const now = Date.now(), sc = bScoped() ? scopeB() : "", mine = myDuty(), S0 = shiftStart(), A = OPS.Auth;
-    const own = h => !!(A && A.kind === "personal" && h.uid && h.uid === A.uid);
-    return (st.handovers || []).filter(h => h.dept === r && h.at >= now - 2 * HV_WIN && h.at <= now && hvHas(h) && !hvRecv(h) && (!h.b || !sc || h.b === sc) && !own(h) && (!mine || mine.start >= h.at || S0 > h.at)).sort((a, b) => a.at - b.at);
+    const now = Date.now(), sc = bScoped() ? scopeB() : "", A = OPS.Auth, own = h => !!(A && A.kind === "personal" && h.uid && h.uid === A.uid);
+    return (st.handovers || []).filter(h => !(h.rule >= 4) && h.dept === r && h.at >= now - 2 * HV_WIN && h.at <= now && hvHas(h) && !hvRecv(h) && (!h.b || !sc || h.b === sc) && !own(h)).sort((a, b) => a.at - b.at);
   }
   // 받지 않은 채 다음 근무 시작 1시간이 지난 인수인계(부서장 · 관리 알림). 새 형식(rule 3)만 — 그 전 기록에는 받음 표시가 없다
   function hvLate(r) {
@@ -9967,40 +10082,41 @@
   const hvMemoHtml = (h, status) => `<div class="hvin"><div class="sh"><b data-noi18n>${esc(nameOf(h.uid, h.by) || h.by || "")}</b> <span class="w" style="display:inline">${esc(hm(h.at))}${h.b && multiB() ? " · " + esc(bName(h.b)) : ""}</span>${h.leftTotal ? ` · <span class="warnt">남긴 일 ${(+h.leftTotal||0)}건</span>` : ""}</div>${hvParts(h.memo)}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + (+x.n||0) + hvNos(x)).join(" · ")}</div>` : ""}${hvSent(h).map(x => `<div class="sx w hvsent">${esc(x.label)} ${+x.n||0}${hvNos(x)}</div>`).join("")}${status ? hvStatus(h) : ""}</div>`;
   // 내가 받을 것 전체: 인수인계(메모) + 넘겨받은 일(이번 근무 시작 전에 생겨 아직 안 끝난 것)
   function hvInParts(r) {
-    if (OPS.isMgr(r) || fieldSimple()) return { hv: [], T: [], D: [], n: 0 };
-    const C = carryOf(r, shiftStart(), hubParts(r)), hv = hvPending(r);
-    return { hv, T: C.T, D: C.D, n: hv.length + C.T.length + C.D.length };
+    if (OPS.isMgr(r) || fieldSimple()) return { I: hvIn(r), T: [], D: [], n: 0 };
+    const C = carryOf(r, shiftStart(), hubParts(r)), I = hvIn(r);
+    return { I, T: C.T, D: C.D, n: I.n + C.T.length + C.D.length };
   }
   // 작업대 맨 위 「인수인계」 카드: 받을 것(메모 + 넘겨받은 일) + [확인했습니다] · 이번 근무에 이미 받은 메모 · 객실 미완료
   function hvInCard(r, carN, carHtml, carHint) {
     if (OPS.isMgr(r)) return "";
-    const now = Date.now(), S0 = shiftStart(), sc = bScoped() ? scopeB() : "", pend = hvPending(r);
+    const now = Date.now(), S0 = shiftStart(), sc = bScoped() ? scopeB() : "", I = hvIn(r), openN = hvOpen(r).length;
     // 받을 것은 아니지만 알아야 하는 것: 이번 근무에 받은 것 · 아직 아무도 받지 않은 것(내가 보낸 것 포함 — 보낸 사람이 받았는지 본다). 예전 형식은 지난 근무 것만
-    const got = hvOf(r).filter(h => h.dept === r && hvHas(h) && !pend.includes(h) && h.at >= now - HV_WIN && (!h.b || !sc || h.b === sc) && (h.rule >= 3 ? (!hvRecv(h) || hvRecv(h).at >= S0) : h.at < S0)).slice(0, 3);
+    const got = hvOf(r).filter(h => !(h.rule >= 4) && h.dept === r && hvHas(h) && !I.old.includes(h) && h.at >= now - HV_WIN && (!h.b || !sc || h.b === sc) && (h.rule >= 3 ? (!hvRecv(h) || hvRecv(h).at >= S0) : h.at < S0)).slice(0, 3);
     const R = r === "FM" ? null : roomLeft();
     const rl = R ? [r !== "FO" && R.stayNot.length ? `청소 안 된 재실 ${R.stayNot.length}${neN(R.stayNot)}` : "", R.outNot.length ? `퇴실 후 입실 가능 아님 ${R.outNot.length}` : "", r !== "HK" && R.outPre.length && new Date().getHours() >= 12 ? `퇴실 처리 안 됨 ${R.outPre.length}` : ""].filter(Boolean) : [];
-    const need = pend.length + carN;
-    if (!need && !got.length && !rl.length) return "";
+    const need = I.n + carN;
+    if (!need && !got.length && !rl.length && !openN) return "";
     return `<section class="card carryc" id="hvIn"><h2>${need ? "인수인계 받기" : "인수인계"}${need ? ` <span class="c">${need}</span>` : ""}</h2>
-      ${pend.map(h => hvMemoHtml(h)).join("")}
+      ${hvInHtml(I)}
       ${carN ? `<h3 class="hvoh">넘겨받은 일 <span class="c">${carN}</span></h3><p class="sub hint">${carHint}</p>${carHtml}` : ""}
       ${need ? `<div class="acts"><button type="button" class="btn main" data-handoff="1">확인했습니다</button></div><p class="sub hint">누르면 보낸 사람에게 받았다고 보입니다.</p>` : ""}
       ${got.map(h => hvMemoHtml(h, true)).join("")}
       ${rl.length ? `<p class="sub" style="margin:6px 0 0">객실 미완료: ${rl.map(esc).join(" · ")} <button type="button" class="lnk" data-tab="svc">청소표</button></p>` : ""}
-      <div class="acts" style="margin-top:6px"><button type="button" class="btn sm" data-tab="shift">인수인계 기록</button></div></section>`;
+      <div class="acts" style="margin-top:6px"><button type="button" class="btn sm" data-tab="shift">${openN ? `안 끝난 인수인계 ${openN}건` : "인수인계 기록"}</button></div></section>`;
   }
   // 근무 줄 자리: 근무 중인데 받지 않은 인수인계가 있으면 어느 화면에서든 알린다(작업대에는 카드가 있어 생략 · 인수인계 기록 화면에서는 근무 시작 전에도 보인다)
   function hvBar() {
     if (st.locked || OPS.isMgr(st.role) || fieldSimple() || !st.store || st.tab === "work" || st.rdate !== OPS.ymd(Date.now()) || (!myDuty() && st.tab !== "shift")) return "";
-    const I = hvInParts(st.role), n = I.T.length + I.D.length; if (!I.n) return "";
-    return `<div class="dutybar hvb" role="status"><span>받지 않은 인수인계가 있습니다${I.hv.length ? ` · 메모 ${I.hv.length}건` : ""}${n ? ` · 넘겨받은 일 ${n}건` : ""}.</span><button type="button" class="btn sm main" data-hvrecv="1">인수인계 받기</button></div>`;
+    const I = hvInParts(st.role), n = I.T.length + I.D.length; if (!n) return "";   // 628: 메모는 「새 인수인계」 카드(hvNewPaint)가 글까지 보여 준다 — 이 줄은 넘겨받은 일만
+    return `<div class="dutybar hvb" role="status"><span>받지 않은 인수인계가 있습니다 · 넘겨받은 일 ${n}건.</span><button type="button" class="btn sm main" data-hvrecv="1">인수인계 받기</button></div>`;
   }
   // "인수인계 받기" 창: 앞 근무자 이름 · 시각 · 메모 · 넘겨받은 일 → [확인했습니다] 1번. 받을 것이 없으면 열지 않는다
   function hvRecvOpen() {
-    const r = st.role, I = hvInParts(r); if (!I.n || st.locked || $("dlg").open) return false;
+    const r = st.role, I = hvInParts(r); if (!I.n || st.locked || $("dlg").open) return false; const seenN = hvOpen(r).filter(x => !I.I.items.some(y => y.key === x.key));
     const items = I.T.map(t => `${t.room ? `<b>${esc(t.room)}</b> ` : ""}${esc(t.title || "")}`).concat(I.D.map(d => `<b>${esc(((d.building || "") + " " + (d.no || "")).trim())}</b> ${esc(OPS.Desk.line(d))}`)), SHOW = 6;
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>인수인계 받기</h3>
-      ${I.hv.length ? I.hv.map(h => hvMemoHtml(h)).join("") : `<p class="sub">앞 근무자가 남긴 메모는 없습니다.</p>`}
+      ${I.I.n ? `<h4 class="hvh4">처음 보는 내용 <span class="c">${I.I.n}</span></h4>${hvInHtml(I.I)}` : `<p class="sub">앞 근무자가 남긴 메모는 없습니다.</p>`}
+      ${seenN.length ? `<details class="hvlf"><summary>이미 확인한 내용 ${seenN.length}건</summary><ul class="hx">${seenN.map(x => hvLi(x)).join("")}</ul></details>` : ""}
       ${items.length ? `<h4 class="hvh4">넘겨받은 일 <span class="c">${items.length}</span>${multiB() ? ` <small>(${esc(hoScope().map(hoBName).filter(Boolean).join("·"))} 몫)</small>` : ""}</h4><ul class="hvul">${items.slice(0, SHOW).map(x => `<li>${x}</li>`).join("")}${items.length > SHOW ? `<li class="w">외 ${items.length - SHOW}건</li>` : ""}</ul>` : ""}
       <div class="acts dacts"><button type="button" class="btn main" data-handoff="1">확인했습니다</button></div>
       <p class="sub hint">누르면 보낸 사람에게 받았다고 보입니다. 지금 닫아도 처리 대기에 남아 있습니다.</p>`;
@@ -10029,41 +10145,65 @@
   const hvPartsTxt = memo => { if (!memo) return ""; const P = hvSplit(memo); return HV_PARTS.filter(([k]) => P[k]).map(([k, n]) => `${n}: ${P[k]}`).join(" · "); };
   const hvId = k => (k === "gen" ? "hvMemo" : "hvMemo-" + k);   // 「인수인계」 칸은 예전 칸 id 그대로
   const hvFormVal = () => { const o = {}; HV_PARTS.forEach(([k]) => { o[k] = OPS.mask(String(($(hvId(k)) || {}).value || "").trim()); }); return hvJoin(o); };
-  function hvLeftPaint() { const e = $("hvLeft"); if (!e) return; const n = hvFormVal().length; e.textContent = n > HV_MAX ? `${n - HV_MAX}자 넘음 — 줄여 주세요(합계 ${HV_MAX}자)` : `남은 글자 ${HV_MAX - n}자(네 칸 합계 ${HV_MAX}자)`; e.classList.toggle("warnt", n > HV_MAX); }
+  function hvLeftPaint() { const e = $("hvLeft"); if (!e) return; const n = hvFormVal().length; e.textContent = n > HV_MAX ? `${n - HV_MAX}자 넘음 — 줄여 주세요(합계 ${HV_MAX}자)` : `남은 글자 ${HV_MAX - n}자(네 칸 합계 ${HV_MAX}자)`; e.classList.toggle("warnt", n > HV_MAX); e.classList.toggle("near", n > HV_MAX - 200); }
   document.addEventListener("input", e => { if (e.target.id && e.target.id.indexOf("hvMemo") === 0) hvLeftPaint(); });
   // 2026-12-30 대표 결정 618 = 가: 쓰다가 × · Esc · 뒤로가기로 닫아도 다시 열면 그대로. 이 화면 메모리에만 둔다(기기 · 서버에 저장하지 않음 — 새로고침하면 사라짐).
   //   쓴 사람 · 부서가 같고 근무 하나(14시간) 안일 때만 채운다
   let hvDraft = null; const hvWho = () => { const a = actor(); return [st.role, a.uid || "", a.name || ""].join("|"); };
-  document.addEventListener("input", e => { const f = e.target.closest && e.target.closest("#hvForm"); if (f) hvKeep(f); });
+  document.addEventListener("input", e => { const f = e.target.closest && e.target.closest("#hvForm"); if (f) { hvKeep(f); hvAskPaint(); } });
   function hvKeep(f) { const v = {}; f.querySelectorAll("textarea").forEach(t => { if (t.value) v[t.id] = t.value; }); hvDraft = Object.keys(v).length ? { k: hvWho(), at: Date.now(), v } : null; }
   function hvSendOpen() {
     if (st.locked || !st.store) return;
     if (document.body.classList.contains("drawer")) drawer(false);   // 메뉴에서 눌렀으면 메뉴를 닫고 창을 띄운다
-    const r = st.role, P = leftParts(r), tot = P.tot, onD = !!myDuty(), b = hvToB(), at = nextShiftStart();
+    const r = st.role, P = leftParts(r), tot = P.tot, onD = !!myDuty(), b = hvToB();
     // 순서 = 누가 받나 → 무엇이 남았나 → 왜(눌러서 채움) → 메모 → 큰 단추 하나. 휴대폰에서 덜 내려가게 설명 글은 맨 아래로
+    //   2027-01-01 결정 628: 누가 받나 → 새로 넘길 내용(한 줄 = 한 건) → 이어지는 내용(다시 안 적음) → 남은 내 일 · 이유 → 큰 단추
+    const on = hvOnNow(r, b), other = P.other.filter(x => x.key === "sent");
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>인수인계</h3>
-      <p class="hvto"><span>받는 사람</span> <b>${esc(hvToText(r, b, at))}</b></p>
-      <h4 class="hvh4">남은 내 일 <span class="c">${tot}</span>${P.basis ? ` <small>(${esc(P.basis)} 기준)</small>` : ""}</h4>
-      ${tot ? `<ul class="hvul">${P.mine.map(x => x.unit ? `<li><b>${esc(x.label)}</b> <span class="c">${x.n}${esc(x.unit)}</span>${x.nos && x.nos.length ? `<details class="hvnosd"><summary>호수 보기</summary><small class="hvnos">${esc(x.nos.join(", "))}</small></details>` : ""}</li>` : `<li><b>${esc(x.label)}</b> <span class="c">${x.n}</span>${hvNos(x)}</li>`).join("")}</ul>` : `<p class="okline">남은 내 일이 없습니다.</p>`}
-      ${P.other.filter(x => x.key === "sent").map(x => `<p class="sub hvsent">${esc(x.label)} <b>${x.n}</b>${hvNos(x)} — 내 몫이 아니라 이유는 묻지 않습니다. 다음 근무자에게 함께 보입니다.</p>`).join("")}
+      <p class="hvto"><span>받는 사람</span> <b>${esc(hvToNow(r, b))}</b>${on.length ? `<span class="hvon">${on.map(n => `<i data-noi18n>${esc(n)}</i>`).join(" · ")} — 바로 보입니다</span>` : ""}</p>
       <form id="hvForm" class="hvf">
-        ${tot ? `<p class="hvq">남은 일 ${tot}건을 넘기는 이유(필수)</p>
-        <div class="chips hvwhy" role="group" aria-label="자주 쓰는 이유">${HV_WHY.map(w => `<button type="button" data-hvwhy="${esc(w)}">${esc(w)}</button>`).join("")}</div>
-        <label class="f"><textarea id="hvWhy" maxlength="300" required aria-label="남은 일을 넘기는 이유" placeholder="예) 부품 대기, 손님 외출 중, 다음 근무에서 이어서"></textarea></label>` : ""}
-        <p class="hvq">메모(모두 선택 · 빈 칸은 받는 사람에게 안 보임)</p>
-        ${HV_PARTS.map(([k, n, ph]) => `<label class="f hvmf">${esc(n)}<textarea id="${hvId(k)}" rows="2" maxlength="${HV_MAX}" placeholder="${esc(ph)}"></textarea></label>`).join("")}
+        <h4 class="hvh4">새로 넘길 내용 <small>(한 줄 = 한 건 · 없으면 비워 두세요)</small></h4>
+        ${HV_PARTS.map(([k, n, ph]) => `<label class="f hvmf">${esc(n)}<textarea id="${hvId(k)}" rows="1" maxlength="${HV_MAX}" placeholder="${esc(ph)}"></textarea></label><div class="hvask" data-k="${k}"></div>`).join("")}
         <p class="sub hint" id="hvLeft" role="status">남은 글자 ${HV_MAX}자(네 칸 합계 ${HV_MAX}자)</p>
+        <div id="hvGoOn">${hvGoOn()}</div>
+        <h4 class="hvh4">남은 내 일 <span class="c">${tot}</span>${P.basis ? ` <small>(${esc(P.basis)} 기준)</small>` : ""}${tot ? ` <small>할 일 목록에 있어 안 적어도 됩니다</small>` : ""}</h4>
+        ${tot || other.length ? `<details class="hvlf"><summary>무엇이 남았는지 보기</summary>${tot ? `<ul class="hvul">${P.mine.map(x => x.unit ? `<li><b>${esc(x.label)}</b> <span class="c">${x.n}${esc(x.unit)}</span>${x.nos && x.nos.length ? `<details class="hvnosd"><summary>호수 보기</summary><small class="hvnos">${esc(x.nos.join(", "))}</small></details>` : ""}</li>` : `<li><b>${esc(x.label)}</b> <span class="c">${x.n}</span>${hvNos(x)}</li>`).join("")}</ul>` : ""}
+        ${other.map(x => `<p class="sub hvsent">${esc(x.label)} <b>${x.n}</b>${hvNos(x)} — 내 몫이 아니라 이유는 묻지 않습니다. 다음 근무자에게 함께 보입니다.</p>`).join("")}</details>` : ""}
+        ${tot ? `<p class="hvq">넘기는 이유(필수)</p>
+        <div class="chips hvwhy" role="group" aria-label="자주 쓰는 이유">${HV_WHY.map(w => `<button type="button" data-hvwhy="${esc(w)}">${esc(w)}</button>`).join("")}</div>
+        <label class="f"><textarea id="hvWhy" rows="1" maxlength="300" required aria-label="남은 일을 넘기는 이유" placeholder="위에서 고르거나 직접 적기"></textarea></label>` : `<p class="okline">남은 내 일이 없습니다.</p>`}
         <div class="acts dacts"><button type="submit" class="btn main">${onD ? "인수인계하고 근무 끝" : "인수인계 남기기"}</button></div></form>
-      <p class="sub hint">누가 받는지는 미리 정해지지 않습니다. 다음 근무에서 근무 시작을 누른 사람이 받고, 받으면 인수인계 기록에 이름이 남습니다.</p>
-      <p class="sub hint">인수인계 기록은 고치거나 지울 수 없습니다. 남은 일은 그대로 다음 근무자에게 넘어갑니다.</p>`;
+      <p class="sub hint">적은 내용은 고치거나 지울 수 없고, [끝남]을 누를 때까지 이어집니다.</p>`;
     $("dlg").showModal();
     if (hvDraft && hvDraft.k === hvWho() && Date.now() - hvDraft.at < 14 * 3600e3) { Object.keys(hvDraft.v).forEach(i => { if ($(i)) $(i).value = hvDraft.v[i]; }); hvLeftPaint(); }
+    hvAskPaint();
+  }
+  // 받는 사람(628): 같은 부서에서 지금 근무 중인 사람 + 다음 근무자. 키핑 · 시설은 근무 중인 일반 직원(인수인계 없음)이 섞여 이름 · 수를 적지 않는다
+  const hvOnNow = (r, b) => r !== "FO" ? [] : [...new Map(onDuty().filter(sp => sp.dept === r && (!b || !sp.b || sp.b === b) && Date.now() - sp.start < DUTY_LATE && (sp.uid ? "u:" + sp.uid : "n:" + normName(sp.name)) !== hvMe()).map(sp => [sp.key, sp.name])).values()];
+  const hvToNow = (r, b) => { const n = hvOnNow(r, b).length; return [OPS.deptName(r), multiB() ? (b ? bName(b) : st.master.buildings.map(x => x.name).join("·") + " 전체") : "", n ? `지금 근무 중 ${n}명 + 다음 근무자` : r === "FO" ? "다음 근무자" : "지금 근무 중인 사람 + 다음 근무자"].filter(Boolean).join(" · "); };
+  const hvGoOn = () => { const O = hvOpen(st.role); return O.length ? `<h4 class="hvh4">이어지는 내용 <span class="c">${O.length}</span> <small>다시 적지 않아도 그대로 넘어갑니다</small></h4><ul class="hx c">${O.map(x => `<li><span class="t">${hvTag(x)}<span data-noi18n>${esc(x.t)}</span></span><button type="button" class="btn sm" data-hvdone="${esc(x.key)}">끝남</button></li>`).join("")}</ul>` : ""; };
+  // 줄마다 동: 글에 본관 · 신관이 있으면 그것, 호수가 한 동에만 있으면 저절로, 두 동에 다 있으면 물어본다(안 골라도 보내지고 「동 모름」)
+  let hvPick = {};
+  function hvLineB(t) {
+    if (!multiB() || hvToB()) return { b: "" };
+    const B = st.master.buildings, said = B.filter(x => t.includes(x.name)); if (said.length === 1) return { b: said[0].id }; if (said.length) return { b: "" };
+    const R0 = Object.values((boardM() || {}).rooms || {}), sets = []; let ask = "";
+    t.replace(/(\d+)(?=(\s*호)?(\s*[가-힣%:/.-])?)/g, (m, n, ho, aft) => { if (!/^\d{3,4}$/.test(n) || (!ho && /^\s*[원개분시년%:/.-]/.test(aft || ""))) return m; const s = [...new Set(R0.filter(x => String(x.no) === n).map(x => x.b))]; if (s.length) { sets.push(s); if (s.length > 1 && !ask) ask = n; } return m; });
+    if (!sets.length) return { b: "" };
+    const one = B.filter(x => sets.every(s => s.includes(x.id))); if (one.length === 1) return { b: one[0].id };
+    return ask ? { b: hvPick[t] || "?", ask, got: hvPick[t] } : { b: "" };
+  }
+  const hvLb = memo => hvLines(memo).map(x => hvLineB(x.t).b);
+  function hvAskPaint() {
+    document.querySelectorAll("#hvForm .hvask").forEach(e => { const L = (($(hvId(e.dataset.k)) || {}).value || "").split("\n").map(t => OPS.mask(t.trim())).filter(Boolean).map(t => [t, hvLineB(t)]).filter(x => x[1].ask);
+      const h = L.map(([t, x]) => `<div class="hask"><span>${esc(x.ask)}호는 어느 동인가요?</span>${st.master.buildings.map(b => `<button type="button" class="btn sm" data-hvpb="${esc(b.id)}" data-t="${esc(t)}" aria-pressed="${x.got === b.id}">${esc(b.name)}</button>`).join("")}</div>`).join(""); if (e._k !== h) { e._k = h; e.innerHTML = h; } });
+    document.querySelectorAll("#hvForm textarea").forEach(t => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; });   // 쓴 만큼만 높아지게
   }
   document.addEventListener("click", e => {
     const t = e.target.closest ? e.target : null; if (!t) return;
     if (t.closest("[data-hvsend]")) { hvSendOpen(); return; }
     if (t.closest("[data-hvrecv]")) { if (!hvRecvOpen()) render(); return; }
-    const w = t.closest("[data-hvwhy]"); if (w) { const ta = $("hvWhy"); if (ta) { const v = w.dataset.hvwhy, cur = ta.value.trim(); if (!cur.includes(v)) ta.value = (cur ? cur + ", " : "") + v; hvKeep($("hvForm")); } }
+    const w = t.closest("[data-hvwhy]"); if (w) { const ta = $("hvWhy"); if (ta) { const v = w.dataset.hvwhy, cur = ta.value.trim(); if (!cur.includes(v)) ta.value = (cur ? cur + ", " : "") + v; hvKeep($("hvForm")); hvAskPaint(); } }
   });
 
   function laterView(id) {
@@ -12021,6 +12161,7 @@
     if (hot.length && fmBandOn()) a.innerHTML = `긴급 <b>${hot.length}</b>건 <button type="button" class="btn sm" data-open="${esc(hot[0].id)}">보기</button>`;   // [web] 2026-12-07 ERR-078: 건수 + 이동만
     else a.textContent = hot.length ? `긴급 ${hot.length}건: ` + hot.slice(0, 3).map(t => (t.room ? t.room + " " : "") + (t.title.length > 40 ? t.title.slice(0, 40) + "…" : t.title)).join(" / ") + (hot.length > 3 ? " 외" : "") : "";
     try { paintOpenBar(); } catch (e) {}   // [web] 미마감 알림
+    try { hvNewPaint(); } catch (e) {}   // 628 새 인수인계
     try { homePaint(); } catch (e) {}   // 2026-12-19 홈 단추
     const keep = document.activeElement && document.activeElement.closest && document.activeElement.closest("#newForm") || ["fTitle", "fDetail"].some(i => $(i) && $(i).value.trim()) ? captureForm() : null;   // 2026-12-23 A8: 커서가 다른 곳에 있어도 쓰던 글이 있으면 지킨다(보낸 뒤에는 칸을 비우므로 남지 않음)
     const rqFocus = document.activeElement && (document.activeElement.id === "rq" || document.activeElement.id === "svq" || document.activeElement.id === "lSearch" || document.activeElement.id === "aq" || document.activeElement.id === "pcFind" || document.activeElement.id === "rlq" || document.activeElement.id === "tpq") ? document.activeElement.id : null;
@@ -13095,9 +13236,9 @@
     Store.watch(COL.deliveries, list => { try { incomingDeliv(list); incomingEnd(list); } catch (e) {} st.delivAll = list; st.delivGot = true; dayFilter(); avRefresh(); chatDocs(COL.deliveries, list); if (["work", "rooms", "board", "dash", "ctl"].includes(st.tab)) soon(); else delivLite(); }, err);
     Store.watch(COL.linenCfg, list => { st.lnCfg = (list || []).find(x => x.id === LN_DOC) || null; st.inspCfg = (list || []).find(x => x.id === "insp") || null; if (st.tab === "desk" || st.tab === "svc" || fieldSimple()) soon(); }, () => {});   // [web] 2026-12-07 린넨 기준표(없어도 화면은 그대로 — 자동 기록만 안 됨)
     Store.watch(COL.stock, list => { st.stockAll = list; dayFilter(); if (["desk", "svc", "work", "center"].includes(st.tab)) soon(); else avRefresh(); }, err);
-    Store.watch(COL_HO, list => { st.handoffs = OPS.liveDocs(list); if (st.tab === "work" || st.tab === "shift") soon(); }, err);
+    Store.watch(COL_HO, list => { st.handoffs = OPS.liveDocs(list); st.hoGot = true; hvArrive(); if (st.tab === "work" || st.tab === "shift") soon(); }, err);
     dutyWatch(); loadRoster();   // [web] 근무 인원
-    Store.watch(COL_HV, list => { st.handovers = OPS.liveDocs(list); if (st.tab === "work" || st.tab === "shift") soon(); }, err);   // [web] 근무 마감·인수인계   // [web] 인수 확인 기록
+    Store.watch(COL_HV, list => { st.handovers = OPS.liveDocs(list); st.hvGot = true; hvArrive(); if (st.tab === "work" || st.tab === "shift") soon(); }, err);   // [web] 근무 마감·인수인계   // [web] 인수 확인 기록
     setInterval(() => {
       const t = OPS.ymd(Date.now());
       if (t !== st.today) { const old = st.today; st.today = t; if (fieldSimple() && st.role === "HK" && (st.work || st.lnCnt || st.insp)) st.fsY = old;   // 2026-12-23 B12: 기록 창을 연 채 자정이 지나면 그 방은 시작한 날짜로 끝낸다(오늘 기록으로 섞이지 않게)

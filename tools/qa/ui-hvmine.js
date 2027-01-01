@@ -48,9 +48,9 @@ const submit = async page => { await openSend(page); await page.evaluate(() => {
     await noteAllSent(page);   // 2026-12-07 재실 안내를 모두 보낸 야간(안 보낸 방이 있으면 그것이 내 몫 — ui-staynote가 봄)
     const I = await ids(page), v = await shift(page), all = I.m.length + I.a.length;
     rec('프론트 07:50: 남은 것 0 · 퇴실 시각 전 ' + all + '실은 "따로 보는 것"', v.h2 === '지금 남은 것 0' && n(v.other, /^아직 퇴실 시각 전인 퇴실 객실/) === all, v.h2 + ' | ' + v.other.join(' · '));
-    rec('내 몫이 0이면 이유 칸이 없고 단추는 "인수인계 남기기"(근무 시작 전) · 받는 사람 = 프론트 · 본관·신관 전체 · 다음 근무', !v.why && v.btn === '인수인계 남기기' && /프론트 · 본관·신관 전체 · 다음 근무\(\d\d:\d\d부터\)/.test(v.to), v.btn + ' | ' + v.to);
+    rec('내 몫이 0이면 이유 칸이 없고 단추는 "인수인계 남기기"(근무 시작 전) · 받는 사람 = 프론트 · 본관·신관 전체 · 다음 근무', !v.why && v.btn === '인수인계 남기기' && /프론트 · 본관·신관 전체 · 다음 근무자$/.test(v.to), v.btn + ' | ' + v.to);
     await submit(page); const H = await hvs(page), h = H[H.length - 1] || {};
-    rec('이유 없이 인수인계됨: 기록 남긴 일 0 · 따로 ' + all + ' · rule 3', H.length === 1 && h.leftTotal === 0 && h.rule === 3 && (h.other || []).reduce((a, x) => a + x.n, 0) === all && !(h.left || []).length, JSON.stringify({ leftTotal: h.leftTotal, other: h.other, rule: h.rule }).slice(0, 160));
+    rec('이유 없이 인수인계됨: 기록 남긴 일 0 · 따로 ' + all + ' · rule 4', H.length === 1 && h.leftTotal === 0 && h.rule === 4 && (h.other || []).reduce((a, x) => a + x.n, 0) === all && !(h.left || []).length, JSON.stringify({ leftTotal: h.leftTotal, other: h.other, rule: h.rule }).slice(0, 160));
     await go(page, 'shift'); const row = await page.evaluate(() => (document.querySelector('.hvr') || {}).textContent || '');
     rec('인수인계 기록 줄: "남긴 일 없음 · 따로 ' + all + '건"', new RegExp('남긴 일 없음 · 따로 ' + all + '건').test(row.replace(/\s+/g, ' ')), row.replace(/\s+/g, ' ').slice(0, 110));
     if (log.some(x => /pageerror/.test(x))) rec('오류 없음(프론트 07:50)', false, log.join(' | '));

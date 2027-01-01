@@ -76,7 +76,7 @@ const lang = page => page.evaluate(() => localStorage.getItem('opsFrameUi:lang')
     rec('가입 신청(영문): 1 / 3 안내 · Next · 연속 숫자 · 두 번 다름 안내가 영어', /Sign up 1 \/ 3/.test(s0.h) && /press Next/.test(s0.m) && s0.next === 'Next' && /Back to login/.test(s0.back) && hs0.length === 0 && /Sequential digits/.test(sm1) && /do not match/.test(sm2), `${s0.h} · ${sm1} · ${sm2}` + (hs0.length ? ' · 남은 한글: ' + hs0.join(' | ') : ''));
     await keys(page, '135790'); await keys(page, '135790'); await page.waitForTimeout(300);
     const done = await page.evaluate(() => (document.querySelector('.gdone') || {}).innerText || ''), hd = await hangul(page);
-    rec('가입 신청 보냄(영문): "Sign-up request sent" · 승인 안내 영어 · 보낸 값은 그대로(부서 코드 · 이름 · PIN)', /Sign-up request sent/.test(done) && /Housekeeping head approves/.test(done) && hd.length === 0 && sent.length === 1 && sent[0].dept_code === 'HK' && sent[0].name === '마리아' && sent[0].pin === '135790', done.replace(/\s+/g, ' ').slice(0, 110) + (hd.length ? ' · 남은 한글: ' + hd.join(' | ') : ''));
+    rec('가입 신청 보냄(영문): "Sign-up request sent" · 승인 안내 영어 · 보낸 값은 그대로(부서 코드 · 이름 · PIN)', /Sign-up request sent/.test(done) && /Housekeeping head or lead approves/.test(done) && hd.length === 0 && sent.length === 1 && sent[0].dept_code === 'HK' && sent[0].name === '마리아' && sent[0].pin === '135790', done.replace(/\s+/g, ' ').slice(0, 110) + (hd.length ? ' · 남은 한글: ' + hd.join(' | ') : ''));
     // 새로고침해도 영어 · 다시 누르면 한국어
     await page.reload(); await page.waitForTimeout(1200);
     const r1 = await page.evaluate(() => ({ q: (document.querySelector('.lkq') || {}).textContent || '', t: document.getElementById('gLang').textContent.trim(), html: document.documentElement.lang }));

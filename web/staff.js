@@ -125,6 +125,8 @@
     return L.find(a => a.uid !== uid && (nn(a.name) === k || nn(a.clean) === k)) || null;
   }
   // 2026-12-28: 청소표 위 「계정 없는 이름」 상자를 없애며 그 상자에만 있던 것 두 가지를 여기로 — ① 청소표에서 아직 계정이 없는 이름(누르면 칸에 채워짐, 저장은 사람이) ② 두 계정이 같은 이름을 쓰는 중
+  // 결정 634 쉬운 화면: 키핑 일반 메이드만(하우스맨 · 책임자 · 부서장 제외 — 서버도 같은 판정). 서버에 칸이 없으면(0123 전) 나오지 않음
+  const easyCan = (dc, s) => dc === "HK" && "easy_ui" in s && s.active && s.role === "staff" && !s.lead && (s.title !== "하우스맨" || s.easy_ui);
   const cnFree = s => { const si = sheetInfo(), L = ((si || {}).names || []).filter(x => !cnOwner(x.n, "", si)), hb = s.home_b || hbMine(); if (!L.length) return "";
     const near = L.filter(x => !hb || !x.b.length || x.b.includes(hb)), show = near.concat(L.filter(x => !near.includes(x)));
     return `<div class="sp-cnf"><span class="sp-c">${si.today ? "오늘" : esc(si.date.slice(5).replace("-", "/"))} 청소표에서 아직 계정이 없는 이름 ${show.length}개 — 누르면 「청소표 이름」 칸에 채워집니다</span><div>${show.map(x => `<button type="button" class="btn sm" data-sp="cnfill" data-v="${esc(x.n)}" data-noi18n>${esc(x.n)}</button>`).join("")}</div></div>`; };
@@ -237,8 +239,9 @@
               <label>아이디 <span class="sp-c">보통 이름과 같게</span><input name="login_id" maxlength="20" value="${esc(s.login_id)}"></label>
               ${dc === "HK" ? `<label>청소표 이름 <span class="sp-c">구글 청소표 담당 칸에 적히는 그대로 · 이름과 같으면 비움</span><input name="clean_name" maxlength="20" value="${esc(s.clean_name || "")}" placeholder="${esc(s.name)}"></label>${cnFree(s)}` : ""}
               ${dc === "HK" && hbList().length > 1 ? `<label>담당 동 <span class="sp-c">이 동 방만 누를 수 있습니다</span><select name="home_b">${hbMine() ? "" : `<option value="">정하지 않음</option>`}${hbOpts().map(b => `<option value="${esc(b.id)}" ${s.home_b === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>` : ""}
+              ${easyCan(dc, s) ? `<label>메이드 화면 <span class="sp-c">쉬운 화면 = 글자가 크고 단추가 적음 · 인스펙 체크 없이 부서장 · 하우스맨이 방을 직접 봄</span><select name="easy_ui"><option value="">보통 화면</option><option value="1" ${s.easy_ui ? "selected" : ""}>쉬운 화면</option></select></label>` : ""}
               <button class="btn main">저장</button><button type="button" class="btn" data-sp="edit_close">취소</button></form></td></tr>` : "";
-            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${s.clean_name && deptCode(s.dept_id) === "HK" ? ` <span class="sp-c sp-cn">청소표: ${esc(s.clean_name)}</span>` : ""}${cnAlt(s)}${cnTwin(s)}${deptCode(s.dept_id) === "HK" && hbList().length > 1 && s.active ? (s.home_b ? ` <span class="sp-c sp-hb">${esc(hbName(s.home_b))}</span>` : ` <span class="sx wait sp-hb">담당 동 없음</span>`) : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '프론트 야간 파트'에 켜져 있음">야간 파트</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
+            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${s.clean_name && deptCode(s.dept_id) === "HK" ? ` <span class="sp-c sp-cn">청소표: ${esc(s.clean_name)}</span>` : ""}${cnAlt(s)}${cnTwin(s)}${deptCode(s.dept_id) === "HK" && hbList().length > 1 && s.active ? (s.home_b ? ` <span class="sp-c sp-hb">${esc(hbName(s.home_b))}</span>` : ` <span class="sx wait sp-hb">담당 동 없음</span>`) : ""}${s.easy_ui && s.active ? ` <span class="sx ok sp-ez">쉬운 화면</span>` : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '프론트 야간 파트'에 켜져 있음">야간 파트</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
           }).join("")}</tbody></table></div>
           <p class="sp-g">비활성화해도 그 직원이 남긴 업무 기록은 지워지지 않습니다. 잠금: PIN을 10번 틀리면 30분, 그 뒤 5번 틀릴 때마다 다시 30분. 시간이 지나면 저절로 풀리고, 급하면 [잠금 해제].</p></section>`}`;
       } else if (st.tab === "settings") {
@@ -393,8 +396,10 @@
       const wasNight = !!(titleOf(dc, s.title) || {}).night;
       // 0053 결정 147: 키핑 직원만 청소표 이름(clean_name)을 함께 보낸다. 빈칸 = 서버가 지움(계정 이름으로 맞춤)
       const cd = dc === "HK" && s.active && String(v.clean_name || "").trim() && nn(v.clean_name) !== nn(s.clean_name) ? cnOwner(v.clean_name, u) : null;   // 결정 574: 이미 다른 계정이 쓰는 이름이면 저장은 하고 알려 준다
-      const r = await act(async () => { const d = await call(Object.assign({ action: "update", user_id: u, name: v.name, title: v.title, login_id: v.login_id }, dc === "HK" ? Object.assign({ clean_name: v.clean_name || "" }, hbList().length > 1 ? { home_b: v.home_b || "" } : {}) : {})); if (move) await applyGrade(u, dc, x, { role: s.role, lead: s.lead }); return cd ? Object.assign({}, d, { warn: cnDup(String(v.clean_name).trim(), cd) }) : d; },
-        "정보를 바꿨습니다." + (move ? " 권한: " + GRADE[g] + "." : ""));
+      const ez = easyCan(dc, s);   // 결정 634 쉬운 화면: 하우스맨으로 바꾸면 켜져 있던 것도 끈다
+      if (ez && v.title === "하우스맨") v.easy_ui = "";
+      const r = await act(async () => { const d = await call(Object.assign({ action: "update", user_id: u, name: v.name, title: v.title, login_id: v.login_id }, dc === "HK" ? Object.assign({ clean_name: v.clean_name || "" }, hbList().length > 1 ? { home_b: v.home_b || "" } : {}, ez ? { easy_ui: v.easy_ui === "1" } : {}) : {})); if (move) await applyGrade(u, dc, x, { role: s.role, lead: s.lead }); return cd ? Object.assign({}, d, { warn: cnDup(String(v.clean_name).trim(), cd) }) : d; },
+        "정보를 바꿨습니다." + (move ? " 권한: " + GRADE[g] + "." : "") + (ez && (v.easy_ui === "1") !== !!s.easy_ui ? ` ${s.name} 휴대폰은 OPS를 껐다 다시 열면 ${v.easy_ui === "1" ? "쉬운 화면" : "보통 화면"}으로 바뀝니다.` : ""));
       if (r) {
         st.edit = null;
         if (changed && x && x.night && !bothHas(u)) await setNight(u, dc);

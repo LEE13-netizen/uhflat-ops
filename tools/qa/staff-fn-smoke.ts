@@ -24,6 +24,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (r.method === "GET") {
     if (t === "profiles") { const id = (u.searchParams.get("user_id") || "").slice(3), lid = (u.searchParams.get("login_id") || "").slice(3); if (broken === "list" && !id && !lid) return J({ message: "x" }, 500); if (!id && !lid) q0 = u.search; const L = [own, stf, ...ALL].filter(p => (!id || p.user_id === id) && (!lid || p.login_id === lid)); return J((r.headers.get("accept") || "").includes("vnd.pgrst.object") ? L[0] : L); }
     if (t === "auth_guard") return J(guard ? ((r.headers.get("accept") || "").includes("vnd.pgrst.object") ? guard : [guard]) : []);
+    if (t === "ops_docs") { const one = { data: { buildings: [{ id: "main", name: "본관" }, { id: "annex", name: "신관" }] } }; return J((r.headers.get("accept") || "").includes("vnd.pgrst.object") ? one : [one]); }
     if (t === "app_settings") return J({ otp_required: false }); if (t === "departments") return J({ id: "d2", code: "HK", name: "키핑" });
   }
   if (r.method === "HEAD") return new Response(null, { headers: { "content-range": "*/0" } });
@@ -62,6 +63,15 @@ for (const [n, b] of [["다른 동", { action: "approve", user_id: q2.user_id, t
 me = ld; (ld as any).lead = false; r = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: "룸메이드" }); ok(r.s === 403, "일반 직원 승인 거절"); (ld as any).lead = true; (ld as any).active = false; r = await call("staff-admin", { action: "list" }); ok(r.s === 403, "비활성 책임자 거절");
 for (const md of ["", "on", "err"]) { alt = md; me = hd; const z = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: "룸메이드" }); const f = has('altfill={"p":{"add":[{"b":"main","n":"한나","k":"하나","s":"ask"}]'); me = own; const y = await call("staff-admin", { action: "update", user_id: U, clean_name: "하나" }); ok(z.s === 200 && y.s === 200 && f === (md === "on") && has("altin:") === !!md, `0122(632) 승인 · 이름 수정 뒤 다시 맞춰 봄 — ${md || "0122 없는 DB"}: 승인 · 수정은 그대로 됨`); }
 alt = "";
+{ // 0123 쉬운 화면(결정 634)
+  const E = (id: string, on: unknown, o: any = {}) => call("staff-admin", { action: "update", user_id: id, easy_ui: on, ...o }), nb = { user_id: q4.user_id }; let z;
+  me = hd; z = await E(use.user_id, true); ok(z.s === 200 && has('"easy_ui":true') && has("audit_logs:staff_update"), "0123 키핑 부서장이 자기 동 메이드를 켬 · 기록 남음"); z = await E(use.user_id, false); ok(z.s === 200 && has('"easy_ui":false'), "0123 끄기");
+  me = own; z = await E(use.user_id, true); ok(z.s === 200, "0123 OWNER도 켬"); z = await E(use.user_id, "x"); ok(has('"easy_ui":false'), "0123 이상한 값은 켜지지 않음");
+  z = await E(nb.user_id, true); ok(z.s === 400 && /담당 동/.test(z.error) && !has("patch="), "0123 담당 동이 없으면 못 켬"); z = await E(nb.user_id, true, { home_b: "main" }); ok(z.s === 200 && has('"easy_ui":true'), "0123 담당 동을 함께 정하면 켜짐");
+  z = await E(use.user_id, true, { title: "하우스맨" }); ok(z.s === 400 && !has("patch="), "0123 하우스맨은 못 켬"); z = await E(ld.user_id, true); ok(z.s === 400 && !has("patch="), "0123 책임자는 못 켬"); z = await E(hd.user_id, true); ok(z.s === 400 && !has("patch="), "0123 부서장은 못 켬");
+  me = use; z = await E(use.user_id, true); ok(z.s === 403 && !has("patch="), "0123 본인은 못 바꿈 — " + z.error); me = ld; z = await E(use.user_id, true); ok(z.s === 403 && !has("patch="), "0123 책임자도 못 바꿈");
+  hd.home_b = "annex"; me = hd; z = await E(use.user_id, true); hd.home_b = "main"; ok(z.s >= 400 && !has("patch="), "0123 다른 동 부서장은 못 바꿈 — " + z.error);
+}
 me = hd; r = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: "룸메이드" }); ok(r.s === 200 && has("signup_approve"), "부서장 승인은 그대로"); r = await call("staff-admin", { action: "list" }); ok(r.s === 200 && !/pending=eq/.test(q0), "부서장 목록은 그대로(직원 전체)");
 me = stf; const L = { login_id: "stf", pin: "482915" }, C = { current_pin: "482915", new_pin: "739164" };
 guard = { user_id: U, failed_count: 10, locked_until: new Date(Date.now() + 9 * 60000).toISOString(), admin_lock: false }; const l1 = await call("login", L), p1 = await call("change-pin", C);

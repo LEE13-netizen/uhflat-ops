@@ -10,8 +10,8 @@ await import("../_shared/name-near.js");
 // deno-lint-ignore no-explicit-any
 const nameFill = (admin: unknown) => (globalThis as any).OPS.NameNear.fill(admin, new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), 2000);
 
-type Prof = { user_id: string; login_id: string; name: string; title: string; clean_name?: string | null; home_b?: string | null; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string; lead?: boolean; delete_at?: string | null };
-const PUBLIC = "user_id, login_id, name, title, clean_name, home_b, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at, lead, delete_at";   // delete_at: 0039 삭제 예정
+type Prof = { user_id: string; login_id: string; name: string; title: string; clean_name?: string | null; home_b?: string | null; easy_ui?: boolean; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string; lead?: boolean; delete_at?: string | null };
+const PUBLIC = "user_id, login_id, name, title, clean_name, home_b, easy_ui, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at, lead, delete_at";   // delete_at: 0039 삭제 예정
 const DELETE_DAYS = 30;   // [2026-12-08 대표 결정 67 = 가] 직원 삭제 = 비활성 + 30일 뒤 실제 삭제(DB 예약 작업 private.staff_purge). 그 사이 되돌리기
 const ID_MSG = "아이디는 이름(한글)·영문·숫자로 2~20자입니다. 같은 이름이 있으면 '홍길동2'처럼 붙여 주십시오.";
 const ID_DUP = "같은 아이디가 이미 있습니다. 같은 이름이면 아이디를 '홍길동2'처럼 따로 적어 주십시오.";
@@ -117,6 +117,14 @@ Deno.serve(async (req) => {
       if (hkHeadB && hb !== hkHeadB) return json(403, { error: "담당 동은 내 동으로만 정할 수 있습니다. 다른 동으로 옮기려면 SYSTEM OWNER에게 요청해 주십시오." });   // 0061
       patch.home_b = hb;
     }
+    // 0123 쉬운 화면(결정 634): 키핑 일반 메이드 계정만. 켜려면 담당 동이 있어야 한다(쉬운 화면에는 동을 고르는 칸이 없음). 본인은 못 바꿈(target = 부서장은 일반 직원만, 일반 직원 · 책임자는 이 동작 자체가 거절)
+    if (b.easy_ui !== undefined) {
+      const on = b.easy_ui === true, hb = patch.home_b !== undefined ? patch.home_b : t.home_b, ti = String(patch.title ?? t.title ?? "").trim();
+      const code = (await admin.from("departments").select("code").eq("id", t.dept_id).single()).data?.code;
+      if (on && (code !== "HK" || t.role !== "staff" || t.lead === true || ti === "하우스맨")) return json(400, { error: "쉬운 화면은 키핑 일반 메이드 계정만 켤 수 있습니다." });
+      if (on && !hb) return json(400, { error: "담당 동을 먼저 정해 주십시오. 쉬운 화면에는 동을 고르는 칸이 없습니다." });
+      patch.easy_ui = on;
+    }
     if (b.login_id !== undefined) {
       const id = normId(b.login_id);
       if (id !== t.login_id) {
@@ -130,7 +138,7 @@ Deno.serve(async (req) => {
     patch.updated_at = new Date().toISOString();
     const up = await admin.from("profiles").update(patch).eq("user_id", t.user_id);
     if (up.error) return up.error.code === "23505" ? json(409, { error: ID_DUP }) : json(500, { error: SAVE_FAIL });
-    await audit(admin, { actor_id: me.user_id, action: "staff_update", target_type: "profile", target_id: t.user_id, before: { name: t.name, title: t.title, login_id: t.login_id, clean_name: t.clean_name ?? null, home_b: t.home_b ?? null }, after: patch });
+    await audit(admin, { actor_id: me.user_id, action: "staff_update", target_type: "profile", target_id: t.user_id, before: { name: t.name, title: t.title, login_id: t.login_id, clean_name: t.clean_name ?? null, home_b: t.home_b ?? null, easy_ui: t.easy_ui === true }, after: patch });
     if (b.name !== undefined || b.clean_name !== undefined || b.home_b !== undefined) await nameFill(admin);
     return json(200, { ok: true });
   }

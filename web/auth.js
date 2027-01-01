@@ -110,7 +110,9 @@
     const F = "user_id, login_id, name, title, role, active, must_change_pin, dept_id, departments(code, name)";
     // 2026-12-03 0025 책임 매니저(lead). DB 규칙 0025 적용 전 DB(칸 없음)에서도 로그인은 되게 한 번 더 읽는다
     // 2026-12-12 0061 담당 동(home_b, 결정 200). 0061 적용 전 DB(칸 없음)에서도 로그인은 되게 한 칸씩 빼고 다시 읽는다
-    let { data, error } = await sb.from("profiles").select(F + ", lead, home_b").eq("user_id", user.id).maybeSingle();
+    // 2027-01-01 0123 쉬운 화면(easy_ui, 결정 634). 0123 적용 전 DB에서도 로그인은 되게 먼저 빼고 다시 읽는다
+    let { data, error } = await sb.from("profiles").select(F + ", lead, home_b, easy_ui").eq("user_id", user.id).maybeSingle();
+    if (error) ({ data, error } = await sb.from("profiles").select(F + ", lead, home_b").eq("user_id", user.id).maybeSingle());
     if (error) ({ data, error } = await sb.from("profiles").select(F + ", lead").eq("user_id", user.id).maybeSingle());
     if (error) ({ data } = await sb.from("profiles").select(F).eq("user_id", user.id).maybeSingle());
     return data && data.active ? data : null;
@@ -124,7 +126,7 @@
       if (dept === "MG" && !owner) dept = "MN";              // 관리자(MG) 화면은 프로그램 관리자만
       if (!DEPTS.includes(dept)) dept = "FO";   // 예전 매니지먼트(MN) 계정은 프론트로
       // [web] 부서장(dept_admin) = 자기 부서 직원·권한 관리. 다른 부서 화면은 SYSTEM OWNER만
-      OPS.Auth = { kind: "personal", uid: user.id, login_id: prof.login_id, name: prof.name, title: prof.title, role: prof.role, dept, deptName: prof.departments ? prof.departments.name : dept, owner, head: !owner && prof.role === "dept_admin", lead: !owner && prof.role === "staff" && prof.lead === true, admin: owner || prof.role === "dept_admin", allowed: owner ? DEPTS.slice() : [dept], mustChangePin: prof.must_change_pin, homeB: prof.home_b || "", hbKnown: "home_b" in prof, lock, changePin: () => showChangePin(false) };   // homeB = 0061 담당 동(키핑)
+      OPS.Auth = { kind: "personal", uid: user.id, login_id: prof.login_id, name: prof.name, title: prof.title, role: prof.role, dept, deptName: prof.departments ? prof.departments.name : dept, owner, head: !owner && prof.role === "dept_admin", lead: !owner && prof.role === "staff" && prof.lead === true, admin: owner || prof.role === "dept_admin", allowed: owner ? DEPTS.slice() : [dept], mustChangePin: prof.must_change_pin, homeB: prof.home_b || "", hbKnown: "home_b" in prof, easy: prof.easy_ui === true, lock, changePin: () => showChangePin(false) };   // homeB = 0061 담당 동(키핑)
       installUserApi(prof);
     } else {
       const m = user.app_metadata || {};

@@ -103,3 +103,4 @@ hub-one-read-local-test.sql	15
 local-supabase-stub.sql	-	시험이 아니라 Supabase 흉내
 book-year-table.js	12	멈춘 새해 예약표에서 지금 쓰는 예약표로 돌아오기(결정 624)
 settle-chunks-table.js	29	정산 묶음을 나눠서 저장(결정 626 · 0121)
+0123-easy-ui-local-test.sql	6	

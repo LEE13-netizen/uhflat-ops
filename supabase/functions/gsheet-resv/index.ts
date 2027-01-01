@@ -44,7 +44,7 @@ async function stateOf(admin: any) {
 async function watchBook(admin: any, files: any, pin: string, base: string, gone: boolean, now: number) {
   try {
     if (!gone && CORE.quietH(base, now) < CORE.BOOK.WATCH_H) return {};
-    const L = (Array.isArray(files) ? files : []).filter((f: any) => f && f.id && String(f.id) !== pin && f.modifiedTime && /예약표/.test(CORE.nm(f.name)) && !CORE.COPY_RE.test(f.name)).slice(0, 20)
+    const L = (Array.isArray(files) ? files : []).filter((f: any) => f && f.id && String(f.id) !== pin && f.modifiedTime && CORE.candName(f.name)).slice(0, 20)
       .map((f: any) => ({ id: String(f.id).slice(0, 100), name: CORE.nm(f.name).slice(0, 100), mod: String(f.modifiedTime).slice(0, 40) }));
     if (!L.length) return {};
     const { data, error } = await admin.rpc("gsheet_book_seen", { p: { base, files: L } });

@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1d1d1f;background:#f7f7f7}
+main{padding:16px 20px 96px}h2{font-size:17px;margin:20px 0 8px}h2 small{font-weight:400;color:#5f5f5f;font-size:14px}p{margin:4px 0}.mut{color:#5f5f5f;font-size:14px}
+button,select,input{font:inherit}button{min-height:40px;padding:0 16px;border-radius:10px;border:1px solid #cfcfcf;background:#fff;cursor:pointer}button.go{background:#1d1d1f;color:#fff;border-color:#1d1d1f}button.end{background:#257c55;border-color:#257c55;color:#fff}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,select:focus-visible,label:focus-within{outline:2px solid #00727a;outline-offset:2px}
+.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.say{margin:14px 0;padding:12px 14px;border-radius:10px;background:#fff;border:1px solid #e3e3e3}.say b{font-size:17px}.say.bad{border-color:#c83b43;background:#fdf3f3}.say.ok{border-color:#257c55;background:#f1f8f4}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e3e3e3;border-radius:10px;overflow:hidden}td,th{padding:8px 10px;text-align:left;border-top:1px solid #eee;vertical-align:top}th{font-weight:600;font-size:13px;color:#5f5f5f;border-top:0}td.n{white-space:nowrap}
+.seg{display:inline-flex;border:1px solid #cfcfcf;border-radius:10px;overflow:hidden}.seg button{border:0;border-radius:0;border-left:1px solid #cfcfcf;padding:0 12px;min-height:36px}.seg button:first-child{border-left:0}.seg button.on{background:#1d1d1f;color:#fff}
+tr.wait td:first-child{box-shadow:inset 3px 0 #c83b43}.mv{color:#00727a}.no{color:#c83b43}
+footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ddd;padding:12px 20px;display:flex;gap:10px;align-items:center}footer .mut{flex:1}
+details{margin:8px 0}summary{cursor:pointer;min-height:32px}
+</style></head><body><main>
+<div class="top"><label>탭 <select id="tab"></select></label><label><input type="file" id="f" accept=".xls,.xlsx"></label><button id="re" hidden>다시 읽기</button><button id="un" hidden>지난번 고친 것 되돌리기</button></div>
+<div id="say" class="say" aria-live="polite">예약표를 읽는 중입니다…</div><div id="body"></div></main>
+<footer><span class="mut" id="ft"></span><button id="all" hidden>모두 맞음</button><button id="go" class="go" hidden>예약표 고치기</button></footer>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script>/*LIB*/</script>
+<script>
+var F=OPS.SheetFix,RC=SettleDbRecon,SDB=OPS.Settle.sdb,S={},$=function(i){return document.getElementById(i)},E=function(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
+function call(n){var a=[].slice.call(arguments,1);return new Promise(function(y,x){var r=google.script.run.withSuccessHandler(y).withFailureHandler(x);r[n].apply(r,a)})}
+function say(h,k){$("say").className="say "+(k||"");$("say").innerHTML=h}
+function md(s){return +s.slice(5,7)+"/"+ +s.slice(8)}function rm(id){return String(id||"").split("-")[1]||""}function nights(a,b){return Math.round((Date.parse(b)-Date.parse(a))/864e5)}
+function err(e){busy(false);say("<b>멈췄습니다</b><p>"+E(e&&e.message||e)+"</p>","bad")}
+function busy(v){S.busy=v;["go","all","re","un","tab","f"].forEach(function(i){$(i).disabled=v});if(!v&&S.D)draw()}
+async function read(){busy(true);say("예약표를 읽는 중입니다…");var r=JSON.parse(await call("pilotLoad",$("tab").value));S.L=r.L;S.today=r.today;S.readMs=r.ms;$("un").hidden=!r.undo;$("re").hidden=false;S.done=null;busy(false);S.W?calc():say("예약표를 읽었습니다("+(r.ms/1000).toFixed(1)+"초). <b>윙스 전체 고객 목록 파일을 골라 주세요.</b>")}
+async function file(){var f=$("f").files[0];if(!f)return;S.fn=f.name;var wb=XLSX.read(await f.arrayBuffer(),{type:"array"}),w=F.wings(wb,XLSX,SDB,RC);if(w.error){S.W=S.D=null;$("body").innerHTML="";return say("<b>윙스 파일을 읽지 못했습니다</b><p>"+E(w.error)+"</p>","bad")}S.W=w;S.done=null;calc()}
+// 사람에게 하나씩 물을 것 = 시스템이 어느 쪽이 맞는지 모르는 것. 나머지는 [모두 맞음] 1번
+function clear(x){return x.k==="num"?!!x.auto:x.k==="gone"?!!S.W.hasSts:x.k==="add"?!!x.type&&S.W.hasSts&&!x.twin:false}
+function calc(){var D=S.D=F.diff(S.L,S.W.rows,RC,S.today);S.ans={};S.ok=false;
+ D.items.forEach(function(x){if(x.k==="add"){var t=D.items.find(function(y){return y!==x&&y.st!=null&&y.ci===x.ci&&y.name&&x.name&&y.name.toUpperCase().replace(/\s/g,"")===x.name.toUpperCase().replace(/\s/g,"")});if(t)x.twin=rm(t.room)}});
+ D.ask=D.items.filter(function(x){return/^(add|date|gone|num)$/.test(x.k)});D.easy=D.ask.filter(clear);D.hard=D.ask.filter(function(x){return!clear(x)});D.info=D.items.filter(function(x){return x.k==="info"});D.wroom=D.items.filter(function(x){return x.k==="wroom"});
+ D.easy.forEach(function(x){S.ans[x.id]={on:true,take:"wings",type:x.type}});plan();draw()}
+function plan(){var A={};Object.keys(S.ans).forEach(function(k){A[k]=S.ans[k]});var t=performance.now();S.P=F.arrange(S.L,S.D.items,A,S.today,{ms:3000});S.planMs=performance.now()-t}
+function what(x){return x.k==="add"?"예약표에 없음 → 넣기":x.k==="gone"?E(x.why)+" → 빼기":x.k==="num"?(x.from?"번호 다름":"번호 없음 → 적기"):"날짜 다름"}
+function res(x){var a=S.ans[x.id];if(!a)return"";if(!a.on)return'<span class="mut">그대로 둠</span>';var r=S.P.res[x.id];if(!r)return"";if(!r.ok)return'<span class="no">못 넣음 — '+E(r.why)+"</span>";if(x.k!=="add"&&x.k!=="date")return"";return"<b>"+E(rm(r.room))+"호</b>"+(r.moves?' <span class="mv">예약 '+r.moves+"건 옮김</span>":"")}
+function who(x){return E(x.name||"(이름 없음)")+'<br><span class="mut">'+E(x.no)+"</span>"}
+function when(x){var w=md(x.ci)+"~"+md(x.co)+" · "+nights(x.ci,x.co)+"박";return x.k==="date"?"윙스 "+w+'<br><span class="mut">예약표 '+md(x.s)+"~"+md(x.e)+" · "+nights(x.s,x.e)+"박</span>":w}
+function pick(x){var a=S.ans[x.id],b=function(v,t){return'<button data-id="'+E(x.id)+'" data-v="'+v+'" class="'+(a&&(a.on?"wings":"keep")===v?"on":"")+'" aria-pressed="'+!!(a&&(a.on?"wings":"keep")===v)+'">'+t+"</button>"};
+ var s=x.k==="add"&&!x.type?'<select data-ty="'+E(x.id)+'" aria-label="객실 타입"><option value="">타입 고르기</option>'+S.D.types.map(function(t){return"<option"+(a&&a.type===t?" selected":"")+">"+E(t)+"</option>"}).join("")+"</select> ":"";
+ return s+'<span class="seg">'+b("wings",x.k==="add"?"넣기":x.k==="gone"?"빼기":"윙스대로")+b("keep",x.k==="add"?"안 넣기":"그대로")+"</span>"}
+function table(L,ask){return"<table><tr><th>예약</th><th>날짜</th><th>지금 방</th><th>할 일</th><th>"+(ask?"고르기":"")+"</th><th>결과</th></tr>"+L.map(function(x){return'<tr class="'+(ask&&!S.ans[x.id]?"wait":"")+'"><td>'+who(x)+'</td><td class="n">'+when(x)+'</td><td class="n">'+(x.room?rm(x.room)+"호":"—")+"</td><td>"+what(x)+(x.twin?'<br><span class="no">같은 이름이 '+x.twin+"호에 있음</span>":"")+'</td><td class="n">'+pick(x)+"</td><td>"+res(x)+"</td></tr>"}).join("")+"</table>"}
+function draw(){var D=S.D,h="",left=D.hard.filter(function(x){return!S.ans[x.id]}).length,ch=S.P.changes,mv=ch.filter(function(c){return c.t==="move"});
+ if(S.done){return drawDone()}
+ var odd=D.pairs<D.wings*0.5;
+ if(!D.ask.length)say("<b>모두 맞습니다.</b><p>윙스 "+D.wings+"건과 예약표가 같습니다."+(D.info.length?" 직접 볼 것 "+D.info.length+"건은 아래에 있습니다.":"")+"</p>","ok");
+ else say("<b>틀린 곳 "+D.ask.length+"건</b> — 미리 정한 것 "+D.easy.length+"건, 골라야 할 것 "+D.hard.length+"건<p class='mut'>윙스 "+D.wings+"건 중 "+D.pairs+"건 짝을 찾음 · "+E(S.fn)+"</p>"+(odd?"<p class='no'>짝이 절반도 안 맞습니다. 다른 동이나 다른 날짜의 파일인지 확인해 주세요.</p>":"")+(S.W.hasSts?"":"<p class='no'>이 파일에는 상태 칸이 없어 취소를 알 수 없습니다. 하나씩 확인해 주세요.</p>"),odd?"bad":"");
+ if(D.hard.length)h+="<h2>골라 주세요 <small>"+(left?"남은 것 "+left+"건":"모두 고름")+"</small></h2>"+table(D.hard,1);
+ if(D.easy.length)h+="<h2>이렇게 고칩니다 <small>틀리면 바꾸세요</small></h2>"+table(D.easy,1);
+ if(mv.length)h+="<h2>자리를 만들려고 옮기는 예약 "+mv.length+"건 <small>같은 타입 안에서만, 묵는 중인 손님은 옮기지 않음</small></h2><table><tr><th>예약</th><th>날짜</th><th>옮김</th></tr>"+mv.map(function(c){return"<tr><td>"+E(c.name||"(이름 없음)")+'</td><td class="n">'+md(c.s)+"~"+md(c.e)+'</td><td class="n mv">'+rm(c.from)+"호 → <b>"+rm(c.to)+"호</b></td></tr>"}).join("")+"</table>";
+ h+=side();$("body").innerHTML=h;
+ $("all").hidden=$("go").hidden=!D.ask.length||S.ok&&false;$("all").hidden=S.ok||!D.ask.length;$("go").hidden=!S.ok;$("all").disabled=S.busy||left>0;$("go").disabled=S.busy||!ch.length||!S.P.ok;
+ $("ft").textContent=!D.ask.length?"":left?"먼저 위에서 "+left+"건을 골라 주세요":S.ok?"확인했습니다 → [예약표 고치기]를 누르면 "+ch.length+"건을 한 번에 고칩니다":"표가 맞으면 [모두 맞음] → 다음은 [예약표 고치기]"}
+function side(){var D=S.D,h="";if(D.wroom.length)h+="<details"+(S.done?" open":"")+"><summary>윙스에서 바꿀 방 번호 "+D.wroom.length+"건</summary><table><tr><th>예약</th><th>입실</th><th>윙스</th><th>예약표</th></tr>"+D.wroom.map(function(x){return"<tr><td>"+who(x)+'</td><td class="n">'+md(x.ci)+"</td><td>"+(rm(x.wr)||"배정 전")+"</td><td><b>"+rm(x.room)+"</b></td></tr>"}).join("")+"</table></details>";
+ var M=D.info.concat(S.W.multi.map(function(w){return{name:w.name,no:w.ota||w.resNo,ci:w.ci,co:w.co,room:"",why:"방이 여러 개인 예약 — 직접 확인"}}));if(M.length)h+="<details><summary>직접 볼 것 "+M.length+"건 <span class='mut'>(고치지 않습니다)</span></summary><table><tr><th>예약</th><th>날짜</th><th>방</th><th>까닭</th></tr>"+M.map(function(x){return"<tr><td>"+who(x)+'</td><td class="n">'+md(x.ci)+"~"+md(x.co)+"</td><td>"+rm(x.room)+"</td><td>"+E(x.why)+"</td></tr>"}).join("")+"</table></details>";
+ if(S.W.lost)h+="<p class='mut'>윙스 파일에서 번호나 날짜가 없어 읽지 못한 줄 "+S.W.lost+"개</p>";return h}
+function drawDone(){var D=S.D,n=D.ask.length,r=S.done;say(n?"<b>"+r.n+"건을 고쳤습니다. 아직 다른 곳 "+n+"건</b><p class='mut'>그대로 두기로 했거나 자리가 없던 것입니다.</p>"+r.t:"<b>"+r.n+"건을 고쳤습니다. 이제 모두 맞습니다.</b>"+r.t,n?"":"ok");$("body").innerHTML=(n?"<h2>아직 다른 곳</h2><table><tr><th>예약</th><th>날짜</th><th>지금 방</th><th>할 일</th></tr>"+D.ask.map(function(x){return"<tr><td>"+who(x)+'</td><td class="n">'+when(x)+"</td><td>"+(x.room?rm(x.room)+"호":"—")+"</td><td>"+what(x)+(r.why[x.id]?'<br><span class="no">'+E(r.why[x.id])+"</span>":"")+"</td></tr>"}).join("")+"</table>":"")+side();$("all").hidden=$("go").hidden=true;$("ft").textContent=D.wroom.length?"다음 → 윙스에서 방 번호 "+D.wroom.length+"건을 바꿔 주세요":""}
+async function go(){var why={};Object.keys(S.P.res).forEach(function(k){if(!S.P.res[k].ok)why[k]=S.P.res[k].why});busy(true);say("예약표를 고치는 중입니다. 창을 닫지 마세요…");var t=Date.now(),r=JSON.parse(await call("pilotApply",$("tab").value,JSON.stringify(S.P.changes)));if(r.stop){S.ok=false;busy(false);return say("<b>고치지 않았습니다</b><p>"+E(r.stop)+"</p>","bad")}
+ S.L=r.L;S.done={n:r.n,why:why,t:"<p class='mut'>"+((Date.now()-t)/1000).toFixed(1)+"초 걸림 · 쓴 뒤 "+r.cells.toLocaleString()+"칸을 다시 읽어 확인함("+Object.keys(r.ms).map(function(k){return k+" "+(r.ms[k]/1000).toFixed(1)}).join(" · ")+")</p>"};$("un").hidden=false;recheck();busy(false)}
+function recheck(){var d=S.done;calc();S.done=d;S.ans={};S.P={changes:[],res:{},ok:true}}
+async function undo(){busy(true);say("되돌리는 중입니다…");var r=JSON.parse(await call("pilotUndo",$("tab").value));if(r.stop){busy(false);return say("<b>되돌리지 않았습니다</b><p>"+E(r.stop)+"</p>","bad")}S.L=r.L;S.done=null;$("un").hidden=true;if(S.W)calc();busy(false);say("<b>"+r.n+"건을 되돌렸습니다.</b> 예약표는 고치기 전과 같습니다. <span class='mut'>"+(r.ms/1000).toFixed(1)+"초</span>","ok")}
+$("body").addEventListener("click",function(e){var b=e.target.closest("button[data-id]");if(!b||S.busy)return;var x=S.D.items.find(function(y){return y.id===b.dataset.id}),a=S.ans[x.id]||{};S.ans[x.id]={on:b.dataset.v==="wings",take:b.dataset.v,type:a.type||x.type};S.ok=false;plan();draw()});
+$("body").addEventListener("change",function(e){var s=e.target.closest("select[data-ty]");if(!s)return;S.ans[s.dataset.ty]=s.value?{on:true,take:"wings",type:s.value}:undefined;if(!s.value)delete S.ans[s.dataset.ty];S.ok=false;plan();draw()});
+$("all").onclick=function(){S.ok=true;draw();$("go").focus()};$("go").onclick=function(){go().catch(err)};$("un").onclick=function(){undo().catch(err)};$("re").onclick=function(){read().catch(err)};$("f").onchange=function(){file().catch(err)};$("tab").onchange=function(){S.D=null;$("body").innerHTML="";read().catch(err)};
+call("pilotTabs").then(function(t){if(!t.length)throw new Error("「(본관)」이나 「(신관)」 탭이 없습니다");$("tab").innerHTML=t.map(function(n){return"<option>"+E(n)+"</option>"}).join("");return read()}).catch(err);
+</script></body></html>

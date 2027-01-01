@@ -9016,9 +9016,12 @@
       <div class="setbtns"><button type="button" class="btn" id="guideBtn">처음 쓰는 분 · 용어집</button>${A && A.kind === "personal" ? `<button type="button" class="btn" data-proxy="pin">내 PIN 바꾸기</button>` : ""}</div></section>`;
   }
   function acctCard() {
-    const A = OPS.Auth; if (!A || !(A.admin || A.legacyOwner)) return "";
+    const A = OPS.Auth; if (!A || !(A.admin || A.lead || A.legacyOwner)) return "";
     if (A.kind !== "personal") return `<section class="card"><h2>직원·계정 관리</h2><p class="sub">부서 공용 계정에서는 직원을 관리할 수 없습니다. 개인 계정(이름 + PIN)으로 로그인하십시오.</p></section>`;
     const n = (window.OPS_STAFF && OPS_STAFF.pendingN) || 0, own = !!A.owner;
+    if (A.lead) return `<section class="card acctc ${n ? "has" : ""}"><h2>가입 승인${n ? ` <span class="tbadge">${n}</span>` : ""}</h2>
+      <p class="sub">책임자는 우리 부서의 가입 신청을 승인하거나 거절합니다.</p>
+      <div class="acctg"><button type="button" class="btn ${n ? "main" : ""}" data-staffopen="staff"><b>가입 승인</b><small>${n ? `기다리는 신청 ${n}건` : "기다리는 신청 없음"}</small></button></div></section>`;
     return `<section class="card acctc ${n ? "has" : ""}"><h2>직원·계정 관리${n ? ` <span class="tbadge">${n}</span>` : ""}</h2>
       <p class="sub">${own ? "모든 부서" : esc(A.deptName) + " 부서"}의 직원 계정을 여기서 관리합니다.</p>
       <div class="acctg">
@@ -9026,7 +9029,7 @@
         <button type="button" class="btn" data-staffopen="staff"><b>직원 목록 · 직함</b><small>직함을 고르면 권한이 정해집니다 · ${own ? "부서 이동 · " : ""}PIN 초기화 · 잠금 해제 · 비활성화</small></button>
         ${own ? `<button type="button" class="btn" data-staffopen="settings"><b>로그인 설정</b><small>자동 로그아웃 시간 · 부서 공용 PIN 끄기</small></button><button type="button" class="btn" data-staffopen="audit"><b>계정 기록</b><small>누가 언제 로그인·승인·변경했는지</small></button>` : ""}
       </div>
-      <p class="sub hint">부서장은 자기 부서 신청을 승인하고 자기 부서 직원을 관리합니다. 부서장 직함(권한)은 관리자(OWNER)만 줄 수 있습니다.</p></section>`;
+      <p class="sub hint">부서장은 자기 부서 신청을 승인하고 자기 부서 직원을 관리합니다. 책임자는 가입 승인만 합니다. 부서장 직함(권한)은 관리자(OWNER)만 줄 수 있습니다.</p></section>`;
   }
   // [web] 2026-12-03 본관·신관 모두 보는 직원(야간매니저 등): 부서장은 자기 부서, SYSTEM OWNER는 모든 부서. 켜면 그 사람은 근무 건물이 고정되지 않는다
   // [web] 2026-12-07 누가 두 동을 보는지는 이제 부서 · 직함으로 정해진다(프론트 · 시설 · 하우스맨 = 두 동, 그 밖의 키핑 = 한 동) → 이 지정값(bothB)은 "프론트 야간 파트" 표시로만 쓴다.

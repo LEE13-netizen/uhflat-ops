@@ -1,6 +1,7 @@
 // 직원·권한 관리. 모든 권한 검사는 여기(서버)에서 한다.
 // 프로그램 관리자(super_admin): 모든 부서·직원, 부서 관리자 지정, 부서 이동, 설정
 // 부서 관리자(dept_admin): 자기 부서의 일반 직원만(추가·정보 수정·PIN 초기화·잠금 해제·비활성화·삭제)
+// 책임자(staff + lead, 2027-01-01 대표 지시): 자기 부서 가입 신청 보기 · 승인 · 거절만(키핑은 자기 동). 다른 계정 관리는 못 함
 // [2026-12-03 0025] 직급 3등급: 매니저(staff) · 책임 매니저(staff + lead) · 부서장(dept_admin). 세 등급 모두 자기 부서만.
 //   책임 매니저 지정·해제(set_lead) = 부서장(자기 부서 매니저) · SYSTEM OWNER(전체). 부서장 지정·부서 이동 때는 책임 매니저 표시를 끈다
 import { adminClient, audit, BRANCH, buildingIds, caller, cors, derivePassword, EMAIL_DOMAIN, ID_RE, json, normId, PEPPER_VERSION, randomPin } from "../_shared/common.ts";
@@ -49,7 +50,8 @@ Deno.serve(async (req) => {
   const { data: me } = await admin.from("profiles").select(PUBLIC).eq("user_id", user.id).maybeSingle() as { data: Prof | null };
   if (!me || !me.active) return json(403, { error: "권한이 없습니다." });
   const isSuper = me.role === "super_admin", isDeptAdmin = me.role === "dept_admin";
-  if (!isSuper && !isDeptAdmin) return json(403, { error: "관리자만 할 수 있습니다." });
+  const isLead = me.role === "staff" && me.lead === true;
+  if (!isSuper && !isDeptAdmin && !(isLead && ["list", "approve", "reject"].includes(action))) return json(403, { error: isLead ? "책임자는 가입 승인 · 거절만 할 수 있습니다. 부서장이나 SYSTEM OWNER에게 요청해 주십시오." : "관리자만 할 수 있습니다." });
   // OTP 필수 설정이 켜져 있으면 2단계 인증을 마친 세션만
   const { data: set } = await admin.from("app_settings").select("*").eq("branch_id", BRANCH).single();
   if (set?.otp_required) {
@@ -61,7 +63,7 @@ Deno.serve(async (req) => {
   //   담당 동이 정해진 키핑 부서장 = 자기 동 직원 + 담당 동 없는 직원만 관리하고, 담당 동은 자기 동으로만 정한다.
   //   담당 동이 빈 키핑 부서장은 지금처럼 부서 전체(201 = 가와 같은 방식, 화면이 "OWNER에게 요청" 안내). 부서장 본인의 동은 OWNER만 정한다(target: 부서장은 staff만)
   const myCode = isSuper ? "" : (await admin.from("departments").select("code").eq("id", me.dept_id).single()).data?.code || "";
-  const hkHeadB = isDeptAdmin && myCode === "HK" && me.home_b ? me.home_b : null;
+  const hkHeadB = (isDeptAdmin || isLead) && myCode === "HK" && me.home_b ? me.home_b : null;
   const OTHER_B = "다른 동 직원입니다. 그 동 키핑 부서장이나 SYSTEM OWNER에게 요청해 주십시오.";
 
   // 대상 직원 + 범위 검사
@@ -71,6 +73,7 @@ Deno.serve(async (req) => {
     if (t.role === "super_admin" && t.user_id !== me!.user_id) return json(403, { error: "프로그램 관리자 계정은 바꿀 수 없습니다." });
     if (!isSuper && (t.dept_id !== me!.dept_id || t.role !== "staff")) return json(403, { error: "자기 부서의 일반 직원만 관리할 수 있습니다." });
     if (hkHeadB && t.home_b && t.home_b !== hkHeadB) return json(403, { error: OTHER_B });   // 0061
+    if (isLead && !t.pending) return json(403, { error: "책임자는 승인을 기다리는 가입 신청만 처리할 수 있습니다." });   // 이미 쓰는 계정은 손대지 못함
     return t;
   }
 
@@ -78,6 +81,7 @@ Deno.serve(async (req) => {
     let q = admin.from("profiles").select(PUBLIC).eq("branch_id", BRANCH).order("created_at");
     if (!isSuper) q = q.eq("dept_id", me.dept_id);
     if (hkHeadB) q = q.or(`home_b.eq.${hkHeadB},home_b.is.null,user_id.eq.${me.user_id}`);   // 0061: 자기 동 + 담당 동 없음 + 본인(home_b 형식은 DB 검사로 [a-z0-9_]만)
+    if (isLead) q = q.eq("pending", true);   // 책임자에게는 가입 신청만(직원 목록 · 잠금 상태는 보내지 않음)
     const { data: list, error: le } = await q;
     if (le) return json(500, { error: "직원 목록을 읽지 못했습니다. 잠시 뒤 다시 열어 주십시오." });
     const ids = (list || []).map((x: { user_id: string }) => x.user_id);
@@ -155,6 +159,10 @@ Deno.serve(async (req) => {
     const now = new Date().toISOString();
     const patch: Record<string, unknown> = { active: true, pending: false, approved_at: now, approved_by: me.user_id, updated_at: now };
     if (b.title !== undefined) patch.title = clean(b.title, 30);
+    if (isLead) {   // 책임자는 일반 직함만 준다. 청소표 이름(574)은 승인과 함께 저장(승인 뒤에는 그 계정을 고칠 수 없으므로)
+      if (/팀장|총괄|관리자|부서장|책임/.test(String(patch.title || ""))) return json(403, { error: "이 직함은 부서장이나 SYSTEM OWNER만 줄 수 있습니다." });
+      if (myCode === "HK" && b.clean_name !== undefined) patch.clean_name = clean(b.clean_name, 20) || null;
+    }
     if (isSuper && b.dept_code) { const d = await dept(clean(b.dept_code, 8)); if (!d || d.code === "MG") return json(400, { error: "부서를 다시 골라 주십시오." }); patch.dept_id = d.id; }
     if (isSuper && b.role === "dept_admin") patch.role = "dept_admin";
     if (hkHeadB && !t.home_b) patch.home_b = hkHeadB;   // 0061: 담당 동 없이 신청한 키핑 직원은 승인한 부서장의 동으로(누름 0, 원칙 1)

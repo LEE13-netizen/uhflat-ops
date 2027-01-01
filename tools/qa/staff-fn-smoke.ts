@@ -6,6 +6,8 @@ for (const [k, v] of Object.entries({ SUPABASE_URL: "https://vgdavojjtfchdlfzngt
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 const own = { user_id: "00000000-0000-0000-0000-0000000000a1", login_id: "own", name: "가짜오너", title: "", dept_id: "d1", role: "super_admin", active: true, pending: false, branch_id: "SEOCHO", auth_email: "a@x", pepper_version: 1 };
 const stf = { ...own, user_id: "00000000-0000-0000-0000-0000000000b2", login_id: "stf", name: "가짜직원", role: "staff", auth_email: "b@x" };
+const ld = { ...stf, user_id: "00000000-0000-0000-0000-0000000000c3", login_id: "ld", name: "가짜책임", dept_id: "d2", lead: true, home_b: "main" }, hd = { ...ld, user_id: "00000000-0000-0000-0000-0000000000c4", login_id: "hd", role: "dept_admin", lead: false };
+const PD = (n: string, o: any) => ({ ...stf, user_id: "00000000-0000-0000-0000-0000000000d" + n, login_id: "pd" + n, name: "신청" + n, dept_id: "d2", active: false, pending: true, home_b: "main", ...o }), q1 = PD("1", {}), q2 = PD("2", { home_b: "annex" }), q3 = PD("3", { dept_id: "d3" }), q4 = PD("4", { home_b: null }), use = PD("5", { active: true, pending: false }), ALL = [ld, hd, q1, q2, q3, q4, use]; let q0 = "";
 let sess: number | null = 2, broken = "", guard: any = null, hasFn = true, pinOk = true, me = own; const log: string[] = [];
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const r = new Request(input, init), u = new URL(r.url), body = r.method === "GET" || r.method === "HEAD" ? null : await r.json().catch(() => null), t = u.pathname.replace("/rest/v1/", "");
@@ -17,11 +19,12 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (t === "rpc/login_ip_count" || t === "rpc/login_ip_fail_add") return J(0);
   if (t === "rpc/login_fail_add") { log.push("fail_add"); if (!hasFn) return J({ code: "PGRST202", message: "none" }, 404); guard = { ...(guard || {}), failed_count: ((guard || {}).failed_count || 0) + 1 }; const n = guard.failed_count, lk = n >= 10 && (n - 10) % 5 === 0; return J({ failed: n, until: lk ? "2099-01-01T00:00:00Z" : null, locked: lk }); }
   if (r.method === "GET") {
-    if (t === "profiles") { const id = (u.searchParams.get("user_id") || "").slice(3), lid = (u.searchParams.get("login_id") || "").slice(3); if (broken === "list" && !id && !lid) return J({ message: "x" }, 500); const L = [own, stf].filter(p => (!id || p.user_id === id) && (!lid || p.login_id === lid)); return J((r.headers.get("accept") || "").includes("vnd.pgrst.object") ? L[0] : L); }
+    if (t === "profiles") { const id = (u.searchParams.get("user_id") || "").slice(3), lid = (u.searchParams.get("login_id") || "").slice(3); if (broken === "list" && !id && !lid) return J({ message: "x" }, 500); if (!id && !lid) q0 = u.search; const L = [own, stf, ...ALL].filter(p => (!id || p.user_id === id) && (!lid || p.login_id === lid)); return J((r.headers.get("accept") || "").includes("vnd.pgrst.object") ? L[0] : L); }
     if (t === "auth_guard") return J(guard ? ((r.headers.get("accept") || "").includes("vnd.pgrst.object") ? guard : [guard]) : []);
     if (t === "app_settings") return J({ otp_required: false }); if (t === "departments") return J({ id: "d2", code: "HK", name: "키핑" });
   }
   if (r.method === "HEAD") return new Response(null, { headers: { "content-range": "*/0" } });
+  if (t === "profiles" && r.method === "PATCH") log.push("patch=" + JSON.stringify(body));
   log.push(r.method + ":" + t + (t === "audit_logs" ? ":" + body.action + ":" + JSON.stringify(body.after) : ""));
   if (broken === t) return J({ code: "XX000", message: "가짜 오류" }, 500); if (broken === "dup" && t === "profiles") return J({ code: "23505", message: "dup" }, 409);
   if (t === "auth_guard" && r.method === "POST") guard = { ...(guard || {}), ...(Array.isArray(body) ? body[0] : body) };
@@ -46,6 +49,15 @@ for (const [name, b] of [["비활성화", { action: "set_active", user_id: U, ac
 sess = 2; r = await call("staff-admin", { action: "set_active", user_id: U, active: true }); ok(r.s === 200 && !has("cut:"), "다시 쓰기는 끊지 않음");
 broken = "dup"; r = await call("staff-admin", { action: "update", user_id: U, login_id: "다른이름" }); ok(r.s === 409 && /같은 아이디/.test(r.error), "같은 아이디가 동시에 생김 → 같은 아이디 안내");
 broken = "list"; r = await call("staff-admin", { action: "list" }); ok(r.s === 500 && !r.staff, "목록 읽기 오류 → 빈 목록이 아니라 오류"); broken = "";
+// 2027-01-01 대표 지시: 책임자(staff + lead) = 자기 부서 가입 신청 승인 · 거절만
+me = ld; r = await call("staff-admin", { action: "list" }); ok(r.s === 200 && /pending=eq\.true/.test(q0) && /dept_id=eq\.d2/.test(q0) && /home_b\.eq\.main/.test(q0), "책임자 목록: 자기 부서 · 자기 동 · 승인 대기만");
+r = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: "룸메이드", clean_name: "하나", role: "dept_admin", dept_code: "FO" }); ok(r.s === 200 && has("signup_approve") && has('"clean_name":"하나"') && has('"title":"룸메이드"') && !has('"role"') && !log.some(l => l.startsWith("patch=") && /dept_id/.test(l)), "책임자 승인: 직함 · 청소표 이름 저장 · 기록, 부서장 지정 · 부서 바꾸기는 무시");
+r = await call("staff-admin", { action: "approve", user_id: q4.user_id, title: "룸메이드" }); ok(r.s === 200 && has('"home_b":"main"'), "책임자 승인: 담당 동이 빈 신청은 책임자의 동으로");
+r = await call("staff-admin", { action: "reject", user_id: q1.user_id }); ok(r.s === 200 && has("signup_reject"), "책임자 거절");
+for (const [n, b] of [["다른 동", { action: "approve", user_id: q2.user_id, title: "룸메이드" }], ["다른 부서", { action: "approve", user_id: q3.user_id, title: "매니저" }], ["부서장 직함", { action: "approve", user_id: q1.user_id, title: "본관 하우스키핑 팀장" }], ["책임자 직함", { action: "approve", user_id: q1.user_id, title: "총괄매니저" }], ["쓰는 계정 거절", { action: "reject", user_id: use.user_id }],
+  ...["create", "update", "reset_pin", "unlock", "set_active", "delete", "undelete", "set_lead", "set_role", "move_dept", "settings"].map(a => [a, { action: a, user_id: use.user_id, active: false, lead: true, role: "dept_admin", name: "x", title: "룸메이드" }])] as any[]) { r = await call("staff-admin", b); ok(r.s === 403 && !log.some(l => /^(PATCH|POST|DELETE|patch|auth:|cut:)/.test(l)), `책임자가 못 하는 것 · ${n}: 거절, 저장 없음 — ${r.error}`); }
+me = ld; (ld as any).lead = false; r = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: "룸메이드" }); ok(r.s === 403, "일반 직원 승인 거절"); (ld as any).lead = true; (ld as any).active = false; r = await call("staff-admin", { action: "list" }); ok(r.s === 403, "비활성 책임자 거절");
+me = hd; r = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: "룸메이드" }); ok(r.s === 200 && has("signup_approve"), "부서장 승인은 그대로"); r = await call("staff-admin", { action: "list" }); ok(r.s === 200 && !/pending=eq/.test(q0), "부서장 목록은 그대로(직원 전체)");
 me = stf; const L = { login_id: "stf", pin: "482915" }, C = { current_pin: "482915", new_pin: "739164" };
 guard = { user_id: U, failed_count: 10, locked_until: new Date(Date.now() + 9 * 60000).toISOString(), admin_lock: false }; const l1 = await call("login", L), p1 = await call("change-pin", C);
 ok(l1.s === 423 && p1.s === 423 && l1.error === p1.error && !has("pin"), "잠긴 계정: 로그인 · PIN 바꾸기 모두 같은 문구로 거절, PIN을 견주지 않음 — " + p1.error);

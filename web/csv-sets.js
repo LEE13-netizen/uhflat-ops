@@ -71,13 +71,13 @@
   // ⑦ 인수인계 — 보낸 날짜가 기간 안. 메모 · 이유 본문은 뺌(있는지만)
   const HV_COLS = [
     { k: "date", h: "날짜" }, { k: "at", h: "보낸 시각" }, { k: "dept", h: "부서" }, { k: "bld", h: "동" }, { k: "by", h: "보낸 사람" },
-    { k: "left", h: "넘긴 일", num: true }, { k: "hasMemo", h: "메모 있음" }, { k: "recvBy", h: "받은 사람" }, { k: "recvAt", h: "받은 시각" }, { k: "late", h: "받기까지(분)", num: true }];
-  function hvRows(list, from, to, recvOf, bName, nameOf) {
+    { k: "left", h: "넘긴 일", num: true }, { k: "hasMemo", h: "메모 있음" }, { k: "recvBy", h: "받은 사람" }, { k: "recvAt", h: "받은 시각" }, { k: "late", h: "받기까지(분)", num: true }, { k: "open", h: "안 끝난 내용", num: true }, { k: "end", h: "끝난 내용", num: true }];   // 결정 628: 내용은 줄 수만
+  function hvRows(list, from, to, recvOf, bName, nameOf, more) {
     const dn = x => (OPS.deptName ? OPS.deptName(x) : x || "");
     return (list || []).filter(h => h && inRange(h.date || ymd(h.at), from, to)).sort((a, b) => a.at - b.at).map(h => {
-      const r = recvOf ? recvOf(h) : null;
+      const r = recvOf ? recvOf(h) : null, m = more ? more(h) : null;
       return { date: h.date || ymd(h.at), at: hm(h.at), dept: dn(h.dept), bld: bName ? bName(h.b) : h.b || "", by: nameOf ? nameOf(h.uid, h.by) : h.by || "",
-        left: h.leftTotal || 0, hasMemo: h.memo || h.why ? "예" : "", recvBy: r ? (nameOf ? nameOf(r.uid, r.by) : r.by || "") : "", recvAt: r ? `${ymd(r.at)} ${hm(r.at)}` : "", late: r ? mins(h.at, r.at) : "" };
+        left: h.leftTotal || 0, hasMemo: h.memo || h.why ? "예" : "", open: m ? m.open : "", end: m ? m.end : "", recvBy: m && m.who ? m.who : r ? (nameOf ? nameOf(r.uid, r.by) : r.by || "") : "", recvAt: r ? `${ymd(r.at)} ${hm(r.at)}` : "", late: r ? mins(h.at, r.at) : "" };
     });
   }
 

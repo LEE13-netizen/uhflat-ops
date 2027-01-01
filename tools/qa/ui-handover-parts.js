@@ -59,8 +59,8 @@ async function tab(ctx, time, me) {
   // 받는 쪽(야간 22:10)
   const q = await tab(ctx, '22:10', '김야간');
   { const x = q.locator('#dlg [data-duty="start"]').first(); if (await x.count()) { await x.click(); await q.waitForTimeout(900); } }
-  const rv = await q.evaluate(() => { const d = document.getElementById('dlg'); return d.open ? { h3: (d.querySelector('h3') || {}).textContent || '', parts: [...d.querySelectorAll('.hvpart')].map(x => x.textContent.replace(/\s+/g, ' ').trim()) } : null; });
-  rec('③ 받는 쪽 「인수인계 받기」 창: 칸별 줄 · 빈 칸(시설) 안 보임', rv && /인수인계 받기/.test(rv.h3) && rv.parts.some(t => /^청소 1504호/.test(t)) && rv.parts.some(t => /^이슈 1203호/.test(t)) && !rv.parts.some(t => /^시설/.test(t)), JSON.stringify(rv));
+  const rv = await q.evaluate(() => { const d = document.getElementById('dlg'); return d.open ? { h3: (d.querySelector('h3') || {}).textContent || '', parts: [...d.querySelectorAll('.hx li .t')].map(x => x.textContent.replace(/\s+/g, ' ').trim()) } : null; });
+  rec('③ 받는 쪽 「인수인계 받기」 창: 한 줄이 한 건 · 칸 이름이 붙고 빈 칸(시설)은 안 보임', rv && /인수인계 받기/.test(rv.h3) && rv.parts.some(t => /^공통청소1504호/.test(t) || /^(본관|신관|동 모름)청소1504호/.test(t)) && rv.parts.some(t => /^(공통|본관|신관|동 모름)이슈1203호/.test(t)) && !rv.parts.some(t => /시설/.test(t)), JSON.stringify(rv));
   errs.push(...q.__log);
   rec('화면 오류 0', !errs.length, errs.slice(0, 2).join(' | '));
   await b.close();

@@ -199,6 +199,9 @@
   //   기준값 한 곳(작업 세션이 고른 값 — 대표 결정 아님, 1주 지켜본 뒤 고침). 횟수는 쓰던 예약표가 마지막으로 바뀐 뒤의 것만 센다(DB base)
   //   → 쓰던 예약표가 살아 있으면 어떤 복사본도 횟수가 쌓이지 않고, 복사 직후 몇 분 고친 것은 2시간을 못 채운다
   const BOOK = { MODS: 4, SPAN_H: 2, LIVE_H: 3, ROOMS: 98, NIGHTS: 95, DAYS: 14, PEEK_H: 1, WATCH_H: 1 };
+  // 후보가 될 수 있는 이름: 「예약표」가 있고, 사본 · 실험 · 연동 안 됨 같은 말이 없음(쓰는 예약표 자신에게는 쓰지 않는다 — 이름이 무엇이든 번호로 읽음)
+  const CAND_NOT = /사본|복사|copy|연동\s*안|실험|시험|연습|테트리스|test|백업|backup|보관|삭제|샘플|양식|임시/i;
+  const candName = v => { const s = nm(v); return /예약표/.test(s) && !CAND_NOT.test(s); };
   const quietH = (mod, nowMs) => { const m = Date.parse(mod); return m ? (nowMs - m) / HOUR : 0; };
   const isQuiet = (mod, nowMs) => { const m = Date.parse(mod); return !!m && quietH(mod, nowMs) >= QUIET_H && dayHours(m, nowMs) >= QUIET_DAY_H; };   // 6시간 알림과 같은 기준
   const moving = (c, nowMs) => { const a = Date.parse(c.first || ""), b = Date.parse(c.last || ""); return (c.mods || 0) >= BOOK.MODS && b - a >= BOOK.SPAN_H * HOUR && nowMs - b <= BOOK.LIVE_H * HOUR; };
@@ -364,6 +367,6 @@
   }
   const PUSH_FAIL = { gperm: "구글 권한이 없습니다(스크립트 계정이 예약표를 못 봄)", gapi: "구글 응답 오류", head: "예약표 머리 칸(동 · 호수 · 객실명 · 날짜 줄)이 바뀌어 읽지 못했습니다", nofile: "올해 예약표를 찾지 못했습니다", tabs: "예약표에 같은 동의 탭이 둘 이상 보여 어느 것인지 정하지 못했습니다 — 쓰지 않는 탭을 숨겨 주세요(반영하지 않고 앞의 값을 그대로 둡니다)", big: "예약표 결과가 너무 큽니다", script: "스크립트 오류" };
   G.OPS = G.OPS || {};
-  G.OPS.ResvSyncCore = { plan, pickFile, staleMsg, notOurs, BOOK, isQuiet, moving, peekOf, sureOf, matchBook, COPY_RE, quietH, dayHours, nm, mergeYears, noPast, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad, BOOK_YEAR };
+  G.OPS.ResvSyncCore = { plan, pickFile, staleMsg, notOurs, BOOK, isQuiet, moving, peekOf, sureOf, matchBook, candName, quietH, dayHours, nm, mergeYears, noPast, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad, BOOK_YEAR };
   if (typeof module !== "undefined") module.exports = G.OPS.ResvSyncCore;
 })(typeof window !== "undefined" ? window : globalThis);

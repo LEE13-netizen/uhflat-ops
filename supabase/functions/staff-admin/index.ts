@@ -121,8 +121,8 @@ Deno.serve(async (req) => {
     if (b.easy_ui !== undefined) {
       const on = b.easy_ui === true, hb = patch.home_b !== undefined ? patch.home_b : t.home_b, ti = String(patch.title ?? t.title ?? "").trim();
       const code = (await admin.from("departments").select("code").eq("id", t.dept_id).single()).data?.code;
-      if (on && (code !== "HK" || t.role !== "staff" || t.lead === true || ti === "하우스맨")) return json(400, { error: "쉬운 화면은 키핑 일반 메이드 계정만 켤 수 있습니다." });
-      if (on && !hb) return json(400, { error: "담당 동을 먼저 정해 주십시오. 쉬운 화면에는 동을 고르는 칸이 없습니다." });
+      if (on && (code !== "HK" || t.role !== "staff" || t.lead === true || ti === "하우스맨")) return json(400, { error: "「메이드 쉬운 화면」은 키핑 일반 메이드 계정만 켤 수 있습니다." });
+      if (on && !hb) return json(400, { error: "담당 동을 먼저 정해 주십시오. 「메이드 쉬운 화면」에는 동을 고르는 칸이 없습니다." });
       patch.easy_ui = on;
     }
     if (b.login_id !== undefined) {

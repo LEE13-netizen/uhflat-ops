@@ -37,3 +37,14 @@
 .invdlg .invalt{display:flex;gap:8px;flex-wrap:wrap}.invdlg .invmail a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;text-align:center}
 .invdlg .invsum{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:15px}.invdlg .invsum dt{color:var(--muted)}.invdlg .invsum dd{margin:0;font-weight:700;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .invdlg .invmail.ok{border-color:var(--ok-line);background:var(--ok-bg)}.invdlg .invmail.ok .invmailh{color:var(--ok)}.invdlg .invmail.bad{border-color:var(--warn-line);background:var(--warn-bg)}.invdlg .invmail.bad .invmailh{color:var(--warn)}
+/* 2027-01-01 보내기 전 미리보기: 붙는 PDF의 그 그림을 쪽(210 × 297) 안 같은 자리에. 종이는 다크에서도 흰색 */
+.invdlg .invtwo{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.invdlg .invside{display:flex;flex-direction:column;gap:10px;min-width:0}
+.invdlg .invpv{display:block;width:100%;padding:0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:default;align-self:start}.invdlg button.invpv{cursor:zoom-in}
+.invdlg .invpg{display:block;position:relative;aspect-ratio:210/297;background:#fff;border:1px solid #8A8A8F;border-radius:4px;overflow:hidden}.invdlg .invpg img{position:absolute;display:block}
+.invdlg .invpvm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;font-size:15px;color:#3A3A3C}
+.invdlg .invpvz{display:flex;align-items:center;justify-content:center;gap:6px;min-height:32px;font-size:13px;font-weight:600}
+.invdlg button.invpv:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.invdlg .invtxt{border:1px solid var(--line);border-radius:8px;padding:0 12px}.invdlg .invtx{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5;padding-bottom:12px}.invdlg .invtx b{display:block;margin-bottom:8px}
+.invdlg .invside .invto{justify-content:space-between}.invdlg .invside .invto b{order:3;flex-basis:100%}
+.invdlg .invtxt summary{justify-content:space-between}.invdlg .invtxt summary::after{content:"";width:8px;height:8px;margin:0 4px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}.invdlg .invtxt[open] summary::after{transform:translateY(2px) rotate(225deg)}
+@media(min-width:640px){.invdlg .invtwo{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:16px}}

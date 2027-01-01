@@ -34,3 +34,6 @@
 .invdlg .invto{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.invdlg .invto b{flex:1 1 130px;min-width:0;overflow-wrap:anywhere;font-size:15px;user-select:all;-webkit-user-select:all}
 .invdlg .invmail .sub{font-size:13px}.invdlg .invseg .sub,.invdlg .invto .sub{white-space:nowrap}.invdlg .invseg{display:flex;gap:6px;align-items:center}.invdlg .invseg button{flex:0 1 120px;min-height:44px;font-size:14px;cursor:pointer}
 .invdlg .invhow{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.invdlg .invalt{display:flex;gap:8px;flex-wrap:wrap}.invdlg .invmail a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;text-align:center}
+.invdlg .invsum{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:15px}.invdlg .invsum dt{color:var(--muted)}.invdlg .invsum dd{margin:0;font-weight:700;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.invdlg .invmail.ok{border-color:var(--ok-line);background:var(--ok-bg)}.invdlg .invmail.ok .invmailh{color:var(--ok)}.invdlg .invmail.bad{border-color:var(--warn-line);background:var(--warn-bg)}.invdlg .invmail.bad .invmailh{color:var(--warn)}

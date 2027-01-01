@@ -11197,6 +11197,13 @@
   const maidMe = () => ownGate() && !!(OPS.Auth && OPS.Auth.kind === "personal");
   // [web] 2027-01-01 대표 지시 634 「쉬운 화면」: 부서장이 계정마다 켠다(profiles.easy_ui). 인스펙 체크 · 린넨 창 · 기록 창을 거치지 않고 [청소 시작] → [청소 끝]. 그리기 = web/easy.js
   const ezOn = () => st.role === "HK" && !!OPS.Easy && maidMe() && OPS.Auth.easy === true && fieldSimple();
+  //   켜져 있는 화면도 다시 볼 때 따라간다(1분에 한 번만 읽음, 못 읽으면 그대로). 창이 열려 있으면 다음 번에
+  let ezChk = 0;
+  async function ezFollow() {
+    const A = OPS.Auth; if (document.hidden || !A || A.kind !== "personal" || A.role !== "staff" || A.dept !== "HK" || !OPS.SB || Date.now() - ezChk < 6e4) return; ezChk = Date.now();
+    try { const { data } = await OPS.SB.from("profiles").select("easy_ui").eq("user_id", A.uid).maybeSingle(); if (data && typeof data.easy_ui === "boolean" && data.easy_ui !== !!A.easy && OPS.Auth === A && !$("dlg").open) { A.easy = data.easy_ui; render(); } } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", ezFollow);
   const fsAllOn = () => !maidMe() && tabMem.get("fsAll") === OPS.ymd(Date.now());
   const fsAllMOn = () => !maidMe() && tabMem.get("fsAllM") === OPS.ymd(Date.now());   // 2026-12-17 내 방이 있을 때 [전체 방 보기](따로 기억 — 배정 전 전체 보기가 배정 뒤까지 남지 않게)
   // [web] 2026-12-23 재검수 B12: 청소를 시작한 채 자정이 지난 내 방 — 단순 화면은 오늘 방만 보여 끝낼 길이 없었다.

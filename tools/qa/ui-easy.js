@@ -110,6 +110,15 @@ const jobs = {
       await ez(P, 'prob', O1); m = await M(); rec(`⑩ ${n} 문제 있음 창: 넘침 0 · 64px · 20px`, !m.over && !m.small.length && !m.font.length, JSON.stringify([m.over, m.small, m.font])); if (o.en) rec('⑩ 영어 문제 있음 창', !/[가-힣]/.test(await txt(P, '#dlg .ez')), await txt(P, '#dlg .ez')); await shot(P, '6-' + n + '-problem', 'keep'); rec(`${n} 오류 0`, !errs(log).length, errs(log).join(' / ')); await ctx.close();
     }
   },
+  async duty(b) {
+    const { page: P, log, ctx } = await start(b, 'maid'); await P.evaluate(() => { const S = window.OPS.Store, a = S.add.bind(S); window.__add = a; S.add = (c, d) => (d && d.type === 'start' ? new Promise(() => {}) : a(c, d)); });
+    await ez(P, 'start', O1); rec('② 근무 기록 저장이 끝나지 않아도 청소 시작은 남음', !!(await doc(P, O1)).start && /청소 중/.test(await card(P, O1)), await card(P, O1)); await ctx.close();
+    const q = await start(b, 'maid'), Q = q.page; await Q.evaluate(() => { const S = window.OPS.Store, a = S.add.bind(S); let n = 0; S.add = (c, d) => { if (d && d.type === 'start' && !n++) return Promise.reject(new Error('끊김')); return a(c, d); }; });
+    await ez(Q, 'start', O1); const on = async () => (await all(Q, 'dutyEvents')).concat(await all(Q, 'duty')).filter(x => x.type === 'start').length, n1 = await on(); await ez(Q, 'start', O3);
+    rec('② 근무 기록이 실패해도 청소 시작은 남고, 다음 [청소 시작] 때 근무가 기록됨', !!(await doc(Q, O1)).start && !!(await doc(Q, O3)).start && n1 === 0 && await on() === 1, [n1, await on()].join());
+    await Q.evaluate(() => { window.OPS.SB = { from: () => { const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { easy_ui: false } }) }; return q; } }; document.dispatchEvent(new Event('visibilitychange')); }); await Q.waitForTimeout(400);
+    rec('⑪ 부서장이 바꾸면 켜져 있는 화면도 다시 볼 때 따라감', await Q.locator('.ez').count() === 0 && await Q.locator('.fs.fshk').count() === 1); await q.ctx.close();
+  },
   async pure(b) {
     const { page: P, ctx } = await start(b, 'maid', { noset: 1 }); await ez(P, 'start', O1); await P.clock.fastForward(9e5); await ez(P, 'end', O1); let d = await doc(P, O1); rec('② 침구 기본 수량을 모르는 방: 0으로 남기지 않고 린넨을 비워 둠(청소 끝은 됨)', d.cleaned && d.cleaned.ez && !d.cleaned.ln && !(await dlg(P)), JSON.stringify(d.cleaned));
     const r = await P.evaluate(() => { const H = window.OPS.HkLinen, L = [{ roomId: 'a', items: { big: 2 }, done: { at: 5 }, lack: true }, { roomId: 'a', items: { big: 1 }, done: { at: 6 } }]; return [H.towels(L, 'a', 1).large, H.rcDefault({ large: 2, small: 2 }, true, H.towels(L, 'a', 1)).large]; }); rec('⑦ 부족해서 요청한 바스 2는 회수 기본값에 안 더함(손님께 더 드린 1만)', r.join() === '1,3', r.join());

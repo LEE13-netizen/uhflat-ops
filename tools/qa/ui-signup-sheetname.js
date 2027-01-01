@@ -122,7 +122,7 @@ const fit = page => page.evaluate(() => { const b = document.querySelector('#sta
     const ed = async id => { await page.locator(`#staffPanel [data-sp="edit"][data-u="${id}"]`).click(); await page.waitForTimeout(250); return page.locator('#spEdit select[name="easy_ui"]').count(); };
     rec('⑬ 하우스맨에는 「메이드 화면」 칸 없음', await ed('e-2') === 0); rec('⑬ 0123 전 서버(칸 없음)에는 안 나옴', await ed('u-old') === 0); rec('⑬ 룸메이드에는 나옴 · 처음 값 = 보통 화면', await ed('e-1') === 1 && await page.inputValue('#spEdit select[name="easy_ui"]') === '');
     await shot(page, 'ph-easy', '#spEdit'); await page.locator('#spEdit select[name="easy_ui"]').selectOption('1'); await calls(page); await page.locator('#spEdit button.main').click(); await page.waitForTimeout(700); const c = (await calls(page)).filter(x => x.action === 'update'), m = await msg(page);
-    rec('⑬ 쉬운 화면으로 저장 → 서버에 켬 · 휴대폰을 다시 열라는 안내', c.length === 1 && c[0].easy_ui === true && /껐다 다시 열면 쉬운 화면/.test(m), m);
+    rec('⑬ 쉬운 화면으로 저장 → 서버에 켬 · 휴대폰을 다시 열라는 안내', c.length === 1 && c[0].easy_ui === true && /다시 열면 쉬운 화면/.test(m), m);
   }
   { // 오늘 청소표가 비면 가장 최근 것 · OWNER가 부서를 바꾸면 칸이 따라감
     const page = await boot({ role: 'mg' }, OWNER), rm = await page.evaluate(D => Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}).filter(k => k.startsWith('main-'))[0], D);

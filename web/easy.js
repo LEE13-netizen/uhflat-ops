@@ -163,13 +163,13 @@
 
   // ---------- 누름 ----------
   async function stage(act, id, fn) { if (A.st.ezBusy) return; A.st.ezBusy = id; A.render(); try { await fn(); } finally { A.st.ezBusy = ""; A.st.ezJust = ""; A.render(); } }
-  const duty1 = async () => { if (!A.myDuty() && A.dutyReady() && !A.y()) await A.dutyStart(); };   // 첫 [청소 시작] = 근무 시작도 함께(누름을 늘리지 않음)
+  const duty1 = () => { if (!A.myDuty() && A.dutyReady() && !A.y()) Promise.resolve().then(() => A.dutyStart()).catch(() => {}); };   // 첫 [청소 시작] = 근무 시작도 함께. 기다리지 않는다 — 근무 기록이 늦거나 실패해도 청소 시작은 그대로 남고, 근무는 다음 [청소 시작] 때 다시
   const endAct = x => (x.type === "out" ? "cleaned" : "done");
   async function finish(id) { const x = rowOf(id); if (!x) return; await stage("end", id, async () => { A.lnStd(x, endAct(x)); await A.svcAct(endAct(x), id); A.lnDrop(id); }); }
   document.addEventListener("click", e => {
     const t = e.target.closest && e.target.closest("[data-ez]"); if (!t || !A) return; e.preventDefault(); e.stopPropagation();
     const i = t.dataset.ez.indexOf("|"), k = t.dataset.ez.slice(0, i), id = t.dataset.ez.slice(i + 1);
-    if (k === "start" || k === "left") stage(k, id, async () => { await duty1(); await A.svcAct(k === "left" ? "hkcostart" : "start", id); });
+    if (k === "start" || k === "left") stage(k, id, async () => { duty1(); await A.svcAct(k === "left" ? "hkcostart" : "start", id); });
     else if (k === "end") { const x = rowOf(id); if (x && x.s.start && Date.now() - x.s.start.at < A.JUST_MS) { A.st.ezJust = id; A.render(); } else finish(id); }
     else if (k === "yes") finish(id);
     else if (k === "no") { A.st.ezJust = ""; A.render(); }

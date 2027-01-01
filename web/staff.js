@@ -399,7 +399,7 @@
       const ez = easyCan(dc, s);   // 결정 634 쉬운 화면: 하우스맨으로 바꾸면 켜져 있던 것도 끈다
       if (ez && v.title === "하우스맨") v.easy_ui = "";
       const r = await act(async () => { const d = await call(Object.assign({ action: "update", user_id: u, name: v.name, title: v.title, login_id: v.login_id }, dc === "HK" ? Object.assign({ clean_name: v.clean_name || "" }, hbList().length > 1 ? { home_b: v.home_b || "" } : {}, ez ? { easy_ui: v.easy_ui === "1" } : {}) : {})); if (move) await applyGrade(u, dc, x, { role: s.role, lead: s.lead }); return cd ? Object.assign({}, d, { warn: cnDup(String(v.clean_name).trim(), cd) }) : d; },
-        "정보를 바꿨습니다." + (move ? " 권한: " + GRADE[g] + "." : "") + (ez && (v.easy_ui === "1") !== !!s.easy_ui ? ` ${s.name} 휴대폰은 OPS를 껐다 다시 열면 ${v.easy_ui === "1" ? "쉬운 화면" : "보통 화면"}으로 바뀝니다.` : ""));
+        "정보를 바꿨습니다." + (move ? " 권한: " + GRADE[g] + "." : "") + (ez && (v.easy_ui === "1") !== !!s.easy_ui ? ` ${s.name} 휴대폰은 OPS를 다시 열면 ${v.easy_ui === "1" ? "쉬운 화면" : "보통 화면"}으로 바뀝니다.` : ""));
       if (r) {
         st.edit = null;
         if (changed && x && x.night && !bothHas(u)) await setNight(u, dc);

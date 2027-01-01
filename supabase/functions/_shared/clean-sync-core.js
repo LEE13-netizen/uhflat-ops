@@ -10,30 +10,49 @@
   const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const fileNameOf = iso => iso.slice(5, 7) + iso.slice(8, 10) + " 청소표";
   const EARLY_HOUR = 2;                 // 00~02시: 오늘 파일이 아직 없으면 어제 파일을 계속 읽는다(경고 없음)
-  const MAX_AGE_MS = 3 * 864e5;         // 만든 지 3일 넘은 같은 이름(작년 파일 등)은 보지 않는다
+  const MAX_AGE_MS = 20 * 864e5;        // 만든 지 20일 넘은 같은 이름(작년 파일 등)은 보지 않는다(2026-12 ~ 637 전까지 3일 — 미리 만들어 둔 표를 못 찾던 것)
+  // ---- 이름을 너그럽게(대표 결정 637 = 가) — 구글 스크립트 Code.gs cleanRank_ · cleanPick_과 글자까지 같은 규칙(tools/qa/sheet-pin-test.js가 비교) ----
+  //   0 = 「MMDD 청소표」 그대로 · 1 = 띄어쓰기 · 점 · 앞의 연도만 다름 · 2 = 뒤에 짧은 글이 붙음(「(수정)」) · -1 = 그날 청소표가 아님(사본 · 만드는 중 · 시험 · 백업 …)
+  const nm = v => String(v == null ? "" : v).normalize("NFC").replace(/\s+/g, " ").trim();
+  const NOT_RE = /사본|복사|copy|만드는|시험|연습|실험|test|백업|backup|이전|예전|옛|old|삭제|폐기|샘플|양식|임시/i;
+  function cleanRank(name, iso) {
+    const n = nm(name); if (n === fileNameOf(iso)) return 0;
+    const m = /^(?:(20\d\d)년?[ ._-]*)?(\d\d)[ ._\/-]?(\d\d) ?청소표(.*)$/.exec(n);
+    if (!m || (m[1] && m[1] !== iso.slice(0, 4)) || m[2] + m[3] !== iso.slice(5, 7) + iso.slice(8, 10) || NOT_RE.test(n)) return -1;
+    return !m[4].trim() ? 1 : m[4].length <= 12 && !/\d/.test(m[4]) ? 2 : -1;
+  }
+  // 그날 청소표 하나: 이름이 가장 정확한 것끼리만 견준다. 둘이면 [청소표 만들기] 버튼이 만든 파일(made)이 가장 최근에 고친 것일 때만 그것으로, 아니면 정하지 않음
+  function cleanPick(files, iso, made) {
+    const L = (files || []).map(f => ({ f, k: f ? cleanRank(f.name, iso) : -1 })).filter(x => x.k >= 0), k = Math.min(...L.map(x => x.k)), A = L.filter(x => x.k === k).map(x => x.f);
+    if (A.length < 2) return { n: A.length, file: A[0] || null };
+    const t = f => Date.parse(f.modifiedTime || 0) || 0, M = made && A.find(f => f.id === made);
+    return M && A.every(f => f === M || t(f) < t(M)) ? { n: 1, file: M, twin: A.length } : { n: A.length, file: null };
+  }
 
   // Drive 검색어: 오늘 · 어제 이름, 스프레드시트, 휴지통 아님
+  //   637: 이름이 「0102」로 시작하는 것도(드라이브 contains는 낱말의 앞부분만 맞춤). 한 번에 10개까지 받으므로 최근 20일로 좁힌다
   function driveQuery(nowMs) {
-    const t = kstDate(nowMs), y = addDays(t, -1);
-    return "(name = '" + fileNameOf(t) + "' or name = '" + fileNameOf(y) + "') and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
+    const t = kstDate(nowMs), y = addDays(t, -1), of = d => "name = '" + fileNameOf(d) + "' or name contains '" + fileNameOf(d).slice(0, 4) + "'";
+    return "(" + of(t) + " or " + of(y) + ") and createdTime > '" + new Date(nowMs - MAX_AGE_MS).toISOString().slice(0, 19) + "Z' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
   }
 
   // files = Drive files.list 결과 [{ id, name, createdTime, modifiedTime, parents }]
   //   → { ok:true, file, date } | { ok:false, code, msg, early? }
-  function pickFile(files, nowMs) {
+  //   made = { 날짜: 버튼이 만든 파일 번호 }(같은 이름이 둘일 때만 쓴다)
+  function pickFile(files, nowMs, made) {
     const t = kstDate(nowMs), y = addDays(t, -1);
     const fresh = (files || []).filter(f => f && f.id && Date.parse(f.createdTime || 0) >= nowMs - MAX_AGE_MS);
-    const by = iso => fresh.filter(f => String(f.name || "").trim() === fileNameOf(iso));
+    const by = iso => cleanPick(fresh, iso, (made || {})[iso]);
     const today = by(t);
-    if (today.length > 1) return { ok: false, code: "dup", msg: "같은 이름의 청소표가 " + today.length + "개입니다(" + fileNameOf(t) + ")" };
-    if (today.length === 1) return { ok: true, file: today[0], date: t };
+    if (today.n > 1) return { ok: false, code: "dup", date: t, msg: "같은 이름의 청소표가 " + today.n + "개입니다(" + fileNameOf(t) + ") — 쓰지 않는 것의 이름을 바꾸거나 지워 주세요" };
+    if (today.file) return { ok: true, file: today.file, date: t, twin: today.twin };
     const yest = by(y);
     if (kstHour(nowMs) < EARLY_HOUR) {
-      if (yest.length > 1) return { ok: false, code: "dup", msg: "같은 이름의 청소표가 " + yest.length + "개입니다(" + fileNameOf(y) + ")" };
-      if (yest.length === 1) return { ok: true, file: yest[0], date: y, early: true };
+      if (yest.n > 1) return { ok: false, code: "dup", date: y, msg: "같은 이름의 청소표가 " + yest.n + "개입니다(" + fileNameOf(y) + ") — 쓰지 않는 것의 이름을 바꾸거나 지워 주세요" };
+      if (yest.file) return { ok: true, file: yest.file, date: y, early: true, twin: yest.twin };
       return { ok: false, code: "nofile", msg: "청소표 파일이 아직 없습니다(" + fileNameOf(t) + ")", early: true };
     }
-    return { ok: false, code: "nofile", msg: "오늘 청소표 파일이 없습니다(" + fileNameOf(t) + ")" };
+    return { ok: false, code: "nofile", msg: "오늘 청소표 파일이 없습니다(" + fileNameOf(t) + " — 이름과 폴더를 확인해 주세요)" };
   }
 
   // 시트 날짜 칸 확인: 해석 결과 learned.date = { main, annex }
@@ -143,11 +162,11 @@
   }
 
   // ---- 보내기 방식(2026-12-09 방식 변경, 설계 14장): 스크립트가 보낸 값을 서버가 다시 검사 ----
-  // 파일이 정해 둔 폴더 아래인가. chain = 파일의 상위 폴더 사슬 [월 폴더, 연도 폴더, 맨 위, …](ID만). 3단계까지 본다(맨 위 폴더를 설정 값으로 써도 됨)
+  // 파일이 정해 둔 폴더 아래인가. chain = 파일의 상위 폴더 사슬 [월 폴더, 연도 폴더, 맨 위, …](ID만). 4단계까지 본다(637: 달 폴더 안에 폴더를 하나 더 만든 경우. 스크립트가 보내는 사슬이 4개)
   function rootOk(file, chain, root) {
     if (!root) return false;
     if ((file && file.parents || []).includes(root)) return true;
-    return (chain || []).slice(0, 3).includes(root);
+    return (chain || []).slice(0, 4).includes(root);
   }
   // A1 범위 → { sheet, r1, c1, r2, c2 }(1부터). 끝이 없으면(C13:L) 행 끝 = 무한
   const colN = L => [...L].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
@@ -220,7 +239,7 @@
     LEDGER_LISTS.forEach(k => { const a = (Array.isArray(b[k]) ? b[k] : []).map(String).filter(x => /^[mn]\d{3,4}$/.test(x)); if (a.length) { o[k] = a.length; o[k + "_"] = a.slice(0, 60).join(","); } });
     return o;
   }
-  const API = { ledgerMode, ledgerDateOk, ledgerDone, ledgerFile, ledgerNote, kstDate, kstHour, DONE_FROM_HOUR, doneOk, addDays, fileNameOf, driveQuery, pickFile, checkDate, contentMatch, judgeDateDiff, CONTENT_MIN, rowGuard, ROWS_MIN, ROWS_DROP, HOLD_MS, diff, applyPayload, fnv, EARLY_HOUR, rootOk, boundsOf, fitRanges, PUSH_FAIL };
+  const API = { ledgerMode, ledgerDateOk, ledgerDone, ledgerFile, ledgerNote, kstDate, kstHour, DONE_FROM_HOUR, doneOk, addDays, fileNameOf, nm, cleanRank, cleanPick, MAX_AGE_MS, driveQuery, pickFile, checkDate, contentMatch, judgeDateDiff, CONTENT_MIN, rowGuard, ROWS_MIN, ROWS_DROP, HOLD_MS, diff, applyPayload, fnv, EARLY_HOUR, rootOk, boundsOf, fitRanges, PUSH_FAIL };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanSyncCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -189,6 +189,13 @@ r = await post({ step: "fail", code: "bad " + fx.secret.phone, msg: fx.secret.ph
 ok(r.code === "script" && !JSON.stringify(last("gsheet_sync_mark")?.body).includes(fx.secret.phone), "목록 밖 종류 · 스크립트가 보낸 글은 쓰지 않음(값이 섞일 수 있음)");
 
 // 10) 1분 1번 · 이상한 요청
+{ // 637: 같은 이름의 청소표가 둘 — [청소표 만들기]가 만든 것이 가장 최근에 고친 것일 때만 그것으로, 아니면 정하지 않고 멈춤
+  const f0: any = files()[0], tw: any = Object.assign({}, f0, { id: "TWIN", modifiedTime: new Date(Date.parse(f0.modifiedTime) + 60e3).toISOString() }), ch = { [f0.id]: chain, TWIN: chain }, keep = MKS.row;
+  MKS.row = null; let q = await post({ step: "file", files: [f0, tw], chains: ch }); ok(q.status === "fail" && q.code === "dup", "같은 이름 청소표 둘 · 버튼 기록 없음 → 멈춤(dup): " + JSON.stringify(q).slice(0, 120));
+  MKS.row = { status: "made", msg: JSON.stringify({ f: "TWIN" }) }; q = await post({ step: "file", files: [f0, tw], chains: ch }); ok(q.status === "need" && q.fileId === "TWIN", "버튼이 만든 파일이 가장 최근에 고친 것 → 그 파일로");
+  MKS.row = { status: "made", msg: JSON.stringify({ f: f0.id }) }; q = await post({ step: "file", files: [f0, tw], chains: ch }); ok(q.status === "fail" && q.code === "dup", "버튼 파일보다 다른 쪽을 더 최근에 고침 → 정하지 않고 멈춤");
+  q = await post({ step: "file", files: [f0, tw], chains: { [f0.id]: chain, TWIN: ["ELSE"] } }); ok(q.status !== "fail" && (q.fileId === f0.id || q.status === "nochange"), "폴더 밖의 같은 이름 파일은 세지 않음");
+  MKS.row = keep; }
 tryOk = false; r = await post({ step: "file", files: files(), chains: { FILE1: chain } }); tryOk = true;
 ok(r.status === "skip", "1분 안에 다시 오면 건너뜀(DB가 판단)");
 r = await post("{not json"); const r2 = await post({ step: "x" }); const r3 = await post({ step: "data", values: "x".repeat(2_100_000) });
@@ -238,6 +245,8 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
   MKS.resv = { last_ok_at: new Date(Date.now() - 50 * 60e3).toISOString(), fail_streak: 0 };
   let r = await post({ step: "make", date: tgt, files: [], chains: {} });
   ok(r.status === "retry" && last("gsheet_make_mark")!.body.p.code === "stale", "예약표 마지막 성공 50분 전 → 만들지 않고 retry(다음 실행에 다시)");
+  MKS.resv = { last_ok_at: new Date(Date.now() - 420 * 60e3).toISOString(), last_try_at: new Date(Date.now() - 4 * 60e3).toISOString(), last_code: "oldyear", last_msg: "쓰던 예약표가 7시간째 바뀌지 않았습니다", fail_streak: 30 };
+  { const k = MKS.rooms; MKS.rooms = {}; const q = await post({ step: "make", date: tgt, files: [], chains: {} }); ok(q.code === "norooms", "637: 예약표가 오래 그대로라는 알림만으로는 막지 않음(다음 확인으로 넘어감): " + q.code); MKS.rooms = k; }
   MKS.resv = { last_ok_at: new Date(Date.now() - 5 * 60e3).toISOString(), fail_streak: 0 };
   MKS.rooms = { "B1-1201": { stay: "퇴실", clean: "객실청소" }, "B1-1105": { stay: "연박", clean: "재실청소" }, "B2-201": { stay: "연박", clean: "전체재실" }, "B1-900": { stay: "공실", clean: "" } };
   MKS.prop = { buildings: [{ id: "B1", name: "본관" }, { id: "B2", name: "신관" }], rooms: { "B1-1201": { b: "B1", no: "1201", dong: "A", type: "디럭스" }, "B1-1105": { b: "B1", no: "1105", dong: "A", type: "스탠다드" }, "B2-201": { b: "B2", no: "201", type: "원룸" } } };

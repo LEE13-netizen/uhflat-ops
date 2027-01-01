@@ -142,10 +142,14 @@
   // 날짜 칸에 쓸 값(시트 날짜 일련번호 — 1899-12-30 기준). 스크립트가 양식 1~5행에서 날짜 칸을 찾아 이 값으로 바꾼다
   const serialOf = iso => Math.round((Date.parse(iso + "T00:00:00Z") - Date.UTC(1899, 11, 30)) / 864e5);
 
+  // 예약표 연동 상태 줄 읽는 법 한 곳(637): 「오래 그대로」 알림(code oldyear)은 서버가 실패로 적지만 파일은 방금 확인했고 내용도 최신이다
+  //   → 확인한 시각(last_try_at)을 마지막 성공으로 보고, 알림 글만 quiet에 남긴다. 다른 실패는 그대로 실패
+  const resvOf = r => r && r.last_code === "oldyear" && r.last_try_at ? Object.assign({}, r, { last_ok_at: r.last_try_at, fail_streak: 0, quiet: String(r.last_msg || "") }) : r;
+  const quietH = r => { const q = (resvOf(r) || {}).quiet; return q === undefined ? 0 : +(/(\d+)시간째/.exec(q) || [0, 1])[1]; };   // 몇 시간째 그대로인가(알림이 없으면 0)
   // 만들기 전 확인. s = { nowMs, resv: sync_state(resv) 줄, exists: 그날 파일 있음, rooms: 대상 roomDays.rooms }
   //   → { ok:true } | { ok:false, code, msg }  (code: stale · hold · exists · norooms)
   function check(s) {
-    const r = s.resv || {}, ok = r.last_ok_at ? Date.parse(r.last_ok_at) : 0;
+    const r = resvOf(s.resv) || {}, ok = r.last_ok_at ? Date.parse(r.last_ok_at) : 0;
     if (s.exists) return { ok: false, code: "exists", msg: "그날 청소표가 이미 있습니다 — 덮어쓰지 않습니다" };
     if (r.hold_at) return { ok: false, code: "hold", msg: "예약표가 크게 바뀌어 확인을 기다리는 중 — 프론트가 [확인하고 반영] 뒤 다시" };
     if (!ok || s.nowMs - ok > FRESH_MS || (r.fail_streak || 0) > 0) return { ok: false, code: "stale", msg: "최신 예약표 반영이 확인되지 않았습니다(마지막 성공 30분 넘음 또는 실패)" };
@@ -219,7 +223,7 @@
 
   const dailyOf = rooms => { const o = {}; Object.keys(rooms || {}).forEach(id => { if (rooms[id] && rooms[id].hid) o[id] = 1; }); return o; };   // 매일 전체재실로 볼 방 = 예약표 숨긴 행(직원 거주 · 본사 사용)
 
-  const API = { dailyOf, doneOf, madeMsg, readMade, failOf, MAKE_FAIL, fullOk, anchorFull, readyRooms, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
+  const API = { dailyOf, doneOf, madeMsg, readMade, failOf, MAKE_FAIL, fullOk, anchorFull, readyRooms, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, resvOf, quietH, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanMakeCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

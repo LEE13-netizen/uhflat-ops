@@ -11,7 +11,7 @@ const STG = "https://vgdavojjtfchdlfzngtk.supabase.co", PROD = "https://vtlzettg
 const env: Record<string, string> = { SUPABASE_URL: STG, SUPABASE_SERVICE_ROLE_KEY: "test-service", SUPABASE_ANON_KEY: "test-anon", SYNC_CALL_SECRET: "push-secret" };
 for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
 
-const state: any = { file_id: null, file_modified: null, hold_at: null };
+const state: any = { file_id: "RS", file_modified: null, hold_at: null };
 const calls: { rpc: string; body: any; url: string }[] = [], reads: string[] = [];
 let tryOk = true, curRooms: any = null, other = false, inputFail = false, tryErr = 0;   // tryErr = 앞에서 이만큼 try_start가 522(게이트웨이)
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
@@ -27,7 +27,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (m[1] === "gsheet_resv_try_start") { if (tryErr > 0) { tryErr--; return new Response("error code: 522", { status: 522 }); } return J(tryOk); }
     if (m[1] === "gsheet_resv_input") {   // 0065 흉내(실제 SQL은 tools/qa/sql/0065-resv-input-test.sql)
       if (inputFail) return J({ code: "42501", message: "permission denied" }, 403);
-      return J({ today: body.p_today, prop: { buildings: [{ id: "main", name: "본관" }, { id: "annex", name: "신관" }], rooms: { "main-201": { b: "main", no: "201" }, "main-999": { b: "main", no: "999", keep: 1 } }, extra: "그대로" },
+      return J({ today: body.p_today, prop: { buildings: [{ id: "main", name: "본관" }, { id: "annex", name: "신관" }], rooms: { "main-201": { b: "main", no: "201" }, "main-202": { b: "main", no: "202" }, "main-203": { b: "main", no: "203" }, "main-204": { b: "main", no: "204" }, "main-206": { b: "main", no: "206" }, "main-999": { b: "main", no: "999", keep: 1 } }, extra: "그대로" },
         days: curRooms ? { [fx.T]: { rooms: curRooms } } : {}, settings: { stayCycle: 3 }, busy: [] });
     }
     if (m[1] === "gsheet_resv_mark") return J(null);

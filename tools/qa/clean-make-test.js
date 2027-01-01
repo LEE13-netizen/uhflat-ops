@@ -142,6 +142,12 @@ const now = K('2026-12-10T00:20:00'), fresh = { last_ok_at: new Date(now - 10 * 
 ok(M.check({ nowMs: now, resv: fresh, rooms }).ok, '확인 통과: 예약표 10분 전 성공 · 방 있음 · 파일 없음');
 ok(M.check({ nowMs: now, resv: { last_ok_at: new Date(now - 40 * 60e3).toISOString() }, rooms }).code === 'stale', '예약표 마지막 성공 40분 전 → stale(다음 실행에 다시)');
 ok(M.check({ nowMs: now, resv: Object.assign({}, fresh, { fail_streak: 1 }), rooms }).code === 'stale', '예약표 마지막이 실패 → stale');
+{ // 637: 「오래 그대로」 알림은 만들기를 막지 않는다(막는 기준은 그대로)
+  const t = m => new Date(now - m * 60e3).toISOString(), q = { last_ok_at: t(420), last_try_at: t(4), fail_streak: 9, last_code: 'oldyear', last_msg: '쓰던 예약표가 7시간째 바뀌지 않았습니다 — …' };
+  ok(M.check({ nowMs: now, resv: q, rooms }).ok === true && M.quietH(q) === 7 && M.quietH(M.resvOf(q)) === 7, '예약표가 7시간째 그대로라는 알림 중 · 4분 전 확인 → 만든다 · 시간은 화면이 묻는 데 씀');
+  ok(M.check({ nowMs: now, resv: Object.assign({}, q, { last_try_at: t(40) }), rooms }).code === 'stale', '그 알림 뒤 확인이 40분 끊김 → 막음');
+  ok(M.check({ nowMs: now, resv: Object.assign({}, q, { last_code: 'gapi' }), rooms }).code === 'stale' && M.quietH(Object.assign({}, q, { last_code: 'gone' })) === 0, '다른 실패(구글 오류 · 예약표가 안 보임)는 지금처럼 막음');
+  ok(M.check({ nowMs: now, resv: Object.assign({}, q, { hold_at: t(5) }), rooms }).code === 'hold', '큰 변화 확인 대기는 알림과 상관없이 막음'); }
 ok(M.check({ nowMs: now, resv: Object.assign({}, fresh, { hold_at: new Date(now).toISOString() }), rooms }).code === 'hold', '큰 변화 확인 대기(결정 92) → hold');
 ok(M.check({ nowMs: now, resv: fresh, rooms, exists: true }).code === 'exists', '그날 파일 있음 → exists(덮어쓰지 않음)');
 ok(M.check({ nowMs: now, resv: fresh, rooms: { 'B1-1': { clean: '' } } }).code === 'norooms', '청소할 방 0 → norooms');

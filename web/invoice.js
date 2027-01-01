@@ -11,6 +11,8 @@
    - 2027-01-01 대표 지적 "메일 보내가 하면 창이 안열리네 … 미리보기 화면만 바로 뜨고": PC는 누른 그 순간 Gmail 새 메일을 새 탭으로 열고, PDF는 그 뒤 [PDF 받기]로 받음
    - 2027-01-01 대표 결정 625 = 가 "바로 보내기": 연결(서버 함수 invoice-mail)이 켜져 있으면 [메일로 보내기] → 주소 · 객실 · 금액 확인 → [보내기] 1번으로 숙소 Gmail이 PDF를 붙여 보냄.
      연결이 꺼져 있으면 위 방식 그대로(예비)
+   - 2027-01-01 대표 물음 "인보이스 보내기전 미리보기 화면은 불가능한가 ?": [메일로 보내기]를 누르면 붙을 PDF의 그 그림이 바로 보이고, 보낼 때 그 PDF를 그대로 쓴다.
+     미리보기를 만들지 못하면 보내지 못한다. 그림은 이 기기 메모리에만(값을 고치거나 창을 닫으면 지움)
    - 통화(255 = 가): 목록에서 고름, 원 · 엔 · 동 소수 없음 · 그 밖 둘째 자리, 환산 없음 */
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
@@ -96,8 +98,12 @@
 
   function dlg() {
     let d = document.getElementById("invDlg");
-    if (!d) { d = document.createElement("dialog"); d.id = "invDlg"; d.className = "invdlg"; d.setAttribute("aria-label", "인보이스 만들기"); document.body.appendChild(d); }
+    if (!d) { d = document.createElement("dialog"); d.id = "invDlg"; d.className = "invdlg"; d.setAttribute("aria-label", "인보이스 만들기"); document.body.appendChild(d); d.addEventListener("close", () => { if (!d.open) wipe(); }); }   // Esc · 뒤로가기로 닫아도 손님 값을 지운다
     return d;
+  }
+  function wipe() {
+    S.d = null; S.mail = null; pvDrop(); if (S.dl) { try { URL.revokeObjectURL(S.dl.url); } catch (x) {} S.dl = null; }
+    const pb = document.getElementById("invPrint"); if (pb) pb.remove();   // 인쇄 칸의 손님 값도 함께
   }
   // 손님 연락처 = 객실 창에 보이는 값 그대로: 번호(주 → 보조) → 없으면 메신저 "종류 아이디" → 없으면 빈칸. 새로 읽지 않는다(r = 이미 받은 줄)
   const MSG = { "라인": "LINE", "왓츠앱": "WhatsApp", "위챗": "WeChat", "카톡": "KakaoTalk" };
@@ -119,7 +125,7 @@
       company: issuer().dCompany || "", account: issuer().dAcct || "", addr: issuer().dAddr || "", cur: "KRW", paste: "",
       lines: [{ date: ci && co ? `${ymdS(ci)} ~ ${ymdS(co)}` : "", desc: n ? `Accommodation (${n} night${n > 1 ? "s" : ""})` : "Accommodation", amt: "" }]
     };
-    S.msg = ""; S.info = ""; S.dl = null; S.mail = null; S.mlang = ""; S.busy = false; S.gOff = !(gCan() && issuer().gdoc); if (S.gOff) mailProbe(); S.setOpen = owner() && !NEED.every(k => issuer()[k]);
+    S.msg = ""; S.info = ""; S.dl = null; S.mail = null; pvDrop(); S.mlang = ""; S.busy = false; S.gOff = !(gCan() && issuer().gdoc); if (S.gOff) mailProbe(); S.setOpen = owner() && !NEED.every(k => issuer()[k]);
     draw(); const d = dlg(); if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
     const f = d.querySelector("#invPaste"); if (f) f.focus();
   }
@@ -297,7 +303,9 @@
       try { G.print(); } finally { setTimeout(back, 60e3); }
     },
     async pdf(name) { IO.saveBlob(await IO.pdfBlob(), name); },
-    async pdfBlob() {
+    async pdfBlob() { return (await IO.pdfMake()).blob; },
+    // { blob: PDF 파일, jpg: 그 PDF에 들어간 바로 그 그림, x · y · w · h: 쪽(210 × 297mm) 안 자리 } — 미리보기는 jpg를 같은 자리에 보인다(따로 그리지 않음)
+    async pdfMake() {
       await libs();
       const box = document.createElement("div"); box.id = "invPdf"; box.setAttribute("aria-hidden", "true");
       box.style.cssText = "position:fixed;left:-10000px;top:0;width:" + (PAGE_W + 2) + "mm;background:#fff";
@@ -308,8 +316,9 @@
         const doc = new G.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
         let w = PAGE_W, h = cv.height * w / cv.width;
         const maxH = 297 - 12.7 * 2; if (h > maxH) { w = w * maxH / h; h = maxH; }   // 한 장에 맞춤
-        doc.addImage(cv.toDataURL("image/jpeg", 0.95), "JPEG", PDF_X, 12.7, w, h);
-        return doc.output("blob");
+        const jpg = cv.toDataURL("image/jpeg", 0.95); if (!/^data:image\/jpeg;base64,./.test(jpg)) throw new Error("canvas");
+        doc.addImage(jpg, "JPEG", PDF_X, 12.7, w, h);
+        return { blob: doc.output("blob"), jpg, x: PDF_X, y: 12.7, w, h };
       } finally { box.remove(); }
     },
     // 새 탭으로 열기: 누른 그 처리 안에서 바로 불러야 막히지 않는다. 막히면 false(설치한 앱은 열려도 빈 값을 줄 수 있어 화면에 여는 단추를 함께 둔다)
@@ -341,7 +350,7 @@
     // 기록 · 안내 줄을 먼저 그린 뒤, 같은 클릭 처리 안에서 바로 내보낸다(Safari: 누른 직후여야 인쇄 · 내려받기 허용)
     if (kind === "mail" && S.mail && S.mail.gmail && Math.abs(Date.now() - S.gmAt) < 1500) return;   // 두 번 누름
     dropMail();
-    if (kind === "mail" && MAILON) { S.mail = { direct: true, T, lang: mailLang(), st: "ask", id: reqId() }; S.msg = ""; mailShow(); return; }
+    if (kind === "mail" && MAILON) { S.mail = { direct: true, T, lang: mailLang(), st: "make", id: reqId() }; S.msg = ""; mailMake(); return; }
     if (kind === "mail") { if (IO.touch()) mailGo(T); else gmailGo(T); return; }
     if (kind === "pdf") { pdfGo(T); return; }
     try { if (OPS.Audit) OPS.Audit.note("invoice", { kind: "invoice", room: D.room, target: D.cur, n: T, fmt: kind }); } catch (e) {}
@@ -373,9 +382,11 @@
     en: { l: "English", s: (h, d) => `Invoice - ${h}${d ? ` (${d})` : ""}`, b: (h, d) => `Dear Guest,\n\nPlease find attached the invoice for your stay${d ? ` (${d})` : ""} at ${h}.\nIf anything needs to be corrected, please reply to this email.\n\nBest regards,\n${h}` },
     ko: { l: "한국어", s: (h, d) => `인보이스 - ${h}${d ? ` (${d})` : ""}`, b: (h, d) => `안녕하세요, ${h}입니다.\n\n숙박${d ? `(${d})` : ""} 인보이스를 첨부해 드립니다.\n고칠 내용이 있으면 이 메일로 답장해 주세요.\n\n감사합니다.\n${h}` }
   };
+  // 서버 함수 invoice-mail과 같은 손질(숙소 이름 한 줄 100자 · 제목 200자) — 어긋나면 tools/qa/invoice-mail-test.js가 멈춘다
+  function mailOf(lang, name, d) { const t = MAILT[lang], h = String(name || "").replace(/[\r\n]+/g, " ").trim().slice(0, 100); return { subject: t.s(h, d).slice(0, 200), body: t.b(h, d) }; }
   function mailText() {
-    const D = S.d, d = D.ci && D.co ? `${ymdS(D.ci)} ~ ${ymdS(D.co)}` : "", t = MAILT[S.mail.lang], h = String(issuer().name || "").trim();
-    return { to: String(D.email).trim(), subject: t.s(h, d), body: t.b(h, d) };
+    const D = S.d, d = D.ci && D.co ? `${ymdS(D.ci)} ~ ${ymdS(D.co)}` : "", m = mailOf(S.mail.lang, issuer().name, d);
+    return { to: String(D.email).trim(), subject: m.subject, body: m.body };
   }
   const mailUrl = m => `mailto:${encodeURIComponent(m.to).replace(/%40/g, "@")}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body.replace(/\n/g, "\r\n"))}`;
   const gmailUrl = m => `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(m.to)}&su=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`;
@@ -383,9 +394,60 @@
   // 값을 고치면 만들어 둔 PDF는 옛 값이다 → 버린다(틀린 인보이스를 보내지 않게)
   function dropMail(say) {
     if (!S.mail) return;
-    S.mail = null; const b = document.getElementById("invMail"); if (b) b.remove();
+    S.mail = null; pvDrop(); const b = document.getElementById("invMail"); if (b) b.remove();
     if (say) { S.msg = "값이 바뀌었습니다 — [메일로 보내기]를 다시 누르세요."; let m = document.querySelector("#invDlg .invmsg"); const t = document.querySelector("#invDlg .invtotal"); if (!m && t) { m = document.createElement("p"); m.className = "invmsg"; m.setAttribute("role", "status"); t.after(m); } if (m) m.textContent = S.msg; }
   }
+  // ── 보내기 전 미리보기(2027-01-01 대표 물음) ────────────────────────
+  //   S.pv = 지금 값으로 만든 PDF 1개 { key 값, blob 파일, url 그 PDF에 든 그림 } — 미리보기 · 보내기 · [PDF 받기]가 모두 이것 하나를 쓴다
+  function pvDrop() { const v = S.pv; S.pv = null; S.pvJob = null; if (v) { if (v.view) v.view.close(); try { URL.revokeObjectURL(v.url); } catch (e) {} } }
+  function pvMake() {   // 같은 값이면 다시 만들지 않는다(만드는 중이면 그것을 기다림)
+    const key = mailKey(); if (S.pv && S.pv.key === key) return Promise.resolve(S.pv);
+    if (S.pvJob && S.pvJob.key === key) return S.pvJob.p;
+    pvDrop(); const job = S.pvJob = { key };
+    job.p = (async () => {
+      let tm = 0, url = "";
+      try {
+        const o = await Promise.race([IO.pdfMake(), new Promise((_, no) => { tm = setTimeout(() => no(new Error("slow")), 40e3); })]);
+        const bin = atob(o.jpg.split(",")[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        url = URL.createObjectURL(new Blob([u8], { type: "image/jpeg" }));
+        await new Promise((ok, no) => { const im = new Image(); im.onload = ok; im.onerror = () => no(new Error("image")); im.src = url; });   // 실제로 보이는 그림인지
+        if (S.pvJob !== job) throw new Error("old");
+        const pc = (n, t) => (n * 100 / t).toFixed(3) + "%";
+        return S.pv = { key, url, blob: o.blob, css: `left:${pc(o.x, 210)};top:${pc(o.y, 297)};width:${pc(o.w, 210)};height:${pc(o.h, 297)}` };
+      } catch (e) { if (url) URL.revokeObjectURL(url); throw e; } finally { clearTimeout(tm); if (S.pvJob === job) S.pvJob = null; }
+    })();
+    return job.p;
+  }
+  const PVERR = "미리보기를 만들지 못했습니다(인터넷 확인).";
+  function pvBox(M) {
+    const v = S.pv;
+    if (v) return `<button type="button" class="invpv" data-invzoom="1" aria-label="붙는 PDF 크게 보기"><span class="invpg"><img src="${esc(v.url)}" style="${v.css}" alt="붙는 PDF 미리보기"></span><span class="invpvz">${PVZ}눌러서 크게</span></button>`;
+    return `<div class="invpv"><span class="invpg"><span class="invpvm" role="status">${M.nopv ? PVERR : "미리보기 만드는 중…"}</span></span></div>`;
+  }
+  const PVZ = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21M8 11h6M11 8v6"/></svg>`;
+  function pvZoom() {
+    const v = S.pv; if (!v || !OPS.PhotoView) return;
+    v.view = OPS.PhotoView.open({ src: () => v.url, title: "붙는 PDF", onclose: () => { v.view = null; } });
+  }
+  // 바로 보내기 · Gmail 예비 길: 칸을 먼저 보이고 그 안에서 만든다. 다 되면 메일 칸만 다시 그린다(위 입력 칸을 건드리지 않음)
+  async function mailMake() {
+    const M = S.mail, D = S.d; if (!M || (M.direct && S.busy)) return;
+    M.nopv = false; if (M.direct) { S.busy = true; M.st = "make"; } mailShow();
+    let ok = true; try { await pvMake(); } catch (e) { ok = false; }
+    if (S.mail !== M) { if (M.direct && S.d === D && D) { S.busy = false; document.querySelectorAll("#invDlg [data-invgo]").forEach(b => { b.disabled = false; }); } return; }   // 그 사이 값을 고침 · 닫음
+    if (M.direct) { S.busy = false; M.st = ok ? "ask" : "nopv"; }
+    M.nopv = !ok; mailPaint();
+  }
+  function mailPaint() {
+    const b = document.getElementById("invMail"); if (!b) return; const a = document.activeElement, mine = !a || a === document.body || b.contains(a);
+    b.outerHTML = mailBox(); document.querySelectorAll("#invDlg [data-invgo]").forEach(x => { x.disabled = S.busy && x.dataset.invgo !== "print" && x.dataset.invgo !== "word"; });
+    const s = document.querySelector("#invMail [data-invsend]"); if (mine && s) s.focus({ preventScroll: true });
+  }
+  function txtBox(M) {   // 메일 제목 · 글(고른 언어)
+    const m = mailText(), on = M.txt == null ? wide() : M.txt;
+    return `<details class="invtxt" data-invtxt="1"${on ? " open" : ""}><summary><span>메일 제목 · 글</span></summary><p class="invtx" data-noi18n><b>${esc(m.subject)}</b>${esc(m.body)}</p></details>`;
+  }
+  const wide = () => { try { return !!G.matchMedia("(min-width:640px)").matches; } catch (e) { return false; } };
   function mailBox() {
     const M = S.mail; if (!M) return "";
     const odd = mailOdd(S.d.email) ? `<p class="invwarn" role="alert">이메일 모양이 이상합니다 — 주소를 확인하세요.</p>` : "";
@@ -398,25 +460,29 @@
       return `<section class="invmail" id="invMail" aria-label="메일로 보내기">
         <p class="invmailh">${M.opened ? "새 메일을 열었습니다 — 아직 보내지 않았습니다" : "메일 창이 안 보이면 아래 단추를 누르세요"}</p>
         ${odd}${M.opened ? "" : link}
+        <div class="invtwo">${pvBox(M)}<div class="invside">
         ${to}
         <p class="invhow">① [PDF 받기] → ② 받은 파일 <b data-noi18n>${esc(fileName("pdf"))}</b>를 새 메일에 끌어다 붙이고 [보내기]. 파일은 저절로 붙지 않습니다.${from ? ` 보내는 주소가 <b data-noi18n>${esc(from)}</b>인지도 보세요.` : ""}</p>
-        <button type="button" class="btn${M.opened && !M.got ? " main" : ""}" data-invsend="1"${S.busy ? " disabled" : ""}>${M.got ? "PDF 다시 받기" : "PDF 받기"}</button>
+        <button type="button" class="btn${M.opened && !M.got ? " main" : ""}" data-invsend="1"${S.busy || (!S.pv && !M.nopv) ? " disabled" : ""}>${M.nopv ? "미리보기 다시 만들기" : M.got ? "PDF 다시 받기" : "PDF 받기"}</button>
         ${lang}
         <div class="invalt">${M.opened ? link : ""}<button type="button" class="btn sm" data-invapp="1">기본 메일 앱으로 열기</button></div>
+        </div></div>
       </section>`;
     }
     return `<section class="invmail" id="invMail" aria-label="메일로 보내기">
         <p class="invmailh">${M.share ? "PDF 준비됨 — 아직 보내지 않았습니다" : "PDF 받음 — 아직 보내지 않았습니다"}</p>
         ${odd}
+        <div class="invtwo">${pvBox(M)}<div class="invside">
         ${to}
         ${lang}
         <p class="invhow">${M.share ? "① [주소 복사] → ② [메일 앱 고르기] → 메일 앱에서 받는 사람에 붙여 넣고 [보내기]. 받는 사람은 저절로 채워지지 않습니다."
           : `① [메일 쓰기 창 열기] → ② 받은 파일 <b data-noi18n>${esc(M.file.name)}</b>를 메일에 끌어다 붙이고 [보내기]. 파일은 저절로 붙지 않습니다.`}</p>
         <button type="button" class="btn main" data-invsend="1">${M.share ? "메일 앱 고르기" : "메일 쓰기 창 열기"}</button>
         ${M.share ? "" : `<p class="sub">창이 안 열리면 [주소 복사] 뒤 쓰는 메일(Gmail 등)에서 새 메일을 여세요.</p>`}
+        </div></div>
       </section>`;
   }
-  function mailShow() { draw(); const b = document.querySelector("#invMail [data-invsend]"), x = document.getElementById("invMail"); if (b) b.focus({ preventScroll: true }); if (x) x.scrollIntoView({ block: "nearest" }); }
+  function mailShow() { draw(); const b = document.querySelector("#invMail [data-invsend]"), x = document.getElementById("invMail"); if (b) b.focus({ preventScroll: true }); if (x) x.scrollIntoView({ block: x.offsetHeight > dlg().clientHeight ? "start" : "nearest" }); }
   function mailNote(M, T) { if (M.noted) return; M.noted = true; try { if (OPS.Audit) OPS.Audit.note("invoice", { kind: "invoice", room: S.d.room, target: S.d.cur, n: T, fmt: "mail" }); } catch (e) {} }
   // ── 바로 보내기(2027-01-01 대표 결정 625 = 가) ─────────────────────────────
   //   화면이 만든 PDF → 서버 함수 invoice-mail(권한 · 정한 문구 · 감사 기록) → 숙소 Gmail 스크립트. 메일 서버가 받았다는 답이 온 뒤에만 "보냈습니다".
@@ -431,25 +497,31 @@
   const hm = t => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Seoul" });
   function directBox(M, odd, to, lang) {
     const D = S.d, was = SENT[sentKey()], st = M.st, done = st === "ok", odds = st === "unknown" || st === "stuck";
-    const head = { ask: "보내기 전에 확인하세요", busy: "보내는 중… 창을 닫지 마세요", ok: `✓ 보냈습니다 · ${hm(M.at)}`, fail: "보내지 않았습니다", unknown: "갔는지 확인하지 못했습니다", stuck: "갔는지 확인하지 못했습니다" }[st];
-    const why = { ask: "숙소 Gmail이 PDF를 붙여 바로 보냅니다. 보낸 메일은 되돌릴 수 없습니다.", busy: "", ok: "없는 주소였다면 반송 메일이 숙소 Gmail로 옵니다.", fail: M.why || "",
+    const head = { make: "보내기 전에 확인하세요", nopv: "미리보기를 만들지 못해 보낼 수 없습니다", ask: "보내기 전에 확인하세요", busy: "보내는 중… 창을 닫지 마세요", ok: `✓ 보냈습니다 · ${hm(M.at)}`, fail: "보내지 않았습니다", unknown: "갔는지 확인하지 못했습니다", stuck: "갔는지 확인하지 못했습니다" }[st];
+    const gm = "숙소 Gmail이 이 PDF를 붙여 바로 보냅니다. 보낸 메일은 되돌릴 수 없습니다.";
+    const why = { make: gm, ask: gm, nopv: "인터넷을 확인하고 다시 만드세요. 메일은 보내지 않았습니다.", busy: "", ok: "없는 주소였다면 반송 메일이 숙소 Gmail로 옵니다.", fail: M.why || "",
       unknown: "[다시 확인]을 눌러도 한 통만 갑니다. 계속 이러면 숙소 Gmail의 보낸 편지함을 보세요.", stuck: "숙소 Gmail의 보낸 편지함을 보고, 없을 때만 아래 단추로 직접 보내세요." }[st];
-    const warn = st === "ask" && was ? `<p class="invwarn" role="alert">${was.st === "ok" ? `이 인보이스는 ${hm(was.at)}에 이미 보냈습니다. 또 보내면 한 통 더 갑니다.` : `${hm(was.at)}에 보낸 결과를 확인하지 못했습니다. 보낸 편지함을 먼저 보세요.`}</p>` : "";
-    const act = { ask: "보내기", busy: "보내는 중…", fail: "다시 보내기", unknown: "다시 확인" }[st];
-    return `<section class="invmail${done ? " ok" : st === "fail" || odds ? " bad" : ""}" id="invMail" aria-label="메일로 보내기">
+    const warn = (st === "ask" || st === "make") && was ? `<p class="invwarn" role="alert">${was.st === "ok" ? `이 인보이스는 ${hm(was.at)}에 이미 보냈습니다. 또 보내면 한 통 더 갑니다.` : `${hm(was.at)}에 보낸 결과를 확인하지 못했습니다. 보낸 편지함을 먼저 보세요.`}</p>` : "";
+    const act = { make: "보내기", nopv: "미리보기 다시 만들기", ask: "보내기", busy: "보내는 중…", fail: "다시 보내기", unknown: "다시 확인" }[st];
+    return `<section class="invmail${done ? " ok" : st === "fail" || st === "nopv" || odds ? " bad" : ""}" id="invMail" aria-label="메일로 보내기">
         <p class="invmailh" role="status">${head}</p>
         ${warn}${done ? "" : odd}
+        ${done ? "" : `<div class="invtwo">${pvBox(M)}<div class="invside">`}
         ${to}
         <dl class="invsum"><dt>객실</dt><dd data-noi18n>${esc(D.rooms || D.no)}</dd><dt>금액</dt><dd data-noi18n>${esc(totalTxt())}</dd></dl>
-        ${st === "ask" ? lang : ""}
         ${why ? `<p class="invhow">${esc(why)}</p>` : ""}
-        ${act ? `<button type="button" class="btn main" data-invsend="1"${st === "busy" ? " disabled" : ""}>${act}</button>` : ""}
+        ${act ? `<button type="button" class="btn main" data-invsend="1"${st === "busy" || st === "make" ? " disabled" : ""}>${act}</button>` : ""}
+        ${st === "ask" || st === "make" ? lang + txtBox(M) : ""}
         ${st === "ask" || st === "fail" || st === "stuck" ? `<div class="invalt"><button type="button" class="btn sm" data-invself="1">${IO.touch() ? "메일 앱으로 직접 보내기" : "Gmail로 직접 보내기"}</button></div>` : ""}
+        ${done ? "" : "</div></div>"}
       </section>`;
   }
   const b64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(",")[1] || ""); f.onerror = () => no(new Error("read")); f.readAsDataURL(blob); });
   async function directSend() {
-    const M = S.mail, D = S.d; if (!M || S.busy || !["ask", "fail", "unknown"].includes(M.st)) return;
+    const M = S.mail, D = S.d; if (!M || S.busy) return;
+    if (M.st === "nopv") { mailMake(); return; }
+    if (!["ask", "fail", "unknown"].includes(M.st)) return;
+    if (!S.pv || S.pv.key !== mailKey()) { mailMake(); return; }   // 보여 준 미리보기와 값이 다르면 보내지 않고 다시 보인다
     const again = M.st === "unknown", key = mailKey(), sk = sentKey();
     const end = (st, why, at) => {   // 창을 닫았거나 값을 고쳤어도 결과는 잃지 않는다
       S.busy = false; M.st = st; M.why = why || ""; M.at = at || Date.now();
@@ -458,10 +530,10 @@
       if (S.d) { S.msg = st === "ok" ? `✓ 앞서 누른 메일을 보냈습니다(${hm(M.at)}).` : st === "fail" ? `앞서 누른 메일은 보내지 않았습니다. ${M.why}` : "앞서 누른 메일이 갔는지 확인하지 못했습니다. 숙소 Gmail의 보낸 편지함을 보세요."; draw(); }
     };
     S.busy = true; M.st = "busy"; S.msg = ""; mailShow();
-    if (!M.pdf) {
-      try { M.pdf = await b64(await IO.pdfBlob()); } catch (e) { end("fail", "PDF 도구를 불러오지 못했습니다(인터넷 확인)."); return; }
-      if (S.mail !== M || S.d !== D || mailKey() !== key) { S.busy = false; if (S.d) { if (S.mail === M) S.mail = null; S.msg = "만드는 사이 값이 바뀌어 보내지 않았습니다. [메일로 보내기]를 다시 누르세요."; draw(); } return; }
-      M.body = { act: "send", room: D.room, date: D.date, to: String(D.email).trim(), cur: D.cur, n: M.T, ci: D.ci || "", co: D.co || "", lang: M.lang, file: fileName("pdf"), pdf: M.pdf };
+    if (!M.body) {   // 미리보기로 보여 준 그 파일
+      let pdf = ""; try { pdf = await b64(S.pv.blob); } catch (e) { end("fail", "PDF를 읽지 못했습니다. 다시 누르세요."); return; }
+      if (S.mail !== M || S.d !== D || mailKey() !== key) { if (S.d === D) S.busy = false; if (S.d) { S.msg = "만드는 사이 값이 바뀌어 보내지 않았습니다. [메일로 보내기]를 다시 누르세요."; draw(); } return; }
+      M.body = { act: "send", room: D.room, date: D.date, to: String(D.email).trim(), cur: D.cur, n: M.T, ci: D.ci || "", co: D.co || "", lang: M.lang, file: fileName("pdf"), pdf };
     }
     let data = null, err = null;
     SENT[sk] = { st: "unknown", at: Date.now() };
@@ -482,17 +554,13 @@
     S.mail = { gmail: true, T, lang: mailLang(), opened: false, got: false };
     S.mail.opened = IO.tab(gmailUrl(mailText()));
     if (S.mail.opened) mailNote(S.mail, T);
-    S.msg = ""; mailShow();
-    libs().catch(() => {});   // PDF 도구를 미리 받아 둠
+    S.msg = ""; mailMake();   // 새 메일을 먼저 연 뒤 만든다 — 돌아오면 미리보기가 보이고 [PDF 받기]는 그 파일
   }
-  async function gmailPdf() {
-    const M = S.mail, key = mailKey(), name = fileName("pdf"); if (!M || S.busy) return;
-    S.busy = true; S.msg = "PDF 만드는 중…"; draw();
-    let blob = null; try { blob = await IO.pdfBlob(); } catch (e) {}
-    S.busy = false; if (!S.d) return;
-    if (S.mail !== M || mailKey() !== key) { if (S.mail === M) S.mail = null; S.msg = "만드는 사이 값이 바뀌었습니다 — [메일로 보내기]를 다시 누르세요."; draw(); return; }
-    if (!blob) S.msg = "PDF 도구를 불러오지 못했습니다(인터넷 확인) — 잠시 뒤 다시 누르세요.";
-    else { IO.saveBlob(blob, name); M.got = true; S.msg = "✓ PDF를 받았습니다. 「미리보기」가 뜨면 닫고, 새 메일에 붙여 [보내기]를 눌러야 갑니다."; }
+  function gmailPdf() {
+    const M = S.mail; if (!M || S.busy) return;
+    if (M.nopv) { mailMake(); return; }
+    if (!S.pv || S.pv.key !== mailKey()) return;
+    IO.saveBlob(S.pv.blob, fileName("pdf")); M.got = true; S.msg = "✓ PDF를 받았습니다. 「미리보기」가 뜨면 닫고, 새 메일에 붙여 [보내기]를 눌러야 갑니다.";
     mailShow();
   }
   const mailLang = () => S.mlang || (/[가-힣]/.test(S.d.name) ? "ko" : "en");
@@ -500,8 +568,8 @@
     if (S.busy) return;
     const D = S.d, key = mailKey(), name = fileName("pdf");
     S.busy = true; S.msg = "PDF 만드는 중…"; draw();
-    let blob = null; try { blob = await IO.pdfBlob(); } catch (e) {}
-    S.busy = false; if (S.d !== D) return;   // 그 사이 창을 닫거나 다른 손님을 엶
+    let blob = null; try { blob = (await pvMake()).blob; } catch (e) {}
+    if (S.d !== D) return; S.busy = false;   // 그 사이 창을 닫거나 다른 손님을 엶
     if (!blob) { S.msg = "PDF 도구를 불러오지 못했습니다(인터넷 확인) — 잠시 뒤 다시 누르세요."; draw(); return; }
     if (mailKey() !== key) { S.msg = "만드는 사이 값이 바뀌었습니다 — [메일로 보내기]를 다시 누르세요."; draw(); return; }
     const file = new File([blob], name, { type: "application/pdf" });
@@ -609,23 +677,25 @@
   // ── 이벤트 ───────────────────────────────────────────────
   if (typeof document !== "undefined") {
     document.addEventListener("click", e => {
-      const t = e.target.closest && e.target.closest("[data-inv],[data-invclose],[data-invadd],[data-invdel],[data-invgo],[data-invsend],[data-invcopy],[data-invlang],[data-invgm],[data-invapp],[data-invself]"); if (!t) return;
+      const t = e.target.closest && e.target.closest("[data-inv],[data-invclose],[data-invadd],[data-invdel],[data-invgo],[data-invsend],[data-invcopy],[data-invlang],[data-invgm],[data-invapp],[data-invself],[data-invzoom]"); if (!t) return;
       if (t.dataset.inv) { e.preventDefault(); open(t); return; }
       if (!S.d) return;
       if (t.dataset.invgm) { const M = S.mail; if (M) setTimeout(() => { if (S.mail === M) { M.opened = true; mailNote(M, M.T); mailShow(); } }, 0); return; }   // 진짜 링크 — 브라우저가 새 탭으로 연다
       e.preventDefault();
       if (t.dataset.invself) { const M = S.mail; if (M && !S.busy) { if (IO.touch()) { S.mail = null; mailGo(M.T); } else gmailGo(M.T); } return; }
       if (t.dataset.invapp) { if (S.mail) { IO.mail(mailUrl(mailText())); mailNote(S.mail, S.mail.T); } return; }
-      if (t.dataset.invclose) { const d = dlg(); if (d.open) d.close(); S.d = null; S.mail = null; if (S.dl) { try { URL.revokeObjectURL(S.dl.url); } catch (x) {} S.dl = null; } const pb = document.getElementById("invPrint"); if (pb) pb.remove(); return; }   // 인쇄 칸의 손님 값도 함께 지움
+      if (t.dataset.invclose) { const d = dlg(); if (d.open) d.close(); wipe(); return; }
+      if (t.dataset.invzoom) { pvZoom(); return; }
       if (t.dataset.invsend) { mailSend(); return; }
       if (t.dataset.invcopy) { mailCopy(t); return; }
-      if (t.dataset.invlang) { if (S.mail) { S.mail.lang = S.mlang = t.dataset.invlang; mailShow(); } return; }
+      if (t.dataset.invlang) { if (S.mail) { S.mail.lang = S.mlang = t.dataset.invlang; mailPaint(); const b = document.querySelector(`#invMail [data-invlang="${S.mlang}"]`); if (b) b.focus({ preventScroll: true }); } return; }
       if (t.dataset.invadd || t.dataset.invdel != null) dropMail();
       if (t.dataset.invadd) { if (S.d.lines.length < MAXL) S.d.lines.push({ date: "", desc: "", amt: "" }); draw(); return; }
       if (t.dataset.invdel != null) { S.d.lines.splice(+t.dataset.invdel, 1); draw(); return; }
       if (t.dataset.invgo === "gpdf" || t.dataset.invgo === "gdocx") { gGo(t.dataset.invgo === "gpdf" ? "pdf" : "docx"); return; }
       if (t.dataset.invgo) go(t.dataset.invgo);
     });
+    document.addEventListener("toggle", e => { if (S.mail && e.target.dataset && e.target.dataset.invtxt) S.mail.txt = e.target.open; }, true);   // 펼침을 기억(다시 그려도 그대로)
     document.addEventListener("input", e => {
       if (!S.d || !e.target.closest || !e.target.closest("#invDlg")) return;
       const el = e.target;
@@ -653,5 +723,5 @@
         draw();
   }
 
-  G.OPS_INV = { cleanType, btn, parse, num, fmt, IO, docHtml: w => (S.d ? docHtml(w) : ""), mailUrl, gmailUrl, MAILT, state: () => S.d };
+  G.OPS_INV = { cleanType, btn, parse, num, fmt, IO, docHtml: w => (S.d ? docHtml(w) : ""), mailUrl, gmailUrl, MAILT, mailOf, state: () => S.d };
 })(typeof window !== "undefined" ? window : globalThis);

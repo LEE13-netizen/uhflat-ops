@@ -33,6 +33,7 @@ for f in $FILES; do
     web/chat-en.js) add ui-en-chat ui-chat ui-center;;
     web/avail.js|web/avail.css) add ui-avail ui-center ui-chat ui-work base;;
     js/tetris.js|web/room-move.js|web/room-move.css) add ui-roommove ui-roomcard base;;
+    web/invoice.js|web/ui-invoice.css|tools/invoice-mail/*) add ui-invoice ui-guest-past ui-guest-side base;;
     web/csv.js|web/csv-sets.js) add ui-csv-sets ui-linen-csv;;
     js/guest.js) addglob 'ui-guest.*' 'ui-stay.*' ui-resvsync ui-board-ci;;
     js/tpl.js) addglob 'ui-tpl.*';;

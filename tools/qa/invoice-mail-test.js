@@ -73,5 +73,8 @@ const res = s => ({ text: async () => s });
   // 화면과 같은 글
   const win = {}; vm.runInNewContext(rd('web/invoice.js'), { window: win, globalThis: win, OPS: {}, console }); const M = (win.OPS_INV || {}).MAILT;
   ok(M && ['en', 'ko'].every(l => ['', '2026/11/29 ~ 2026/12/05'].every(d => M[l].s('H', d) === globalThis.__T[l].s('H', d) && M[l].b('H', d) === globalThis.__T[l].b('H', d))), '메일 글: 화면(예비 Gmail 길)과 서버가 같음');
+  // 미리보기에 보인 제목 · 글 = 서버가 실제로 보내는 제목 · 글(2027-01-01 미리보기) — 긴 이름 · 줄바꿈 · 날짜 없음까지
+  for (const [n, name, ci, co] of [['보통', 'FAKE HOTEL', '2026-11-29', '2026-12-05'], ['긴 이름', 'H'.repeat(118), '2026-11-29', '2026-12-05'], ['줄바꿈 · 빈칸', '  FAKE\nHOTEL ', '2026-11-29', '2026-12-05'], ['날짜 없음', 'FAKE', '', '']]) for (const lang of ['en', 'ko']) {
+    const F = fn({ inv: { name, email: '' }, fetch: () => res('{"ok":true}') }); await F.call(Q({ lang, ci, co })); const s = F.posts[0] || {}, v = win.OPS_INV.mailOf(lang, name, ci ? ci.replace(/-/g, '/') + ' ~ ' + co.replace(/-/g, '/') : ''); ok(s.subject === v.subject && s.body === v.body, `미리보기 글 = 보낸 글(${n} · ${lang})`, [s.subject, v.subject]); }
   console.log(bad ? `실패 ${bad}` : '모두 통과'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

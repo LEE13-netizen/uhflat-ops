@@ -64,7 +64,7 @@
     async lastRead() {
       const a = A(); if (!a) return 0;
       if (a.kind !== "personal") { try { return +(localStorage.getItem("ops.chat.read." + a.uid) || 0); } catch (e) { return 0; } }
-      const { data } = await sb().from("chat_reads").select("last_id").eq("uid", a.uid).maybeSingle();
+      const { data } = await sb().from("chat_reads").select("last_id").eq("uid", (G.OPS_VIEW && OPS_VIEW.on() && OPS_VIEW.real() || a).uid).maybeSingle();
       return data ? +data.last_id || 0 : 0;
     },
     async markRead(id) {

@@ -125,7 +125,8 @@
       if (!DEPTS.includes(dept)) dept = "FO";   // 예전 매니지먼트(MN) 계정은 프론트로
       // [web] 부서장(dept_admin) = 자기 부서 직원·권한 관리. 다른 부서 화면은 SYSTEM OWNER만
       OPS.Auth = { kind: "personal", uid: user.id, login_id: prof.login_id, name: prof.name, title: prof.title, role: prof.role, dept, deptName: prof.departments ? prof.departments.name : dept, owner, head: !owner && prof.role === "dept_admin", lead: !owner && prof.role === "staff" && prof.lead === true, admin: owner || prof.role === "dept_admin", allowed: owner ? DEPTS.slice() : [dept], mustChangePin: prof.must_change_pin, homeB: prof.home_b || "", hbKnown: "home_b" in prof, lock, changePin: () => showChangePin(false) };   // homeB = 0061 담당 동(키핑)
-      installUserApi(prof);
+      if (window.OPS_VIEW) OPS.Auth = await OPS_VIEW.apply(OPS.Auth, sb);   // 636 직원 화면 보기: SYSTEM OWNER가 고른 직원 계정 값으로(보기만)
+      const V = OPS.Auth.view && OPS.Auth; installUserApi(V ? { user_id: V.uid, name: V.name, title: V.title, role: V.role } : prof);
     } else {
       const m = user.app_metadata || {};
       if (!["FO", "HK", "FM", "MG"].includes(m.dept)) return false;   // 부서 계정도 개인 계정도 아님
@@ -238,13 +239,14 @@
     s.onload = () => ok(!!window.OPS_PLEDGE); s.onerror = () => ok(false); document.head.appendChild(s); setTimeout(() => ok(!!window.OPS_PLEDGE), PL_WAIT);
   });
   async function pledgeState() {   // "ok" 동의함 · "need" 동의 필요 · "fail" 확인하지 못함 · "nofile" 서약 문구 파일이 없음. 건너뜀("off")은 없다
-    const P = window.OPS_PLEDGE; if (!P || !P.ver || !P.ko || !P.en) return "nofile"; if (!OPS.Auth || !OPS.Auth.uid) return "fail";
+    const P = window.OPS_PLEDGE; if (!P || !P.ver || !P.ko || !P.en) return "nofile"; if (!OPS.Auth || !OPS.Auth.uid) return "fail"; if (OPS.Auth.view) return "ok";   // 636: 대표가 이미 들어온 뒤에만 켜진다
+   
     const uid = OPS.Auth.uid; if (plKnown(uid)) return "ok";
     const q = PLQ.uid === uid && PLQ.p && Date.now() - PLQ.at < PL_WAIT ? PLQ.p : plAsk(uid); PLQ.p = null;   // setSession이 계정 정보와 함께 미리 물어 둔 답이 있으면 그것을 쓴다
     return q;
   }
   const plKnown = uid => { const v = window.OPS_PLEDGE.ver; for (const st of [() => TAB, () => localStorage]) try { if (+st().getItem(plKey(uid)) >= v) return true; } catch (e) {} return false; };
-  const plKeep = () => { for (const st of [() => TAB, () => localStorage]) try { st().setItem(plKey(OPS.Auth.uid), String(window.OPS_PLEDGE.ver)); } catch (e) {} };
+  const plKeep = () => { if (OPS.Auth.view) return; for (const st of [() => TAB, () => localStorage]) try { st().setItem(plKey(OPS.Auth.uid), String(window.OPS_PLEDGE.ver)); } catch (e) {} };
   const PLQ = { uid: "", p: null, at: 0 };
   function plAsk(uid) {   // 서버에 "이 계정이 지금 판에 동의했나"를 묻는다. 잠깐 끊긴 것이면 한 번 더, 모두 합쳐 PL_WAIT까지만
     const one = async () => { try { const { data, error } = await sb.from("staff_pledges").select("version").eq("user_id", uid).gte("version", window.OPS_PLEDGE.ver).limit(1); return error || !Array.isArray(data) ? "fail" : data.length ? "ok" : "need"; } catch (e) { return "fail"; } };
@@ -312,7 +314,7 @@
     // 실시간 연결이 끊겼다고 확인되면(망이 실시간을 막음 등 — 자료 받기가 연결 뒤라 자료가 늦게 옴) 8초를 기다리지 않고, 업무 화면이 그려지는 대로 판을 걷는다
     const downNow = () => { const c = OPS.Conn; if (!BOOT.on || !c || c.state !== "down") return; const v = $("view"); if (v && v.children.length) bootDone(); else setTimeout(downNow, 100); };
     addEventListener("ops-conn", downNow); downNow();
-    addHeader();
+    addHeader(); if (window.OPS_VIEW) OPS_VIEW.mount();   // 636 직원 화면 보기(메뉴 서랍, SYSTEM OWNER만)
     startIdle();
     if (window.OPS_STAFF && (OPS.Auth.admin || OPS.Auth.lead || OPS.Auth.legacyOwner)) window.OPS_STAFF.mount();
     if (window.OPS_FEEDBACK) window.OPS_FEEDBACK.mount();   // 의견 보내기(모든 계정)
@@ -369,6 +371,7 @@
   let locking = false;
   async function lock(auto) {   // auto = 미사용 자동 잠금
     if (locking) return; locking = true;
+    if (window.OPS_VIEW && OPS_VIEW.on()) OPS_VIEW.end();   // 636: 보는 중을 끝내고 대표 계정으로 나간다(막기도 풀림)
     // 2026-12-23 이 기기 알림 끄기(web/push.js leave) — 안 되거나 느려도 로그아웃은 된다(1.5초까지만 기다림)
     const pushOff = window.OPS_PUSH && window.OPS_PUSH.leave ? Promise.race([window.OPS_PUSH.leave(auto === true), new Promise(r => setTimeout(r, 1500))]).catch(() => {}) : null;
     // 2026-12-19 결정 334 · DB 규칙 0086: 개인 계정 로그아웃을 「로그인 기록」에 한 줄(기기 종류만). 서버에 함수가 없거나 느리면 기다리지 않고 나간다(0.8초)

@@ -6,7 +6,7 @@
   const DN = { FO: "프론트", HK: "키핑", FM: "시설", MG: "SYSTEM OWNER" }, ORDER = ["MG", "FO", "HK", "FM"];
   let ch = null, list = [];
   function me() {
-    const A = window.OPS && OPS.Auth; if (!A) return null;
+    const A = window.OPS && ((window.OPS_VIEW && OPS_VIEW.on() && OPS_VIEW.real()) || OPS.Auth); if (!A) return null;   // 636: 보는 중에도 접속자는 대표
     return A.kind === "personal"
       ? { key: A.uid, name: A.name, title: A.title || "", dept: A.owner ? "MG" : A.dept, head: !!A.head }
       : { key: "dept:" + A.dept + ":" + A.uid, name: (A.label || DN[A.dept] || A.dept) + " 공용", title: "", dept: A.dept, shared: true };

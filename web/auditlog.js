@@ -282,8 +282,9 @@
     return Object.assign(p, extra || {});
   }
   async function rpc(fn, args) {
-    const c = sb(); if (!c) throw new Error("서버에 연결되어 있지 않습니다.");
-    const { data, error } = await c.rpc(fn, args);
+    const c = sb(); if (!c) throw new Error("서버에 연결되어 있지 않습니다."); const V = A().view && A().dept !== "FO" && fn === "audit_list";   // 636: 키핑 · 시설 부서장은 자기 부서 기록만(0052)
+    if (V) args = { p: Object.assign({}, args.p, { dept: A().dept }) };
+    const { data, error } = await c.rpc(fn, args); if (V && data) data.all = false;
     if (error) { const e = new Error(error.message && /[가-힣]/.test(error.message) ? error.message : "처리하지 못했습니다. 잠시 뒤 다시 해 주십시오."); e.code = error.code; throw e; }
     return data;
   }

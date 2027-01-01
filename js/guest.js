@@ -328,7 +328,8 @@
       if (!u || S.off || (!sb() && !fake())) return null;
       if (S.canFor !== u && !S.canBusy && Date.now() - S.canAt > 9e3) {
         S.canBusy = true; S.canAt = Date.now(); S.can = null; S.map = null; S.at = 0; S.err = "";
-        rpc("door_pw_can", {}, true).then(d => { S.can = d && d.view ? { view: true, edit: !!d.edit, b: d.b || null } : null; S.canFor = u; S.canBusy = false; changed(); },
+        rpc("door_pw_can", {}, true).then(d => { const A = OPS.Auth || {}; if (A.view) d = A.dept !== "HK" ? d : A.head || A.title === "하우스맨" ? { view: true, edit: true, b: A.homeB } : null;   // 636: 서버는 대표로 답한다 → 0095 door_who와 같은 기준
+          S.can = d && d.view ? { view: true, edit: !!d.edit, b: d.b || null } : null; S.canFor = u; S.canBusy = false; changed(); },
           
           // 587: 연결이 끊겨 못 물은 것은 "못 봄"으로 굳히지 않고 10초 뒤 다시 묻는다(전에는 새로고침할 때까지 칸 · 줄이 사라짐). 함수가 없는 서버(off)는 다시 묻지 않음
           e => { S.canBusy = false; if (e && e.off) { S.canFor = u; changed(); } else setTimeout(changed, 10e3); });

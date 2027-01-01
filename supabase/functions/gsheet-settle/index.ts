@@ -81,7 +81,9 @@ Deno.serve(async (req) => {
   }
   const at = { ym: part.ym, bld: part.bld }, rpc = (n: string, a: any) => admin.rpc(n, a);
   const P = part.payload, fp = await sha(JSON.stringify(P));
-  const { data: old, error: oe } = await admin.rpc("settle_sheet_srv", { p_branch: BRANCH, p_ym: part.ym, p_bld: part.bld });
+  const readOld = () => admin.rpc("settle_sheet_srv", { p_branch: BRANCH, p_ym: part.ym, p_bld: part.bld });
+  let { data: old, error: oe } = await readOld();
+  if (oe && oe.code === "57014") ({ data: old, error: oe } = await readOld());   // 작은 읽기라 서버가 잠깐 느린 때면 한 번 더
   if (oe) { await fail(admin, "db", nameOf(at) + " 이전 장부 읽기 실패(" + (oe.code || "") + ")", at); return json(200, { status: "fail", code: "db" }); }
   // 2026-12-23: 칸 0 · 크게 줄어든 묶음은 저장하지 않고 옛 자료 유지(해가 바뀌어 새 예약표가 비었을 때 12월이 덮이는 것 막기)
   const g = CORE.guardPart(part, old);

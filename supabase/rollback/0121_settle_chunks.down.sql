@@ -67,5 +67,5 @@ end $function$;
 
 drop function if exists private.settle_sheet_mark(jsonb);
 drop table if exists private.settle_sheet_stage;
-alter table public.settle_sheet_part drop column if exists src_fp;
+alter table public.settle_sheet_part drop column if exists src_fp, drop column if exists len;
 alter table public.settle_sheet_month drop column if exists fail_at, drop column if exists fail_code, drop column if exists fail_msg;

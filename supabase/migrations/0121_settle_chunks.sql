@@ -25,7 +25,8 @@ revoke all on private.settle_sheet_stage from public, anon, authenticated, servi
 do $c$ begin alter table private.settle_sheet_stage alter column body set compression lz4; exception when feature_not_supported then null; end $c$;
 create index if not exists settle_sheet_stage_at on private.settle_sheet_stage (at);
 
-alter table public.settle_sheet_part add column if not exists src_fp text check (src_fp ~ '^[0-9a-f]{32}$');
+alter table public.settle_sheet_part add column if not exists src_fp text check (src_fp ~ '^[0-9a-f]{32}$'), add column if not exists len integer;   -- len = 글자 바이트 수(8MB 한도를 볼 때 자료를 다시 풀지 않게)
+update public.settle_sheet_part set len = octet_length(data::text) where len is null;
 alter table public.settle_sheet_month add column if not exists fail_at timestamptz, add column if not exists fail_code text, add column if not exists fail_msg text;
 
 -- 달 줄 · 연동 상태 기록(통째 저장과 나눠 저장이 같이 씀). 돌려줌 = 지문이 바뀌었는지
@@ -55,8 +56,8 @@ declare s record; h text; n bigint := 0;
 begin
   for s in select x.part, x.data from private.settle_sheet_split(p) x loop
     h := md5(s.data); if s.data <> '{}' then n := n + octet_length(s.data); end if;
-    insert into public.settle_sheet_part as t (branch_id, ym, bld, part, data, fp, changed_at) values (p_branch, p_ym, p_bld, s.part, s.data::json, h, now())
-    on conflict (branch_id, ym, bld, part) do update set data = excluded.data, fp = excluded.fp, src_fp = null, changed_at = now() where t.fp <> excluded.fp;
+    insert into public.settle_sheet_part as t (branch_id, ym, bld, part, data, fp, len, changed_at) values (p_branch, p_ym, p_bld, s.part, s.data::json, h, octet_length(s.data), now())
+    on conflict (branch_id, ym, bld, part) do update set data = excluded.data, fp = excluded.fp, len = excluded.len, src_fp = null, changed_at = now() where t.fp <> excluded.fp;
   end loop;
   if n > 8388608 then raise exception '정산 줄 묶음이 8MB를 넘습니다' using errcode = '23514'; end if;
 end $f$;
@@ -120,17 +121,20 @@ begin
   v_ch := private.settle_sheet_mark(p);
   for s in select e.key as part, e.value ->> 'fp' as fp from jsonb_each(p -> 'parts') e where (e.value ->> 'n')::int > 0 loop
     -- 토막을 이어 붙인 글 = 통째 저장이 넣는 글(jsonb의 칸 순서: 이름 길이 → 글자)
-    select '{' || string_agg(q.t, ', ' order by octet_length(q.k), q.k collate "C") || '}' into d
-      from (select g.k, to_json(g.k)::text || ': ' || case max(g.kind) when 'v' then min(g.body) when 'a' then '[' || string_agg(g.body, ', ' order by g.seq) || ']' else '{' || string_agg(g.body, ', ' order by g.seq) || '}' end as t
-              from private.settle_sheet_stage g where g.run = v_run and g.part = s.part group by g.k) q;
+    --   토막에 앞뒤 글을 붙여 한 번만 이어 붙인다(겹겹이 이으면 큰 글의 사본이 그만큼 생김)
+    select string_agg(case when q.k1 = 1 then case when q.r = 1 then '{' else ', ' end || to_json(q.k)::text || ': ' || case q.kind when 'a' then '[' when 'o' then '{' else '' end else ', ' end
+             || q.body || case when q.kl = 1 then case q.kind when 'a' then ']' when 'o' then '}' else '' end else '' end || case when q.rl = 1 then '}' else '' end, '' order by q.r) into d
+      from (select g.k, g.kind, g.body, row_number() over w as r, row_number() over (partition by g.k order by g.seq) as k1, row_number() over (partition by g.k order by g.seq desc) as kl,
+                   count(*) over () + 1 - row_number() over w as rl
+              from private.settle_sheet_stage g where g.run = v_run and g.part = s.part window w as (order by octet_length(g.k), g.k collate "C", g.seq)) q;
     h := md5(d);
     update public.settle_sheet_part t set src_fp = s.fp where t.branch_id = v_b and t.ym = v_ym and t.bld = v_bld and t.part = s.part and t.fp = h;
     if not found then
-      insert into public.settle_sheet_part as t (branch_id, ym, bld, part, data, fp, src_fp, changed_at) values (v_b, v_ym, v_bld, s.part, d::json, h, s.fp, now())
-      on conflict (branch_id, ym, bld, part) do update set data = excluded.data, fp = excluded.fp, src_fp = excluded.src_fp, changed_at = now();
+      insert into public.settle_sheet_part as t (branch_id, ym, bld, part, data, fp, src_fp, len, changed_at) values (v_b, v_ym, v_bld, s.part, d::json, h, s.fp, octet_length(d), now())
+      on conflict (branch_id, ym, bld, part) do update set data = excluded.data, fp = excluded.fp, src_fp = excluded.src_fp, len = excluded.len, changed_at = now();
     end if;
   end loop;
-  select sum(octet_length(t.data::text)) into z from public.settle_sheet_part t where t.branch_id = v_b and t.ym = v_ym and t.bld = v_bld;
+  select sum(coalesce(t.len, 0)) into z from public.settle_sheet_part t where t.branch_id = v_b and t.ym = v_ym and t.bld = v_bld;
   if z > 8388608 then raise exception '정산 줄 묶음이 8MB를 넘습니다' using errcode = '23514'; end if;
   delete from private.settle_sheet_stage where run = v_run;
   return jsonb_build_object('changed', v_ch);

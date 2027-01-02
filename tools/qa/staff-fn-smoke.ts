@@ -8,12 +8,15 @@ const own = { user_id: "00000000-0000-0000-0000-0000000000a1", login_id: "own", 
 const stf = { ...own, user_id: "00000000-0000-0000-0000-0000000000b2", login_id: "stf", name: "가짜직원", role: "staff", auth_email: "b@x" };
 const ld = { ...stf, user_id: "00000000-0000-0000-0000-0000000000c3", login_id: "ld", name: "가짜책임", dept_id: "d2", lead: true, home_b: "main" }, hd = { ...ld, user_id: "00000000-0000-0000-0000-0000000000c4", login_id: "hd", role: "dept_admin", lead: false };
 const PD = (n: string, o: any) => ({ ...stf, user_id: "00000000-0000-0000-0000-0000000000d" + n, login_id: "pd" + n, name: "신청" + n, dept_id: "d2", active: false, pending: true, home_b: "main", ...o }), q1 = PD("1", {}), q2 = PD("2", { home_b: "annex" }), q3 = PD("3", { dept_id: "d3" }), q4 = PD("4", { home_b: null }), use = PD("5", { active: true, pending: false }), ALL = [ld, hd, q1, q2, q3, q4, use]; let q0 = "";
+let alt = "";   // 0122 이름 맞추기: "" = 0122 없는 DB
 let sess: number | null = 2, broken = "", guard: any = null, hasFn = true, pinOk = true, me = own; const log: string[] = [];
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const r = new Request(input, init), u = new URL(r.url), body = r.method === "GET" || r.method === "HEAD" ? null : await r.json().catch(() => null), t = u.pathname.replace("/rest/v1/", "");
   if (u.pathname === "/auth/v1/user") return J({ id: me.user_id, app_metadata: {} });
   if (u.pathname === "/auth/v1/token") { log.push("pin"); return pinOk ? J({ access_token: "a.b.c", refresh_token: "r", expires_in: 3600, token_type: "bearer", user: { id: stf.user_id } }) : J({ error: "invalid_grant", error_description: "x" }, 400); }
   if (u.pathname.startsWith("/auth/v1/admin/users/")) { log.push("auth:" + r.method); return J({ id: stf.user_id }); }
+  if (t === "rpc/clean_alt_input" && alt) { log.push("altin:" + body.p_date); return alt === "err" ? J({ message: "x" }, 500) : J({ names: [{ b: "main", n: "한나" }], accts: [{ name: "하나", clean: "", b: "main" }], alts: [] }); }
+  if (t === "rpc/clean_alt_fill") { log.push("altfill=" + JSON.stringify(body)); return J({ auto: 0, ask: 1 }); }
   if (u.pathname === "/auth/v1/admin/users") return J({ id: "00000000-0000-0000-0000-0000000000e9" });
   if (t === "rpc/gsheet_make_input") return J({ prop: { buildings: [{ id: "main", name: "본관" }, { id: "annex", name: "신관" }] } });
   if (t === "rpc/ops_pin_pepper") return J("pepper");
@@ -59,6 +62,8 @@ r = await call("staff-admin", { action: "reject", user_id: q1.user_id }); ok(r.s
 for (const [n, b] of [["다른 동", { action: "approve", user_id: q2.user_id, title: "룸메이드" }], ["다른 부서", { action: "approve", user_id: q3.user_id, title: "매니저" }], ["부서장 직함", { action: "approve", user_id: q1.user_id, title: "본관 하우스키핑 팀장" }], ["책임자 직함", { action: "approve", user_id: q1.user_id, title: "총괄매니저" }], ["쓰는 계정 거절", { action: "reject", user_id: use.user_id }],
   ...["create", "update", "reset_pin", "unlock", "set_active", "delete", "undelete", "set_lead", "set_role", "move_dept", "settings"].map(a => [a, { action: a, user_id: use.user_id, active: false, lead: true, role: "dept_admin", name: "x", title: "룸메이드" }])] as any[]) { r = await call("staff-admin", b); ok(r.s === 403 && !log.some(l => /^(PATCH|POST|DELETE|patch|auth:|cut:)/.test(l)), `책임자가 못 하는 것 · ${n}: 거절, 저장 없음 — ${r.error}`); }
 me = ld; (ld as any).lead = false; r = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: "룸메이드" }); ok(r.s === 403, "일반 직원 승인 거절"); (ld as any).lead = true; (ld as any).active = false; r = await call("staff-admin", { action: "list" }); ok(r.s === 403, "비활성 책임자 거절");
+for (const md of ["", "on", "err"]) { alt = md; me = hd; const z = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: "룸메이드" }); const f = has('altfill={"p":{"add":[{"b":"main","n":"한나","k":"하나","s":"ask"}]'); me = own; const y = await call("staff-admin", { action: "update", user_id: U, clean_name: "하나" }); ok(z.s === 200 && y.s === 200 && f === (md === "on") && has("altin:") === !!md, `0122(632) 승인 · 이름 수정 뒤 다시 맞춰 봄 — ${md || "0122 없는 DB"}: 승인 · 수정은 그대로 됨`); }
+alt = "";
 { // 2027-01-01 대표 지시 634: 새 직함 「룸메이드 간편」은 서버를 고치지 않아도 그대로 저장된다(승인 · 수정, 책임자 · 부서장 · OWNER)
   const EZ = "룸메이드 간편", was = ld.active; ld.active = true; for (const [n, w] of [["책임자", ld], ["부서장", hd], ["OWNER", own]] as any[]) { me = w; r = await call("staff-admin", { action: "approve", user_id: q1.user_id, title: EZ }); ok(r.s === 200 && has(`"title":"${EZ}"`), `634 ${n} 승인: 직함 글자 그대로 저장`); }
   for (const w of [hd, own]) { me = w; r = await call("staff-admin", { action: "update", user_id: use.user_id, title: EZ, home_b: "main" }); ok(r.s === 200 && has(`"title":"${EZ}"`), "634 정보 수정: 직함 글자 그대로 저장"); }

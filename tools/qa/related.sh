@@ -46,7 +46,7 @@ for f in $FILES; do
     web/auth.js|web/space-intro.js|web/pledge.js|web/config.js|index.html) add ui-space-intro ui-login-v3 ui-login-con ui-gate-back ui-boot-cover ui-brand ui-signup ui-auth-tab ui-pledge ui-loginen ui-ver;;
     web/audit.js|web/auditlog.js) addglob 'ui-audit.*';;
     web/mine.js) add ui-mine ui-hvmine;;
-    web/staff.js) add ui-grade ui-mgr ui-auditlog ui-signup-sheetname ui-clean-name;;
+    web/staff.js) add ui-grade ui-mgr ui-auditlog ui-signup-sheetname ui-clean-name ui-altname;;
     web/icons.js|web/web.css|web/tokens.css|web/ui-v2.css|web/ui-a.css|web/ui-b.css|web/ui-c.css|web/header.js) add ui-color ui-d-contrast ui-floorplan ui-roomdlg-v3 ui-title ui-ver ui-board-fit ui-brand;;
     web/center-v8.css) add ui-map-color ui-center-one ui-center ui-board-align ui-hero-all;;
     web/center-hero.js|web/center-hero.css) add ui-map-color ui-hero ui-hero-all ui-center ui-center-one ui-board-align ui-slim;;

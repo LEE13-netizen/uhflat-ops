@@ -48,6 +48,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const m = /^\/rest\/v1\/rpc\/(\w+)$/.exec(u.pathname);
     if (m) {
       const body = await req.json(); calls.push({ rpc: m[1], body });
+      if (m[1] === "clean_alt_input" && altMode) return altMode === "hang" ? await new Promise<Response>(() => {}) : altMode === "err" ? J({ code: "XX000", message: "가짜 오류" }, 500) : J({ names: [{ b: "main", n: "아르번" }], accts: [{ name: "아르빈", clean: "", b: "main" }], alts: [] });
+      if (m[1] === "clean_alt_fill" && altMode) return J({ auto: 1, ask: 0 });
       if (m[1] === "gsheet_try_start") return J(tryOk);
       if (m[1] === "gsheet_call_ok") return J(body.p_secret === "vault-secret-0123456789");   // Vault 비교 흉내(실제 비교는 0041 SQL 시험)
       if (m[1] === "gsheet_seen_get") return J(seen);
@@ -61,6 +63,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   throw new Error("가로채지 않은 바깥 요청: " + u.hostname);
 }) as typeof fetch;
 
+let altMode = "";   // 0122 이름 맞추기 흉내: "" = 0122 없는 DB(404)
 let handler: (r: Request) => Promise<Response> = null as any;
 (Deno as any).serve = (h: any) => { handler = h; return { finished: Promise.resolve(), shutdown() {} }; };
 await import("../../supabase/functions/gsheet-sync/index.ts");
@@ -108,6 +111,12 @@ const pj = JSON.stringify({ ...ap, set: { ...ap.set, memoTxt: {} } }), mt = ap.s
 ok(!Object.values(fx.secret).some((v: any) => pj.includes(String(v))) && !/정비 부탁|수건 4장|퇴실 완료|문자 주세요|\(연락처\)/.test(pj), "DB에 넘긴 값: 비번 · 연락처 없음 · 메모 글은 memoTxt에만");
 ok(Object.keys(mt).length > 0 && !Object.values(fx.secret).some((v: any) => JSON.stringify(mt).includes(String(v))), "메모 글(0118 · 결정 596): " + Object.keys(mt).length + "실, 비번 · 연락처 칸 값 없음");
 ok(!googleCalled, "서버는 구글을 부르지 않음(보내기 방식)");
+ok(count("clean_alt_input") === 1 && count("clean_alt_fill") === 0, "0122(632) 없는 DB: 이름 맞추기를 한 번 물어보고 넘어감 · 반영은 성공");
+for (const [md, w] of [["on", "켜짐"], ["err", "읽기 오류"], ["hang", "답 없음"]]) {
+  altMode = md; seen = null; modified = new Date(Date.parse(modified) + 1000).toISOString(); const n0 = count("gsheet_apply_clean"), f0 = count("clean_alt_fill"), t0 = Date.now(), r = await script();
+  const order = calls.map(c => c.rpc); ok(r.data?.status === "ok" && count("gsheet_apply_clean") === n0 + 1 && count("clean_alt_fill") - f0 === (md === "on" ? 1 : 0) && order.lastIndexOf("gsheet_apply_clean") < order.lastIndexOf("clean_alt_input") && Date.now() - t0 < 6000, `이름 맞추기 ${w}: 청소표 반영은 먼저 끝나고 결과도 같음(${Date.now() - t0}ms)`);
+}
+altMode = "";
 
 // 2) 같은 수정 시각 → 시트 안 읽음
 let nApply = count("gsheet_apply_clean"); s = await script();

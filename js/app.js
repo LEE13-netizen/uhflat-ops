@@ -6838,13 +6838,27 @@
     if (sv && sv.asg !== undefined && sv.asg !== null) return sv.asg.name || "";
     const dd = dayDoc(d); return (dd && dd.assign && dd.assign[id]) || "";
   }
+  // [web] 2027-01-01 대표 결정 632 · 633(DB 규칙 0122): 청소표에 한 글자 다르게 적힌 이름 → 기억한 맞는 이름. 비슷한지는 서버가 정하고 여기서는 찾기만 한다. 적힌 글자는 그대로 보인다
+  //   정확히 같은 이름을 쓰는 키핑 계정이 있으면 그것이 먼저. 그 동에서만
+  const bOfId = id => (((boardM() || {}).rooms || {})[id] || {}).b || String(id).split("-")[0];
+  const altExact = k => (st.rosterU || []).some(u => u.dept === "HK" && (normName(u.name) === k || normName(u.clean) === k));
+  const canonB = (n, b) => { const L = st.alts || []; if (!L.length) return n; const k = normName(n), a = L.find(x => x.b === b && x.n === k && (x.s === "auto" || x.s === "ok")); return a && !altExact(k) ? a.k : n; };
+  const namesOf = id => { const b = bOfId(id); return [...new Set(splitNames(asgOf(id)).map(n => canonB(n, b)))]; };
+  async function loadAlts() {
+    if (!(OPS.SB && OPS.Auth && OPS.Auth.kind === "personal")) return;
+    try { const r = await OPS.readT(OPS.SB.from("clean_alts").select("b, n, k, s")); if (!r || r.error || !Array.isArray(r.data)) return;   // 0122 없는 서버면 예전 그대로
+      const L = r.data.filter(x => x.n && x.k && x.s), sig = JSON.stringify(L); if (sig !== st.altSig) { st.altSig = sig; st.alts = L; soon(); } } catch (e) {}
+  }
+  // 계정과 안 맞는 이름이 있거나 기억한 표기를 쓰는 동안만 1분마다 다시 읽는다(부서장이 누른 것이 룸메이드 휴대폰에 새로고침 없이)
+  setInterval(() => { if (document.hidden || st.locked || !(st.role === "HK" || canAssign())) return; const dd = dayDoc(st.rdate), A = (dd && dd.assign) || {}; if (!st.rosterU) return;
+    const ks = new Set(Object.values(A).flatMap(splitNames).map(normName)); if ([...ks].some(k => !altExact(k))) loadAlts(); }, 60000);
   const sheetAsg = id => { const dd = dayDoc(st.rdate); return (dd && dd.assign && dd.assign[id]) || ""; };
   // [web] 2026-12-06 3단계(배정 도구): 계정 목록에서 고른 담당은 asg.to(계정 id)에 함께 남긴다 → "내 방"은 이름 글자가 아니라 계정으로 가린다(이름이 비슷한 다른 사람에게 보이지 않음).
   //   청소표 담당 · 직접 적은 이름(asg.to 없음)은 지금처럼 이름으로 맞춘다
   const asgTo = id => { const sv = st.svc[id]; return (sv && sv.asg && sv.asg.to) || ""; };
   const isMine = (id, me) => { if (!me) return false; const to = asgTo(id), A = OPS.Auth;
     if (to && A && A.kind === "personal" && normName(me) === normName(A.name)) return to === A.uid;
-    const al = nameAlias(me); return splitNames(asgOf(id)).some(n => al.some(m => sameName(n, m))); };
+    const al = nameAlias(me); return namesOf(id).some(n => al.some(m => sameName(n, m))); };
   // [web] 2026-12-10 결정 147 = 가: 키핑 계정의 "청소표 이름"(직원 관리에서 부서장이 맞춤)도 그 사람 이름으로 본다
   const nameAlias = me => { if (OPS.Auth && !st.rosterU) hkPeople();   // 계정 목록이 아직 없으면 불러오기를 건다(오면 다시 그림)
     const u = (st.rosterU || []).find(x => x.dept === "HK" && normName(x.name) === normName(me)); return u && u.clean && normName(u.clean) !== normName(me) ? [me, u.clean] : [me]; };
@@ -6862,7 +6876,7 @@
     const me = myName(), who = asgOf(id), A = OPS.Auth;
     if (me && isMine(id, me)) return { k: "mine", who };
     if (asgTo(id) && A && A.kind === "personal") return { k: "other", who };   // 계정으로 정한 담당(나 아님)
-    const names = splitNames(who); if (!names.length) return { k: "none", who: "" };
+    const names = namesOf(id); if (!names.length) return { k: "none", who: "" };
     const acc = hkAccts(), meN = normName(me); if (!acc) return { k: "unknown", who };
     const notMe = a => A && A.kind === "personal" && a.uid ? a.uid !== A.uid : normName(a.name) !== meN;
     return names.some(n => acc.some(a => notMe(a) && acctHas(a, n))) ? { k: "other", who } : { k: "unknown", who };
@@ -6881,14 +6895,15 @@
   const ownMsg = o => `${o.k === "none" ? "배정 안 된 방입니다" : `${o.who || "다른 직원"}님 담당 방입니다`}. 담당은 부서장 · 하우스맨이 정합니다 — 맡아야 하면 커맨드 센터로 요청해 주세요.`;
   // 2026-12-28 대표 지시("이칸 아예 없애버려"): 청소표 위 「청소표 이름 중 계정 없는 이름」 상자(148 · 2026-12-11 [맞추기])는 없앴다 — 맞추기는 「직원 관리」(가입 승인 줄 · [정보 수정])에서만
   //   2026-12-23 재검수 B5: 담당 이름이 적혀 있어도 어느 키핑 계정과도 안 맞으면(계정으로 정한 방 제외) 그 방은 룸메이드 화면에 나오지 않는다 → 배정 끝으로 세지 않는다
-  const asgLost = id => { if (!OPS.Auth || asgTo(id)) return false; const L = splitNames(asgOf(id)), acc = L.length ? hkAccts() : null; return !!acc && !L.some(n => acc.some(a => acctHas(a, n))); };
+  const asgLost = id => { if (!OPS.Auth || asgTo(id)) return false; const L = namesOf(id), acc = L.length ? hkAccts() : null; return !!acc && !L.some(n => acc.some(a => acctHas(a, n))); };
   // [web] 2026-12-28 대표 결정 574 = 가: 가입 승인 줄(web/staff.js)에서 고를 청소표 담당 이름 — 오늘(없으면 가장 최근) 청소표에 적힌 그대로 + 그 이름의 방이 있는 동. 읽기만
   OPS.sheetNames = () => {
     const T = OPS.ymd(Date.now()), R = (boardM() || {}).rooms || {}, d = Object.keys(st.days || {}).filter(k => k <= T && Object.values((st.days[k] || {}).assign || {}).some(v => splitNames(v).length)).sort().pop() || "", M = new Map();
-    Object.entries((d && st.days[d].assign) || {}).forEach(([id, v]) => splitNames(v).forEach(n => { const k = normName(n), o = M.get(k) || { n, b: [] }, b = (R[id] || {}).b; if (b && !o.b.includes(b)) o.b.push(b); M.set(k, o); }));
+    Object.entries((d && st.days[d].assign) || {}).forEach(([id, v]) => splitNames(v).forEach(n => { const k = normName(n), b = (R[id] || {}).b; if (canonB(n, b) !== n) return; const o = M.get(k) || { n, b: [] }; if (b && !o.b.includes(b)) o.b.push(b); M.set(k, o); }));
     return { date: d, today: d === T, names: [...M.values()].sort((a, b) => a.n.localeCompare(b.n)), acc: (st.rosterU || []).filter(u => u.dept === "HK") };
   };
-  OPS.rosterReload = () => loadRoster();
+  OPS.rosterReload = () => Promise.all([loadRoster(), loadAlts()]);
+  OPS.cleanAlts = () => st.alts || [];
   function asgNames() {
     const set = new Set, dd = dayDoc(st.rdate);
     Object.values((dd && dd.assign) || {}).forEach(v => splitNames(v).forEach(n => set.add(n)));
@@ -6923,7 +6938,7 @@
   function asgProgress(rows) {
     const work = rows.filter(x => (x.type === "out" && !(x.s && x.s.ext)) || (x.type === "stay" && (x.s.done || OPS.Svc.hkTodo(x))));
     const P = new Map(), add = (n, x) => { const p = P.get(n) || { n, all: 0, done: 0, ing: 0, out: 0 }; p.all++; if (x.s && x.s.done) p.done++; else if (x.s && x.s.start) p.ing++; if (x.type === "out" && !(x.s && x.s.done)) p.out++; P.set(n, p); };
-    work.forEach(x => { const ns = splitNames(asgOf(x.id)); if (!ns.length) add("", x); else ns.forEach(n => add(n, x)); });
+    work.forEach(x => { const ns = namesOf(x.id); if (!ns.length) add("", x); else ns.forEach(n => add(n, x)); });
     const L = [...P.values()], named = L.filter(p => p.n), avg = named.length ? named.reduce((a, p) => a + (p.all - p.done), 0) / named.length : 0;
     L.forEach(p => { p.left = p.all - p.done; p.late = !!p.n && p.left >= 3 && p.left >= avg * 1.5; });
     return L.sort((a, b) => (!a.n) - (!b.n) || b.left - a.left || a.n.localeCompare(b.n));
@@ -6942,9 +6957,9 @@
   const asgChip = id => { const n = asgOf(id); return n ? `<span class="chip asg" title="담당">${esc(n)}</span>` : ""; };
   function asgSel(id) {
     const cur = asgOf(id), to = asgTo(id), sh = sheetAsg(id), sv = st.svc[id], over = !!(sv && sv.asg !== undefined && sv.asg !== null);
-    const P = hkPeople(), pk = new Set(P.map(u => normName(u.name)));
+    const P = hkPeople(), pk = new Set(P.flatMap(u => [u.name, u.clean]).filter(Boolean).map(normName));
     const names = asgNames().filter(n => !pk.has(normName(n))); if (cur && !pk.has(normName(cur)) && !names.some(n => n === cur)) names.unshift(cur);
-    const selP = over && cur ? P.find(u => to ? u.uid === to : normName(u.name) === normName(cur)) : null;
+    const selP = over && cur ? P.find(u => to ? u.uid === to : sameName(u.name, cur) || sameName(u.clean, cur)) : null;
     return `<select class="asgsel" data-asg="${esc(id)}" aria-label="${esc(rLabel(boardM().rooms[id]))} 담당">
       <option value="__sheet" ${!over ? "selected" : ""}>청소표대로${sh ? ` (${esc(sh)})` : " (없음)"}</option>
       <option value="" ${over && !cur ? "selected" : ""}>담당 없음</option>
@@ -6979,10 +6994,10 @@
   const asgTypeOf = x => sheetTypeOf(x.id) || String((x.r && x.r.type) || "").trim();
   const asgTypeShort = t => { const m = String(t || "").match(/^[^\s(（]+/); return m ? m[0].slice(0, 6) : ""; };
   // 사람 칩: 키핑 계정 + 계정이 없는 이름(청소표에만 있는 이름 · 직접 적은 이름)
-  const asgPeople = () => { const P = hkPeople().slice(), has = new Set(P.map(u => normName(u.name))); asgNames().forEach(n => { if (!has.has(normName(n))) { has.add(normName(n)); P.push({ uid: "", name: n }); } }); return P; };
+  const asgPeople = () => { const P = hkPeople().slice(), has = new Set(P.flatMap(u => [u.name, u.clean]).filter(Boolean).map(normName)); asgNames().forEach(n0 => { const n = canonB(n0, multiB() ? st.svcB : ((boardM().buildings || [])[0] || {}).id); if (!has.has(normName(n))) { has.add(normName(n)); P.push({ uid: "", name: n }); } }); return P; };
   const asgPerson = k => (k && asgPeople().find(u => pKey(u) === k)) || null;
   OPS.asgCount = u => svcRows().filter(x => asgIs(x.id, u)).length;   // 636 직원 화면 보기: 오늘 맡은 방 수(web/view-as.js)
-  const asgIs = (id, u) => { const to = asgTo(id); return u.uid && to ? to === u.uid : splitNames(asgOf(id)).some(n => normName(n) === normName(u.name) || (!!u.clean && normName(n) === normName(u.clean))); };
+  const asgIs = (id, u) => { const to = asgTo(id); return u.uid && to ? to === u.uid : namesOf(id).some(n => sameName(n, u.name) || (!!u.clean && sameName(n, u.clean))); };
   // 배정 화면에 나오는 방: 지금 동의 오늘 청소할 방(끝난 방 제외)
   const asgBoardRows = () => asgToolRows().slice().sort((a, c) => (+a.r.no - +c.r.no) || a.r.no.localeCompare(c.r.no));
   // 내가 담당을 정할 수 있는 모든 동의 청소할 방(들어가는 단추의 "담당 없음 n실" · 다른 동에 남은 방 알림)
@@ -7010,7 +7025,7 @@
     if (pastLock() || !asgUi() || st.asgBoard || boardM() === DEMO) return "";
     const W = asgAllRows();
     if (!W.length) return "";
-    const none = W.filter(x => !asgOf(x.id)).length, ppl = new Set(); W.forEach(x => splitNames(asgOf(x.id)).forEach(n => ppl.add(normName(n))));
+    const none = W.filter(x => !asgOf(x.id)).length, ppl = new Set(); W.forEach(x => namesOf(x.id).forEach(n => ppl.add(normName(n))));
     const day = st.rdate === OPS.ymd(Date.now()) ? "오늘" : st.rdate.slice(5).replace("-", "/");
     const diffN = W.filter(x => sheetDiff(x.id)).length;
     const lost = W.filter(x => asgLost(x.id)).length, lostT = lost ? `계정과 안 맞는 담당 <b class="n">${lost}</b>실` : "";   // B5
@@ -7019,6 +7034,24 @@
       + (sheetMissing() && !ctShow() ? `<p class="asge-w" role="status"><b>오늘 청소표 아직 안 올림</b></p>` : "")
       + (diffN ? `<button type="button" class="asgsd" data-asgopen="diff"><b>청소표와 다름</b><span><b class="n">${diffN}</b>실</span><i aria-hidden="true">›</i></button>` : "");
   }
+  // [web] 2027-01-01 결정 632 · 633: 오늘 이 동 방에 한 글자 다르게 적힌 이름 — 물을 것(ask) 먼저, 자동 · 확정한 것, [아님]을 누른 것. 누르는 사람 = 키핑 부서장(자기 동) · OWNER(서버 0122와 같음)
+  const asgAlts = W => { const O = { ask: 0, auto: 1, ok: 1, no: 2 }, M = new Map(); W.forEach(x => { if (!asgTo(x.id)) splitNames(asgOf(x.id)).forEach(n => { const k = x.r.b + "|" + normName(n); (M.get(k) || M.set(k, { n, r: [] }).get(k)).r.push(x.r.no); }); });
+    return (st.alts || []).filter(a => M.has(a.b + "|" + a.n) && !altExact(a.n) && altExact(a.k)).map(a => Object.assign({}, a, { raw: M.get(a.b + "|" + a.n).n, rooms: M.get(a.b + "|" + a.n).r })).sort((a, c) => O[a.s] - O[c.s] || a.n.localeCompare(c.n)); };
+  const asgAsks = W => asgAlts(W).filter(a => a.s === "ask");
+  const altCan = b => { const A = OPS.Auth; return !!(A && A.kind === "personal" && (A.owner || (OPS.headOf("HK") && (!A.homeB || A.homeB === b)))); };
+  function asgNear(W) {
+    const L = asgAlts(W); if (!L.length) return "";
+    const nm = k => { const u = (st.rosterU || []).find(x => x.dept === "HK" && (normName(x.name) === k || normName(x.clean) === k)); return `<b data-noi18n>${esc(u ? (normName(u.name) === k ? u.name : u.clean) : k)}</b>`; };
+    const bt = (a, s, t, main) => `<button type="button" class="btn ${main ? "main" : ""}" data-altset="${s}" data-b="${esc(a.b)}" data-n="${esc(a.n)}" data-k="${esc(a.k)}" ${st.altBusy ? "disabled" : ""} aria-label="${esc(a.raw)} ${t}">${t}</button>`;
+    return `<div class="asgnr" role="group" aria-label="비슷한 이름">${L.map(a => { const can = altCan(a.b); return `<div class="asgnr1 ${a.s === "ask" ? "ask" : a.s === "no" ? "no" : ""}"><span>「<b data-noi18n>${esc(a.raw)}</b>」 ${a.s === "ask" ? `= ${nm(a.k)}<i>님 맞나요?</i>` : a.s === "no" ? `≠ ${nm(a.k)}<i>님과 다른 사람</i>` : `→ ${nm(a.k)}<i>님으로 봄</i>`}<small>${esc(a.rooms.map(r => r + "호").join(" · "))}</small></span>${!can ? "" : a.s === "ask" ? bt(a, "ok", "맞음", true) + bt(a, "no", "아님") : a.s === "no" ? bt(a, "ok", "되돌리기") : bt(a, "no", "아님")}</div>`; }).join("")}</div>`;
+  }
+  document.addEventListener("click", async e => { const b = e.target.closest && e.target.closest("[data-altset]"); if (!b || st.altBusy) return;
+    const { altset: s, b: bd, n, k } = b.dataset; st.altBusy = true; render();
+    try { const r = await OPS.SB.rpc("clean_alt_set", { p_b: bd, p_n: n, p_k: k, p_s: s }); if (r.error) throw r.error;
+      st.alts = (st.alts || []).map(a => a.b === bd && a.n === n && a.k === k ? Object.assign({}, a, { s }) : a); st.altSig = "";
+      toast(s === "ok" ? `✓ 「${n}」 방이 ${k}님 화면에 나옵니다. 다음부터 저절로 맞춥니다` : `✓ 「${n}」은(는) ${k}님이 아닌 것으로 뒀습니다. 그 방 담당을 정해 주세요`, "ok"); }
+    catch (x) { flash("저장하지 못했습니다 — " + (x && /[가-힣]/.test(x.message || "") ? x.message : "잠시 뒤 다시 눌러 주세요")); }
+    st.altBusy = false; render(); loadAlts(); });
   function asgBoardView() {
     const M = boardM(), b = multiB() ? st.svcB : "", bn = b ? bName(b) : "", ok = asgBOk(b);
     const W = asgBoardRows(), P = asgPeople(), u = asgPerson(st.asgPick), none = W.filter(x => !asgOf(x.id)), allB = multiB() ? svcRows().filter(asgWork) : [];
@@ -7049,10 +7082,10 @@
       ${!ok ? `<p class="sub warnt">${esc(bn)}은 다른 팀장의 동입니다. 여기서는 보기만 합니다.</p>` : !W.length ? "" : u ? `<p class="sub asgb-how on"><b>${esc(u.name)}</b>님에게 줄 방을 누르십시오. 누르면 바로 저장됩니다 · 다시 누르면 풀립니다.</p>` : `<p class="sub asgb-how"><b>① 사람</b>을 누르고 <b>② 방</b>을 누르면 바로 저장됩니다.</p>`}
       ${!W.length ? `<div class="empty">${esc(bn)} ${esc(day)} 배정할 방이 없습니다.</div>` : `
       ${P.length ? `<div class="asgb-p" role="group" aria-label="누구에게 줄지 고르기">${P.map(p => { const c = cnt(p); return `<button type="button" class="asgpp" data-asgpick="${esc(pKey(p))}" aria-pressed="${!!u && pKey(u) === pKey(p)}" ${ok ? "" : "disabled"}><b>${nmHtml(p.name)}</b><small>${c.n}실${c.n ? ` · 퇴실 ${c.o} · 재실 ${c.s}` : ""}</small></button>`; }).join("")}</div>` : `<p class="sub warnt">키핑 직원 계정이 없습니다. 설정 → 직원·권한에서 계정을 만들거나 가입 신청을 승인하십시오.</p>`}
-      <div class="asgb-t"><div class="chips" role="group" aria-label="방 묶는 순서"><button type="button" data-asgsort="sheet" aria-pressed="${sort === "sheet"}">청소표 순서</button><button type="button" data-asgsort="floor" aria-pressed="${sort === "floor"}">층별 보기</button></div>
+      ${asgNear(W)}<div class="asgb-t"><div class="chips" role="group" aria-label="방 묶는 순서"><button type="button" data-asgsort="sheet" aria-pressed="${sort === "sheet"}">청소표 순서</button><button type="button" data-asgsort="floor" aria-pressed="${sort === "floor"}">층별 보기</button></div>
         ${ok && prevN ? `<button type="button" class="btn" data-asgprev="1" title="담당이 없는 방만 어제 그 방의 담당으로 채웁니다">어제처럼 채우기 <b>${prevN}</b>실</button>` : ""}</div>
       ${body}${chgHtml}
-      <div class="asgb-foot">${none.length ? `<button type="button" class="btn asgnx" data-asgnext="1">담당 없음 <b>${none.length}</b>실${asgNowTxt(none)} ›</button>` : ob ? `<button type="button" class="btn asgnx" data-svcb="${esc(ob)}">${esc(bName(ob))} 담당 없음 <b>${obN}</b>실 ›</button>` : W.some(x => asgLost(x.id)) ? `<span class="sub warnt">계정과 안 맞는 담당 <b>${W.filter(x => asgLost(x.id)).length}</b>실 — 룸메이드 화면에 안 나옵니다. 「직원 관리」 → 그 직원 [정보 수정] → 청소표 이름에서 맞춥니다</span>` : `<span class="asgb-ok">모두 배정했습니다 · ${W.length}실</span>`}
+      <div class="asgb-foot">${none.length ? `<button type="button" class="btn asgnx" data-asgnext="1">담당 없음 <b>${none.length}</b>실${asgNowTxt(none)} ›</button>` : ob ? `<button type="button" class="btn asgnx" data-svcb="${esc(ob)}">${esc(bName(ob))} 담당 없음 <b>${obN}</b>실 ›</button>` : asgAsks(W).length ? `<span class="sub warnt">확인할 이름 <b>${asgAsks(W).length}</b>개 — 위에서 [맞음] 또는 [아님]</span>` : W.some(x => asgLost(x.id)) ? `<span class="sub warnt">계정과 안 맞는 담당 <b>${W.filter(x => asgLost(x.id)).length}</b>실 — 룸메이드 화면에 안 나옵니다. 「직원 관리」 → 그 직원 [정보 수정] → 청소표 이름에서 맞춥니다</span>` : `<span class="asgb-ok">모두 배정했습니다 · ${W.length}실</span>`}
         ${un ? `<button type="button" class="btn" data-asgundo="1" aria-label="방금 것 되돌리기${un.items.length > 1 ? ` ${un.items.length}실` : ""}"><span class="asgw-l">방금 것 </span>되돌리기${un.items.length > 1 ? ` (${un.items.length}실)` : ""}</button>` : ""}<button type="button" class="btn main" data-asgclose="1">배정 끝</button></div>`}</section>`;
   }
   // 2026-12-08 결정 28 · 33(배정 기준 = 구글 청소표): "청소표와 다름" = 이 날짜 청소표에 담당 칸이 있고, OPS에서 바꾼 담당(asg)이 청소표 담당과 다른 방.
@@ -7192,7 +7225,7 @@
       if (st.asgBoard) asgPutAll(L.map(x => ({ id: x.id, pk: asgPrev(x.id) })), "어제처럼 채우기"); else asgBulk(L, x => asgPrev(x.id), "어제와 같게"); return; }
     const u = st.asgPick && pFind(st.asgPick); if (!u) { flash("사람을 먼저 고르십시오."); return; }
     const f = fl.dataset.asgfloor, T = f === "__none" ? W.filter(x => !asgOf(x.id)) : W.filter(x => floorOf(x.r.no) === f);
-    const mineAlready = x => (u.uid && asgTo(x.id) === u.uid) || (!asgTo(x.id) && normName(asgOf(x.id)) === normName(u.name));
+    const mineAlready = x => (u.uid && asgTo(x.id) === u.uid) || (!asgTo(x.id) && namesOf(x.id).length === 1 && asgIs(x.id, u));
     const free = T.filter(x => !asgOf(x.id)), other = T.filter(x => asgOf(x.id) && !mineAlready(x));
     let L = free;
     const stN = other.filter(x => { const s0 = st.svc[x.id] || {}; return s0.start && !s0.done; }).length;   // 2026-12-21 W10: 고르는 창이라 그대로 두고 "이미 시작" 수만 한 줄 더함
@@ -11193,7 +11226,7 @@
   const fsYLeft = (d, id) => !!(d && d.start && !d.done && !(d.cleaned && (openFm(id).length || (OPS.HkInsp && (OPS.HkInsp.waitFor(d) || OPS.HkInsp.doneFor(d) || (maidMe() && inspNoList({ type: "out", s: d })))))));   // 체크까지 끝낸 방은 부서장 · 하우스맨 몫(217)
   const fsYRows = () => {
     const me = myName(), A = OPS.Auth, M = boardM(), wb = multiB() ? workB() : ""; if (!me || st.fsY || st.rdate !== OPS.ymd(Date.now())) return [];
-    const mineY = id => { const a = asgPrev(id); if (a.to && A && A.kind === "personal") return a.to === A.uid; const al = nameAlias(me); return splitNames(a.name).some(n => al.some(m => sameName(n, m))); };
+    const mineY = id => { const a = asgPrev(id); if (a.to && A && A.kind === "personal") return a.to === A.uid; const al = nameAlias(me); return splitNames(a.name).map(n => canonB(n, bOfId(id))).some(n => al.some(m => sameName(n, m))); };
     return Object.keys(st.svcPrev || {}).filter(id => M.rooms[id] && fsYLeft(st.svcPrev[id], id) && (!wb || M.rooms[id].b === wb) && mineY(id)).map(id => ({ id, r: M.rooms[id] })).sort((a, b) => +a.r.no - +b.r.no);
   };
   // 635: 어제 끝낸 내 방 — 자정이 지나도 잘못 누른 것을 되돌릴 수 있게. [어제 끝낸 방 n] = 어제 날짜의 내 방을 모두 연다(단추 · 판정은 오늘과 같은 것). 이틀 전부터는 보기만(결정 96)
@@ -13306,7 +13339,7 @@
     Store.watch(COL.linenCfg, list => { st.lnCfg = (list || []).find(x => x.id === LN_DOC) || null; st.inspCfg = (list || []).find(x => x.id === "insp") || null; if (st.tab === "desk" || st.tab === "svc" || fieldSimple()) soon(); }, () => {});   // [web] 2026-12-07 린넨 기준표(없어도 화면은 그대로 — 자동 기록만 안 됨)
     Store.watch(COL.stock, list => { st.stockAll = list; dayFilter(); if (["desk", "svc", "work", "center"].includes(st.tab)) soon(); else avRefresh(); }, err);
     Store.watch(COL_HO, list => { st.handoffs = OPS.liveDocs(list); st.hoGot = true; hvArrive(); if (st.tab === "work" || st.tab === "shift") soon(); }, err);
-    dutyWatch(); loadRoster();   // [web] 근무 인원
+    dutyWatch(); loadRoster(); loadAlts();   // [web] 근무 인원
     Store.watch(COL_HV, list => { st.handovers = OPS.liveDocs(list); st.hvGot = true; hvArrive(); if (st.tab === "work" || st.tab === "shift") soon(); }, err);   // [web] 근무 마감·인수인계   // [web] 인수 확인 기록
     setInterval(() => {
       const t = OPS.ymd(Date.now());

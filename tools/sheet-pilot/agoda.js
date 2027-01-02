@@ -15,7 +15,7 @@
   const fromAgoda = f => /(?:^|[<\s])[\w.+-]+@agoda\.com>?\s*$/i.test(String(f || ""));
   // msg = { id, from, subject, body(글), ms } → { kind: new | cancel | change | bad | skip, no, name, nat, ci, co, n, bld, room, rooms, guests, net, why }
   function parse(msg) {
-    const sj = flat(msg.subject), b = flat(msg.body), r = { id: msg.id, ms: msg.ms, kind: "skip", no: "", why: "" }; if (!fromAgoda(msg.from)) return r;
+    const sj = flat(msg.subject), b = flat(msg.body), r = { id: msg.id, ms: msg.ms, trash: !!msg.trash, kind: "skip", no: "", why: "" }; if (!fromAgoda(msg.from)) return r;
     const sn = /(?:예약 ID|예약 번호|Booking ID|Booking)\s*[:#]?\s*(\d{6,12})(?!\d)/i.exec(sj), bn = /Booking ID\s*(?:예약 번호)?\s*[:#]?\s*(\d{6,12})(?!\d)/i.exec(b) || /예약 번호\s*[:#]?\s*(\d{6,12})(?!\d)/.exec(b); r.no = (sn || bn || [])[1] || "";
     if (/취소|cancel/i.test(sj)) return Object.assign(r, { kind: "cancel" }); if (/변경|수정|amend|modif|change/i.test(sj)) return Object.assign(r, { kind: "change" });
     if (!r.no) return r; const bad = w => Object.assign(r, { kind: "bad", why: w }); if (!/확정|confirm/i.test(sj)) return bad("처음 보는 제목의 메일");
@@ -42,7 +42,8 @@
     const by = {}, o = { add: [], hand: [], ask: [], had: 0, off: 0 }; list.forEach(r => { if (r.kind === "skip") return; const k = r.no || "?" + r.id; (by[k] = by[k] || []).push(r); });
     Object.keys(by).forEach(k => { const L = by[k].sort((a, b) => a.ms - b.ms), h = have[k], c = L.filter(r => r.kind === "cancel"), g = L.filter(r => r.kind === "change"), n = L.filter(r => r.kind === "new").pop(), b = L.filter(r => r.kind === "bad").pop();
       if (c.length || g.length) { const w = c.length ? "취소" : "변경"; if (h || !r0(k)) o.ask.push({ no: k[0] === "?" ? "" : k, w, h }); else if (c.length) o.off++; else o.hand.push(Object.assign({}, n || b || g[0], { why: "변경 메일이 온 예약" })); return; }
-      if (h) { o.had++; return; } const r = Object.assign({}, n || b); if (!n) { o.hand.push(r); return; } r.type = typeOf(rows[r.bld] || [], r.room); const w = was[k] ? "전에 넣었는데 지금 예약표에 없음" : r.ci < today ? "이미 지난 입실일" : !r.type ? "예약표에 같은 이름의 타입이 없음" : ""; if (w) o.hand.push(Object.assign(r, { why: w })); else o.add.push(r); });
+      if (h) { o.had++; return; } const r = Object.assign({}, n || b); r.trash = L.filter(x => x.kind === r.kind).every(x => x.trash);   // 받은편지함에도 있으면 휴지통 표시를 하지 않는다
+      if (!n) { o.hand.push(r); return; } r.type = typeOf(rows[r.bld] || [], r.room); const w = was[k] ? "전에 넣었는데 지금 예약표에 없음" : r.ci < today ? "이미 지난 입실일" : !r.type ? "예약표에 같은 이름의 타입이 없음" : ""; if (w) o.hand.push(Object.assign(r, { why: w })); else o.add.push(r); });
     o.add.sort((a, b) => a.bld === b.bld ? a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0 : a.bld === "main" ? -1 : 1); return o;
   }
   const r0 = k => k[0] !== "?";

@@ -2809,14 +2809,90 @@
   }
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-herob]"); if (!b) return; if (heroMode() === "all") mem.set("heroOld", heroWant() && !heroBad ? "1" : ""); else mem.set("hero", mem.get("hero", "") === "1" ? "" : "1"); heroBad = false; render(); });
   { let t = 0, w0 = innerWidth; addEventListener("resize", () => { if (!OPS.Hero || (OPS.Hero.MODE.pc === "off" && OPS.Hero.MODE.phone === "off")) return; const w = innerWidth, same = w === w0; w0 = w; if (same && fpPhone()) return; clearTimeout(t); t = setTimeout(() => { if (st.tab === "center" && (heroOn() || document.body.classList.contains("heroon"))) render(); }, 150); }); }
+  // ---------- 커맨드 센터 「호수 찾기」(2027-01-02 대표 결정 640 "커맨드센터 호수검색 바로 가능하게") ----------
+  //   치는 중: 호수가 하나로 정해졌을 때만 배치도가 그 동 · 층으로 가고 그 칸에 테두리(색 뜻은 그대로). Enter · 결과 1번 = 배치도에서 방을 누를 때와 같은 객실 창(openRoom — 손님 정보 · 조회 기록은 창을 열 때만)
+  //   두 동에 다 있는 호수는 저절로 정하지 않고 고르게(618과 같은 뜻). 키핑은 자기 동만(200). 우리 객실 목록은 boardM 한 곳 — 타 운영사 · 운영 제외 방은 「우리 객실이 아닙니다」
+  //   칸(CF.el)은 한 번만 만들어 늘 화면에 붙여 둔다 — 다른 직원의 저장으로 위 줄이 다시 그려져도 치던 글 · 커서 · 자판이 그대로(ccBarPut)
+  const CF = { el: null, q: null, pop: null, x: null, id: "", show: false, back: false, ask: false, seek: false };
+  const cfEn = () => mem.get("lang", "ko") === "en", cfB = id => (cfEn() && OPS.I18n ? OPS.I18n.tr(bName(id)) : bName(id));
+  function cfLook(v) {   // 적은 글 → { no, hit: 그 호수(객실 id), near: 앞자리가 같은 방, say: 안내 }
+    const M = boardM(), en = cfEn(), L = (M && M.buildings) || [], o = { no: "", hit: [], near: [], say: "", typed: false };
+    let t = String(v || "").normalize("NFKC").toLowerCase().replace(/\s+/g, ""); if (!t) return o; o.typed = true;
+    if (!M || (M === DEMO && st.store !== "db")) { o.say = en ? "Loading rooms" : "객실 목록을 불러오는 중입니다"; return o; }
+    let b = ""; for (const x of L) { const nm = [x.name, OPS.I18n ? OPS.I18n.tr(x.name) : "", String(x.name)[0]].map(n => String(n || "").toLowerCase().replace(/\s+/g, "")).find(n => n && t.startsWith(n)); if (nm && /^(동)?\d*(호실?)?$/.test(t.slice(nm.length))) { b = x.id; t = t.slice(nm.length); break; } }
+    const no = (t.match(/^(?:동|room|rm|#)?(\d*)(?:호실?)?$/) || [])[1]; if (no == null) { o.say = en ? "Type a room number" : "호수를 숫자로 적어 주세요"; return o; } if (!no) return o; o.no = no;
+    const own = bLocked() ? workB() : "", all = Object.keys(M.rooms).filter(id => !b || M.rooms[id].b === b), mine = all.filter(id => !own || M.rooms[id].b === own), eq = id => String(M.rooms[id].no) === no;
+    o.hit = mine.filter(eq); if (o.hit.length) return o;
+    o.near = mine.filter(id => String(M.rooms[id].no).startsWith(no)); if (o.near.length) return o;
+    const away = all.find(eq), nm = (b ? cfB(b) + " " : "") + no;
+    if (away) o.say = en ? `Room ${no} is in ${cfB(M.rooms[away].b)} — not your building` : `${no}호는 ${bName(M.rooms[away].b)} 방입니다 — 내 동(${bName(own)})만 찾습니다`;
+    else if (no.length > 2) o.say = en ? `${nm} is not one of our rooms` : `${nm}호는 우리 객실이 아닙니다`;
+    return o;
+  }
+  function cfPaint() {   // 결과 상자(칸 아래에 떠서 화면을 밀지 않음)
+    if (!CF.el) return; const r = cfLook(CF.q.value), en = cfEn(), M = boardM(), L = r.hit.length ? r.hit : r.near.length <= 6 && r.no.length > 2 ? r.near : [];
+    const nm = id => (multiB() ? cfB(M.rooms[id].b) + " " : "") + M.rooms[id].no + (en ? "" : "호");
+    const say = r.say || (r.hit.length > 1 ? (en ? "Which building?" : "어느 동인가요?") : CF.ask && !r.hit.length ? (en ? "Type the full room number" : "호수를 끝까지 적어 주세요") : "");
+    const h = (say ? `<p role="status"${r.say || CF.ask ? ` class="no"` : ""}>${esc(say)}</p>` : "") + L.map(id => `<button type="button" data-cfroom="${esc(id)}"><b class="num">${esc(nm(id))}</b><span>${en ? "Open" : "열기"}</span></button>`).join("");
+    if (CF.pop._h !== h) CF.pop.innerHTML = CF.pop._h = h;
+    CF.pop.hidden = !CF.show || !h; CF.q.setAttribute("aria-expanded", String(!CF.pop.hidden)); CF.el.classList.toggle("has", !!CF.q.value);
+    CF.q.placeholder = en ? "Find room" : "호수 찾기"; CF.q.setAttribute("aria-label", en ? "Find room" : "호수 찾기"); CF.x.setAttribute("aria-label", en ? "Clear" : "지우기");
+  }
+  function cfMark(fresh) {   // 찾은 칸 표시. 다시 그린 뒤에도 그대로(fresh = 방금 찾음 → 두 번 은은히)
+    const V = $("view"); if (!V) return null; V.querySelectorAll(".cffound").forEach(e => e.classList.remove("cffound", "cfnew")); if (!CF.id) return null;
+    const c = V.querySelector(`[data-room="${CSS.escape(CF.id)}"],[data-fps="${CSS.escape(CF.id)}"]`); if (c) { c.classList.add("cffound"); if (fresh) c.classList.add("cfnew"); } return c;
+  }
+  function cfGo(id) {   // 배치도를 그 동 · 층으로
+    const r = boardM().rooms[id], v = r.b + "|" + OPS.Layout.floorOf(r.no); CF.id = id; if (ccMode() === "chat") return;
+    if (multiB() && st.rb !== "all" && st.rb !== r.b && !bLocked()) { if (rbAllOk()) st.rb = "all"; else setRb(r.b, false); }   // 동을 하나만 보는 화면(시설)은 그 동으로 — 운영판에서 찾을 때와 같음
+    st.ccFloor = v; if (fpPhone()) st.ccOpen = v; render();
+    const y = scrollY, c = cfMark(true); if (!c) return; if (c.closest(".ccfx")) ccSeat(true);
+    const all = ccMode() === "map" && !fpPhone(); c.scrollIntoView({ block: all ? "center" : "nearest", inline: "center" }); if (!all) scrollTo(scrollX, y);   // 「현황판 크게」(모든 층)만 페이지를 그 방까지 내리고, 그동안 찾기 칸은 화면 위에 떠서 따라옴(cfFar). 나머지는 배치도 칸 안에서만 옮김
+    CF.seek = fpPhone(); cfFar();
+  }
+  function cfFar() {   // 찾기 칸이 화면 밖으로 밀려 올라가면 붙는 띠 바로 아래에 띄운다(PC, 쓰는 동안만)
+    const el = CF.el; if (!el || !el.isConnected) return; const ob = $("openbar"), hd = document.querySelector("body>header"), top = Math.max(0, ...[ob, hd].filter(x => x && !x.hidden && /sticky|fixed/.test(getComputedStyle(x).position)).map(x => x.getBoundingClientRect().bottom));
+    const far = !ccPhone() && ccMode() === "map" && (!!CF.q.value || document.activeElement === CF.q) && el.parentNode.getBoundingClientRect().bottom < top + 8; el.classList.toggle("far", far); el.style.top = far ? Math.round(top + 8) + "px" : "";
+  }
+  addEventListener("scroll", () => { if (CF.q && CF.q.offsetParent) cfFar(); }, { passive: true });
+  function cfType() { CF.show = true; CF.ask = false; const h = cfLook(CF.q.value).hit, id = h.length === 1 ? h[0] : ""; if (id !== CF.id) { CF.id = id; if (id) cfGo(id); else cfMark(); } cfPaint(); }
+  function cfOpen(id) { if (!boardM().rooms[id]) return; if (CF.id !== id) cfGo(id); CF.show = false; cfPaint(); CF.seek = false; if (fpPhone()) CF.q.blur(); CF.back = !fpPhone(); st.backRoom = null; st.noteEdit = null; openRoom(id); }
+  function cfClear() { CF.q.value = ""; CF.id = ""; CF.show = CF.ask = false; cfMark(); cfPaint(); }
+  function cfEl() {
+    if (CF.el) return CF.el; const el = CF.el = document.createElement("div"); el.className = "ccfind"; el.dataset.noi18n = ""; el.setAttribute("role", "search");
+    el.innerHTML = `<input id="ccFind" type="text" inputmode="numeric" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20" role="combobox" aria-expanded="false" aria-controls="ccFindPop"><kbd aria-hidden="true">/</kbd><button type="button" class="cfx">×</button><div id="ccFindPop" class="cfpop" hidden></div>`;
+    CF.q = el.querySelector("input"); CF.pop = el.querySelector(".cfpop"); CF.x = el.querySelector(".cfx");
+    CF.q.addEventListener("input", cfType);
+    CF.q.addEventListener("click", () => { if (CF.q.value && !CF.show) { CF.show = true; cfPaint(); } });
+    CF.q.addEventListener("keydown", e => { if (e.isComposing || e.keyCode === 229) return;   // 한글 조합 중 Enter는 글자 확정
+      if (e.key === "Escape") { if (!CF.q.value) return; e.preventDefault(); e.stopPropagation(); cfClear(); return; }   // 적은 글이 있으면 지우기만(전체 화면은 그대로)
+      if (e.key === "ArrowDown") { const b = CF.pop.hidden ? null : CF.pop.querySelector("button"); if (b) { e.preventDefault(); b.focus(); } return; }
+      if (e.key !== "Enter") return; e.preventDefault(); const r = cfLook(CF.q.value); if (!r.typed) return;
+      if (r.hit.length === 1) return cfOpen(r.hit[0]); CF.show = true; CF.ask = !r.hit.length; cfPaint(); if (r.hit.length > 1 && !fpPhone()) CF.pop.querySelector("button").focus(); });
+    el.addEventListener("click", e => { const b = e.target.closest("[data-cfroom]"); if (b) { e.stopPropagation(); cfOpen(b.dataset.cfroom); } else if (e.target.closest(".cfx")) { e.stopPropagation(); cfClear(); CF.q.focus(); } });
+    CF.q.addEventListener("blur", () => { if (CF.seek) setTimeout(() => { const c = CF.seek && CF.id && !$("dlg").open && !CF.show && document.activeElement !== CF.q && cfMark(); if (c) { CF.seek = false; c.scrollIntoView({ block: "center" }); } }, 250); });   // 휴대폰: 자판을 닫으면 찾은 방이 화면 가운데로
+    el.addEventListener("focusout", e => { if (e.relatedTarget && !el.contains(e.relatedTarget) && CF.show) { CF.show = false; cfPaint(); } });
+    return el;
+  }
+  document.addEventListener("pointerdown", e => { if (CF.show && CF.el && !CF.el.contains(e.target)) { CF.show = false; cfPaint(); } }, true);
+  document.addEventListener("keydown", e => {   // "/" = 글 쓰는 칸 밖에서 바로 찾기(PC)
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !CF.q || !CF.q.offsetParent || fpPhone() || st.locked || document.querySelector("dialog[open]") || document.body.classList.contains("drawer")) return;
+    const a = document.activeElement; if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return; e.preventDefault(); CF.q.focus(); CF.q.select(); });
+  // 위 줄(#ccBar)을 새 글로 바꾸되 「호수 찾기」 칸은 떼지 않는다(떼면 치던 커서 · 휴대폰 자판이 사라짐)
+  function ccBarPut(bar, html) {
+    const t = document.createElement("div"); t.innerHTML = html; const slot = t.querySelector("[data-cfslot]"), el = slot && cfEl(), seg = slot && bar.contains(el) ? el.parentNode : null;
+    const swap = (P, keep, N, at) => { [...P.childNodes].forEach(n => { if (n !== keep) n.remove(); }); while (N.firstChild !== at) P.insertBefore(N.firstChild, keep); at.remove(); while (N.firstChild) P.appendChild(N.firstChild); };
+    if (seg) { const ns = slot.parentNode; swap(seg, el, ns, slot); swap(bar, seg, t, ns); } else { if (slot) slot.replaceWith(el); bar.replaceChildren(...t.childNodes); }
+    if (slot) cfPaint();
+  }
   function ccPaint(on, gate) {
     const w = $("ccWrap"), bar = $("ccBar"), ch = $("ccChat"); if (!w || !bar || !ch) return;
     document.body.classList.toggle("cc-on", on); document.body.classList.toggle("heroon", on && !gate && heroOn());
     ["chat", "both", "map"].forEach(m => document.body.classList.toggle("cc-" + m, on && ccMode() === m));
     bar.hidden = !on; ch.hidden = !on || ccMode() === "map";
-    if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); bar.innerHTML = ""; if (document.body.classList.contains("cc-full")) ccFullOff(); return; }
+    if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); if (CF.q && CF.q.value) cfClear(); bar.innerHTML = ""; if (document.body.classList.contains("cc-full")) ccFullOff(); return; }
     const m = ccMode();
-    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${m === "map" && OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""/* 결정 473: 공지는 채팅 탭 + 띠. 채팅이 없는 「현황판 크게」에서만 단추 */}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${gate ? "" : heroBtn(m)}${ccFullBtn()}</div>` + (gate ? "" : (OPS.Avail ? OPS.Avail.bar() : "") + ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : hvBar(), noteBar(), lgOwnerBar()]));
+    ccBarPut(bar, dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${m === "map" && OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""/* 결정 473: 공지는 채팅 탭 + 띠. 채팅이 없는 「현황판 크게」에서만 단추 */}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${gate ? "" : heroBtn(m) + `<i data-cfslot></i>`}${ccFullBtn()}</div>` + (gate ? "" : (OPS.Avail ? OPS.Avail.bar() : "") + ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : hvBar(), noteBar(), lgOwnerBar()])));
     if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
     try { document.dispatchEvent(new Event("ops:cctabs")); } catch (e) {}
     requestAnimationFrame(ccFit);   // 결정 367: 채팅 탭(오늘 업무 · 알림) 숫자 · 내용 다시
@@ -12308,7 +12384,7 @@
     if (rqFocus && $(rqFocus)) { const i = $(rqFocus); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     if (st.tab === "board" && st.bMode === "plan" && !st.bf) initPlan();
     if (st.tab === "board" && st.bMode === "fp") fpTopWatch(); else if (!(cc && document.body.classList.contains("heroon"))) fpSheetClose(); fpSheetFresh();   // 새 배치(휴대폰)도 성함 카드를 쓴다 — 다른 직원의 일로 다시 그려도 보던 카드는 그대로
-    if (cc && !bGate) { ccLine(); ccSeat(); ccOneFit(); ccNames(); } else st.ccSeatB = "";
+    if (cc && !bGate) { ccLine(); ccSeat(); ccOneFit(); ccNames(); cfMark(); } else st.ccSeatB = "";
     if ($("dlg").open && st.openId) openTask(st.openId, true);
     else if ($("dlg").open && st.openRoomId) openRoom(st.openRoomId, true);
     if (st.prefill && st.tab === "work" && ($("fRoom") || $("dqNo"))) {
@@ -13051,7 +13127,8 @@
   document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("lgd")) st.lgOpen = e.target.open; }, true);
   applyLang(); if (mem.get("lang", "ko") === "en") OPS.I18n.set("en");
   document.addEventListener("input", e => { if (e.target.id === "fTitle" && st.tab === "work") sendHint(e.target.value); if (e.target.id === "aq") { st.aq = e.target.value; render(); } if (e.target.id === "rq") { st.rq = e.target.value; render(); } if (e.target.id === "lSearch") { st.lq = e.target.value; render(); } });
-  $("dlg").addEventListener("close", () => { if (!$("dlg").open) { st.gw = null; st.backGw = null; } st.rcOpen = null; st.vipOpen = null; st.openId = null; st.openRoomId = null; st.backRoom = null; st.noteEdit = null; if (st.rqRoom && st.svcEdit === st.rqRoom) st.svcEdit = null; st.rqRoom = null; if (st.fmEdit && !$("sv-stay")) st.fmEdit = null; });
+  $("dlg").addEventListener("close", () => { if (!$("dlg").open && CF.back) { CF.back = false; if (CF.q.offsetParent) { CF.q.focus({ preventScroll: true }); CF.q.select(); } }   // 640: 객실 창을 닫으면 바로 다음 호수를 칠 수 있게(PC)
+    if (!$("dlg").open) { st.gw = null; st.backGw = null; } st.rcOpen = null; st.vipOpen = null; st.openId = null; st.openRoomId = null; st.backRoom = null; st.noteEdit = null; if (st.rqRoom && st.svcEdit === st.rqRoom) st.svcEdit = null; st.rqRoom = null; if (st.fmEdit && !$("sv-stay")) st.fmEdit = null; });
   // [web] 2026-12-02 양식 제출: 같은 양식이 저장 중이면 다시 보내지 않고, 그동안 보내기 버튼을 잠근다(ERR-005)
   // [web] 2026-12-17 전체 점검(원칙 6 "누른 뒤 무엇이 됐는지 한 줄" · 원칙 5): 꼭 적어야 하는 칸(required)을 비운 채 누르면
   //   브라우저 말풍선(기기 · 언어마다 다르고 안 보일 때도 있음) 대신 그 양식 안에 한국어 한 줄 "「○○」을 먼저 적어 주세요" + 그 칸으로 옮김.

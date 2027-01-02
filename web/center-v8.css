@@ -85,3 +85,21 @@ html .chatpane.embed .chmsg.job.job::before{border-radius:2px;top:14px;bottom:14
 }
 @keyframes v8new{50%{transform:scale(1.7)}}
 @media(prefers-reduced-motion:reduce){html .openbar.openbar .ob.obnew::before{animation:none}}
+/* 커맨드 센터 「호수 찾기」(2027-01-02 대표 결정 640): 보기 단추 줄 안의 칸 하나, 결과는 아래로 떠서 화면을 밀지 않음. 찾은 칸은 테두리만(색 뜻 585 · 586 그대로) */
+.ccfind{position:relative;flex:1 1 104px;min-width:104px;max-width:170px}.ccfind+.ccfullb{margin-left:auto}
+.ccfind.far{position:fixed;z-index:16;right:28px;width:190px;max-width:none;border-radius:var(--r-ctl,10px);box-shadow:0 8px 24px -6px rgb(0 0 0/.6)}
+.ccfind input{width:100%;height:40px;box-sizing:border-box;margin:0;padding:0 30px 0 12px;border:1px solid var(--line);border-radius:var(--r-ctl,10px);background:var(--card);color:var(--ink);font:16px/1.2 var(--font-ui)}
+.ccfind input::placeholder{color:var(--muted);opacity:1}
+.ccfind input:focus{outline:2px solid var(--ink);outline-offset:1px}
+.ccfind kbd{position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:1px 6px;border:1px solid var(--line);border-radius:5px;font:600 11px/16px var(--font-num,inherit);color:var(--muted);pointer-events:none}
+.ccfind .cfx{display:none;position:absolute;right:0;top:0;width:34px;height:100%;padding:0;border:0;background:none;color:var(--muted);font-size:20px;line-height:1;cursor:pointer}
+.ccfind.has .cfx{display:block}.ccfind.has kbd{display:none}
+.cfpop{position:absolute;z-index:13;top:calc(100% + 6px);right:0;min-width:max(100%,220px);max-width:min(320px,calc(100vw - 24px));box-sizing:border-box;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);box-shadow:var(--shadow-float,0 10px 26px -10px rgb(0 0 0/.5))}
+.cfpop[hidden]{display:none}
+.cfpop p{margin:0;padding:6px 8px;font-size:13px;line-height:1.4;color:var(--muted)}.cfpop p.no{color:var(--ink);font-weight:600}
+.cfpop button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink);font:15px/1.3 var(--font-ui);text-align:left;cursor:pointer}
+.cfpop button:hover,.cfpop button:focus-visible{background:var(--fill)}.cfpop button span{color:var(--muted);font-size:13px}
+#view .cffound.cffound.cffound{outline:3px solid var(--ink);outline-offset:1px;border-radius:6px;z-index:6}
+@media(prefers-reduced-motion:no-preference){#view .cffound.cfnew{animation:cfnew .45s ease-in-out 2 alternate}}@keyframes cfnew{from{outline-offset:7px}to{outline-offset:1px}}
+@media(min-width:1100px){body.cc-on .ccseg{gap:8px}body.cc-on.cc-chat .ccseg :is(.viewsw,.herob){order:1}}@media(min-width:1100px) and (max-width:1500px){body.cc-on.cc-both .ccseg{gap:6px}body.cc-on.cc-both .ccseg .cct{font-size:17px;gap:5px}body.cc-on.cc-both .ccseg .viewsw button{padding:0 12px}body.cc-on.cc-both .ccfullb{padding:0 10px}}@media(min-width:1100px) and (max-width:1199px){body.cc-on.cc-both .ccseg :is(.viewsw button,.herob){padding:0 8px}body.cc-on.cc-both .ccfullb{padding:0 8px;font-size:13px}body.cc-on.cc-both .ccfullb kbd{display:none}}   /* 칸이 들어가도 한 줄(채팅 크게는 전처럼 두 줄) — 배치도를 밀지 않게 */
+@media(max-width:600px){.ccfind{max-width:none}.ccfind input{height:44px;padding:0 30px 0 10px}.ccfind kbd{display:none}.ccfind .cfx{width:44px}.ccfind.has input{padding-right:40px}}

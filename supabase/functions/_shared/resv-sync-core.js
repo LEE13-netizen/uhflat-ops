@@ -195,6 +195,43 @@
     return "";
   }
 
+  // ---- 새 예약표로 옮겼나(637 C · DB 규칙 0124). 후보 c = gsheet_book_seen이 준 줄 { mods, first, last, mod, peekMod, peekAt, rooms, nights, fail, noAuto } ----
+  //   기준값 한 곳(작업 세션이 고른 값 — 대표 결정 아님, 1주 지켜본 뒤 고침). 횟수는 쓰던 예약표가 마지막으로 바뀐 뒤의 것만 센다(DB base)
+  //   → 쓰던 예약표가 살아 있으면 어떤 복사본도 횟수가 쌓이지 않고, 복사 직후 몇 분 고친 것은 2시간을 못 채운다
+  const BOOK = { MODS: 4, SPAN_H: 2, LIVE_H: 3, ROOMS: 98, NIGHTS: 95, DAYS: 14, PEEK_H: 1, WATCH_H: 1 };
+  // 후보가 될 수 있는 이름: 「예약표」가 있고, 사본 · 실험 · 연동 안 됨 같은 말이 없음(쓰는 예약표 자신에게는 쓰지 않는다 — 이름이 무엇이든 번호로 읽음)
+  const CAND_NOT = /사본|복사|copy|연동\s*안|실험|시험|연습|테트리스|test|백업|backup|보관|삭제|샘플|양식|임시/i;
+  const candName = v => { const s = nm(v); return /예약표/.test(s) && !CAND_NOT.test(s); };
+  const quietH = (mod, nowMs) => { const m = Date.parse(mod); return m ? (nowMs - m) / HOUR : 0; };
+  const isQuiet = (mod, nowMs) => { const m = Date.parse(mod); return !!m && quietH(mod, nowMs) >= QUIET_H && dayHours(m, nowMs) >= QUIET_DAY_H; };   // 6시간 알림과 같은 기준
+  const moving = (c, nowMs) => { const a = Date.parse(c.first || ""), b = Date.parse(c.last || ""); return (c.mods || 0) >= BOOK.MODS && b - a >= BOOK.SPAN_H * HOUR && nowMs - b <= BOOK.LIVE_H * HOUR; };
+  // 살펴볼 파일 하나(없으면 null). gone = 쓰던 파일이 사라짐 → 사람이 고르게 이름이 맞는 것을 차례로. 읽는 데 20초쯤이라 한 번에 하나 · 같은 파일은 1시간에 한 번
+  function peekOf(cands, nowMs, gone) {
+    const due = c => (!c.peekAt || nowMs - Date.parse(c.peekAt) >= BOOK.PEEK_H * HOUR) && (gone ? c.peekMod !== c.mod || nowMs - Date.parse(c.peekAt) >= 20 * HOUR : moving(c, nowMs));
+    return (cands || []).filter(due).sort((a, b) => Date.parse(b.mod) - Date.parse(a.mod))[0] || null;
+  }
+  // 저절로 바꿔도 되는 하나: 옮겨 적는 중 + 1시간 안에 살펴본 내용이 같음 + 그런 파일이 딱 하나. 둘이면 정하지 않음
+  function sureOf(cands, nowMs) {
+    const mv = (cands || []).filter(c => moving(c, nowMs));
+    if (mv.some(c => !c.peekAt || nowMs - Date.parse(c.peekAt) > (BOOK.PEEK_H + 0.5) * HOUR)) return null;   // 고쳐지는 중인 것을 모두 살펴본 뒤에만(먼저 읽은 것으로 정하지 않게)
+    const L = mv.filter(c => !c.fail && c.rooms >= BOOK.ROOMS && c.nights >= BOOK.NIGHTS);
+    return L.length === 1 && !L[0].noAuto ? L[0] : null;
+  }
+  // 살펴본 내용 견주기. rooms = { main: { "501": [[시작, 끝(묵는 마지막 밤)], …] }, annex } · stay = OPS 투숙 기간 { "main-501": [[입실, 퇴실], …] } → { rooms, nights }(%), 모양이 이상하면 null
+  function matchBook(rooms, prop, stay, bm, nowMs) {
+    const B = bm || { main: "main", annex: "annex" }, T = kstDate(nowMs), end = addDays(T, BOOK.DAYS), D = /^\d{4}-\d{2}-\d{2}$/, all = Object.keys((prop && prop.rooms) || {}); let rp = 100; const x = new Set(), y = new Set();
+    if (!rooms || typeof rooms !== "object" || !all.length) return null;
+    const put = (S, id, s, e) => { if (!D.test(s) || !D.test(e)) return; for (let d = s < T ? T : s; d <= e && d < end; d = addDays(d, 1)) S.add(id + "|" + d); };
+    for (const b of ["main", "annex"]) {
+      const known = all.filter(id => id.indexOf(B[b] + "-") === 0), R = rooms[b] && typeof rooms[b] === "object" ? rooms[b] : {}, got = Object.keys(R).slice(0, 400).filter(n => /^\d{3,4}$/.test(n)); if (!known.length) continue;
+      const K = new Set(known.map(id => String(+id.slice(B[b].length + 1)))), hit = got.filter(n => K.has(String(+n))).length; rp = Math.min(rp, hit / (K.size + got.length - hit) * 100);
+      got.forEach(n => (Array.isArray(R[n]) ? R[n].slice(0, 200) : []).forEach(c => Array.isArray(c) && put(x, B[b] + "-" + (+n), String(c[0]), String(c[1]))));
+    }
+    Object.keys(stay || {}).forEach(id => (Array.isArray(stay[id]) ? stay[id] : []).forEach(c => { if (Array.isArray(c) && D.test(c[1])) put(y, id.replace(/-0*(\d+)$/, "-$1"), String(c[0]), addDays(String(c[1]), -1)); }));
+    let same = 0; x.forEach(k => { if (y.has(k)) same++; }); const u = x.size + y.size - same;
+    return { rooms: Math.floor(rp), nights: u ? Math.floor(same / u * 100) : 0 };
+  }
+
   // ---- 받은 결과 검사: 아는 칸만 · 길이 제한. 모르는 칸이나 긴 글이 있으면 거절(메모 원문이 섞였을 수 있음) ----
   const DATE = /^\d{4}-\d{2}-\d{2}$/, ID = /^[nqmpb][0-9a-z]{1,10}$/;
   // 카드번호 꼴 · 플랫폼 예약번호 모양 판정은 seocho-ct.js 한 곳(cardLike · resNoKnown)을 쓴다 — 스크립트(guestOf)가 이미 거르지만 서버에서도 한 번 더
@@ -330,6 +367,6 @@
   }
   const PUSH_FAIL = { gperm: "구글 권한이 없습니다(스크립트 계정이 예약표를 못 봄)", gapi: "구글 응답 오류", head: "예약표 머리 칸(동 · 호수 · 객실명 · 날짜 줄)이 바뀌어 읽지 못했습니다", nofile: "올해 예약표를 찾지 못했습니다", tabs: "예약표에 같은 동의 탭이 둘 이상 보여 어느 것인지 정하지 못했습니다 — 쓰지 않는 탭을 숨겨 주세요(반영하지 않고 앞의 값을 그대로 둡니다)", big: "예약표 결과가 너무 큽니다", script: "스크립트 오류" };
   G.OPS = G.OPS || {};
-  G.OPS.ResvSyncCore = { plan, pickFile, staleMsg, notOurs, dayHours, nm, mergeYears, noPast, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad, BOOK_YEAR };
+  G.OPS.ResvSyncCore = { plan, pickFile, staleMsg, notOurs, BOOK, isQuiet, moving, peekOf, sureOf, matchBook, candName, quietH, dayHours, nm, mergeYears, noPast, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad, BOOK_YEAR };
   if (typeof module !== "undefined") module.exports = G.OPS.ResvSyncCore;
 })(typeof window !== "undefined" ? window : globalThis);

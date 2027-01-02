@@ -3662,7 +3662,7 @@
     if (v.k === "chk") L.push(en ? "This device could not read the latest time. It keeps trying." : "이 기기가 최근 시각을 읽지 못해 다시 확인하는 중입니다. 연동이 멈춘 것은 아닐 수 있습니다.");
     st.openId = null;
     $("dlgBody").innerHTML = `<div class="rsvd" data-noi18n><h3>${en ? "Reservation sheet" : "예약표 마지막 반영"}</h3>
-      <p class="rsvt" data-k="${v.k}"><b>${esc(w.join(""))}</b>${v.at ? `<span>${esc(hm(v.at))}</span>` : ""}</p>${L.map(t => `<p class="sub">${esc(t)}</p>`).join("")}
+      <p class="rsvt" data-k="${v.k}"><b>${esc(w.join(""))}</b>${v.at ? `<span>${esc(hm(v.at))}</span>` : ""}</p>${L.map(t => `<p class="sub">${esc(t)}</p>`).join("")}${up && OPS.ResvBook ? OPS.ResvBook.dlg() : ""}
       ${up ? `<h4>${en ? "Need it sooner?" : "바로 넣으려면"}</h4><ol class="rsvs"><li>${en ? "Google sheet: File → Download → Microsoft Excel (.xlsx)" : "구글 예약표에서 파일 → 다운로드 → Microsoft Excel(.xlsx)"}</li><li>${en ? "Drop the file on this page, or choose it here" : "받은 파일을 화면에 끌어다 놓거나 여기서 고르기"}</li></ol>` : ""}
       <div class="rva"><button type="button" class="btn" data-resvx>${en ? "Close" : "닫기"}</button>${up ? `<button type="button" class="btn main" data-resvpick>${en ? "Upload the sheet" : "예약표 올리기"}</button>` : ""}</div></div>`;
     if (!$("dlg").open) $("dlg").showModal();
@@ -3696,6 +3696,7 @@
     const why = r.fail_streak && r.last_msg ? esc(String(r.last_msg).slice(0, 140)) : "자동 반영 소식이 없습니다(예약표 스크립트 확인)";
     return `<p class="stale" role="alert">⚠️ <b>예약표 자동 반영 멈춤</b> · 마지막 성공 ${ok ? esc(hm(ok)) : "없음"} · ${why} — 예약표를 직접 보고 계속 쓰셔도 됩니다. 오래 걸리면 예약표를 올려서 이어 가세요${canDrop() ? ` <button type="button" class="btn sm" data-resvgo="1">예약표 올리기 ▶</button>` : ""}</p>`;
   }
+  if (OPS.ResvBook) OPS.ResvBook.init({ esc, en: () => mem.get("lang", "ko") === "en", can: () => canDrop() && !st.locked, paint: () => syncPaint(), flash: t => flash(t), ask: o => warnAsk(o), dlg: () => resvDlg() });
   async function resvConfirm(btn) {
     if (!OPS.SB) return;
     if (btn) btn.disabled = true;
@@ -3712,7 +3713,8 @@
     if (!canDrop() || !OPS.SB) return "";
     const rl = resvLine();
     const miss = resvGuestMiss() && (!rl || st.resvSync.hold_at || rl.includes("resvyr")) ? `<p class="sub resvguest" role="status">손님 이름 · 연락처를 넣지 못함 — 다음 자동 읽기에서 다시 넣습니다</p>` : "";   // "자동 반영 멈춤" 줄이 이미 까닭을 말할 때만 숨김(큰 변화 대기 · 해 넘김 알림과는 함께)
-    return (rl ? `<div class="resvtop">${rl}</div>` : "") + miss;
+    const r = st.resvSync || {}, bk = OPS.ResvBook ? OPS.ResvBook.top({ quiet: !!r.quiet, gone: r.last_code === "gone" && !!r.fail_streak }) : "";   // 637: 새 예약표로 바꾸기 · 되돌리기
+    return (rl || bk ? `<div class="resvtop">${rl || ""}${bk}</div>` : "") + miss;
   }
   // 2026-12-14 결정 239(조건 2)의 판 위 "예약표 마지막 반영 n분 전" 줄은 머리줄 칩으로 옮김(2026-12-27 지시 543 — 한 화면에 같은 것 하나, 결정 520)
   function staleLine() {

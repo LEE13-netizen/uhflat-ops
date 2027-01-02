@@ -33,23 +33,61 @@ function isProd() { try { return new URL(Deno.env.get("SUPABASE_URL") || "").hos
 async function stateOf(admin: any) {
   const { data: st, error } = await admin.from("sync_state").select("file_id, file_modified, hold_at").eq("source", "resv").maybeSingle();
   if (error) throw new SyncError("db", "OPS 자료 읽기 실패(" + (error.code || "") + ")");
-  return { st, pin: Deno.env.get("GDRIVE_RESV_FILE") || (st && st.file_id) || "" };
+  // 0124: 프론트가 고른(또는 저절로 바꾼) 파일이 먼저. 규칙이 아직 없으면(함수 없음) 마지막으로 반영한 파일 — 다른 오류면 옛 파일로 되돌아가 읽지 않게 멈춘다
+  const { data: bk, error: be } = await admin.rpc("gsheet_book_get");
+  if (be && be.code !== "PGRST202") throw new SyncError("db", "OPS 자료 읽기 실패(" + (be.code || "") + ")");
+  const env = Deno.env.get("GDRIVE_RESV_FILE") || "";
+  return { st, pin: env || (bk && bk.id) || (st && st.file_id) || "", book: !be && !env };   // book = 새 예약표 찾기를 하는가
+}
+// 새 예약표로 옮겼는지 지켜보기(637 C). 쓰던 파일이 1시간 넘게 조용하거나 사라졌을 때만 세고, 읽어 볼 파일은 한 번에 하나. 여기서 무엇이 잘못돼도 지금 연동은 그대로 간다
+//   → { peek } 살펴볼 파일 · { moved } 저절로 바꿈
+async function watchBook(admin: any, files: any, pin: string, base: string, gone: boolean, now: number) {
+  try {
+    if (!gone && CORE.quietH(base, now) < CORE.BOOK.WATCH_H) return {};
+    const L = (Array.isArray(files) ? files : []).filter((f: any) => f && f.id && String(f.id) !== pin && f.modifiedTime && CORE.candName(f.name)).slice(0, 20)
+      .map((f: any) => ({ id: String(f.id).slice(0, 100), name: CORE.nm(f.name).slice(0, 100), mod: String(f.modifiedTime).slice(0, 40) }));
+    if (!L.length) return {};
+    const { data, error } = await admin.rpc("gsheet_book_seen", { p: { base, files: L } });
+    if (error || !data) return {};
+    const quiet = CORE.isQuiet(base, now);
+    if (!gone && !quiet) return {};
+    const sure = gone ? null : CORE.sureOf(data.cands, now);   // 사라진 때는 저절로 바꾸지 않는다 — 사람이 고른다
+    if (sure) {
+      const { data: did } = await admin.rpc("gsheet_book_auto", { p: { id: sure.id, from: pin, info: { rooms: sure.rooms, nights: sure.nights, mods: sure.mods } } });
+      console.log(JSON.stringify({ book: did || "", rooms: sure.rooms, nights: sure.nights, mods: sure.mods }));   // 숫자만
+      if (did === "switch") return { moved: true };
+    }
+    const p = CORE.peekOf(data.cands, now, gone);
+    return p ? { peek: { id: p.id, modifiedTime: p.mod } } : {};
+  } catch (_e) { return {}; }
+}
+async function peekStep(admin: any, b: any, now: number) {
+  const id = String(b.id || "").slice(0, 100), mod = String(b.modified || "").slice(0, 40), put = (x: any) => admin.rpc("gsheet_book_peek", { p: Object.assign({ id, mod }, x) });
+  if (!id) return { status: "fail", code: "shape" };
+  if (b.fail) { await put({ fail: String(b.fail).replace(/[^a-z]/g, "").slice(0, 20) || "err" }); return { status: "ok" }; }
+  const T0 = CORE.kstDate(now), { data: inp, error } = await admin.rpc("gsheet_resv_input", { p_today: T0 }), sx = await admin.rpc("gsheet_book_stay");
+  if (error || sx.error || !inp) return { status: "fail", code: "db" };
+  const m = CORE.matchBook(b.rooms, inp.prop, sx.data, ROOMS.bmapOf(inp.prop || null), now);
+  await put(m || { fail: "shape" });
+  return { status: "ok", say: m ? "호수 " + m.rooms + "% · 밤 " + m.nights + "%" : "모양 다름" };
 }
 // 스크립트(정산 · 청소표 연락처)가 따라 읽을 파일 번호. null = 번호 없이 예전 이름 규칙으로
 const useOf = (pick: any) => pick.hold ? pick.file.id : null;
 
 async function fileStep(admin: any, b: any, now: number) {
-  const { st, pin } = await stateOf(admin);
+  const { st, pin, book } = await stateOf(admin);
   const pick = CORE.pickFile(b.files, now, undefined, pin);
-  if (!pick.ok) throw pick.code === "gone" ? Object.assign(new SyncError(pick.code, pick.msg), { use: pin }) : new SyncError(pick.code, pick.msg);   // gone: 번호를 알려 줘 스크립트가 다음 실행에서 번호로 직접 찾아보게
+  if (!pick.ok) throw pick.code === "gone" ? Object.assign(new SyncError(pick.code, pick.msg), { use: pin }, book ? await watchBook(admin, b.files, pin, "", true, now) : {}) : new SyncError(pick.code, pick.msg);   // gone: 번호를 알려 줘 스크립트가 다음 실행에서 번호로 직접 찾아보게
   const stale = st && st.hold_at && Date.parse(st.hold_at) < now - 25 * 60e3;   // 큰 변화 대기가 오래되면 다시 읽어 새로 판단
   const two = b.v === 2 && pick.parts.length > 1, tag = two ? pick.tag2 : pick.tag;   // v 2 = 두 해 파일을 함께 읽는 스크립트(없으면 지금처럼 파일 하나)
   // 손님 줄만 못 넣은 때의 표식은 끝에 "|g"(D5): 아래 비교에 맞지 않아 파일이 그대로여도 다시 읽는다
   // 멈춤(hold)으로 저장한 표식은 끝에 "|h": 프론트가 [확인하고 반영]을 누른 뒤(hold_at 비움)에는 파일이 그대로여도 한 번 더 읽어 손님 줄까지 넣는다
   if (st && !stale && st.file_id === pick.file.id && (st.file_modified === tag || (st.file_modified === tag + "|h" && st.hold_at))) {
+    const w: any = book && pick.pinned ? await watchBook(admin, b.files, pin, pick.file.modifiedTime, false, now) : {};
+    if (w.moved) return { status: "moved" };   // 번호를 바꿨다 — 다음 실행이 새 파일을 읽는다(「변경 없음」이 아니라서 스크립트가 바로 다시 묻는다)
     const old = CORE.staleMsg(pick, now, two);   // 해 넘김: 앞 해 파일이 오래 안 바뀜 — "변경 없음(성공)"으로 두면 아무도 모른다
     await admin.rpc("gsheet_resv_mark", { p: old ? { status: "fail", code: "oldyear", msg: old, why: "push" } : { status: "nochange", why: "push" } });
-    return { status: "nochange", book: pick.hold || 0, use: useOf(pick) };   // book = 스크립트(정산 · 청소표 연락처)가 따를 스위치(결정 624)
+    return Object.assign({ status: "nochange", book: pick.hold || 0, use: useOf(pick) }, w.peek ? { peek: w.peek } : {});   // book = 스크립트(정산 · 청소표 연락처)가 따를 스위치(결정 624)
   }
   return Object.assign({ status: "need", file: pick.file, book: pick.hold || 0, use: useOf(pick) }, two ? { parts: pick.parts } : {});
 }
@@ -157,6 +195,7 @@ Deno.serve(async (req) => {
     await admin.rpc("gsheet_resv_mark", { p: { status: "fail", code, msg: CORE.PUSH_FAIL[code] + (http ? " (구글 응답 " + http + ")" : ""), why: "push" } });
     return json(200, { status: "fail", code });
   }
+  if (b.step === "peek") { try { return json(200, await peekStep(admin, b, now)); } catch { return json(200, { status: "fail", code: "error" }); } }
   if (b.step !== "file" && b.step !== "data") return json(400, { error: "step = plan · file · data · fail" });
   if (b.step === "file") {
     // 2026-12-22(Ops 11기): 연결 실패(게이트웨이 522 등)를 "겹침 skip"과 구분 — 1번 다시, 그래도 실패면 code db + 실패 기록
@@ -176,6 +215,6 @@ Deno.serve(async (req) => {
     const msg = e instanceof SyncError ? e.message : "알 수 없는 오류";   // 다른 오류의 원문은 값이 섞일 수 있어 내보내지 않는다
     if (!(e instanceof SyncError)) console.error("gsheet-resv: 알 수 없는 오류(종류: " + (e && (e as Error).name) + ")");
     await admin.rpc("gsheet_resv_mark", { p: { status: "fail", code, msg, why: "push" } });
-    return json(200, Object.assign({ status: "fail", code, msg }, (e as any) && (e as any).use ? { use: (e as any).use } : {}));
+    return json(200, Object.assign({ status: "fail", code, msg }, (e as any) && (e as any).use ? { use: (e as any).use } : {}, e && (e as any).peek ? { peek: (e as any).peek } : {}));
   }
 });

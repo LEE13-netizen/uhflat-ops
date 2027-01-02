@@ -10,8 +10,8 @@ const extra = `.stage{width:1040px;min-height:720px;position:relative;padding-bo
 .cp{min-height:32px;padding:0 10px;font-size:13px;border-radius:8px}.ck{display:inline-flex;gap:8px;align-items:center;min-height:36px;white-space:nowrap}.ck input{width:20px;height:20px;accent-color:#257c55}tr.dn td{color:#777;background:#fafafa}tr.dn .big{color:#777}td{vertical-align:middle}td select{min-height:36px;border-radius:8px;border:1px solid #cfcfcf;background:#fff;padding:0 6px}.bar{height:8px;border-radius:4px;background:#e6e6e6;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:#257c55}
 .memo{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}.memo section{background:#fff;border:1px solid #e3e3e3;border-radius:10px;padding:14px}.memo h3{margin:0 0 2px;font-size:17px}.memo pre{margin:10px 0 0;padding:12px;background:#fffbe6;border:1px solid #eadf9f;border-radius:6px;font:13px/1.45 "Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif;white-space:pre-wrap}.memo .pick{border:2px solid #257c55}`;
 const page = (b, w) => `<!DOCTYPE html><meta charset="utf-8"><style>${CSS}${extra}</style><div class="stage" style="width:${w || 1040}px">${b}</div>`;
-const tel = x => x[10] || '<span class="mut">메일에 없음</span>';
-const s1 = page(`<main style="padding-bottom:20px"><div class="say"><b>예약표 메모 — 지금 적는 아고다 폼 그대로</b><p class="mut">줄 순서와 빈 줄까지 같습니다. 직원 이름 자리만 「자동」입니다. 값은 모두 지어낸 것입니다.</p></div><div class="memo"><section><h3>기본</h3><span class="mut">메일에 연락처가 없을 때</span><pre>아고다 - 자동
+const ask = x => x[0] === 1 ? 'High floor' : x[0] === 4 ? 'Twin beds' : '<span class="mut">없음</span>';
+const s1 = page(`<main style="padding-bottom:20px"><div class="say"><b>예약표 메모 — 지금 아고다 기본 폼 그대로</b><p class="mut">직원 이름 자리만 「자동배정」. 연락처는 체크인 뒤 직원이 지금처럼 맨 위에 적습니다. 값은 지어낸 것입니다.</p></div><div class="memo" style="grid-template-columns:1fr"><section><pre style="margin:0">아고다 - 자동배정
 
 예약 번호
 1800000001
@@ -46,88 +46,11 @@ HONG GILDONG
 객실 종류 및 혜택
 1 x 본관 A 타입
 
-KRW 315,000</pre></section><section><h3>연락처가 있을 때</h3><span class="mut">지금처럼 맨 위에 번호</span><pre>010-0000-0001
-
-아고다 - 자동
-
-예약 번호
-1800000001
-
-확정된 예약
-
-투숙객 이름
-HONG GILDONG
-
-투숙객 거주 국가
-대한민국
-
-연락처 정보
-체크인
-2027년 1월 7일 목요일, 15:00
-
-체크아웃
-2027년 1월 10일 일요일, 11:00
-
-
-예약 로그
-
-예약 생성일(방콕, UTC+7)
-2027년 1월 2일 토요일, 12:05
-
-최종 변경:
-2027년 1월 2일 토요일, 12:05
-
-
-객실 및 투숙 인원
-
-객실 종류 및 혜택
-1 x 본관 A 타입
-
-KRW 315,000</pre></section><section><h3>손님 요청이 있을 때</h3><span class="mut">지금처럼 금액 바로 위</span><pre>아고다 - 자동
-
-예약 번호
-1800000001
-
-확정된 예약
-
-투숙객 이름
-HONG GILDONG
-
-투숙객 거주 국가
-대한민국
-
-연락처 정보
-체크인
-2027년 1월 7일 목요일, 15:00
-
-체크아웃
-2027년 1월 10일 일요일, 11:00
-
-
-예약 로그
-
-예약 생성일(방콕, UTC+7)
-2027년 1월 2일 토요일, 12:05
-
-최종 변경:
-2027년 1월 2일 토요일, 12:05
-
-
-객실 및 투숙 인원
-
-객실 종류 및 혜택
-1 x 본관 A 타입
-
-요청 사항 및 참고 사항
-
-특별 요청 사항
-High floor
-
-KRW 315,000</pre></section></div></main>`, 1120);
+KRW 315,000</pre></section></div></main>`, 620);
 const s2 = page(`<main><div class="top"><b>아고다 메일 예약</b><button>메일 다시 가져오기</button><span class="mut">회사 메일함 · 최근 3일 · 읽기만 함</span></div>
 <div class="say"><b>새 예약 8건</b> — 바로 넣을 수 있음 6건, 직접 볼 것 2건<p class="mut">메일 31통 중 22건은 이미 예약표에 있어 뺐습니다 · 취소 메일 1통</p></div>
 <h2>이렇게 배정합니다 <small>호수는 바꿀 수 있습니다. 같은 동 · 같은 타입 빈방만 나옵니다</small></h2>
-<table><tr><th>넣기</th><th>예약</th><th>날짜</th><th>동 · 타입</th><th>연락처</th><th>입금가</th><th>호수</th><th></th></tr>${J.map(x => `<tr><td><label class="ck"><input type="checkbox" checked></label></td><td>${N[x[0]]}<br><span class="mut num">${x[1]}</span></td><td class="n">${x[4]}~${x[5]} · ${x[6]}박${x[4].split('/')[0] !== x[5].split('/')[0] ? '<br><span class="mut">달이 바뀌어 두 칸</span>' : ''}</td><td class="n"><span class="b">${x[2]}</span>${x[3]}</td><td class="n num">${tel(x)}</td><td class="n num">${x[7]}</td><td class="n"><select><option>${x[8]}호</option></select></td><td class="n">${x[9] ? `<span class="mv">예약 ${x[9]}건 옮김</span>` : '<span class="mut">빈방</span>'}</td></tr>`).join('')}</table>
+<table><tr><th>넣기</th><th>예약</th><th>날짜</th><th>동 · 타입</th><th>손님 요청</th><th>입금가</th><th>호수</th><th></th></tr>${J.map(x => `<tr><td><label class="ck"><input type="checkbox" checked></label></td><td>${N[x[0]]}<br><span class="mut num">${x[1]}</span></td><td class="n">${x[4]}~${x[5]} · ${x[6]}박${x[4].split('/')[0] !== x[5].split('/')[0] ? '<br><span class="mut">달이 바뀌어 두 칸</span>' : ''}</td><td class="n"><span class="b">${x[2]}</span>${x[3]}</td><td class="n num">${ask(x)}</td><td class="n num">${x[7]}</td><td class="n"><select><option>${x[8]}호</option></select></td><td class="n">${x[9] ? `<span class="mv">예약 ${x[9]}건 옮김</span>` : '<span class="mut">빈방</span>'}</td></tr>`).join('')}</table>
 <h2>직접 볼 것 2건 <small>예약표에 넣지 않습니다</small></h2><table><tr><th>예약</th><th>날짜</th><th>동 · 타입</th><th>까닭</th></tr>
 <tr><td>${N[6]}<br><span class="mut num">1800000063</span></td><td class="n">1/9~1/10 · 1박</td><td class="n"><span class="b">본관</span>A 타입</td><td class="no">1/9 밤에 같은 타입 빈방이 하나도 없음</td></tr><tr><td>${N[7]}<br><span class="mut num">1800000070</span></td><td class="n">1/20~1/22 · 2박</td><td class="n"><span class="b">신관</span>D 타입 × 2</td><td class="no">방이 2개인 예약 — 사람이 나눠 적어야 함</td></tr></table>
 <h2>취소 메일 옴 · 확인 1건 <small>예약표는 그대로 둡니다</small></h2><table><tr><th>예약번호</th><th>예약표</th><th>할 일</th></tr><tr><td class="num">1700000042</td><td>본관 1002호 · 1/13~1/14</td><td>아고다에서 취소가 맞는지 보고 직접 비워 주세요</td></tr></table></main>
@@ -141,4 +64,4 @@ const s3 = page(`<main><div class="top"><b>윙스에 적을 호수</b><span clas
 <details open><summary>윙스에 적음 2건</summary><table>${J.slice(0, 2).map(x => row(x, 1)).join('')}</table></details>
 <h2>못 넣은 예약 2건 <small>사람이 배정해 주세요</small></h2><table><tr><td>${N[6]}<br><span class="mut num">1800000063</span></td><td class="n">1/9~1/10 · 1박</td><td class="no">1/9 밤에 같은 타입 빈방이 하나도 없음</td></tr><tr><td>${N[7]}<br><span class="mut num">1800000070</span></td><td class="n">1/20~1/22 · 2박</td><td class="no">방이 2개인 예약</td></tr></table></main>
 <footer><span class="mut">다음 → ① 윙스에서 방 3건 바꾸기</span><button class="end">닫기</button></footer>`);
-(async () => { const B = await chromium.launch(), p = await B.newPage({ viewport: { width: 1040, height: 720 }, deviceScaleFactor: 2 }); for (const [n, h, w] of [['1-메모폼', s1, 1120], ['2-확인표', s2, 1040], ['3-윙스호수', s3, 1040]]) { await p.setViewportSize({ width: w, height: 720 }); await p.setContent(h); const o = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (o > 0) console.log(n, '넘침', o); await p.screenshot({ path: path.join(D, n + '.png'), fullPage: true }); } await B.close(); })();
+(async () => { const B = await chromium.launch(), p = await B.newPage({ viewport: { width: 1040, height: 720 }, deviceScaleFactor: 2 }); for (const [n, h, w] of [['1-메모폼', s1, 620], ['2-확인표', s2, 1040], ['3-윙스호수', s3, 1040]]) { await p.setViewportSize({ width: w, height: 720 }); await p.setContent(h); const o = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (o > 0) console.log(n, '넘침', o); await p.screenshot({ path: path.join(D, n + '.png'), fullPage: true }); } await B.close(); })();

@@ -891,7 +891,7 @@
     if (!Store.backend) return;   // 저장소 연결 전(자정 뒤 스스로 다시 열려 이 탭에서 바로 시작할 때 · 2026-12-03 야간 기록과 같은 꼴): 여기서 받기를 걸면 시작이 통째로 멈춘다 → 연결된 뒤 다시 그릴 때 건다
     st.tp.on = true;
     const fail = e => { st.tp.err = (e && e.message) || String(e); if (st.tab === "tpl") soon(); };
-    Store.watch(TP.COL.tpl, list => { st.tp.list = list; st.tp.ready = true; st.tp.err = ""; if (st.tab === "tpl") soon(); }, fail);
+    Store.watch(TP.COL.tpl, list => { st.tp.list = list; st.tp.ready = true; st.tp.err = ""; if (OPS.Minor) OPS.Minor.paint(); if (st.tab === "tpl") soon(); }, fail);
     Store.watch(TP.COL.tplVar, list => { st.tp.vars = list; if (st.tab === "tpl") soon(); if (st.tp.sheet) tpPaint(); }, fail);
   }
   const tpVars = () => { const o = {}; (st.tp.vars || []).forEach(v => { if (v && v.key) o[v.key] = v; }); return o; };
@@ -6818,6 +6818,12 @@
   document.addEventListener("ops:chatpins", () => paintOpenBar());
   // 결정 545 PAPA(web/papa.js): 자료가 바뀌면 띠 · 배치도 · 객실 창 · 보관함 다시(입력 중이면 건드리지 않음)
   document.addEventListener("ops:papa", () => { paintOpenBar(); const d = $("dlg"); if (d && d.open && st.openRoomId && !st.gEdit && $("gBox")) openRoom(st.openRoomId, true); if (st.tab === "center" || st.tab === "board" || (st.tab === "rooms" && st.ak === "papa")) soon(); });
+  // 결정 641 미성년 투숙(web/minor.js): 안내 글은 「템플릿」 한 곳에서(제목에 "미성년"이 든 것)
+  if (OPS.Minor) OPS.Minor.host = {
+    texts: (id, ci) => { tpWatch(); if (!st.tp.ready) return null; const r = (boardM().rooms || {})[id] || {}, L = st.tp.list.filter(t => !t.hidden && /미성년/.test(t.title || "")).sort((a, b) => (+(b.at || 0) - +(a.at || 0)) || String(a.id).localeCompare(String(b.id))), t = L[0]; if (!t) return {};
+      const b = TP.hasBld(t) ? tpBKey(r.b) : "all", o = {}; TP.langsOf(t, b).forEach(l => { const f = TP.fill(TP.bodyOf(t, b, l), { 객실: r.no || "", 체크인: ci, 호텔: OPS.CTX.propertyName || "UH FLAT" }, tpVars(), l); o[l] = { text: f.text, miss: f.missSlots.concat(f.missVars) }; }); return o; },
+    copy: copyText, edit: () => tpEdit(), goTpl: () => { const d = $("dlg"); if (d && d.open) d.close(); st.openRoomId = null; st.tab = "tpl"; st.tp.q = "미성년"; st.tp.cat = ""; render(); }
+  };
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-ppper],[data-ppst],[data-pparch]"); if (!b) return; const s = b.dataset; if (s.ppper) st.ppPer = s.ppper; else if (s.ppst != null) st.ppSt = s.ppst; else { st.ak = "papa"; st.ppSt = ""; st.tab = "rooms"; render(); toTop(); return; } render(); });
   addEventListener("ops:ntcpop", () => { try { dutyPrompt(); } catch (e) {} });   // 결정 580: 공지 팝업을 닫은 뒤 근무 시작 창(보이는 동안에는 겹치지 않게 미룸)
   addEventListener("ops:notices", () => { if (st.tab === "center") render(); });   // 2026-12-19 공지: 커맨드 센터 [공지 n]   // [web] 2026-12-18 결정 298: 고정이 바뀌면(채팅 쪽이 알림) 띠 다시
@@ -8640,6 +8646,7 @@
       <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1], !o.sms)).join("") : gMid(r) || `<span class="w" style="display:inline">${esc(o.none)}</span>`}</span></div>${ph.length && r.msgId ? `
       <div class="gl gmsgr"><span class="gk">메신저</span><span class="gv" data-noi18n>${esc(r.msgKind || "")} · ${esc(r.msgId)}</span></div>` : ""}`;
   }
+  const mnBox = (id, sp, name) => OPS.Minor && sp && sp.start ? OPS.Minor.roomHtml(id, sp.start, name) : "";   // 결정 641: 미성년 투숙(web/minor.js)
   const ppLine = (id, sp) => OPS.Papa && sp && sp.start ? OPS.Papa.room(id, sp.start, sp.co) : "";   // 결정 545: 이 손님(입실일)의 PAPA 예약
   // 591: 이 창이 보이는 쪽 손님이 지금 방에 있나(투숙 중 · 퇴실 처리 전) — 들어올 손님 · 나간 손님 · 룸체인지 방은 아님
   function guestHere(id, gs) {
@@ -8666,14 +8673,14 @@
         <p class="sub">${esc(dLabel(sp.start))} 입실 → ${esc(dLabel(sp.co))} 퇴실 예약에 저장합니다. 업무 · 인수인계 · 비고에는 옮겨 적지 않습니다.</p>
         <div class="acts"><button class="btn main" type="submit">저장</button><button type="button" class="btn" data-gcancel="1">취소</button></div></form></div>`;
     }
-    if (!r) return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${tag}${noName ? `<div class="gl"><span class="gk">예약자</span><b class="nn">${noName}</b></div>` : ""}<p class="w">이 날짜 예약자 정보 없음${sp ? "" : " · 투숙 날짜가 없어 적을 수 없습니다"}</p>${sr}${ppLine(id, sp)}${sp ? `<button type="button" class="btn sm" data-gedit="${esc(id)}">적기</button>${invBtn(id, sp, gs.qd)}` : ""}</div>`;
+    if (!r) return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${tag}${noName ? `<div class="gl"><span class="gk">예약자</span><b class="nn">${noName}</b></div>` : ""}<p class="w">이 날짜 예약자 정보 없음${sp ? "" : " · 투숙 날짜가 없어 적을 수 없습니다"}</p>${sr}${ppLine(id, sp)}${sp ? `<button type="button" class="btn sm" data-gedit="${esc(id)}">적기</button>${invBtn(id, sp, gs.qd)}` : ""}${mnBox(id, sp, "")}</div>`;
     // [web] 2026-12-16 Ops 9기(#404 가드를 객실 창 · 재실 안내에도): 한 방 · 같은 날 손님 줄이 둘 이상이면 이름 · 번호 · 연락처를 보이지 않는다(틀린 손님에게 연락 방지)
     const dupLine = guestDup(id, gs.both ? gs.side : "") ? `<p class="rhwarn" role="alert">이 방에 이 날짜 예약자 줄이 여러 건 있어 어느 손님인지 알 수 없습니다 — 예약표에서 확인해 주세요.</p>` : "";   // [web] 2026-12-14 Ops 6기 대표 지적(예약자 이름이 다른 방)
     const mvLine = r.movedFrom ? `<p class="rhwarn" role="status">예약표와 다름 — OPS에서 ${esc(r.movedFrom.split("-").pop())}호에서 옮긴 손님입니다. 예약표도 이 방으로 고쳐 주세요(고치면 이 줄이 사라집니다).</p>` : "";   // [web] 2026-12-11 결정 158 = 가
     return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${tag}${dupLine}${mvLine}
       ${dupLine ? `<div class="gl gdup"><span class="gk">예약자</span><b>${GUEST_DUP}</b></div>` : guestLines(r, { sms: true, noName, none: (r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : "") + "없음" })}
       ${sr}${ppLine(id, dupLine ? sp0 : sp)}
-      <button type="button" class="btn sm" data-gedit="${esc(id)}">메모 수정</button>${invBtn(id, dupLine ? sp0 : sp, gs.qd, !!dupLine)}</div>`;   // 손님 줄이 여러 건이면 숙박 날짜도 손님 줄이 아니라 예약표 숙박(sp0)에서
+      <button type="button" class="btn sm" data-gedit="${esc(id)}">메모 수정</button>${invBtn(id, dupLine ? sp0 : sp, gs.qd, !!dupLine)}${mnBox(id, dupLine ? sp0 : sp, dupLine ? "" : r.name)}</div>`;   // 손님 줄이 여러 건이면 숙박 날짜도 손님 줄이 아니라 예약표 숙박(sp0)에서
   }
   // [web] 2026-12-15 [인보이스](결정 251~256, web/invoice.js): 이 방 · 이 날짜 예약자 정보로 채운 인보이스 창. 프론트 · 관리 · OWNER 개인 계정만(254)
   function invBtn(id, sp, qd, dup, date) {

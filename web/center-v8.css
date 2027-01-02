@@ -92,14 +92,21 @@ html .chatpane.embed .chmsg.job.job::before{border-radius:2px;top:14px;bottom:14
 .ccfind input::placeholder{color:var(--muted);opacity:1}
 .ccfind input:focus{outline:2px solid var(--ink);outline-offset:1px}
 .ccfind kbd{position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:1px 6px;border:1px solid var(--line);border-radius:5px;font:600 11px/16px var(--font-num,inherit);color:var(--muted);pointer-events:none}
-.ccfind .cfx{display:none;position:absolute;right:0;top:0;width:34px;height:100%;padding:0;border:0;background:none;color:var(--muted);font-size:20px;line-height:1;cursor:pointer}
-.ccfind.has .cfx{display:block}.ccfind.has kbd{display:none}
+.ccfind .cfx{visibility:hidden;position:absolute;right:0;top:0;width:34px;height:100%;padding:0;border:0;background:none;color:var(--muted);font-size:20px;line-height:1;cursor:pointer}
+.ccfind.has .cfx{visibility:visible}.ccfind.has kbd{display:none}
 .cfpop{position:absolute;z-index:13;top:calc(100% + 6px);right:0;min-width:max(100%,220px);max-width:min(320px,calc(100vw - 24px));box-sizing:border-box;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);box-shadow:var(--shadow-float,0 10px 26px -10px rgb(0 0 0/.5))}
 .cfpop[hidden]{display:none}
 .cfpop p{margin:0;padding:6px 8px;font-size:13px;line-height:1.4;color:var(--muted)}.cfpop p.no{color:var(--ink);font-weight:600}
 .cfpop button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink);font:15px/1.3 var(--font-ui);text-align:left;cursor:pointer}
 .cfpop button:hover,.cfpop button:focus-visible{background:var(--fill)}.cfpop button span{color:var(--muted);font-size:13px}
-#view .cffound.cffound.cffound{outline:3px solid var(--ink);outline-offset:1px;border-radius:6px;z-index:6}
+#view .cffound.cffound.cffound{outline:3px solid var(--ink);outline-offset:1px;border-radius:6px;z-index:3}
 @media(prefers-reduced-motion:no-preference){#view .cffound.cfnew{animation:cfnew .45s ease-in-out 2 alternate}}@keyframes cfnew{from{outline-offset:7px}to{outline-offset:1px}}
 @media(min-width:1100px){body.cc-on .ccseg{gap:8px}body.cc-on.cc-chat .ccseg :is(.viewsw,.herob){order:1}}@media(min-width:1100px) and (max-width:1500px){body.cc-on.cc-both .ccseg{gap:6px}body.cc-on.cc-both .ccseg .cct{font-size:17px;gap:5px}body.cc-on.cc-both .ccseg .viewsw button{padding:0 12px}body.cc-on.cc-both .ccfullb{padding:0 10px}}@media(min-width:1100px) and (max-width:1199px){body.cc-on.cc-both .ccseg :is(.viewsw button,.herob){padding:0 8px}body.cc-on.cc-both .ccfullb{padding:0 8px;font-size:13px}body.cc-on.cc-both .ccfullb kbd{display:none}}   /* 칸이 들어가도 한 줄(채팅 크게는 전처럼 두 줄) — 배치도를 밀지 않게 */
-@media(max-width:600px){.ccfind{max-width:none}.ccfind input{height:44px;padding:0 30px 0 10px}.ccfind kbd{display:none}.ccfind .cfx{width:44px}.ccfind.has input{padding-right:40px}}
+@media(max-width:600px){.ccseg>:is(.viewsw,.herob,.ntcbtn){flex:none}.ccfind{flex-basis:90px;min-width:90px;max-width:none}.ccfind input{height:44px;padding:0 8px 0 10px}.ccfind kbd{display:none}.ccfind .cfx{width:44px}.ccfind.has input{padding-right:40px}}
+/* 휴대폰 [배치도]: 단추 줄에 자리가 없어 숫자 줄(옆으로 미는 줄) 왼쪽에 — 줄이 늘지 않아 배치도가 밀리지 않음. [대화]: 좁으면 그림 제목 자리를 씀 */
+@media(max-width:600px){
+  body.cc-on.cc-map .ccbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}body.cc-on.cc-map .ccbar>*{flex:1 0 100%;min-width:0;max-width:100%;margin-top:0;margin-bottom:0;order:0}
+  body.cc-on.cc-map .ccbar>.ccseg{display:contents}body.cc-on.cc-map .ccbar>.ccseg>.ccfind{order:1;flex:0 0 112px}body.cc-on.cc-map .ccfind .cfpop{right:auto;left:0}
+  body.cc-on.cc-map .ccbar>.cckpi{order:1;flex:1 1 0}body.cc-on.cc-map .ccbar>.cckpi~*{order:2}
+}
+@media(max-width:380px){body.cc-on.cc-chat .ccseg .cct{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}body.cc-on.cc-chat .ccseg .viewsw button{padding:0 10px}}

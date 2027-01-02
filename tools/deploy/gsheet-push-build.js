@@ -14,7 +14,7 @@ function block(src) {
   const body = L.slice(a, b).filter(l => !l.trimStart().startsWith('// [web]'));
   return [A + ' — 자동 생성(tools/deploy/gsheet-push-build.js), 손으로 고치지 않는다. 원본 js/seocho-ct.js',
     'var CT_ = (function () {', ...body,
-    'return { readStays: readStays, guestOf: guestOf, houseName: houseName, nameLabel: t => FL_LB.test(t) || NAME_LB.test(t) || NAME_LB2.test(t), contactOf: contactOf, resNoKnown: resNoKnown, cardLike: cardLike, otaOn: otaOn, stayStart: stayStart, stayEnd: stayEnd, addDays: addDays };', '})();', B].join('\n');
+    'return { readStays: readStays, guestOf: guestOf, houseName: houseName, nameLabel: t => FL_LB.test(t) || NAME_LB.test(t) || NAME_LB2.test(t), contactOf: contactOf, msgOf: msgOf, msgShape: msgShape, resNoKnown: resNoKnown, cardLike: cardLike, otaOn: otaOn, stayStart: stayStart, stayEnd: stayEnd, addDays: addDays };', '})();', B].join('\n');
 }
 const gs = fs.readFileSync(GS, 'utf8'), want = block(fs.readFileSync(path.join(ROOT, 'js/seocho-ct.js'), 'utf8'));
 const i = gs.indexOf(A), j = gs.indexOf(B);

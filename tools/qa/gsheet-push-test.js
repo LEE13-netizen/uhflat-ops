@@ -154,7 +154,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, (opt.st ? fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8') + '\n' : '') + src + '\nreturn { settleYear, settleOn, settleOff, settleUseProd, settleStagingOff, syncSettle, syncSettleNow, settleDry, setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, diagNames, nameMask_, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
+  const api = new Function(...names, (opt.st ? fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8') + '\n' : '') + src + '\nreturn { settleYear, settleOn, settleOff, settleUseProd, settleStagingOff, syncSettle, syncSettleNow, settleDry, setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, diagContact, sortByVia_, syncNow, makeNowStaging, diagMemos, diagNames, nameMask_, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -497,6 +497,8 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   ok(/이름 진단 2026-12-09 ~ 2026-12-16: 숙박 \d+ · 이름 찾음 0 · 못 찾음 1 · 메모 빈칸 0/.test(lg) && /본관\d+ · /.test(lg) && /가가가 : 가가가 Aaaa 漢漢 Aaa/.test(lg), '591 진단: 못 읽은 방 번호와 줄 모양: ' + lg.slice(0, 300));
   ok(!/[b-zB-Z0-8]|[가-힣]/.test(body.replace(/가/g, '')) && !/홍길동|José|山田|Zed|010|1234|example/.test(lg) && !wr.length && !(t.cp || []).some(x => x.method !== 'get'), '591 진단: 모양에 원래 글자 · 숫자가 하나도 없음 · 구글 쓰기 0: ' + body.slice(0, 200));
   const t2 = world({ rv: true }); t2.setup(); const l2 = t2.log.length; t2.diagNames('2026-12-09'); const q = t2.log.slice(l2).join('\n'); ok(/이름 찾음 1 · 못 찾음 0/.test(q) && !/본관\d/.test(q) && !q.includes('김가짜'), '591 진단: 이름을 읽은 방은 남기지 않음');
+  const t4 = world({ rv: true, rvNote: '위챗 477\n아고다 - 직원갑' }); t4.setup(); const l4 = t4.log.length, g4 = t4.google.length; t4.diagContact('2026-12-09'); const c4 = t4.log.slice(l4).join('\n'); ok(/예전 규칙 0 → 지금 1 \(위챗 1\)/.test(c4) && /새로 채워지는 칸 1 · 번호도 아이디도 없는 칸 0/.test(c4) && !/477/.test(c4) && t4.google.slice(g4).every(g => g.method === 'get' || !g.method), '638 연락처 진단: 새로 채워진 수만(값 없음 · 구글 쓰기 0): ' + c4);
+  const t5 = world({ rv: true, rvNote: '카톡 비밀이름 14시\n아고다 - 직원갑' }); t5.setup(); const l5 = t5.log.length; t5.diagContact('2026-12-09'); const c5 = t5.log.slice(l5).join('\n'); ok(/번호도 아이디도 없는 칸 1/.test(c5) && c5.includes('가가 가가가가 99가') && !/비밀이름|카톡|14시/.test(c5), '638 연락처 진단: 못 읽은 줄은 모두 가린 모양만: ' + c5);
   const t3 = world({ rv: true, rvNote: '익스피디아\nUH FLAT THE SEOCHO\nGuest: 2 adults\n12345678901234' }); t3.setup(); const l3 = t3.log.length; t3.diagNames('2026-12-09'); const w = t3.log.slice(l3).join('\n'); ok(/우리 호텔 이름이 있는 방 1 .*본관\d+ 못 읽음/.test(w) && w.includes('[호텔 이름]') && w.includes('[이름표]') && !/SEOCHO|adults|1234/.test(w), '진단: 호텔 이름이 든 방과 그 줄 자리: ' + w.slice(0, 400)); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

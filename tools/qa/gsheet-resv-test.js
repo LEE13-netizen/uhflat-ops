@@ -112,9 +112,9 @@ ok(JSON.stringify(res.apply.stayIndex.rooms) === JSON.stringify(RM.spansFrom(fb,
 const noMsg = rows => rows.map(r => { const o = Object.assign({}, r); delete o.msg; return o; });   // 0062: 연동 경로만 msg 칸(없음 = null)을 보냄
 ok(JSON.stringify(noMsg(res.guests)) === JSON.stringify(RM.guestRows(fb, bmF, T, addD(T, 7))) && res.guests.length === 4 && res.guests.every(g => 'msg' in g) && RM.guestRows(fb, bmF, T, addD(T, 7)).every(g => !('msg' in g)), '서버 계산: 예약자 정보 = 파일 올리기 guestRows(메모 원문 대신 스크립트 결과로) · 메신저 칸(msg)은 연동 경로에만');
 // ---- 0062 메신저 아이디(결정 211 · 210) ----
-{ const ids = [['fakeline01', '라인', true], ['wa.fake_2', '왓츠앱', true], ['ab', '라인', false], ['a12345678', '카톡', false], ['x1234567', '위챗', true], ['9fake', '라인', false], ['fake id', '라인', false], ['fakeid', '텔레그램', false], ['fakeid', '', false], ['f'.repeat(31), '라인', false]];
+{ const ids = [['fakeline01', '라인', true], ['wa.fake_2', '왓츠앱', true], ['ab', '라인', true], ['a12345678', '카톡', false], ['x1234567', '위챗', true], ['9fake', '라인', true], ['fake id', '라인', true], ['477', '위챗', true], ['안내 완료', '카톡', false], ['fakeid', '텔레그램', false], ['fakeid', '', false], ['f'.repeat(31), '라인', false]];
   const same = ids.every(([v, k, want]) => GS.msgOk_(v, k) === want && CORE.msgOk({ id: v, kind: k }) === want);
-  ok(same, '메신저 아이디 규칙: Code.gs msgOk_ = 서버 msgOk(영문자 시작 3~30자, 숫자 8자리 이어지면 거절 = 전화 · 카드 꼴, 종류 넷) — ' + ids.map(x => x[0].slice(0, 10) + ':' + GS.msgOk_(x[0], x[1])).join(' '));
+  ok(same, '메신저 아이디 규칙: Code.gs msgOk_ = 서버 msgOk(숫자 8자리 이어지면 거절 = 전화 · 카드 꼴, 종류 넷 — 전체 표는 tables/msgid-table) — ' + ids.map(x => x[0].slice(0, 10) + ':' + GS.msgOk_(x[0], x[1])).join(' '));
   const W = (msg) => ({ main: { rooms: { '701': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-13', ch: '아고다', g: Object.assign({ name: '가짜', resNo: 'AG10001', phones: [] }, msg === undefined ? {} : { msg }) } } } } } });
   const c1 = CORE.clean(W({ id: 'fakeline01', kind: '라인' })).main.rooms['701'].cells['2026-12-12'].g.msg, c2 = CORE.clean(W({ id: 'a12345678', kind: '라인' })).main.rooms['701'].cells['2026-12-12'].g.msg,
         c3 = CORE.clean(W(null)).main.rooms['701'].cells['2026-12-12'].g.msg, c4 = CORE.clean(W(undefined)).main.rooms['701'].cells['2026-12-12'].g;
@@ -125,8 +125,12 @@ ok(JSON.stringify(noMsg(res.guests)) === JSON.stringify(RM.guestRows(fb, bmF, T,
   ok(g1[0].msg && g1[0].msg.id === 'fakeline01' && g0[0].msg === null && 'msg' in g0[0], '손님 줄: 아이디가 있으면 msg { id, kind }, 예약표에서 사라지면 msg = null(서버가 그 칸을 비움)');
   const fk2 = CORE.fakeGuests(g1.concat(g0));
   ok(fk2[0].msg && /^testid\d{4}$/.test(fk2[0].msg.id) && fk2[0].msg.kind === '라인' && fk2[1].msg === null && !JSON.stringify(fk2).includes('fakeline01'), '시험 환경: 메신저 아이디도 가짜 값(종류만 그대로) · null은 null');
-  const k = CT.contactOf('아고다 - 시험\n라인 ID: fakeline01\n010-1234-5678'), mi = (k.idList || []).filter(x => GS.msgOk_(x.v, x.via))[0];
-  ok(mi && mi.v === 'fakeline01' && mi.via === '라인', 'Code.gs: 메모에서 찾은 첫 아이디 · 종류(contactOf idList) → 규칙에 맞는 것만'); }
+  const mi = CT.msgOf('아고다 - 시험\n라인 ID: fakeline01\n010-1234-5678', '701'); ok(mi && mi.id === 'fakeline01' && mi.kind === '라인', 'Code.gs: 메모에서 고른 아이디 · 종류(msgOf)'); }
+// 638: 예약표 → 스크립트 → 보낼 값까지 한 번에(대표 예시 「위챗 477」). 메모 원문은 여전히 안 나감
+{ const keep = JSON.stringify(wb.Sheets[wb.SheetNames[0]]), ws = wb.Sheets[wb.SheetNames[0]], a = Object.keys(ws).find(k => ws[k] && ws[k].c && /휴대폰/.test(ws[k].c[0].t)); let hit = 0;
+  Object.keys(ws).forEach(k => { if (ws[k] && ws[k].c) ws[k].c[0].t = '위챗 477\n비밀글 가나다\n아고다 - 직원갑\n투숙객 이름: 가짜 손님'; });
+  const r = JSON.parse(JSON.stringify(GS.resvParse_(api(), T, 7, false))); Object.values(r.stays).forEach(S => Object.values(S.rooms).forEach(R => Object.values(R.cells).forEach(c => { if (c.g && c.g.msg && c.g.msg.id === '477' && c.g.msg.kind === '위챗') hit++; })));
+  ok(a && hit > 0 && !/비밀글/.test(JSON.stringify(r)), '638: 메모 「위챗 477」 → 보내는 값 { 477, 위챗 } ' + hit + '칸 · 메모 글은 안 나감'); wb.Sheets[wb.SheetNames[0]] = JSON.parse(keep); }
 { const S = { main: { rooms: { '701': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-12', ch: '아고다', g: { name: '가짜', resNo: 'AG10001', phones: ['+442079460958'] } } } } } } };
   const gr = RM.guestRows(S, null, '2026-12-11', '2026-12-14');
   ok(gr.length === 1 && gr[0].platform === '아고다' && gr[0].phones[0] === '+442079460958', '손님 줄에 플랫폼(예약표 채널) · 해외 번호가 들어감(2026-12-12, 0050 칸): ' + JSON.stringify(gr.map(x => x.platform))); }

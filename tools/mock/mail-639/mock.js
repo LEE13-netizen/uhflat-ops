@@ -11,10 +11,7 @@ const extra = `.stage{width:1040px;min-height:720px;position:relative;padding-bo
 .memo{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}.memo section{background:#fff;border:1px solid #e3e3e3;border-radius:10px;padding:14px}.memo h3{margin:0 0 2px;font-size:17px}.memo pre{margin:10px 0 0;padding:12px;background:#fffbe6;border:1px solid #eadf9f;border-radius:6px;font:13px/1.45 "Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif;white-space:pre-wrap}.memo .pick{border:2px solid #257c55}`;
 const page = (b, w) => `<!DOCTYPE html><meta charset="utf-8"><style>${CSS}${extra}</style><div class="stage" style="width:${w || 1040}px">${b}</div>`;
 const tel = x => x[10] || '<span class="mut">메일에 없음</span>';
-const s1 = page(`<main style="padding-bottom:20px"><div class="say"><b>예약표 메모 폼 — 둘 중 하나를 골라 주세요</b><p class="mut">같은 예약을 적은 모습입니다. 플랫폼이 달라도 줄 순서는 늘 같습니다. 값은 모두 지어낸 것입니다.</p></div><div class="memo">
-<section><h3>지금 (직원이 붙여 넣음)</h3><span class="mut">40줄 안팎 · 사람마다 조금씩 다름</span><pre>010-0000-0001
-
-아고다 - 직원
+const s1 = page(`<main style="padding-bottom:20px"><div class="say"><b>예약표 메모 — 지금 적는 아고다 폼 그대로</b><p class="mut">줄 순서와 빈 줄까지 같습니다. 직원 이름 자리만 「자동」입니다. 값은 모두 지어낸 것입니다.</p></div><div class="memo"><section><h3>기본</h3><span class="mut">메일에 연락처가 없을 때</span><pre>아고다 - 자동
 
 예약 번호
 1800000001
@@ -34,36 +31,29 @@ HONG GILDONG
 체크아웃
 2027년 1월 10일 일요일, 11:00
 
+
 예약 로그
+
 예약 생성일(방콕, UTC+7)
-…
+2027년 1월 2일 토요일, 12:05
+
+최종 변경:
+2027년 1월 2일 토요일, 12:05
+
 
 객실 및 투숙 인원
+
 객실 종류 및 혜택
-1 x 본관 A 타입 (000000000)
-… (아래로 더 있음)
+1 x 본관 A 타입
 
-KRW 315,000</pre></section>
-<section class="pick"><h3>가 · 짧은 폼 (권장)</h3><span class="mut">12줄 · 마우스를 올리면 한눈에 보임</span><pre>010-0000-0001
-국적 : 대한민국
-
-아고다 - 자동
-예약번호 : 1800000001
-투숙객 이름 : HONG GILDONG
-체크인 : 2027-01-07
-체크아웃 : 2027-01-10 (3박)
-객실 : 본관 A 타입 · 2명
-입금가 : KRW 315,000
-요청 : 없음
-[메일] 1/2 14:05 자동 기입</pre><p class="mut" style="margin-top:12px">연락처가 메일에 없으면 첫 줄:</p><pre>연락처 메일에 없음
-국적 : 대한민국
-…</pre></section>
-<section><h3>나 · 지금 모양 그대로 줄인 폼</h3><span class="mut">29줄 · 지금 메모와 눈에 익음</span><pre>010-0000-0001
+KRW 315,000</pre></section><section><h3>연락처가 있을 때</h3><span class="mut">지금처럼 맨 위에 번호</span><pre>010-0000-0001
 
 아고다 - 자동
 
 예약 번호
 1800000001
+
+확정된 예약
 
 투숙객 이름
 HONG GILDONG
@@ -71,22 +61,69 @@ HONG GILDONG
 투숙객 거주 국가
 대한민국
 
+연락처 정보
 체크인
 2027년 1월 7일 목요일, 15:00
 
 체크아웃
 2027년 1월 10일 일요일, 11:00
 
+
+예약 로그
+
+예약 생성일(방콕, UTC+7)
+2027년 1월 2일 토요일, 12:05
+
+최종 변경:
+2027년 1월 2일 토요일, 12:05
+
+
 객실 및 투숙 인원
-1 x 본관 A 타입 · 2명
+
+객실 종류 및 혜택
+1 x 본관 A 타입
+
+KRW 315,000</pre></section><section><h3>손님 요청이 있을 때</h3><span class="mut">지금처럼 금액 바로 위</span><pre>아고다 - 자동
+
+예약 번호
+1800000001
+
+확정된 예약
+
+투숙객 이름
+HONG GILDONG
+
+투숙객 거주 국가
+대한민국
+
+연락처 정보
+체크인
+2027년 1월 7일 목요일, 15:00
+
+체크아웃
+2027년 1월 10일 일요일, 11:00
+
+
+예약 로그
+
+예약 생성일(방콕, UTC+7)
+2027년 1월 2일 토요일, 12:05
+
+최종 변경:
+2027년 1월 2일 토요일, 12:05
+
+
+객실 및 투숙 인원
+
+객실 종류 및 혜택
+1 x 본관 A 타입
+
+요청 사항 및 참고 사항
 
 특별 요청 사항
-없음
+High floor
 
-입금 금액
-KRW 315,000
-
-[메일] 1/2 14:05 자동 기입</pre></section></div></main>`, 1120);
+KRW 315,000</pre></section></div></main>`, 1120);
 const s2 = page(`<main><div class="top"><b>아고다 메일 예약</b><button>메일 다시 가져오기</button><span class="mut">회사 메일함 · 최근 3일 · 읽기만 함</span></div>
 <div class="say"><b>새 예약 8건</b> — 바로 넣을 수 있음 6건, 직접 볼 것 2건<p class="mut">메일 31통 중 22건은 이미 예약표에 있어 뺐습니다 · 취소 메일 1통</p></div>
 <h2>이렇게 배정합니다 <small>호수는 바꿀 수 있습니다. 같은 동 · 같은 타입 빈방만 나옵니다</small></h2>

@@ -318,6 +318,45 @@ if (items.length) { out.cell = items.join(" / "); out.kind = out.phones.length ?
 else if (out.emailList.length) { out.cell = out.emailList[0]; out.kind = "mail"; out.cellVia = "이메일"; }
 return out;
 }
+// 메신저 아이디(대표 결정 638, 원문 "위챗 477 카톡 jiny 이런식으로 들어가게") — OPS로 보낼 값 하나를 고른다. contactOf(전화 · 청소표 칸)는 건드리지 않는다.
+//   msgShape = 값의 모양. 서버 resv-sync-core · 스크립트 msgOk_가 이 함수를 부르고, DB private.guest_msg_ok(0125)는 같은 식을 SQL로 적은 것(sql/msgid-shape-table.js가 비교).
+//   ① 영문으로 시작 2~30자(2026-12 규칙의 값은 모두 그대로 받음 — 저장된 줄의 표 검사가 멈추지 않게) ② 숫자만 2~7자리 ③ 숫자로 시작하는 영문 아이디 ④ 한글 · 한자 · 가나 등 이름(세 낱말까지, 안내 글은 뺌). 숫자 8자리 이상(전화 · 카드)은 안 됨
+const MS_L = "A-Za-z\\u00C0-\\u024F\\u0400-\\u04FF\\u0E00-\\u0E7F\\u1E00-\\u1EFF", MS_K = "\\u3005\\u3040-\\u30FF\\u3400-\\u9FFF", MS_W = "[" + MS_L + MS_K + "]";
+const MS_KO = new RegExp("^[" + MS_L + MS_K + "\\uAC00-\\uD7A3]+( [" + MS_L + MS_K + "\\uAC00-\\uD7A3]+){0,2}$"), MS_NM = new RegExp("^" + MS_W + "[" + MS_L + MS_K + "0-9_.-]*( " + MS_W + "[" + MS_L + MS_K + "0-9_.-]*){0,2}$"), MS_K1 = new RegExp("^[" + MS_K + "]$");
+const MS_NG = /(안내|완료|발송|전송|확인|요청|예정|없음|없어|없는|문의|연락|답장|답변|회신|보냄|보내|대기|추가|친구|가능|불가|필요|미기재|모름|추후|고객|손님|투숙|예약|취소|환불|결제|입금|입실|퇴실|체크|객실|호실|수건|침대|청소|조식|주차|번호|아이디|이름|성함|메시지|메세지|문자|전화|상담|안됨|안 됨|거절|차단|등록|오류|변경|연장|사용|으로|에서|에게|통해|내일|오늘|금일|도착|출발|시간)/;
+function msgShape(v) {
+if (typeof v !== "string" || v.length > 30 || /[0-9]{8}/.test(v)) return false;
+if (/^[A-Za-z][A-Za-z0-9_.-]+$/.test(v) || /^[0-9]{2,7}$/.test(v) || /^[0-9]{1,7}[A-Za-z_][A-Za-z0-9_.-]{2,22}$/.test(v)) return true;
+if (/[\uAC00-\uD7A3]/.test(v)) return v.length >= 2 && v.length <= 10 && MS_KO.test(v) && !MS_NG.test(v);
+return (v.length >= 2 || MS_K1.test(v)) && MS_NM.test(v) && v.replace(/[^0-9]/g, "").length < 8;
+}
+//   msgOf(메모, 호수) = { id, kind } | null. 보는 자리 = [청소표 만들기](na/ 해석)와 같게: 줄 맨 앞의 메신저 낱말 — 플랫폼 머리줄 위는 어느 꼴이든, 아래는 한글 낱말이거나 콜론이 있을 때. 없으면 contactOf가 찾던 "낱말 ID: 아이디"(줄 중간)
+//   낱말에 붙은 숫자 하나는 직원 번호(라인2-). 한글 이름 · 띄어 쓴 이름은 구분 기호(: -)나 직원 번호가 있을 때만. 자신 없으면 비운다(다른 글이 손님 연락처로 보이는 것이 더 나쁨)
+const MO_HD = /^\s*[\\>*\d]*\s*(?:\*?연장\*?\s*)?(아고다|고다|트립닷컴|씨트립|트립|익스피디아|익스|부킹닷컴|부킹|야놀자|여기어때|스테이션|디다트래블|디다트레블|다트래블|웹베즈|현장결제|에어비앤비|비엔비|네이버|트래블로카|올마이투어|직접결제|B2B)\s*[-–]/m;
+const MO_LN = /^\s*[*<]?\s*(?:(왓츠앱|와츠앱|왓츠업|위챗|라인|카톡|카카오톡|카카오)|(whats\s*app|wechat|line|kakao\s*talk|kakao)(?![A-Za-z]))(\d(?!\d)|\s+\d(?=\s|[:：\-]))?\s*([:：\-])?\s*(.+)$/i;
+const MO_EN = /^(ok|okay|yes|no|none|null|na|nil|id|done|sent|send|sending|check|checked|confirm|confirmed|contact|contacted|message|messaged|messages|msg|call|called|talk|pay|page|channel|bank|friend|friends|unknown|please|pls|plz|guest|guests|customer|room|rooms|user|only|and|or|with|via|by|of|to|the|app|web|chat|group|add|added|later|pending|waiting|wait|reply|replied|read|unread|vip|late|early|arrive|arrives|arrival|checkin|checkout|request|requested)$/i;
+const MO_END = /^(안내|발송|전송|완료|확인|연락|보냄|답장|회신|sent|done)/i, MO_CNT = /^\d+(nights?|days?|rooms?|guests?|people|persons?|adults?|hours?|pax|mins?|hrs?)$/i;
+function msgOf(cm, no) {
+if (!cm) return null;
+const t = String(cm).normalize("NFC").replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ""), h = t.match(MO_HD), res = String(guestOf(cm).resNo || "").toUpperCase();
+const kind = w => /whats|왓츠|와츠/i.test(w) ? "왓츠앱" : /line|라인/i.test(w) ? "라인" : /wechat|위챗/i.test(w) ? "위챗" : "카톡";
+const good = (v, sep) => {
+if (!msgShape(v) || v.split(" ").some(x => MO_EN.test(x)) || MO_CNT.test(v) || (res && v.toUpperCase() === res)) return false;
+if (/^\d+$/.test(v)) return !(no && +v === +no) && !(v.length === 4 && (/^([01]\d|2[0-3])[0-5]\d$/.test(v) || /^(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(v))) && !/^2\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(v);   // 이 방 호수 · 시각 · 날짜로 읽히면 비움
+return sep || !/[\uAC00-\uD7A3 ]/.test(v);
+};
+const pick = (v, sep) => {
+v = v.trim(); const i = v.replace(/^(?:id|아이디)(?:\s*[:：]\s*|\s+)/i, ""); if (i !== v) { v = i; sep = true; }
+if (/[가-힣]\s*님$/.test(v)) v = v.replace(/\s*님$/, "");
+if (good(v, sep)) return v;
+const m = /^([^\s,(（\[\/|·]+)\s*(.*)$/.exec(v);   // "jiny 안내 완료" · "477 (발송)" → 앞의 아이디만
+return m && m[2] && /^[A-Za-z0-9_.-]{2,}$/.test(m[1]) && !/^\d{1,2}$/.test(m[1]) && (/^[,(（\[\/|·]/.test(m[2]) || MO_END.test(m[2])) && good(m[1], sep) ? m[1] : "";
+};
+const top = (h ? t.slice(0, h.index) : "").split(/\r?\n/), L = top.map(l => [l, 1]).concat(t.split(/\r?\n/).map(l => [l, 0]));
+for (const [l, up] of L) { const m = MO_LN.exec(l); if (!m || (!up && !m[1] && !/[:：]/.test(m[4] || ""))) continue; const v = pick(m[5], !!(m[3] || m[4])); if (v) return { id: v, kind: kind(m[1] || m[2]) }; }
+const o = contactOf(cm).idList.filter(x => good(x.v, true))[0];
+return o ? { id: o.v, kind: o.via } : null;
+}
 function idKeys(cm) {
 const out = {
 ids: [],
@@ -1175,6 +1214,8 @@ houseName: houseName,
 nameLabel: t => FL_LB.test(t) || NAME_LB.test(t) || NAME_LB2.test(t),
 otaOn: otaOn,
 contactOf: contactOf,
+msgOf: msgOf,
+msgShape: msgShape,
 resNoKnown: resNoKnown,
 cardLike: cardLike,
 fixedSusp: fixedSusp,

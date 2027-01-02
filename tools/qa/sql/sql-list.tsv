@@ -105,3 +105,4 @@ local-supabase-stub.sql	-	시험이 아니라 Supabase 흉내
 book-year-table.js	12	멈춘 새해 예약표에서 지금 쓰는 예약표로 돌아오기(결정 624)
 settle-chunks-table.js	29	정산 묶음을 나눠서 저장(결정 626 · 0121)
 634-easy-svc-local-test.sql	14	
+msgid-shape-table.js	91	메신저 아이디 꼴(결정 638 · 0125) — DB = 화면 · 서버 · 스크립트

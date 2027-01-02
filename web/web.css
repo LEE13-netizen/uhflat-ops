@@ -1999,7 +1999,9 @@ button:not(:disabled):active,[role=button]:not([aria-disabled=true]):active{filt
 .gph .btn.sm{min-height:44px;display:inline-flex;align-items:center;justify-content:center}   /* 2026-12-12 검수 ④: a 단추 글이 위로 붙던 것 */
 #gForm label{display:block;margin:0 0 6px}
 #gForm input{width:100%}
-.notect:has(.gph){white-space:normal;overflow:visible;color:inherit}
+.notect:has(.gph),.notect:has(.gmid){white-space:normal;overflow:visible;color:inherit}
+.gmid{color:var(--ink);overflow-wrap:break-word}.gmid.lng{overflow-wrap:anywhere}
+table.ct .gmid{white-space:nowrap}table.ct .gmid.lng{display:inline-block;width:150px;white-space:normal}   /* 638 연락처 자리의 「위챗 477」 */
 /* [web] 2026-12-08 결정 28 · 33: 청소표 아직 안 올림 · 청소표와 다름 */
 .asge-w{margin:-6px 0 12px;padding:8px 12px;border-radius:10px;background:var(--warn-bg);color:var(--ink);font-size:14px}
 .asge-w b{color:var(--warn)}

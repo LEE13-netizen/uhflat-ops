@@ -235,8 +235,8 @@ return null;
 }
 const CHANNEL_RE = /^\s*[\\>*\d]*\s*(?:\*?연장\*?\s*)?(아고다|고다|트립닷컴|씨트립|트립|익스피디아|익스|부킹닷컴|부킹|야놀자|여기어때|스테이션|디다트래블|디다트레블|다트래블|웹베즈|현장결제|에어비앤비|비엔비|네이버|트래블로카|올마이투어|직접결제|B2B)\s*[-–]/m;
 const CARD_RE = /(?:\d[ -]?){13,19}/;
-const MSG_RE = /^\s*[*<]?\s*(왓츠앱|와츠앱|왓츠업|whats\s*app|위챗|wechat|라인|line|카톡|카카오톡|카카오|kakao\s*talk|kakao|텔레그램|telegram)\s*\d?\s*[:：\-]?\s*(.+)$/i;
-const MSG_KO_RE = /^[^\S\n]*[*<]?[^\S\n]*(?:(왓츠앱|와츠앱|왓츠업|위챗|라인|카톡|카카오톡|카카오|텔레그램)\s*\d?\s*[:：\-]?|(whats\s*app|wechat|line|kakao\s*talk|kakao|telegram)\s*\d?\s*[:：])\s*(.+)$/i;
+const MSG_RE = /^\s*[*<]?\s*(왓츠앱|와츠앱|왓츠업|whats\s*app|위챗|wechat|라인|line|카톡|카카오톡|카카오|kakao\s*talk|kakao|텔레그램|telegram)(?:\d(?!\d)|\s+\d(?=\s|[:：\-]))?\s*[:：\-]?\s*(.+)$/i;
+const MSG_KO_RE = /^[^\S\n]*[*<]?[^\S\n]*(?:(왓츠앱|와츠앱|왓츠업|위챗|라인|카톡|카카오톡|카카오|텔레그램)(?:\d(?!\d)|\s+\d(?=\s|[:：\-]))?\s*[:：\-]?|(whats\s*app|wechat|line|kakao\s*talk|kakao|telegram)(?:\d(?!\d)|\s+\d(?=\s|[:：\-]))?\s*[:：])\s*(.+)$/i;
 function msgOk(id) {
 const t = String(id || "").trim();
 if (!t.replace(/[\s.,·•_\-:：^~!?'"`]/g, "")) return false;

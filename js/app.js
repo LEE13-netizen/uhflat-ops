@@ -8630,12 +8630,14 @@
     const n = $("dpTxt"); if (n) { n.focus(); try { n.setSelectionRange(a, z); } catch (er) {} }
   });
 
+  // 638: 번호가 없는 손님의 연락처 = 「위챗 477」(종류 + 아이디) — 객실 창 · 손님 창 · 「청소 · 재실」 표가 같이 씀
+  const gMid = g => g && g.msgId ? `<span class="gmid${String(g.msgId).length > 16 ? " lng" : ""}"><span>${esc(g.msgKind || "메신저")}</span> <b data-noi18n>${esc(g.msgId)}</b></span>` : "";
   // 손님 줄(예약자 · 특이사항 · 예약번호 · 연락처 · 메신저): 객실 창 · 손님 장부 창이 같이 쓴다. o.sms = [문자] 단추, o.none = 연락처가 없을 때 글
   function guestLines(r, o) {
     const ph = [[r.phone1, r.phone1Src], [r.phone2, r.phone2Src]].filter(z => z[0]);
     return `<div class="gl"><span class="gk">예약자</span><span class="gv">${!r.name && o.noName ? `<b class="nn">${o.noName}</b>` : `<b data-noi18n>${esc(r.name || "—")}</b>`}${noteOk(r) && r.note ? ` <span class="gnote" data-noi18n title="객실 특이사항(키핑 · 시설도 봄)">${esc(r.note)}</span>` : ""}</span></div>
       <div class="gl"><span class="gk">예약번호</span><span data-noi18n>${esc(r.resNo || "—")}</span></div>
-      <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1], !o.sms)).join("") : `<span class="w" style="display:inline">${esc(o.none)}</span>`}</span></div>${r.msgId ? `
+      <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1], !o.sms)).join("") : gMid(r) || `<span class="w" style="display:inline">${esc(o.none)}</span>`}</span></div>${ph.length && r.msgId ? `
       <div class="gl gmsgr"><span class="gk">메신저</span><span class="gv" data-noi18n>${esc(r.msgKind || "")} · ${esc(r.msgId)}</span></div>` : ""}`;
   }
   const ppLine = (id, sp) => OPS.Papa && sp && sp.start ? OPS.Papa.room(id, sp.start, sp.co) : "";   // 결정 545: 이 손님(입실일)의 PAPA 예약
@@ -9851,7 +9853,7 @@
     const no = esc(x.r.no), g = NT.gm[x.id], s = x.s || {};
     if (s.sent) return `<span class="notes1" title="${esc(nameOf(s.sent.uid, s.sent.by) || s.sent.by || "")}">✓ ${esc(s.sent.via || "")}${s.sent.via ? " " : ""}${esc(tAt(s.sent))}</span><button type="button" class="lnk notex" data-svc="unsend" data-id="${esc(x.id)}" aria-label="${no}호 안내 보냄 취소">취소</button>`;
     if (NT.off.has(x.id)) return `<span class="noteoff">${esc(noteWhy(x))}</span><button type="button" class="lnk" data-svc="send" data-id="${esc(x.id)}" aria-label="${no}호 안내 보냄">보냄</button>`;
-    const ph = g && g.phone1 ? (guestDup(x.id) ? `<span class="gdup">${GUEST_DUP}</span>` : gPhone(g.phone1, g.phone1Src) + (g.phone2 ? gPhone(g.phone2, g.phone2Src) : "")) : "";   // [web] 2026-12-16 한 방에 손님 줄 2개 이상 → 번호 대신 「예약표 확인」
+    const ph = g && (g.phone1 || g.msgId) ? (guestDup(x.id) ? `<span class="gdup">${GUEST_DUP}</span>` : g.phone1 ? gPhone(g.phone1, g.phone1Src) + (g.phone2 ? gPhone(g.phone2, g.phone2Src) : "") : gMid(g)) : "";   // [web] 2026-12-16 한 방에 손님 줄 2개 이상 → 번호 대신 「예약표 확인」
     return `${ph ? `<span class="notect">${ph}</span>` : ""}<button type="button" class="noteb1" data-svc="send" data-id="${esc(x.id)}" aria-label="${no}호 안내 보냄">보냄</button>`;
   }
   // [web] 2026-12-19 결정 335 · 337(청소표 모양): 「안내」 한 칸을 청소표처럼 연락처 · 연락수단 · 발송확인 세 칸으로. 보내는 단추 · 기록은 noteCell과 같다.
@@ -9865,7 +9867,7 @@
   }
   function noteParts3(x, NT) {
     const no = esc(x.r.no), g = NT.gm[x.id], s = x.s || {};
-    const ph = g && g.phone1 ? (guestDup(x.id) ? `<span class="gdup">${GUEST_DUP}</span>` : `<span class="notect">${gPhone(g.phone1, g.phone1Src) + (g.phone2 ? gPhone(g.phone2, g.phone2Src) : "")}</span>`) : "";
+    const ph = g && (g.phone1 || g.msgId) ? (guestDup(x.id) ? `<span class="gdup">${GUEST_DUP}</span>` : `<span class="notect">${g.phone1 ? gPhone(g.phone1, g.phone1Src) + (g.phone2 ? gPhone(g.phone2, g.phone2Src) : "") : gMid(g)}</span>`) : "";
     const via = g && !guestDup(x.id) ? viaOf(g) : "";
     if (s.sent) return [ph, via, `<span class="notes1" title="${esc(nameOf(s.sent.uid, s.sent.by) || s.sent.by || "")}">✓ ${esc(s.sent.via || "")}${s.sent.via ? " " : ""}${esc(tAt(s.sent))}</span><button type="button" class="lnk notex" data-svc="unsend" data-id="${esc(x.id)}" aria-label="${no}호 안내 보냄 취소">취소</button>`];
     if (NT.off.has(x.id)) return [ph, via, `<span class="noteoff">${esc(noteWhy(x))}</span><button type="button" class="lnk" data-svc="send" data-id="${esc(x.id)}" aria-label="${no}호 안내 보냄">보냄</button>`];

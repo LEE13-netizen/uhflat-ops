@@ -10,6 +10,8 @@ const D = fs.mkdtempSync(path.join(os.tmpdir(), 'grb-')), fx = path.join(D, 'fx.
 const calc = d => { try { return execFileSync('node', [__filename, ROOT, XD, d, fx], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }); } catch (e) { return '!' + String(e.stderr || e).split('\n').find(l => /Error/.test(l)); } };
 execFileSync('node', [ROOT + '/tools/deploy/gsheet-resv-bundle.js', ROOT, D]); fs.copyFileSync(ROOT + '/tools/qa/gsheet-resv-test.js', D + '/t.js'); fs.symlinkSync(XD + '/node_modules', D + '/node_modules');
 try { execFileSync('node', [D + '/t.js', ROOT], { env: Object.assign({}, process.env, { GSHEET_RESV_FIXTURE_OUT: fx }), stdio: 'ignore' }); } catch (e) { /* 그 시험의 실패는 그 시험이 알림 */ }
+// 메신저 아이디(결정 638): 묶음 내보내기에 msgShape가 빠지면 이 손님이 있는 날 연동이 멈춘다 → 첫 손님 칸에 가짜 아이디를 넣어 두 쪽 모두 지나가게 한다
+const F = JSON.parse(fs.readFileSync(fx, 'utf8')); let put = 0; const walk = v => { if (!v || typeof v !== 'object') return; if (v.g && typeof v.g === 'object' && !Array.isArray(v.g)) { v.g.msg = { id: '477', kind: '위챗' }; put++; return; } Object.values(v).forEach(walk); }; walk(F.wire.stays); fs.writeFileSync(fx, JSON.stringify(F));
 const strip = s => s.replace(/"(at|updatedAt)":\d{12,}/g, '"$1":0'), a = strip(calc(ROOT + '/supabase/functions/_shared')), b = strip(calc(D + '/supabase/functions/_shared'));
-ok(a[0] === '{' && JSON.parse(a).guests.length > 0, '저장소 원본: 손님 줄까지 계산됨 ' + (a[0] === '{' ? '' : a)); ok(b[0] === '{', '배포 묶음이 멈추지 않음 ' + (b[0] === '{' ? '' : b)); ok(a === b, '묶음 결과 = 저장소 원본 결과');
+ok(a[0] === '{' && JSON.parse(a).guests.length > 0, '저장소 원본: 손님 줄까지 계산됨 ' + (a[0] === '{' ? '' : a)); ok(put > 0 && a.includes('"477"'), '저장소 원본: 메신저 아이디(위챗 477)가 결과에 실림 · 손님 칸 ' + put); ok(b[0] === '{', '배포 묶음이 멈추지 않음 ' + (b[0] === '{' ? '' : b)); ok(a === b, '묶음 결과 = 저장소 원본 결과');
 fs.rmSync(D, { recursive: true, force: true }); console.log('예약표 배포 묶음 시험: ' + (fail ? '실패' : '통과')); process.exit(fail ? 1 : 0);

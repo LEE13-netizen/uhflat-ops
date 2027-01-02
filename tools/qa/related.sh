@@ -48,10 +48,11 @@ for f in $FILES; do
     web/mine.js) add ui-mine ui-hvmine;;
     web/staff.js) add ui-grade ui-mgr ui-auditlog ui-signup-sheetname ui-clean-name ui-altname;;
     web/icons.js|web/web.css|web/tokens.css|web/ui-v2.css|web/ui-a.css|web/ui-b.css|web/ui-c.css|web/header.js) add ui-color ui-d-contrast ui-floorplan ui-roomdlg-v3 ui-title ui-ver ui-board-fit ui-brand;;
-    web/center-v8.css) add ui-map-color ui-center-one ui-center ui-board-align ui-hero-all;;
+    web/center-v8.css) add ui-centerfind ui-map-color ui-center-one ui-center ui-board-align ui-hero-all;;
     web/center-hero.js|web/center-hero.css) add ui-map-color ui-hero ui-hero-all ui-center ui-center-one ui-board-align ui-slim;;
     web/photo-view.js|web/photo-view.css) add ui-photozoom ui-chat ui-workphoto ui-faultphoto ui-photoarch ui-parcel ui-linen-disc;;
     web/papa.js|web/papa.css) add ui-papa;;
+    web/minor.js|web/minor.css) add ui-minor ui-guest-side ui-guest-tag base;;
     web/room-plan.js|web/plan-real.js|web/room-plan.css) add ui-room-plan ui-homecc ui-ia; add base;;
     web/roommix.js|web/plan-seocho.js) addglob 'ui-board.*' ui-floorplan;;
     js/app.js|js/core.js|js/svc.js|js/desk.js|js/store.js|js/model.js|js/dash.js|js/layout.js|js/i18n.js|web/store-supabase.js|web/presence.js)

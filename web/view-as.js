@@ -9,7 +9,7 @@
   const KEY = "ops.as", CFG = G.OPS_CONFIG || {}, MSG = "보는 중이라 저장되지 않았습니다";
   const READ = new Set(("ops_login_cfg audit_list audit_logins audit_mine chat_need chat_ref_status chat_dict_preview chat_sos_list clean_sheet_done noshow_resold door_pw_can door_pw_list"
     + " guest_board guest_contacts guest_first_can guest_get guest_heavy guest_list guest_log_list guest_note_board guest_recon guest_search linen_loss_list notice_list notice_reads_of"
-    + " papa_can papa_get papa_list papa_pick_list parcel_find parcel_list parcel_photo parcel_room push_coverage push_my_subs resv_book settle_clean_read settle_sheet_checks settle_sheet_fails settle_sheet_parts settle_sheet_read"
+    + " minor_form minor_get papa_can papa_get papa_list papa_pick_list parcel_find parcel_list parcel_photo parcel_room push_coverage push_my_subs resv_book settle_clean_read settle_sheet_checks settle_sheet_fails settle_sheet_parts settle_sheet_read"
     + " stock_chat_status stock_moves_list").split(" "));
   const QUIET = /\/rpc\/(chat_read|audit_note|push_\w+|clean_make_seen)\b|functions\/v1\/(push-send|chat-ai)\b/;   // 사람이 누른 것이 아니라 화면이 저절로 보내는 것 — 막되 안내는 안 띄움
   // 요청 하나를 지나가게 할까(시험이 그대로 부름). m = GET · POST …, u = 주소, body = 보낸 글

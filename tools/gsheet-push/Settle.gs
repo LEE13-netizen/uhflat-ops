@@ -10,10 +10,11 @@ function stHex_(c) { if (!c) return ''; var h = function (x) { var s = Math.roun
 // 시트 API 응답(spreadsheets.get · fields = sheets(properties(title),merges,data(startRow,startColumn,rowData(values(effectiveValue,userEnteredValue.formulaValue,note,userEnteredFormat(backgroundColor,numberFormat))))))
 // → 파일 올리기(SheetJS, cellStyles · cellNF)와 같은 칸 객체: t · v · c(메모) · f(수식, '=' 뺌) · s(채우기 색) · z(숫자 서식) · !ref · !merges
 // 같은 탭을 여러 범위로 받아도 한 시트로 모은다. 흰색 채우기는 색 없음으로 본다(파일 내보내기와 같음).
+function stTab_(v) { var t = String(v === null || v === undefined ? '' : v).normalize('NFC').replace(/（/g, '(').replace(/）/g, ')').replace(/\s+/g, ''); return /^\d{4}\((본관|신관)\)$/.test(t) ? t : ''; }   // Code.gs tabKey_와 같은 규칙(파일마다 따로 시험하므로 사본)
 function stWb_(api) {
   var wb = { SheetNames: [], Sheets: {} };
   (api.sheets || []).forEach(function (sh) {
-    var t = String((sh.properties || {}).title || '').trim(); if (!t) return;
+    var t = String((sh.properties || {}).title || '').trim(); if (!t) return; t = stTab_(t) || t;   // 637: 「2026 (본관)」 → 엔진이 아는 꼴
     var ws = wb.Sheets[t], mr = 0, mc = 0;
     if (!ws) { ws = { '!merges': [] }; wb.SheetNames.push(t); wb.Sheets[t] = ws; } else { var g = stRange_(ws['!ref']); mr = g.e.r; mc = g.e.c; }
     (sh.data || []).forEach(function (d) {
@@ -40,7 +41,7 @@ function stWb_(api) {
 //   → { rooms: ['1018', '3512'](밤 줄과 같은 표기 — 신관은 앞 3), n: 숨긴 객실 줄 수, skip: '' | 'filter' | 'unread' | 'many' }
 function stHidden_(api, b) {
   var nm = b === 'annex' ? '신관' : '본관', re = new RegExp('^\\d{4}\\(' + nm + '\\)$'), out = { rooms: [], n: 0, skip: '' };
-  var sh = (api.sheets || []).filter(function (x) { return re.test(String((x.properties || {}).title || '').trim()) && (x.data || []).length; }).sort(function (p, q) { return String(p.properties.title).trim() < String(q.properties.title).trim() ? 1 : -1; })[0];
+  var sh = (api.sheets || []).filter(function (x) { return re.test(stTab_((x.properties || {}).title)) && (x.data || []).length; }).sort(function (p, q) { return String(p.properties.title).trim() < String(q.properties.title).trim() ? 1 : -1; })[0];
   if (!sh) return out;
   var hid = {}, val = {}, meta = false, dr = -1, best = 0, col = -1, cnt = {};
   sh.data.forEach(function (d) {
@@ -57,7 +58,7 @@ function stHidden_(api, b) {
   });
   if (dr < 0) return out;
   if (col < 0) { Object.keys(val).forEach(function (k) { var p = k.split('|'); if (+p[0] > dr && /^\d{3,4}$/.test(val[k])) cnt[p[1]] = (cnt[p[1]] || 0) + 1; }); Object.keys(cnt).forEach(function (c) { if (col < 0 || cnt[c] > cnt[col]) col = +c; }); }
-  var all = 0, rooms = {}; Object.keys(val).forEach(function (k) { var p = k.split('|'); if (+p[1] !== col || +p[0] <= dr || !/^\d{3,4}$/.test(val[k])) return; all++; if (hid[p[0]]) { out.n++; rooms[(b === 'annex' ? '3' : '') + (+val[k])] = 1; } });
+  var all = 0, rooms = {}; Object.keys(val).forEach(function (k) { var p = k.split('|'); var no = /^(\d{3,4})\s*호?$/.exec(val[k]); if (+p[1] !== col || +p[0] <= dr || !no) return; all++; if (hid[p[0]]) { out.n++; rooms[(b === 'annex' ? '3' : '') + (+no[1])] = 1; } });
   var bf = sh.basicFilter || {};
   if (!meta) out.skip = 'unread'; else if (out.n && ((bf.filterSpecs || []).length || Object.keys(bf.criteria || {}).length)) out.skip = 'filter'; else if (out.n > all * 0.2) out.skip = 'many';
   if (!out.skip) out.rooms = Object.keys(rooms).sort();

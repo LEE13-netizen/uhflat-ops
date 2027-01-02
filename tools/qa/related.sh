@@ -33,6 +33,7 @@ for f in $FILES; do
     web/hk-linen.js|web/linen-ledger.js|web/laundry.js) addglob 'ui-linen.*' ui-laundry ui-settle-hk ui-hk-stock-width;;
     web/hk-insp.js) addglob 'ui-insp.*' ui-vip; add base;;
     web/chat-en.js) add ui-en-chat ui-chat ui-center;;
+    web/resv-book.js) add ui-resvbook ui-resvsync ui-resvchip base;;
     web/avail.js|web/avail.css) add ui-avail ui-center ui-chat ui-work base;;
     js/tetris.js|web/room-move.js|web/room-move.css) add ui-roommove ui-roomcard base;;
     web/invoice.js|web/ui-invoice.css|tools/invoice-mail/*) add ui-invoice ui-guest-past ui-guest-side base;;

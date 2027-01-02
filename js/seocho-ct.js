@@ -535,7 +535,8 @@ for (let cc = c + 1; cc <= span[k]; cc++) covered[r + "|" + cc] = 1;
 const out = {};
 for (let r = dateRow + 1; r <= R.e.r; r++) {
 const rv = s((g(r, roomCol) || {}).v);
-if (!/^\d{3,4}$/.test(rv)) continue;
+const rm = /^(\d{3,4})\s*호?$/.exec(rv);
+if (!rm) continue;
 const cells = {};
 Object.keys(dc).forEach(cs => {
 const c = +cs;
@@ -564,7 +565,7 @@ rc: [ r, c, end ]
 };
 Object.defineProperty(cells[dc[c]], "_cm", { value: cm, enumerable: false });   // [web] 0028: 메모 원문은 이 화면 메모리에만(저장 · JSON에 안 들어감)
 });
-out[String(+rv)] = {
+out[String(+rm[1])] = {
 dong: dongCol >= 0 ? s((g(r, dongCol) || {}).v) : "",
 label: s(typeByRow[r] !== undefined ? typeByRow[r] : (g(r, nameCol) || {}).v),
 cells: cells,

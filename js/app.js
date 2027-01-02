@@ -3662,7 +3662,7 @@
     if (v.k === "chk") L.push(en ? "This device could not read the latest time. It keeps trying." : "이 기기가 최근 시각을 읽지 못해 다시 확인하는 중입니다. 연동이 멈춘 것은 아닐 수 있습니다.");
     st.openId = null;
     $("dlgBody").innerHTML = `<div class="rsvd" data-noi18n><h3>${en ? "Reservation sheet" : "예약표 마지막 반영"}</h3>
-      <p class="rsvt" data-k="${v.k}"><b>${esc(w.join(""))}</b>${v.at ? `<span>${esc(hm(v.at))}</span>` : ""}</p>${L.map(t => `<p class="sub">${esc(t)}</p>`).join("")}
+      <p class="rsvt" data-k="${v.k}"><b>${esc(w.join(""))}</b>${v.at ? `<span>${esc(hm(v.at))}</span>` : ""}</p>${L.map(t => `<p class="sub">${esc(t)}</p>`).join("")}${up && OPS.ResvBook ? OPS.ResvBook.dlg() : ""}
       ${up ? `<h4>${en ? "Need it sooner?" : "바로 넣으려면"}</h4><ol class="rsvs"><li>${en ? "Google sheet: File → Download → Microsoft Excel (.xlsx)" : "구글 예약표에서 파일 → 다운로드 → Microsoft Excel(.xlsx)"}</li><li>${en ? "Drop the file on this page, or choose it here" : "받은 파일을 화면에 끌어다 놓거나 여기서 고르기"}</li></ol>` : ""}
       <div class="rva"><button type="button" class="btn" data-resvx>${en ? "Close" : "닫기"}</button>${up ? `<button type="button" class="btn main" data-resvpick>${en ? "Upload the sheet" : "예약표 올리기"}</button>` : ""}</div></div>`;
     if (!$("dlg").open) $("dlg").showModal();
@@ -3688,6 +3688,7 @@
     }
     const ok = now.at;
     if (now.k === "ok") {
+      if (r && r.quiet && canDrop()) return `<p class="stale resvquiet" role="alert">⚠️ <b>예약표 확인</b> · ${esc(r.quiet.slice(0, 200))}</p>`;   // 637: 읽고는 있음
       const yw = resvYear().warn;   // 해 넘김(2026-12-23): 반영은 되고 있지만 확인할 것(새해 예약표를 못 읽음 · 덜 채워짐 · 두 예약표가 다름)
       return canDrop() && Array.isArray(yw) && yw.length ? `<p class="stale resvyr" role="alert">⚠️ <b>예약표 확인</b> · ${yw.map(x => esc(String(x).slice(0, 160))).join("<br>")} — 예약표를 고치면 ${RESV_IN} 다시 읽습니다</p>` : "";
     }
@@ -3695,6 +3696,7 @@
     const why = r.fail_streak && r.last_msg ? esc(String(r.last_msg).slice(0, 140)) : "자동 반영 소식이 없습니다(예약표 스크립트 확인)";
     return `<p class="stale" role="alert">⚠️ <b>예약표 자동 반영 멈춤</b> · 마지막 성공 ${ok ? esc(hm(ok)) : "없음"} · ${why} — 예약표를 직접 보고 계속 쓰셔도 됩니다. 오래 걸리면 예약표를 올려서 이어 가세요${canDrop() ? ` <button type="button" class="btn sm" data-resvgo="1">예약표 올리기 ▶</button>` : ""}</p>`;
   }
+  if (OPS.ResvBook) OPS.ResvBook.init({ esc, en: () => mem.get("lang", "ko") === "en", can: () => canDrop() && !st.locked, paint: () => syncPaint(), flash: t => flash(t), ask: o => warnAsk(o), dlg: () => resvDlg() });
   async function resvConfirm(btn) {
     if (!OPS.SB) return;
     if (btn) btn.disabled = true;
@@ -3711,7 +3713,8 @@
     if (!canDrop() || !OPS.SB) return "";
     const rl = resvLine();
     const miss = resvGuestMiss() && (!rl || st.resvSync.hold_at || rl.includes("resvyr")) ? `<p class="sub resvguest" role="status">손님 이름 · 연락처를 넣지 못함 — 다음 자동 읽기에서 다시 넣습니다</p>` : "";   // "자동 반영 멈춤" 줄이 이미 까닭을 말할 때만 숨김(큰 변화 대기 · 해 넘김 알림과는 함께)
-    return (rl ? `<div class="resvtop">${rl}</div>` : "") + miss;
+    const r = st.resvSync || {}, bk = OPS.ResvBook ? OPS.ResvBook.top({ quiet: !!r.quiet, gone: r.last_code === "gone" && !!r.fail_streak }) : "";   // 637: 새 예약표로 바꾸기 · 되돌리기
+    return (rl || bk ? `<div class="resvtop">${rl || ""}${bk}</div>` : "") + miss;
   }
   // 2026-12-14 결정 239(조건 2)의 판 위 "예약표 마지막 반영 n분 전" 줄은 머리줄 칩으로 옮김(2026-12-27 지시 543 — 한 화면에 같은 것 하나, 결정 520)
   function staleLine() {
@@ -3989,6 +3992,8 @@
   const syncFresh = () => !!(st.sync && st.sync.okAt && Date.now() - st.sync.okAt <= SYNC_FRESH);
   // 표 · 칸이 아직 없거나 권한이 없음(0041 · 0045 전) = 서버가 답한 것. 그 밖의 오류(망 끊김 · 로그인 시간 지남 · 서버 바쁨)는 "못 읽음"
   const syncNone = e => /^(42P01|42501|42703|PGRST20[0-9])$/.test(String((e && e.code) || ""));
+  // 「오래 그대로」 알림(637)은 연동이 멈춘 것이 아님 — 확인한 시각을 마지막 반영으로 보고 글만 따로(판정 = clean-make-core resvOf 한 곳)
+  const resvRow = r => { const M = OPS.CleanMakeCore, x = r && Object.assign({}, M ? M.resvOf(r) : r); if (x) delete x.last_try_at; return x; };
   async function syncGet(src, cols) {
     const { data, error } = await OPS.readT(OPS.SB.from("sync_state").select(cols).eq("source", src).maybeSingle());
     if (error && !syncNone(error)) throw error; return { row: error ? null : data || null, none: !!error };
@@ -4002,8 +4007,8 @@
     const before = JSON.stringify([(st.sync && st.sync.row) || null, st.resvSync || null]), old = st.sync;
     try {
       // [web] 2026-12-09 예약표 연동(0045): 같은 표의 resv 줄. 0045 전(칸 권한 없음 · 줄 없음)이면 null — 예전 경고 그대로
-      const [c, v] = await Promise.all([syncGet("clean", "last_ok_at, last_try_at, last_code, last_msg, fail_streak, rooms_changed, sheet_date"), syncGet("resv", "last_ok_at, last_code, last_msg, fail_streak, rooms_changed, hold_at, hold_diff")]);
-      st.sync = { row: c.row, none: c.none, at: Date.now(), okAt: Date.now() }; st.resvSync = v.row; st.syncBad = 0;
+      const [c, v] = await Promise.all([syncGet("clean", "last_ok_at, last_try_at, last_code, last_msg, fail_streak, rooms_changed, sheet_date"), syncGet("resv", "last_ok_at, last_try_at, last_code, last_msg, fail_streak, rooms_changed, hold_at, hold_diff")]);
+      st.sync = { row: c.row, none: c.none, at: Date.now(), okAt: Date.now() }; st.resvSync = resvRow(v.row); st.syncBad = 0;
     } catch (e) { st.sync = Object.assign({}, old, { at: Date.now() }); st.syncBad = (st.syncBad || 0) + 1; }   // 못 읽음: 앞서 읽은 값은 그대로 두고 몇 번째인지만 셈
     finally { st.syncBusy = false; }
     // 바뀐 것이 없으면 다시 그리지 않음(0041 전 · 서버 없음). 「청소 · 재실」은 분 숫자 때문에 그리고, 그 밖에는 경고 줄이 달라질 때만 — 분 숫자는 그 줄만 바꿈
@@ -4298,6 +4303,10 @@
   }
   async function ctmMake() {
     const C = st.ctm; if (!C || !C.one || C.one.sending) return;
+    // 637: 예약표가 오래 그대로면 막지 않고 한 번만 묻는다(밤에 청소표를 못 만드는 쪽이 더 큰 피해)
+    const qh = OPS.CleanMakeCore.quietH(st.resvSync);
+    if (qh && !(await warnAsk({ ws: [{ k: "resv_quiet", ko: `예약표가 ${qh}시간째 그대로입니다`, en: `The reservation sheet has not changed for ${qh} hours` }], act: "clean_make", q: "그래도 만들까요?", qEn: "Make the cleaning sheet anyway?", go: "만들기", goEn: "Make it" }))) return;
+    if (st.ctm !== C || C.one.sending) return;
     C.one.sending = true; C.one.no = ""; render();
     const sw = await ctmAsk();   // 열어 둔 사이 껐으면 요청을 남기지 않는다(남기면 아무도 만들지 않음)
     if (sw !== "on") { C.one.sending = false; if (sw === "off") { C.sw = "off"; flash("단추가 꺼졌습니다 — 아래 순서대로 손으로 만드세요"); } else C.one.no = "요청을 보내지 못했습니다 — 인터넷을 확인하고 다시 눌러 주세요"; if (st.ctm === C) render(); return; }

@@ -1,7 +1,7 @@
 // ===== 윙스 검수 + 자동 테트리스 — 실험 사본 전용(대표 지시 2027-01-01 "사본시트에서 만들어줘"). 설계 docs/윙스검수-자동테트리스-설계.md =====
 // 이 글은 사본 시트에 붙인 스크립트에서만 돈다: 지금 열린 파일의 이름에 「테트리스 실험 사본」이 없으면 읽지도 쓰지도 않는다. 다른 파일을 여는 길이 없다
 var PILOT_NAME = "테트리스 실험 사본";
-function onOpen() { SpreadsheetApp.getUi().createMenu("테트리스 실험").addItem("윙스 검수 + 자동 테트리스", "pilotOpen").addToUi(); }
+function onOpen() { SpreadsheetApp.getUi().createMenu("테트리스 실험").addItem("윙스 검수 + 자동 테트리스", "pilotOpen").addItem("아고다 메일 예약 가져오기", "mailOpen").addItem("메일 모양 진단(처음 한 번)", "mailShape").addToUi(); }
 function pilotOpen() { pilotBook_(); SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(PILOT_HTML.replace("/*LIB*/", function () { return "(" + PILOT_LIB.toString() + ")();"; })).setWidth(1040).setHeight(720), "윙스 검수 + 자동 테트리스 (실험 사본)"); }
 function pilotBook_() { var b = SpreadsheetApp.getActiveSpreadsheet(); if (!b || b.getName().indexOf(PILOT_NAME) < 0) throw new Error("실험 사본이 아닙니다 — 파일 이름에 「" + PILOT_NAME + "」이 있어야 돕니다. 아무것도 바꾸지 않았습니다"); return b; }
 function pilotTabs() { return pilotBook_().getSheets().filter(function (s) { var n = s.getName(); return /\((본관|신관)\)/.test(n) && !/보관/.test(n) && !s.isSheetHidden(); }).map(function (s) { return s.getName(); }); }

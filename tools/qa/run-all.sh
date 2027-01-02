@@ -87,6 +87,7 @@ node "$QA/tetris-life.js" best 8 1 || FAIL=1   # 가장 나은 자리를 고르�
 node "$QA/tetris-life.js" life 8 1 || FAIL=1   # 호텔을 날마다 굴림(하자 · 냄새 · 정비 전 · 새 예약 · 고치다 멈춤)
 node "$QA/tetris-abuse.js" junk 20000 1 || FAIL=1   # 망가진 예약 자료(겹침 · 뒤집힌 날짜 · 빈값)를 넣어도 멈추지 않고 겹치는 방을 권하지 않는지
 node "$QA/sheet-fix-test.js" 300 1 || FAIL=1   # 윙스 검수 → 자동 테트리스(실험 사본 전용, 앱 화면에는 없음)
+node "$QA/agoda-mail-test.js" || FAIL=1   # 아고다 메일 예약 읽기 · 메모 글(실험 사본 전용, 앱 화면에는 없음)
 node "$ROOT/tools/sheet-pilot/build.js" --check || FAIL=1
 say "3-1. 저장 창구: 바꾼 칸만 저장한 뒤 화면 사본 유지(전수 검사 ERR-004)"
 node "$QA/store-merge-test.js" "$ROOT" > "$W/store-merge.log" 2>&1 || FAIL=1

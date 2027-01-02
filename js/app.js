@@ -2849,9 +2849,13 @@
     const y = scrollY, c = cfMark(true); if (!c) return; if (c.closest(".ccfx")) ccSeat(true);
     const all = ccMode() === "map" && !fpPhone(); c.scrollIntoView({ block: all ? "center" : "nearest", inline: "center" }); if (!all) scrollTo(scrollX, y);   // 「현황판 크게」(모든 층)만 페이지를 그 방까지 내리고, 그동안 찾기 칸은 화면 위에 떠서 따라옴(cfFar). 나머지는 배치도 칸 안에서만 옮김
     CF.seek = fpPhone(); cfFar();
+    if (fpPhone()) {   // 휴대폰: 찾은 방이 자판 · 아래 글쓰기 줄에 가리지 않는 데까지 내리되, 치는 칸은 위에 붙는 띠 밑까지만 올라간다(칸이 가려지지 않게)
+      const vv = window.visualViewport, ln = document.querySelector("#view .hrline"), bot = Math.min(vv ? vv.offsetTop + vv.height : innerHeight, ln && ln.offsetHeight ? ln.getBoundingClientRect().top : innerHeight), need = c.getBoundingClientRect().bottom + 10 - bot, room = CF.el.getBoundingClientRect().top - cfTop() - 8;
+      if (need > 0 && room > 0) scrollBy(0, Math.min(need, room)); }
   }
+  const cfTop = () => { const ob = $("openbar"), hd = document.querySelector("body>header"), fix = x => x && !x.hidden && /sticky|fixed/.test(getComputedStyle(x).position), h = fix(hd) ? hd.getBoundingClientRect().height : 0; return h + (fix(ob) ? ob.getBoundingClientRect().height : 0); };   // 위에 붙는 머리줄 + 띠의 높이(다 붙었을 때)
   function cfFar() {   // 찾기 칸이 화면 밖으로 밀려 올라가면 붙는 띠 바로 아래에 띄운다(PC, 쓰는 동안만)
-    const el = CF.el; if (!el || !el.isConnected) return; const ob = $("openbar"), hd = document.querySelector("body>header"), top = Math.max(0, ...[ob, hd].filter(x => x && !x.hidden && /sticky|fixed/.test(getComputedStyle(x).position)).map(x => x.getBoundingClientRect().bottom));
+    const el = CF.el; if (!el || !el.isConnected) return; const top = cfTop();
     const far = !ccPhone() && ccMode() === "map" && (!!CF.q.value || document.activeElement === CF.q) && el.parentNode.getBoundingClientRect().bottom < top + 8; el.classList.toggle("far", far); el.style.top = far ? Math.round(top + 8) + "px" : "";
   }
   addEventListener("scroll", () => { if (CF.q && CF.q.offsetParent) cfFar(); }, { passive: true });

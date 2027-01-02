@@ -2299,6 +2299,8 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.sdb = SDB;
     V.forEach(([r, c, k, w]) => { const b = t.inB[r + "," + c]; Q.push({ updateBorders: { range: b ? R4(id, r, b.a, b.z) : R4(id, r, c, c + 1), [w]: unB(k) } }); });
     return Q.concat(beside(X, t, id), G1, tails(X, t, id));
   }
+  // 되돌릴 때: 되살린 칸의 아랫선 · 왼선이 보이는 선인데 맞닿은 칸에 다른 선이 적혀 있으면, 옆 칸을 그을 때 지워진다(본관 사본에서 확인) → 이쪽 선을 한 번 더 긋는다
+  function mine(X, t, id) { const q = [], done = {}; Object.values(t.U).forEach(([r, c]) => [["bottom", r + 1, c, "top"], ["left", r, unit(X, r, c)[0] - 1, "right"]].forEach(([w, y, x, v]) => { const m = unit(X, r, c), k = r + "," + m[0] + w; if (done[k] || x < X.c0) return; const a = bd(sides(X, r, c)[w]); let d = false; for (let i = m[0]; i < (w === "bottom" ? m[1] : m[0] + 1); i++) { const b = bd(sides(X, y, w === "bottom" ? i : x)[v]); if (b && b !== a) d = true; } if (!a || !d) return; done[k] = 1; q.push({ updateBorders: { range: R4(id, r, m[0], m[1]), [w]: unB(a) } }); })); return q; }
   // 선을 그은 범위 안에 첫 칸이 있는 위 · 아래 예약은 그쪽 선을 통째로 잃는다(사본에서 확인) → 범위 밖으로 남는 부분을 이쪽 줄 칸에서 다시 긋는다
   function tails(X, t, id) { const o = [], done = {}; Object.values(t.U).forEach(([r, c]) => [[r - 1, "top", r], [r + 1, "bottom", r + 1]].forEach(([y, w, l]) => { const m = unit(X, y, c); if (y <= X.hr + 1 || w === "top" && m[0] !== c || m[1] - m[0] < 2) return;
       for (let x = w === "top" ? c + 1 : m[0]; x < m[1] && x < X.c1; x++) { const u = unit(X, r, x), k = r + w + u[0], L = hL(X, l, x); if (t.U[r + "," + x] || done[k] || !L) continue; done[k] = 1; const p = o[o.length - 1]; if (p && p[0] === r && p[4] === w && p[2] === u[0] && p[3] === L) p[2] = u[1]; else o.push([r, u[0], u[1], L, w]); } }));
@@ -2328,7 +2330,7 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.sdb = SDB;
   }
   // 되돌리기: 보관 탭의 그 칸들을 그대로 다시. rs = requests가 돌려준 칸 묶음, X = 고치기 전에 읽은 것(선을 되살릴 때)
   function undo(X, rs, t, bak) { const q = [], id = X.id; rs.forEach(([r, a, z]) => q.push({ unmergeCells: { range: R4(id, r, a, z) } })); rs.forEach(([r, a, z]) => q.push({ copyPaste: { source: R4(bak, r, a, z), destination: R4(id, r, a, z), pasteType: "PASTE_NORMAL" } }));
-    return q.concat(beside(X, t, id), tails(X, t, id)); }
+    return q.concat(beside(X, t, id), mine(X, t, id), tails(X, t, id)); }
   // ---------- 5. 윙스 파일 · 메모의 플랫폼 ----------
   // 방이 비어 있는 줄도 읽는다(readWings는 버린다): 빈 객실 칸에 9999를 넣고 같은 함수로 읽은 뒤 도로 비운다. 동은 같은 타입의 다른 줄에서 배운다(모르면 비워 두고 사람이 고름)
   function wings(wb, X, SDB, R) {

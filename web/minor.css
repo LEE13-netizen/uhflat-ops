@@ -1,0 +1,12 @@
+/* [web] 미성년 투숙(web/minor.js, 결정 641). 색 · 모서리는 tokens.css 값만 */
+.mn{border-top:1px solid var(--line);margin:14px 0 0;padding:12px 0 0}.mn h4{margin:0 0 4px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.mn p,.mnd p{margin:4px 0 8px;font-size:14px;line-height:1.55;color:var(--muted)}.mn p b{color:var(--ink)}.mnd p b{overflow-wrap:anywhere}
+.mnst{font-size:13px;font-weight:600;padding:3px 8px;border-radius:8px;background:var(--warn-bg);color:var(--warn)}.mnst.ok{background:var(--ok-bg);color:var(--ok)}
+.mnw{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;font-size:14px}.mnw .lnk+.lnk{margin-left:14px}
+.mn .btn,.mn .lnk,.mnd .lnk,.mnd .btn{min-height:44px}.mn .btn.main{margin:4px 0 6px}
+.mn .mnm,.mnd .mnm{color:var(--ink);background:var(--soft);border-radius:10px;padding:9px 12px}
+.mnd{width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);padding:18px}.mnd::backdrop{background:rgba(0,0,0,.5)}
+.mnd h3{margin:0 0 10px;font-size:18px}.mnt{white-space:pre-line;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;font-size:15px;line-height:1.6;border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0 0;max-height:42dvh;overflow:auto}
+.mnup{position:relative;display:inline-flex;align-items:center;cursor:pointer}.mnup input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer;font-size:0}.mnup:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.mnd .chips button{min-height:44px}.mnd .acts{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin:12px 0 0}.mnd .acts .btn{margin:0;min-height:50px}
+.mnwho{font-size:13px;font-weight:400;color:var(--muted)}

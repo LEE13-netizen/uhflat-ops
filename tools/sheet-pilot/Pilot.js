@@ -1,9 +1,9 @@
 // ===== 윙스 검수 + 자동 테트리스 — 실험 사본 전용(대표 지시 2027-01-01 "사본시트에서 만들어줘"). 설계 docs/윙스검수-자동테트리스-설계.md =====
-// 이 글은 사본 시트에 붙인 스크립트에서만 돈다: 지금 열린 파일의 이름에 「테트리스 실험 사본」이 없으면 읽지도 쓰지도 않는다. 다른 파일을 여는 길이 없다
-var PILOT_NAME = "테트리스 실험 사본";
+// 이 글은 사본 시트에 붙인 스크립트에서만 돈다: 지금 열린 파일의 이름에 아래 이름이 없으면 읽지도 쓰지도 않는다. 다른 파일을 여는 길이 없다
+var PILOT_NAMES = ["테트리스 실험 사본", "예약건 자동생성 및 테트리스 test ver."];   // 두 번째 = 대표가 2027-01-02에 새로 만든 연습 사본
 function onOpen() { SpreadsheetApp.getUi().createMenu("테트리스 실험").addItem("윙스 검수 + 자동 테트리스", "pilotOpen").addItem("아고다 메일 예약 가져오기", "mailOpen").addItem("메일 모양 진단(처음 한 번)", "mailShape").addToUi(); }
 function pilotOpen() { pilotBook_(); SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(PILOT_HTML.replace("/*LIB*/", function () { return "(" + PILOT_LIB.toString() + ")();"; })).setWidth(1040).setHeight(720), "윙스 검수 + 자동 테트리스 (실험 사본)"); }
-function pilotBook_() { var b = SpreadsheetApp.getActiveSpreadsheet(); if (!b || b.getName().indexOf(PILOT_NAME) < 0) throw new Error("실험 사본이 아닙니다 — 파일 이름에 「" + PILOT_NAME + "」이 있어야 돕니다. 아무것도 바꾸지 않았습니다"); return b; }
+function pilotBook_() { var b = SpreadsheetApp.getActiveSpreadsheet(); if (!b || !PILOT_NAMES.some(function (n) { return b.getName().indexOf(n) >= 0; })) throw new Error("실험 사본이 아닙니다 — 파일 이름에 「" + PILOT_NAMES.join("」 또는 「") + "」이 있어야 돕니다. 아무것도 바꾸지 않았습니다"); return b; }
 function pilotTabs() { return pilotBook_().getSheets().filter(function (s) { var n = s.getName(); return /\((본관|신관)\)/.test(n) && !/보관/.test(n) && !s.isSheetHidden(); }).map(function (s) { return s.getName(); }); }
 function pilotF_() { if (!globalThis.OPS || !globalThis.OPS.SheetFix) PILOT_LIB(); return globalThis.OPS.SheetFix; }
 function pilotToday_() { return Utilities.formatDate(new Date(), "Asia/Seoul", "yyyy-MM-dd"); }
@@ -17,6 +17,9 @@ function pilotRead_(tab) {
   var v0 = h.filter(function (r) { return String(r[no]).trim() === "호수"; })[0][d0], n0 = typeof v0 === "number" ? v0 - 25569 : Math.round(Date.parse(Utilities.formatDate(v0, b.getSpreadsheetTimeZone(), "yyyy-MM-dd") + "T00:00:00Z") / 864e5), t0 = Math.round(Date.parse(pilotToday_() + "T00:00:00Z") / 864e5), c0 = Math.max(d0, d0 + t0 - 45 - n0); C = Math.min(C, d0 + t0 + 150 - n0);
   var rn = sh.getRange(1, no + 1, R, 1).getValues(); while (R > 9 && !/^\d{3,4}$/.test(String(rn[R - 1][0]).trim())) R--; if (C <= c0) throw new Error("이 탭에는 오늘 앞뒤 날짜가 없습니다"); d0 = c0;
   var g = Sheets.Spreadsheets.get(id, { ranges: [q + "A1:" + pilotCol_(no) + R, q + pilotCol_(d0) + "1:" + pilotCol_(C - 1) + R], fields: "sheets(properties(sheetId,title),merges,data(startRow,startColumn,rowMetadata(hiddenByUser),rowData(values(userEnteredValue,note,userEnteredFormat(backgroundColor,borders)))))" });
+  // 날짜 줄은 수식(=앞 칸+1)일 수 있다 → 보이는 값(날짜 번호)으로 바꿔 읽는다. 쓰는 자리가 아니라 시트에는 아무 일도 없다
+  var hi = h.map(function (r) { return String(r[no]).trim(); }).indexOf("호수"), tz = b.getSpreadsheetTimeZone(), num = function (v) { return typeof v === "number" ? v : Object.prototype.toString.call(v) === "[object Date]" ? Math.round(Date.parse(Utilities.formatDate(v, tz, "yyyy-MM-dd") + "T00:00:00Z") / 864e5) + 25569 : null; };
+  (g.sheets[0].data || []).forEach(function (d) { var c1 = d.startColumn || 0, q = (d.rowData || [])[hi - (d.startRow || 0)]; if (!q) return; (q.values || []).forEach(function (v, i) { var n = c1 + i < d0 ? null : num(h[hi][c1 + i]); if (n !== null) v.userEnteredValue = { numberValue: n }; }); });
   return F.read(g.sheets[0], { guestOf: globalThis.OPS.SeochoCT.guestOf, chan: F.chanOf });
 }
 function pilotLoad(tab) { var t = Date.now(), X = pilotRead_(tab), L = pilotF_().slim(X); return JSON.stringify({ L: L, today: pilotToday_(), ms: Date.now() - t, undo: !!pilotKeep_(tab) }); }

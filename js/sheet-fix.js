@@ -32,7 +32,7 @@
       if (note || val !== null && txt !== "" && !FREE.test(txt) || typeof val === "number") {
         const mark = !note && typeof val !== "number", g = mark ? { resNo: "", name: "" } : opt.guestOf(note), s = { i: X.segs.length, r: q.r, id: q.id, a, z, val, note, bg, mark, key: norm(g.resNo), resNo: g.resNo || "", name: g.name || "", ch: opt.chan ? opt.chan(note) : "", fixW: (FIX.exec(note) || [""])[0], pink: !!PINK[bg] };
         s.sig = hash(JSON.stringify([q.id, a, z, val, note, bg])); X.segs.push(s); if (!mark && s.ch && typeof val === "number") { (bgN[s.ch] = bgN[s.ch] || {})[bg] = ((bgN[s.ch] || {})[bg] || 0) + 1; if (z - a === 1) X.tpl[s.ch + "|" + bg] = X.tpl[s.ch + "|" + bg] || [q.r, a]; if (z - a === 1) X.tpl.any = X.tpl.any || [q.r, a]; }
-      } else if (val === null || txt === "" || PINK[bg]) X.holes[q.id].push([a, z]);          // 빈칸 · 분홍 빈방 = 특이사항 → 자리로 쓰지 않음
+      } else if (val === null || txt === "" || PINK[bg]) X.holes[q.id].push([Math.max(a, X.c0), z]);          // 빈칸 · 분홍 빈방 = 특이사항 → 자리로 쓰지 않음
       else if (!X.tpl.none && /^none$/i.test(txt) && bg === "255,255,255" && !m) X.tpl.none = [q.r, a];
       c = z; } });
     X.color = {}; Object.keys(bgN).forEach(k => { X.color[k] = Object.keys(bgN[k]).sort((a, b) => bgN[k][b] - bgN[k][a])[0]; });
@@ -158,15 +158,15 @@
     const keep = k => k && !isG(k) && !/^SOLID_MEDIUM/.test(k) ? k : "", box = (r, a, z, k) => ({ updateBorders: { range: R4(id, r, a, z), top: unB(k), bottom: unB(k), left: unB(k), right: unB(k) } }), K = bd(THIN), g = bd(GREEN), q = [], H = [], V = [], G1 = [];
     t.vac.forEach(([r, c]) => q.push([r, c])); const Q = runs(q).map(([r, a, z]) => { const b = box(r, a, z, K); if (z - a > 1) b.updateBorders.innerVertical = unB(K); return b; });
     const thick = (r, a, z) => { for (let c = a; c < z; c++) { const u = keep(hL(X, r, c)), d = keep(hL(X, r + 1, c)); if (u && u !== K) H.push([r, c, u]); if (d && d !== K) H.push([r + 0.5, c, d]); } const l = keep(vL(X, r, a)), w = keep(vL(X, r, z)); if (l && l !== K) V.push([r, a, l, "left"]); if (w && w !== K) V.push([r, z - 1, w, "right"]); };
-    t.vac.forEach(([r, c]) => thick(r, c, c + 1)); t.blocks.forEach(b => { if (b.how === "note") return; Q.push(box(b.r, b.a, b.z, K)); thick(b.r, b.a, b.z); if (markOn) G1.push(box(b.r, b.a, b.z, g)); });
+    t.vac.forEach(([r, c]) => thick(r, c, c + 1)); t.blocks.forEach(b => { if (b.how === "note") return; Q.push(box(b.r, b.a, b.z, K)); thick(b.r, b.a, b.z); if (typeof markOn === "function" ? markOn(b) : markOn) G1.push(box(b.r, b.a, b.z, g)); });
     const seen = {}; runs(H).forEach(([l, a, z, k]) => { const r = Math.floor(l), dn = l > r; for (let c = a; c < z; c++) { const b = t.inB[r + "," + c], m = b ? [b.a, b.z] : [c, c + 1], y = l + "|" + m[0]; if (seen[y]) continue; seen[y] = 1; Q.push({ updateBorders: { range: R4(id, r, m[0], m[1]), [dn ? "bottom" : "top"]: unB(k) } }); } });
     V.forEach(([r, c, k, w]) => { const b = t.inB[r + "," + c]; Q.push({ updateBorders: { range: b ? R4(id, r, b.a, b.z) : R4(id, r, c, c + 1), [w]: unB(k) } }); });
-    return Q.concat(beside(X, t, id), G1, tails(X, t, id));
+    return Q.concat(beside(X, t, id), G1, tails(X, t, id), G1);   // 이어 긋기(tails)가 형광 선을 덮는 일이 있어 마지막에 한 번 더
   }
   // 되돌릴 때: 되살린 칸의 아랫선 · 왼선이 보이는 선인데 맞닿은 칸에 다른 선이 적혀 있으면, 옆 칸을 그을 때 지워진다(본관 사본에서 확인) → 이쪽 선을 한 번 더 긋는다
   function mine(X, t, id) { const q = [], done = {}; Object.values(t.U).forEach(([r, c]) => [["bottom", r + 1, c, "top"], ["left", r, unit(X, r, c)[0] - 1, "right"]].forEach(([w, y, x, v]) => { const m = unit(X, r, c), k = r + "," + m[0] + w; if (done[k] || x < X.c0) return; const a = bd(sides(X, r, c)[w]); let d = false; for (let i = m[0]; i < (w === "bottom" ? m[1] : m[0] + 1); i++) { const b = bd(sides(X, y, w === "bottom" ? i : x)[v]); if (b && b !== a) d = true; } if (!a || !d) return; done[k] = 1; q.push({ updateBorders: { range: R4(id, r, m[0], m[1]), [w]: unB(a) } }); })); return q; }
-  // 선을 그은 범위 안에 첫 칸이 있는 위 · 아래 예약은 그쪽 선을 통째로 잃는다(사본에서 확인) → 범위 밖으로 남는 부분을 이쪽 줄 칸에서 다시 긋는다
-  function tails(X, t, id) { const o = [], done = {}; Object.values(t.U).forEach(([r, c]) => [[r - 1, "top", r], [r + 1, "bottom", r + 1]].forEach(([y, w, l]) => { const m = unit(X, y, c); if (y <= X.hr + 1 || w === "top" && m[0] !== c || m[1] - m[0] < 2) return;
+  // 선을 그은 범위 안에 첫 칸이 있는 위 · 아래 예약은 그쪽 선을 통째로 잃는다(사본에서 확인) → 범위 밖으로 남는 부분을 이쪽 줄 칸에서 다시 긋는다. 이번에 비우거나 새로 그린 예약은 제 선이 따로 있어 뺀다
+  function tails(X, t, id) { const o = [], done = {}; Object.values(t.U).forEach(([r, c]) => [[r - 1, "top", r], [r + 1, "bottom", r + 1]].forEach(([y, w, l]) => { const m = unit(X, y, c); if (y <= X.hr + 1 || t.U[y + "," + m[0]] || w === "top" && m[0] !== c || m[1] - m[0] < 2) return;
       for (let x = w === "top" ? c + 1 : m[0]; x < m[1] && x < X.c1; x++) { const u = unit(X, r, x), k = r + w + u[0], L = hL(X, l, x); if (t.U[r + "," + x] || done[k] || !L) continue; done[k] = 1; const p = o[o.length - 1]; if (p && p[0] === r && p[4] === w && p[2] === u[0] && p[3] === L) p[2] = u[1]; else o.push([r, u[0], u[1], L, w]); } }));
     return o.map(([r, a, z, k, w]) => ({ updateBorders: { range: R4(id, r, a, z), [w]: unB(k) } })); }
   // 한 번에 보낼 요청 묶음(하나라도 틀리면 구글이 전부 거절한다). bak = 보관 탭 id(같은 칸 자리에 옮기기 전 모습을 둔다)
@@ -183,7 +183,7 @@
         if (b.z - b.a > 1) q.push({ repeatCell: { range: R4(id, b.r, b.a, b.z), cell: {}, fields: "userEnteredValue,note" } }, { mergeCells: { range: R4(id, b.r, b.a, b.z), mergeType: "MERGE_ALL" } });
         q.push({ updateCells: { range: R4(id, b.r, b.a, b.a + 1), rows: [{ values: [{ userEnteredValue: typeof b.val === "number" ? { numberValue: b.val } : b.val === null ? {} : String(b.val)[0] === "\u0001" ? { formulaValue: b.val.slice(1) } : { stringValue: b.val }, note: b.note }] }], fields: "userEnteredValue,note" } }); return; }
       if (b.note !== b.was) q.push({ updateCells: { range: R4(id, b.r, b.a, b.a + 1), rows: [{ values: [{ note: b.note }] }], fields: "note" } }); });
-    borders(X, t, id, opt.mark !== false).forEach(x => q.push(x)); return { q, t, rs, n: q.length };
+    borders(X, t, id, opt.mark === undefined ? true : opt.mark).forEach(x => q.push(x)); return { q, t, rs, n: q.length };
   }
   // 쓴 뒤 검사: 모든 칸의 값 · 메모 · 바탕색 · 합친 칸. 다른 칸 목록을 돌려준다(값은 담지 않음)
   function check(X, Y, t) {

@@ -15,7 +15,7 @@
   const fromAgoda = f => /(?:^|[<\s])[\w.+-]+@agoda\.com>?\s*$/i.test(String(f || ""));
   // msg = { id, from, subject, body(글), ms } → { kind: new | cancel | change | bad | skip, no, name, nat, ci, co, n, bld, room, rooms, guests, net, why }
   function parse(msg) {
-    const sj = flat(msg.subject), b = flat(msg.body), r = { id: msg.id, ms: msg.ms, trash: !!msg.trash, kind: "skip", no: "", why: "" }; if (!fromAgoda(msg.from)) return r;
+    const sj = flat(msg.subject), b = flat(msg.body), r = { id: msg.id, ms: msg.ms, trash: !!msg.trash, star: !!msg.star, kind: "skip", no: "", why: "" }; if (!fromAgoda(msg.from)) return r;
     const sn = /(?:예약 ID|예약 번호|Booking ID|Booking)\s*[:#]?\s*(\d{6,12})(?!\d)/i.exec(sj), bn = /Booking ID\s*(?:예약 번호)?\s*[:#]?\s*(\d{6,12})(?!\d)/i.exec(b) || /예약 번호\s*[:#]?\s*(\d{6,12})(?!\d)/.exec(b); r.no = (sn || bn || [])[1] || "";
     if (/취소|cancel/i.test(sj)) return Object.assign(r, { kind: "cancel" }); if (/변경|수정|amend|modif|change/i.test(sj)) return Object.assign(r, { kind: "change" });
     if (!r.no) return r; const bad = w => Object.assign(r, { kind: "bad", why: w }); if (!/확정|confirm/i.test(sj)) return bad("처음 보는 제목의 메일");
@@ -37,12 +37,14 @@
   const ko = s => { const [y, m, d] = s.split("-"); return y + "년 " + +m + "월 " + +d + "일 " + "일월화수목금토"[new Date(s + "T00:00:00Z").getUTCDay()] + "요일"; }, at = ms => { const t = new Date(ms + 7 * 36e5).toISOString(); return ko(t.slice(0, 10)) + ", " + t.slice(11, 16); }, one = s => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
   // 지금 직원이 적는 아고다 기본 폼 그대로(대표 2027-01-02 "기본 폼만 유지되고 이름대신 아고다 - 자동배정"). 연락처 · 요청은 나중에 사람이 적는다
   const memo = r => ["아고다 - 자동배정", "", "예약 번호", one(r.no), "", "확정된 예약", "", "투숙객 이름", one(r.name), "", "투숙객 거주 국가", one(r.nat), "", "연락처 정보", "체크인", ko(r.ci) + ", 15:00", "", "체크아웃", ko(r.co) + ", 11:00", "", "", "예약 로그", "", "예약 생성일(방콕, UTC+7)", at(r.ms), "", "최종 변경:", at(r.ms), "", "", "객실 및 투숙 인원", "", "객실 종류 및 혜택", "1 X " + one(r.ko || BLD[r.bld] + " " + r.room), "", "KRW " + r.net.toLocaleString("en-US")].join("\n");
+  // 자동 배정으로 넣은 칸인가(형광 테두리 — 칸 색은 그대로). 넣은 뒤 다른 방으로 옮겨져도 테두리가 따라간다
+  const auto = b => /^아고다 - 자동배정\s*$/m.test(b.note || "");
   // 메일들 → 할 일. have = { 번호: { bld, room, s, e } }(예약표에 있는 것), was = { 번호: 1 }(전에 자동으로 넣은 것)
   function sort(list, have, was, rows, today) {
     const by = {}, o = { add: [], hand: [], ask: [], had: 0, off: 0 }; list.forEach(r => { if (r.kind === "skip") return; const k = r.no || "?" + r.id; (by[k] = by[k] || []).push(r); });
     Object.keys(by).forEach(k => { const L = by[k].sort((a, b) => a.ms - b.ms), h = have[k], c = L.filter(r => r.kind === "cancel"), g = L.filter(r => r.kind === "change"), n = L.filter(r => r.kind === "new").pop(), b = L.filter(r => r.kind === "bad").pop();
       if (c.length || g.length) { const w = c.length ? "취소" : "변경"; if (h || !r0(k)) o.ask.push({ no: k[0] === "?" ? "" : k, w, h }); else if (c.length) o.off++; else o.hand.push(Object.assign({}, n || b || g[0], { why: "변경 메일이 온 예약" })); return; }
-      if (h) { o.had++; return; } const r = Object.assign({}, n || b); r.trash = L.filter(x => x.kind === r.kind).every(x => x.trash);   // 받은편지함에도 있으면 휴지통 표시를 하지 않는다
+      if (h) { o.had++; return; } const r = Object.assign({}, n || b); r.trash = L.filter(x => x.kind === r.kind).every(x => x.trash); r.star = L.some(x => x.kind === r.kind && x.star);   // 받은편지함에도 있으면 휴지통 표시를 하지 않는다
       if (!n) { o.hand.push(r); return; } r.type = typeOf(rows[r.bld] || [], r.room); const w = was[k] ? "전에 넣었는데 지금 예약표에 없음" : r.ci < today ? "이미 지난 입실일" : !r.type ? "예약표에 같은 이름의 타입이 없음" : ""; if (w) o.hand.push(Object.assign(r, { why: w })); else o.add.push(r); });
     o.add.sort((a, b) => a.bld === b.bld ? a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0 : a.bld === "main" ? -1 : 1); return o;
   }
@@ -59,5 +61,5 @@
   // 진단: 글자와 숫자를 가린 줄 모양만. 아는 이름표 글은 그대로
   const KEEP = /(Booking ID|Customer First Name|Customer Last Name|Country of Residence|Check-?in|Check-?out|Room Type|No\. of Rooms|Occupancy|No\. of Extra Bed|Adults?|Child(?:ren)?|Cancellation Policy|Reference Sell Rate|Net rate|incl\. taxes & fees|KRW|Main Building|New Wings?|Customer Notes|예약 번호|예약 ID|확정|취소|변경|고객 이름|고객 성|거주 국가|체크인|체크아웃|객실 종류|객실 수|인원 수|간이 침대 수|요금제명|취소 정책|입금 금액|세금 및 봉사료 포함|고객 관련 정보|고객 정보|전화 번호|이름)/gi;
   const mask = s => flat(s).split(KEEP).map((x, i) => i % 2 ? x : x.replace(/\d/g, "9").replace(/[가-힣]+/g, "가").replace(/\p{L}+/gu, m => m === "가" ? m : "x").replace(/(?:x[\s,.'&()\/-]*){3,}/g, "x… ")).join("").slice(0, 1500);
-  OPS.Agoda = { parse, text, typeOf, koName, memo, sort, todo, wingsNo, mask, nat, BLD };
+  OPS.Agoda = { parse, text, typeOf, koName, memo, auto, sort, todo, wingsNo, mask, nat, BLD };
 })(typeof window !== "undefined" ? window : globalThis);

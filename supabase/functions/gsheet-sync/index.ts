@@ -209,15 +209,17 @@ async function makeStep(admin: any, b: any, t0: number) {
   const cf = MK.carryFull(af.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, yOk);
   // 결정 198 = 가: 오늘 입실만 · 어제 객실청소 마친 방 = 준비완료
   //   버튼: 스크립트가 전날 청소표의 완료 칸이 찍힌 호수만 보내 준다(ydone — 화면에 붙여 넣던 것과 같은 뜻, 재검수 A12)
-  const rr = MK.readyRooms(cf.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, real ? MK.doneOf(b.ydone, P, yFromIs(b, from)) : undefined);
+  //   642: 노쇼 방 = 완료 칸에 「노쇼」(DB 규칙 0127이 ns · yns를 준다. 없으면 예전 그대로)
+  const ySh = real ? MK.doneOf(b.ydone, P, yFromIs(b, from)) : undefined, ns = MK.noShows(inp.ns, mk.date, svc, ySh);
+  const rr = MK.readyRooms(cf.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, ySh, Object.assign({}, MK.sheetNs(yd.data.noshow, y2.data.cleanSheet), MK.noShows(inp.yns, y, svc).hit));
   const labels = Object.assign({}, (y2 && y2.data && y2.data.cleanType) || {}, (yd && yd.data && yd.data.cleanType) || {});
-  const rows = MK.rowsOf(rr.rooms, P, { memos, labels });
+  const rows = MK.rowsOf(rr.rooms, P, { memos, labels, ns: ns.hit });
   const at = resv && resv.last_ok_at ? new Date(Date.parse(resv.last_ok_at) + 9 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "";
   // 대표 결정 2026-12-12(원문 "실제 폴더안에 구현해주는데 01:00 기준 청소표 자동제작 test.ver  라고 만들어줘", 질문 220 자리):
   //   만드는 곳 = 전날 실제 청소표가 있는 폴더(실제 청소표 폴더 안), 이름 = 「01:00 기준 청소표 자동제작 test.ver」(「MMDD 청소표」 꼴이 아니라 연동이 읽지 않음 · 실제 파일과 따로).
   //   전날 실제 파일을 못 찾으면 지금처럼 시험 폴더. 실제 「MMDD 청소표」는 만들지도 덮어쓰지도 않는다(스크립트도 그 이름이면 쓰지 않음).
   const out = { status: "go", date: mk.date, serial: MK.serialOf(mk.date), writes: MK.writePlan(rows), main: rows.main.length, annex: rows.annex.length,
-    carried: cf.carried.length, ready: rr.ready.length, resv_at: resv && resv.last_ok_at };
+    carried: cf.carried.length, ready: rr.ready.length, noshow: MK.nsMarks(rows), resv_at: resv && resv.last_ok_at };
   if (real) return Object.assign(out, { real: true, trial, name: mk.name, template: from, folder: String((yIn[0].parents || [])[0] || "") });
   const realDir = yIn.length === 1 && Array.isArray(yIn[0].parents) && yIn[0].parents.length ? String(yIn[0].parents[0]) : "";
   return { status: "go", date: mk.date, auto, template: from, fromYesterday: yIn.length === 1, test: !!test, folder: test ? (realDir || test) : "",
@@ -305,7 +307,7 @@ async function saveClean(admin: any, st: any, learned: any, pick: any, t0: numbe
   const g = CORE.rowGuard({ prev: seen || null, kinds: cf.kinds, resvRooms: inp && inp.rooms, bm, date: pick.date, last: st, nowMs: t0 });
   if (!g.ok) throw new SyncError(g.code, g.msg);
   if (g.accepted) console.log(JSON.stringify({ guard: "shrunk", accepted: true, date: pick.date }));
-  const patch = AD.patchOf(cf);
+  const patch = AD.patchOf(cf); if (!CORE.doneOk(t0, pick.date)) patch.noshow = {};   // 642: 09:00 전에 읽은 「노쇼」는 어제 표 복사본일 수 있음(완료 표시와 같은 기준)
   if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
   // 5) 직전 청소표와 비교 → DB 함수 한 번
   const d = CORE.diff(seen || null, patch);

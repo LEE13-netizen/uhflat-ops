@@ -7,7 +7,7 @@
    - 이 기기 설정(localStorage)은 보는 동안 메모리에만. 서버 권한은 OWNER 그대로라 여기서 권한이 늘어나는 일은 없다 */
 (function (G) {
   const KEY = "ops.as", CFG = G.OPS_CONFIG || {}, MSG = "보는 중이라 저장되지 않았습니다";
-  const READ = new Set(("ops_login_cfg audit_list audit_logins audit_mine chat_need chat_ref_status chat_dict_preview chat_sos_list clean_sheet_done door_pw_can door_pw_list"
+  const READ = new Set(("ops_login_cfg audit_list audit_logins audit_mine chat_need chat_ref_status chat_dict_preview chat_sos_list clean_sheet_done noshow_resold door_pw_can door_pw_list"
     + " guest_board guest_contacts guest_first_can guest_get guest_heavy guest_list guest_log_list guest_note_board guest_recon guest_search linen_loss_list notice_list notice_reads_of"
     + " minor_form minor_get papa_can papa_get papa_list papa_pick_list parcel_find parcel_list parcel_photo parcel_room push_coverage push_my_subs resv_book settle_clean_read settle_sheet_checks settle_sheet_fails settle_sheet_parts settle_sheet_read"
     + " stock_chat_status stock_moves_list").split(" "));

@@ -71,6 +71,21 @@ ok(!/010|비번/.test(CM.copyText(C.rows, 'main') + CM.copyText(C.rows, 'annex',
   const e = CM.copyTextPw(C.rows, pw).split('\n'), d = CM.copyText(C.rows, 'annex', 1).split('\n');
   ok(A.length > 0 && e.length === d.length && e.every((l, i) => l === d[i] + '\t' + (i === 0 ? '0000#' : '')), '④ 신관 B~E = B~D + 같은 호수 비번(없으면 빈칸) · 4칸'); }
 
+// ⑨ 노쇼(대표 지시 642): 줄은 그대로 두고 완료 칸에 「노쇼」 — 화면 = 서버, 앞 손님 정비 기록이 없으면 적지 않고 ※확인
+{ const Y = '2026-12-22', Z = '2026-12-21', rm = (stay, clean) => ({ stay, clean: clean || '' }), N = { at: 1, by: '시험' };
+  const d9 = { [T]: { rooms: { 'B1-1201': rm('퇴실', '객실청소'), 'B1-1105': rm('퇴실·입실', '객실청소'), 'B1-1302': rm('연박', '재실청소'), 'B2-201': rm('퇴실', '객실청소'), 'B2-102': rm('퇴실', '객실청소'), 'B2-305': rm('입실'), 'B1-1500': rm('퇴실', '객실청소') } },
+    [Y]: { rooms: { 'B1-1201': rm('입실'), 'B1-1105': rm('퇴실·입실', '객실청소'), 'B1-1302': rm('연박', '재실청소'), 'B2-201': rm('입실'), 'B2-102': rm('퇴실·입실', '객실청소'), 'B2-305': rm('퇴실', '객실청소'), 'B1-1500': rm('입실') }, cleanSheet: { 'B2-305': '객실청소' }, noshow: { 'B2-305': 1 } },
+    [Z]: { rooms: { 'B1-1302': rm('입실'), 'B2-305': rm('입실') } } };
+  const s9 = [{ id: Y + '__B1-1201', ns: N }, { id: Y + '__B1-1105', ns: N, done: { kind: '객실청소' } }, { id: Z + '__B1-1302', ns: N }, { id: Y + '__B2-201', ns: N, ci: N }, { id: Y + '__B2-102', ns: N }, { id: Z + '__B2-305', ns: N }];
+  const i9 = CM.inputFrom(T, d9, s9, prop), r9 = CM.build(i9, []), v9 = srv(i9, [], MK, { date: T }), mark = b => r9.rows[b].filter(x => x.ns).map(x => x.room).sort().join();
+  ok(mark('main') === '1105,1201,1302' && mark('annex') === '', '⑨ 1박 · 당일 입실 · 2박째 노쇼 = 「노쇼」, 늦게 온 손님(201) · 보통 퇴실(1500)은 아님: ' + mark('main') + ' / ' + mark('annex'));
+  ok(r9.nsAsk.join() === 'B2-102' && r9.rows.annex.some(x => x.room === '102'), '⑨ 앞 손님 정비 기록이 없는 102는 적지 않고 물음(줄은 그대로)');
+  ok(JSON.stringify(v9.rows) === JSON.stringify(r9.rows) && JSON.stringify(MK.nsMarks(r9.rows)) === '{"main":' + JSON.stringify(r9.rows.main.filter(x => x.ns).map(x => x.room)) + ',"annex":[]}', '⑨ 화면 줄 = 서버 줄(노쇼 표시까지)');
+  ok(r9.rows.annex.find(x => x.room === '305').kind === '준비완료', '⑨ 어제 노쇼로 청소하지 않은 방에 오늘 입실 = 준비완료(그대로 깨끗함)');
+  const L9 = CM.copyText(r9.rows, 'main').split('\n').map(l => l.split('\t')); ok(L9.every(l => l.length === 9) && L9.filter(l => l[8] === '노쇼').map(l => l[4]).sort().join() === '1105,1201,1302' && CM.lastCol(r9.rows, 'main') === 'J' && CM.lastCol(r9.rows, 'annex') === 'H' && CM.copyText(r9.rows, 'annex', 2).split('\n')[0].split('\t').length === 3, '⑨ 본관 복사 글은 완료 칸(J)까지, 노쇼가 없는 신관은 예전 칸 수 그대로');
+  const k9 = CM.checks(r9, i9, { nowMs: Date.parse(Y + 'T23:30:00+09:00'), resv: { last_ok_at: Y + 'T14:28:00Z' }, ySheetN: 6 }).checks.find(x => x.k === 'ns'); ok(k9 && k9.rooms.join() === '102', '⑨ ※확인에 102호');
+  const on = CM.build(i9, [], undefined); ok(JSON.stringify(on.rows) === JSON.stringify(r9.rows), '⑨ 두 번 계산해도 같음'); }
+
 // ⑥ ※확인(결정 439 = 가 — OPS 자료로 만들 수 있는 것만)
 {
   const now = Date.parse('2026-12-22T23:30:00+09:00');

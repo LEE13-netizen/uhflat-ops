@@ -6,6 +6,14 @@
   const OPS = G.OPS = G.OPS || {};
   const MK = () => OPS.CleanMakeCore, CT = () => OPS.SeochoCT;
 
+  // 642: 노쇼로 빈 방 { 객실: { d: 입실일, out } } — DB 규칙 0127 gsheet_make_input.ns와 같은 뜻. 입실일 [노쇼] 기록(뒤에 [입실] 없음)이 있고 그 뒤 전날까지 연박으로 이어진 방만
+  function nsFrom(T, days, svc) {
+    const add = MK().addDays, by = {}, out = {}, R = d => ((days || {})[d] || {}).rooms || {};
+    (svc || []).forEach(x => { if (x && x.id) by[x.id] = x; });
+    Object.entries(R(T)).forEach(([id, r]) => { if (!r || !/^(퇴실|퇴실·입실|연박)$/.test(r.stay || "")) return;
+      for (let i = 1; i <= 14; i++) { const d = add(T, -i), v = by[d + "__" + id] || {}, z = (R(d)[id] || {}).stay || ""; if (v.ci) return; if (v.ns) { out[id] = { d, out: z === "퇴실·입실" }; return; } if (z !== "연박") return; } });
+    return out;
+  }
   // DB 규칙 0064 gsheet_make_input과 같은 모양을 화면 자료로 만든다.
   //   days = { 날짜: roomDays 문서 } · svc = [roomSvc 문서](최근 14일, id = 날짜__객실) · prop = property 문서
   function inputFrom(T, days, svc, prop) {
@@ -15,7 +23,7 @@
       const o = {}; ["stay", "clean", "day"].forEach(k => { if (r[k] !== undefined && r[k] !== null) o[k] = r[k]; });
       rooms[id] = o;
     });
-    const side = d => { const x = (days || {})[d] || {}; return { cleanSheet: x.cleanSheet || {}, cleanType: x.cleanType || {} }; };
+    const side = d => { const x = (days || {})[d] || {}; return { cleanSheet: x.cleanSheet || {}, cleanType: x.cleanType || {}, noshow: x.noshow || {} }; };
     const lo = add(T, -14), sv = {};
     (svc || []).forEach(x => { const id = String(x && x.id || ""), k = x && x.done && x.done.kind; if (k && id >= lo && id < T) sv[id] = String(k); });
     const P = prop || {}, pr = {};
@@ -24,7 +32,7 @@
       const o = {}; ["b", "no", "dong", "type", "hid"].forEach(k => { if (r[k] !== undefined && r[k] !== null) o[k] = r[k]; });
       pr[id] = o;
     });
-    return { date: T, rooms, y: side(add(T, -1)), y2: side(add(T, -2)), svc: sv,
+    return { date: T, rooms, y: side(add(T, -1)), y2: side(add(T, -2)), svc: sv, ns: nsFrom(T, days, svc), yns: nsFrom(add(T, -1), days, svc),
       prop: { buildings: (Array.isArray(P.buildings) ? P.buildings : []).map(b => ({ id: b && b.id, name: b && b.name })), rooms: pr } };
   }
 
@@ -48,17 +56,20 @@
     Object.entries(svc).forEach(([id, k]) => { const i = id.indexOf("__"); if (k === "전체재실" && i > 0) keep(id.slice(i + 2), id.slice(0, i)); });
     const af = M.anchorFull(rooms, date, lastFull, yd.cleanSheet || {}, y2.cleanSheet || {}, M.dailyOf(P.rooms));
     const cf = M.carryFull(af.rooms, yd.cleanSheet || {}, yDone, yOk);
-    const rr = M.readyRooms(cf.rooms, yd.cleanSheet || {}, yDone, ySheet);
+    const yNs = Object.assign({}, M.sheetNs(yd.noshow, y2.cleanSheet), M.noShows(inp.yns, y, svc).hit), ns = M.noShows(inp.ns, date, svc, ySheet);   // 642
+    const rr = M.readyRooms(cf.rooms, yd.cleanSheet || {}, yDone, ySheet, yNs);
     const labels = Object.assign({}, y2.cleanType || {}, yd.cleanType || {});
-    const rows = M.rowsOf(rr.rooms, P, { memos, labels });
-    return { date, rows, carried: cf.carried, carrySrc: cf.src, anchored: af.anchored, cycled: af.changed, ready: rr.ready, unsure: rr.unsure, norec: rr.norec, memos };
+    const rows = M.rowsOf(rr.rooms, P, { memos, labels, ns: ns.hit });
+    return { date, rows, carried: cf.carried, carrySrc: cf.src, anchored: af.anchored, cycled: af.changed, ready: rr.ready, unsure: rr.unsure, norec: rr.norec, memos, noshow: Object.keys(ns.hit), nsAsk: ns.ask };
   }
 
   // 복사 글(머리 줄 없음, 13행부터) — 야간 검수 「청소표 만들기」 CT.tsv와 같은 칸:
   //   본관 B~I(당일 · C · UH · 동 · 호수 · 객실구분 · 청소 · 메모), 신관 B~D(당일 · UH · 호수) + F~H(객실구분 · 청소 · 메모). 신관 E(비번)는 copyTextPw(OPS 비번을 읽을 수 있을 때)
+  const lastCol = (rows, b) => ((rows && rows[b]) || []).some(x => x.ns) ? (b === "main" ? "J" : "I") : (b === "main" ? "I" : "H");   // 노쇼가 있으면 완료 칸까지(642)
   function copyText(rows, b, part) {
     const L = (rows && rows[b]) || [], memo = {};
     L.forEach(x => { if (x.memo) memo[x.room] = x.memo; });
+    if (+part !== 1 && L.some(x => x.ns)) return L.map(x => CT().tsv([x], b, b === "main" ? 0 : part, memo) + "\t" + (x.ns ? MK().NS_WORD : "")).join("\n");   // 642: 메모 바로 오른쪽(본관 J · 신관 I 완료 칸)까지
     return CT().tsv(L, b, b === "main" ? 0 : part, memo);
   }
 
@@ -169,6 +180,7 @@
     if ((res.unsure || []).length) c.push({ k: "ready", t: "어제 청소를 마쳤는지 OPS 기록이 없어 「준비완료」로 넣은 방 — 어제 청소표(12행 머리글부터)를 붙여 넣으면 완료 칸으로 다시 판단합니다", rooms: res.unsure.map(no) });
     // 어제 청소표에 없던 빈방이 내일 입실(이틀 넘게 빈 방 — Miss가 이어진 방 포함): 표에 넣지 않고 확인만(2026-12-23 Ops 11기, 매니저 확인 전)
     const yk = (inp.y && inp.y.cleanSheet) || {}, idle = ctx && ctx.ySheetN ? Object.keys(inp.rooms || {}).filter(id => { const x = inp.rooms[id] || {}; return x.stay === "입실" && !x.clean && !yk[id] && P[id] && !P[id].hid; }) : [];
+    if ((res.nsAsk || []).length) c.push({ k: "ns", t: "노쇼 방인데 앞 손님 정비를 마쳤다는 기록이 없어 「노쇼」를 적지 않은 방 — 정비가 끝났으면 완료 칸에 직접 적으세요", rooms: res.nsAsk.map(no) });
     if (idle.length) c.push({ k: "idle", t: "이틀 넘게 비어 있다가 내일 입실인 방 — 표에 넣지 않았습니다. 청소 줄이 필요하면 시트에 직접 더하세요", rooms: idle.map(no) });
     if ((res.norec || []).length) c.push({ k: "norec", t: "어제 청소를 마쳤다는 OPS 기록이 없어 「객실청소」로 넣은 방 — 이미 마친 방이면 어제 청소표(12행 머리글부터)를 붙여 넣으면 완료 칸으로 다시 판단합니다", rooms: res.norec.map(no) });
     const inRows = new Set(rows.map(x => x.id)), lost = Object.keys(fixed).filter(id => !inRows.has(id) && P[id]).map(no);
@@ -232,5 +244,5 @@
     return { html: `<meta charset="utf-8"><table style="border-collapse:collapse;"><tbody>${(rows || []).map(x => `<tr>${td(x.kind)}</tr>`).join("")}</tbody></table>`, text: (rows || []).map(x => x.kind || "").join("\n") };
   }
 
-  OPS.CtMake = { inputFrom, build, copyText, copyTextPw, parseTsv, readSheet, sheetCols, SHEET_COLS, fixedOf, sheetMatch, checks, tally, contactRows, contactCopy, kindCopy, contactBg, KIND_BG, CONTACT_BG, SENT_BG, ANNEX_SUF };
+  OPS.CtMake = { inputFrom, nsFrom, build, copyText, lastCol, copyTextPw, parseTsv, readSheet, sheetCols, SHEET_COLS, fixedOf, sheetMatch, checks, tally, contactRows, contactCopy, kindCopy, contactBg, KIND_BG, CONTACT_BG, SENT_BG, ANNEX_SUF };
 })(typeof window !== "undefined" ? window : globalThis);

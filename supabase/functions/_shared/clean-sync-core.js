@@ -96,25 +96,25 @@
   // 방 하나의 청소표 값과 그 지문(FNV-1a 32비트 — 바뀌었는지 보는 용도, 보안 용도 아님)
   const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); };
   const reqKey = r => r ? r.from + "~" + r.to : "";
-  function roomVals(patch, id) { return { k: patch.cleanSheet[id] || "", a: patch.assign[id] || "", r: reqKey(patch.requests[id]), t: (patch.cleanType || {})[id] || "", m: (patch.memoFlag || {})[id] ? "1" : "", x: (patch.memoTxt || {})[id] || "" }; }
-  const hashVals = v => ({ k: v.k ? fnv("k" + v.k) : "", a: v.a ? fnv("a" + v.a) : "", r: v.r ? fnv("r" + v.r) : "", t: v.t ? fnv("t" + v.t) : "", m: v.m ? fnv("m1") : "", x: v.x ? fnv("x" + v.x) : "" });   // t = 객실구분(0051) · m = 메모 있음(0060)
+  function roomVals(patch, id) { return { k: patch.cleanSheet[id] || "", a: patch.assign[id] || "", r: reqKey(patch.requests[id]), t: (patch.cleanType || {})[id] || "", m: (patch.memoFlag || {})[id] ? "1" : "", x: (patch.memoTxt || {})[id] || "", n: (patch.noshow || {})[id] ? "1" : "" }; }
+  const hashVals = v => ({ k: v.k ? fnv("k" + v.k) : "", a: v.a ? fnv("a" + v.a) : "", r: v.r ? fnv("r" + v.r) : "", t: v.t ? fnv("t" + v.t) : "", m: v.m ? fnv("m1") : "", x: v.x ? fnv("x" + v.x) : "", ...(v.n ? { n: fnv("n1") } : {}) });   // t = 객실구분(0051) · m = 메모 있음(0060)
 
   // prev = 직전에 읽은 같은 날짜 청소표의 방별 지문 { id: {k,a,r} } 또는 null(그 날짜 첫 반영)
   // patch = clean-adapter patchOf 결과 { date, cleanSheet, assign, requests }
   // → { set:{cleanSheet,assign,requests}, del:{…:[ids]}, revert:[ids], seen:{id:{k,a,r}}, changes:[{room, fields}], changed:n }
   function diff(prev, patch) {
-    const F = [["cleanSheet", "k"], ["assign", "a"], ["requests", "r"], ["cleanType", "t"], ["memoFlag", "m"], ["memoTxt", "x"]];
-    const ct = patch.cleanType || {}, mf = patch.memoFlag || {}, mx = patch.memoTxt || {};
-    const ids = new Set([...Object.keys(patch.cleanSheet), ...Object.keys(patch.assign), ...Object.keys(patch.requests), ...Object.keys(ct), ...Object.keys(mf), ...Object.keys(mx), ...Object.keys(prev || {})]);
-    const out = { set: { cleanSheet: {}, assign: {}, requests: {}, cleanType: {}, memoFlag: {}, memoTxt: {} }, del: { cleanSheet: [], assign: [], requests: [], cleanType: [], memoFlag: [], memoTxt: [] }, revert: [], seen: {}, changes: [], changed: 0 };
+    const F = [["cleanSheet", "k"], ["assign", "a"], ["requests", "r"], ["cleanType", "t"], ["memoFlag", "m"], ["memoTxt", "x"], ["noshow", "n"]];
+    const ct = patch.cleanType || {}, mf = patch.memoFlag || {}, mx = patch.memoTxt || {}, nx = patch.noshow || {};
+    const ids = new Set([...Object.keys(patch.cleanSheet), ...Object.keys(patch.assign), ...Object.keys(patch.requests), ...Object.keys(ct), ...Object.keys(mf), ...Object.keys(mx), ...Object.keys(nx), ...Object.keys(prev || {})]);
+    const out = { set: { cleanSheet: {}, assign: {}, requests: {}, cleanType: {}, memoFlag: {}, memoTxt: {}, noshow: {} }, del: { cleanSheet: [], assign: [], requests: [], cleanType: [], memoFlag: [], memoTxt: [], noshow: [] }, revert: [], seen: {}, changes: [], changed: 0 };
     [...ids].sort().forEach(id => {
       const v = roomVals(patch, id), h = hashVals(v), p = (prev || {})[id] || { k: "", a: "", r: "", t: "", m: "", x: "" };
-      if (v.k || v.a || v.r || v.t || v.m || v.x) out.seen[id] = h;
+      if (v.k || v.a || v.r || v.t || v.m || v.x || v.n) out.seen[id] = h;
       const fields = [];
       F.forEach(([col, s]) => {
-        if (h[s] === (p[s] || "")) return;
+        if ((h[s] || "") === (p[s] || "")) return;
         fields.push(col);
-        if (h[s]) out.set[col][id] = col === "cleanSheet" ? patch.cleanSheet[id] : col === "assign" ? patch.assign[id] : col === "cleanType" ? ct[id] : col === "memoFlag" ? 1 : col === "memoTxt" ? mx[id] : { from: patch.requests[id].from, to: patch.requests[id].to };
+        if (h[s]) out.set[col][id] = col === "cleanSheet" ? patch.cleanSheet[id] : col === "assign" ? patch.assign[id] : col === "cleanType" ? ct[id] : col === "memoFlag" || col === "noshow" ? 1 : col === "memoTxt" ? mx[id] : { from: patch.requests[id].from, to: patch.requests[id].to };
         else out.del[col].push(id);
       });
       if (!fields.length) return;
@@ -199,6 +199,7 @@
 
   // 서버 함수가 DB 함수(gsheet_apply_clean)에 넘길 묶음
   function applyPayload(d, meta) {
+    ["set", "del"].forEach(k => { const x = d[k].noshow; if (x && !(Array.isArray(x) ? x.length : Object.keys(x).length)) { d = Object.assign({}, d, { [k]: Object.assign({}, d[k]) }); delete d[k].noshow; } });   // 642: 비었으면 보내지 않음(0127 전 DB도 받게)
     return { date: meta.date, set: d.set, del: d.del, revert: d.revert, seen: d.seen, changes: d.changes,
              file: { id: meta.fileId, name: meta.fileName, modified: meta.modified }, ms: meta.ms || 0, why: meta.why || "" };
   }

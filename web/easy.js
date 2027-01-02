@@ -112,10 +112,11 @@
       : !SC.L.length ? `<section class="c"><p class="st">${W("방을 기다리는 중입니다", "Waiting for rooms")}<br><small>${W("부서장이 방을 정하면 여기에 나옵니다. 방을 받았는데 안 보이면 부서장에게 말해 주세요", "Rooms appear here when the supervisor assigns them. If you have rooms but see none, tell the supervisor")}</small></p></section>`
       : ORDER.map(k => G0[k].map(x => card(x, twoB)).join("")).join("");
     const off = Q.off.length ? `<p class="note">${W("오늘 청소 안 하는 방", "No cleaning today")}: <b data-noi18n>${nos(Q.off)}</b></p>` : "";
+    const nsL = Y || SC.pick || !A.nsMine ? [] : A.nsMine(SC.wb), nsh = nsL.length ? `<section class="c" data-nsline="1"><p class="st"><b data-noi18n>${nos(nsL)}</b><br>${W("손님이 안 왔습니다. 청소하지 마세요", "Guest did not come. Do not clean")}<br><small>${W("쓴 방 같으면 부서장에게 말해 주세요", "If the room looks used, tell the supervisor")}</small></p></section>` : "";   // 642
     const fin = !Y && SC.L.length && !canDo && !G0.stop.length && A.fsReady();
     return `<div class="ez" id="fsView"><div class="top"><b>${W("내 방", "My rooms")}</b><span>${!SC.L.length || Y ? "" : fin ? W("모두 끝났습니다", "All finished") : W(`남은 방 ${left}`, `${left} left`)}</span></div>
       ${yb}${nw}${an}${A.pushOff() ? `<section class="msg"><p>${W("휴대폰 알림이 꺼져 있습니다", "Phone alerts are off")}</p><button type="button" class="go" data-fspush="1">${W("알림 켜기", "Turn on alerts")}</button></section>` : ""}
-      ${list}${off}
+      ${list}${nsh}${off}
       ${!Y && duty && SC.L.length && !canDo && A.fsReady() ? `<button type="button" class="end" data-duty="end">${W("오늘 일 끝 · 퇴근", "Finish work for today")}</button>` : ""}
       ${yN ? `<button type="button" class="end" data-fsy="all">${W("어제 끝낸 방", "Finished yesterday")} ${yN}</button>` : ""}
       <p class="who" data-noi18n>${esc(A.myName() || "")}${SC.wb ? " · " + esc(A.bName(SC.wb)) : ""}</p>

@@ -608,3 +608,6 @@ html[lang="en"] table.ct .shm .shmen{font-size:12px;line-height:16px}
 .fs .fsbk{flex-wrap:wrap}.fs .fsun{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:52px;padding:0 14px;border:1.5px solid var(--muted);background:var(--card);color:var(--ink);font-size:17px;font-weight:700;white-space:nowrap}
 .fs .fsun svg{width:20px;height:20px;flex:none}.fs .fslast{padding-left:8px;gap:4px 8px}.fs .fslast .fsun{padding:0 8px;gap:4px;font-size:16px}   /* 맨 위 한 줄: 아래 첫 카드의 큰 단추(오른쪽) 위로 넘어가지 않게 */
 .fs.fshk .fsgo[data-fsagain]{background:var(--ok-line);color:var(--on-ok)}
+/* 642 노쇼로 청소에서 빠진 방: 청소표 맨 아래 줄 · 룸메이드 한 줄 */
+.ct .ctns td{color:var(--muted)} .ct .ctns .ctkc{font-weight:600} .ct .ctns .ctroom{color:var(--muted)}
+.fs .fsns{margin:8px 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:16px;line-height:1.5} .fs .fsns .w{display:block;color:var(--muted);font-size:14px}

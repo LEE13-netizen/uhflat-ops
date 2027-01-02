@@ -120,6 +120,9 @@ ok(M.serialOf('2026-12-10') === 46366, '날짜 칸 값 = 시트 날짜 일련번
   // 2026-12-23 재검수 A12: 동마다 · 방마다. 본관 B1 10실 · 신관 B2 10실, 모두 어제 객실청소 · 오늘 입실만
   const R3 = {}, y3 = {}; ['B1', 'B2'].forEach(b => { for (let i = 0; i < 10; i++) { R3[b + '-' + i] = { stay: '입실', clean: '' }; y3[b + '-' + i] = '객실청소'; } });
   const dn = (b, n) => { const o = {}; for (let i = 0; i < n; i++) o[b + '-' + i] = '객실청소'; return o; }, cnt = (x, b) => x.filter(id => id.startsWith(b)).length;
+  // 642: 어제 완료 칸의 「노쇼」 = 그 전날 묵은 손님이 없던 방만(그 전날 재실 · 전체재실이면 나간 손님이 있어 청소가 필요)
+  { const n = M.sheetNs({ 'B1-1': 1, 'B1-2': 1, 'B1-3': 1, 'B1-4': 1 }, { 'B1-1': '객실청소', 'B1-2': '재실청소', 'B1-3': '전체재실' });
+    ok(Object.keys(n).join() === 'B1-1,B1-4' && !Object.keys(M.sheetNs(null, null)).length, '642 sheetNs: 그 전날 재실 · 전체재실이던 방은 노쇼로 치지 않음 ' + JSON.stringify(n)); }
   r = M.readyRooms(R3, y3, dn('B1', 9));
   ok(cnt(r.ready, 'B1') === 9 && r.redo.join() === 'B1-9' && cnt(r.ready, 'B2') === 10 && !r.unsure.length && r.norec.join() === 'B1-9', 'A12 ① 본관만 OPS(9/10) · 신관 0건 → 본관은 못 마친 1실만 객실청소, 신관 10실은 준비완료(본관 기록에 끌려가지 않음)');
   r = M.readyRooms(R3, y3, Object.assign(dn('B1', 9), dn('B2', 8)));

@@ -2444,7 +2444,8 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.sdb = SDB;
     // 방을 먼저 비워야 다음 예약이 들어간다 → 내 자리에 지금 있는 예약이 먼저
     const cut = (a, b) => a.s < b.e && b.s < a.e, out = [], left = L.slice(); while (left.length) { let i = left.findIndex(x => !left.some(y => y !== x && y.bld === x.bld && y.w && y.w === x.t && cut(x, y))); if (i < 0) { i = left.findIndex(x => x.k === "move"); if (i < 0) i = 0; left[i].swap = 1; } out.push(left.splice(i, 1)[0]); } const mv = out.filter(x => x.k !== "new"); return { move: mv, add: out.filter(x => x.k === "new"), done };
   }
-  const wingsNo = (bld, no) => bld === "annex" ? "3" + String(no).padStart(4, "0") : String(no);
+  // 윙스에 적는 방 번호: 신관은 호수 앞에 3만(대표 2027-01-02 "0은 빼고 3812 1122호면 31122호 이런식"). 윙스 파일에는 30812 꼴도 있어 읽는 쪽(sdb decodeRoom)은 둘 다 812호로 읽는다
+  const wingsNo = (bld, no) => (bld === "annex" ? "3" : "") + no;
   // 진단: 글자와 숫자를 가린 줄 모양만. 아는 이름표 글은 그대로
   const KEEP = /(Booking ID|Customer First Name|Customer Last Name|Country of Residence|Check-?in|Check-?out|Room Type|No\. of Rooms|Occupancy|No\. of Extra Bed|Adults?|Child(?:ren)?|Cancellation Policy|Reference Sell Rate|Net rate|incl\. taxes & fees|KRW|Main Building|New Wings?|Customer Notes|예약 번호|예약 ID|확정|취소|변경|고객 이름|고객 성|거주 국가|체크인|체크아웃|객실 종류|객실 수|인원 수|간이 침대 수|요금제명|취소 정책|입금 금액|세금 및 봉사료 포함|고객 관련 정보|고객 정보|전화 번호|이름)/gi;
   const mask = s => flat(s).split(KEEP).map((x, i) => i % 2 ? x : x.replace(/\d/g, "9").replace(/[가-힣]+/g, "가").replace(/\p{L}+/gu, m => m === "가" ? m : "x").replace(/(?:x[\s,.'&()\/-]*){3,}/g, "x… ")).join("").slice(0, 1500);

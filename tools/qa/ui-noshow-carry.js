@@ -37,7 +37,7 @@ const shut = p => p.evaluate(() => { const d = document.getElementById('dlg'); i
   rec('③ 객실 창 "예약표에서도 정리해 주세요" + [노쇼 취소] → 이틀 전 기록이 풀리고 판 "투숙 중"', /예약표에서도 정리해 주세요/.test(box) && !/재실청소|재실 /.test(box.split(' || ')[1]) && /노쇼 처리한 방이라/.test(full) && !doc && /투숙/.test(tB) && !/노쇼/.test(tB), JSON.stringify({ box, doc, tB }));
   const q = await p.evaluate(() => { const o = document.getElementById('openbar'), e = o.querySelector('.obpg[data-bfset="o-arrleft"]'), z = [...o.querySelectorAll('.ob')].find(x => /입실 준비 안 됨/.test(x.innerText)); return { bar: e && e.innerText.match(/(\d+)\/(\d+)/).slice(1).map(Number), z: z && +z.querySelector('b').innerText }; });
   rec('⑤ 12:30 띠 「입실 준비 안 됨」 = 막대 남은 수', q.bar && q.z === q.bar[1] - q.bar[0], JSON.stringify(q));
-  // ⑦ 노쇼 손님의 퇴실 예정일 = 판은 "퇴실" 그대로, 객실 창에 한 줄(2026-12-23 Ops). 노쇼가 아닌 퇴실 방에는 없음
+  // ⑦ 노쇼 손님의 퇴실 예정일 = 판 "공실"(2027-01-02 대표 지시 642 — 정비가 없음), 객실 창에 한 줄. 노쇼가 아닌 퇴실 방에는 없음
   const O = Object.keys(rooms).filter(k => /^main-/.test(k) && rooms[k].stay === '퇴실·입실' && !rooms[k].ask).sort();
   await p.evaluate(([D, D1, O]) => { const K = 'opsFrame:v1:', g = k => JSON.parse(localStorage.getItem(K + k) || '{}'), w = (k, v) => localStorage.setItem(K + k, JSON.stringify(v));
     const dy = g('roomDays'); O.forEach((id, i) => { dy[D1].rooms[id] = { stay: '입실' }; if (i < 2) dy[D].rooms[id] = { stay: '퇴실', clean: '객실청소' }; }); w('roomDays', dy);
@@ -46,7 +46,7 @@ const shut = p => p.evaluate(() => { const d = document.getElementById('dlg'); i
   await shut(p); await go(p, 'board'); await p.waitForTimeout(900); await shut(p);
   const dl = async id => { await p.evaluate(id => document.querySelector(`.rt[data-room="${id}"]`).click(), id); await p.waitForTimeout(500); const x = await p.evaluate(() => document.getElementById('dlg').innerText); await shut(p); return x; };
   const tO = await tile(O[0]), o0 = await dl(O[0]), o1 = await dl(O[1]), o2 = await dl(O[2]);
-  rec('⑦ 퇴실 예정일: 판 "퇴실" 그대로 · 객실 창 "노쇼 처리한 손님 · 예약표에서 정리하면 사라집니다" · 다른 퇴실 방에는 없음', /퇴실/.test(tO) && !/노쇼/.test(tO) && /노쇼 처리한 손님 · 예약표에서 정리하면 사라집니다/.test(o0) && !/노쇼 처리한 손님/.test(o1) && /노쇼 처리한 손님/.test(o2) && /오늘 들어올 손님이 있습니다/.test(o2), tO);
+  rec('⑦ 퇴실 예정일(642): 판 "공실" · 객실 창 「노쇼 · 정비 없음」 · 다른 퇴실 방에는 없음 · 오늘 입실이 있으면 그것도', /공실/.test(tO) && /노쇼 · 정비 없음/.test(o0) && /정비 필요/.test(o0) && !/노쇼/.test(o1) && /노쇼 · 정비 없음/.test(o2) && /손님이 오면 \[입실\]/.test(o2) && /오늘 들어올 손님/.test(o2) && !/나가는 손님/.test(o2), tO + ' / ' + o2.slice(0, 200));
   rec('⑥ 화면 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join());
   await b.close(); const ok = R.length === 7 && R.every(Boolean); console.log(ok ? 'ALL PASS' : 'FAIL'); process.exit(ok ? 0 : 1);
 })();

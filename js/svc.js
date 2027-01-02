@@ -40,7 +40,7 @@
     if (outDone(t)) return null;
     if (t.co || t.cleaned) return { d: o.T, sure: true, why: "예약표가 바뀜" };   // 오늘 나간 방인데 예약표에서 퇴실이 빠짐(앞 예약 취소 · 이동)
     if (o.live || o.kind(o.T) === "준비완료") return null;
-    const wait = []; let blank = false;   // blank = 그 뒤에 기록 없이 지나간 퇴실이 있음(그때 치웠을 수도 있어 "확실"이라고 하지 않는다)
+    const wait = []; let blank = "";   // blank = 그 뒤에 기록 없이 지나간 퇴실이 있음(그때 치웠을 수도 있어 "확실"이라고 하지 않는다)
     for (let i = 1; i <= BACK; i++) {
       const d = o.add(o.T, -i), z = o.stay(d); if (!z) break;
       const v0 = o.svc(d), v = v0 || {}, out = /^퇴실/.test(z.stay || "") || !!v.co, used = usedAt(v);
@@ -53,10 +53,11 @@
       if (used && moved(v) && !(v.ci && v.ci.at > moved(v).at)) return R(true, "룸체인지");
       if (used && !out) return R(false, "예약표에서 빠짐");
       if (out) { if (v.ext && !v.co) return R(false, "연장 뒤 예약표에서 빠짐"); if (used) return R(false, "예약표에서 빠짐");
-        const w = outView(v); if (w.start || w.cleaned) return R(true, "청소 덜 끝남"); if (v.co) return R(!!o.uses(d), "완료 기록 없음"); if (o.uses(d)) return R(false, "퇴실 · 완료 기록 없음"); blank = true; continue; }   // 기록이 아예 없는 날 = OPS를 안 쓴 날 → 말하지 않고(prevOpen과 같음) 더 앞의 기록만 본다
+        const w = outView(v); if (w.start || w.cleaned) return R(true, "청소 덜 끝남"); if (v.co) return R(!!o.uses(d), "완료 기록 없음"); if (o.uses(d)) return R(false, "퇴실 · 완료 기록 없음"); blank = blank || d; continue; }   // 기록이 아예 없는 날 = OPS를 안 쓴 날 → 말하지 않고(prevOpen과 같음) 더 앞의 기록만 본다
       if (z.stay === "연박" && !z.nsc) return R(false, "예약표에서 빠짐");
     }
-    return wait.length ? { wait } : null;
+    if (wait.length) return { wait };
+    return o.strict && blank ? { d: blank, sure: false, why: "정비 기록 없음" } : null;   // 642: 노쇼로 빼는 방은 앞 손님 정비를 끝냈다는 기록이 없으면 「모름」
   }
 
   const sid = (date, roomId) => date + "__" + roomId;
@@ -397,6 +398,8 @@
     },
     // [web] 2026-12-18 결정 284 · 288 = 가(DB 규칙 0073): [노쇼] = 그날 roomSvc ns(누가 · 언제). [입실]이 없을 때만(첫 기록), 서버가 손님 정보 노쇼 시각으로 옮겨 적는다
     noshow: (date, id, cur, actor) => write(date, id, cur, { ns: by(actor) }, actor, "노쇼", firstOnly("ns", { ci: null })),
+    // 642: 노쇼로 빠진 방을 사람이 다시 정비할 방으로(쓴 흔적 등). 그날 기록 nsw에 누가 · 언제. 이력 이름은 "노쇼"로 시작하지 않는다(채팅 자동 글 0079 규칙 23은 "노쇼" 한 낱말만이지만 헷갈리지 않게)
+    nsWork: (date, id, cur, actor, on) => write(date, id, cur, { nsw: on ? by(actor) : null }, actor, on ? "정비 필요(노쇼 방)" : "정비 필요 되돌림(노쇼 방)", { start: null, cleaned: null, done: null }),
     unnoshow: (date, id, cur, actor) => write(date, id, cur, { ns: null }, actor, "노쇼 취소"),
     replyTime: (date, id, cur, actor, window, items, again) => {
       const w = clean(window, 30);

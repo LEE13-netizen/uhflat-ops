@@ -289,7 +289,8 @@
       // [web] 2026-12-18 결정 194 = 가(0060): 청소표 메모 칸에 글이 있는 방 = 1 · 2026-12-29 결정 596(0118): 가린 글 = memoTxt(서버 연동만 저장)
       const memoFlag = {}, memoTxt = {}, nos = new Set([].concat(...["main", "annex"].map(b => Object.keys(learned.kinds[b] || {}).concat(Object.keys((learned.master || {})[b] || {})))));
       ["main", "annex"].forEach(src => Object.entries((learned.memo || {})[src] || {}).forEach(([no, v]) => { const id = roomId(bm[src], no), t = this.sheetMemo(v, nos); memoFlag[id] = 1; if (t) memoTxt[id] = t; }));
-      return { date, kinds: out, assign, requests, types, memoFlag, memoTxt, master: learned.master };
+      const noshow = {}; ["main", "annex"].forEach(src => Object.keys((((learned.done || {})[src]) || {}).ns || {}).forEach(no => { const id = roomId(bm[src], no); if (out[id]) noshow[id] = 1; }));   // 642
+      return { date, kinds: out, assign, requests, types, memoFlag, memoTxt, noshow, master: learned.master };
     },
 
     // [web] 2026-12-08 0028 예약자 정보: 예약표 칸 메모 → 예약 한 건(객실 · 입실일 · 퇴실일)마다 {name, resNo, phones}.

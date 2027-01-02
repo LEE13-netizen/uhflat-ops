@@ -127,9 +127,14 @@ ok(!JSON.stringify([wbM, adL]).includes(P.memoPhone) && JSON.stringify(wbM).incl
   const wbR = AD.toWorkbook({ valueRanges: [mk([head['청소표(본관)']], 'A12:R12'), mk([row(301, '301 302 방 옮김'), row(302, '13-21 301'), row(303, '010 0000 0000\n수건 4장'), row(304, '1301 9999')], 'A13:R16')] }, XLSX), L = CT.learnFromCleanSheet(wbR), x = globalThis.OPS.Rooms.cleanFrom(L, bm).memoTxt;
   ok(x['main-301'] === '301 302 방 옮김' && x['main-302'] === '13-21 301' && x['main-303'] === '(연락처)\n수건 4장' && x['main-304'] === '(연락처)', '메모 글: 호수 둘 · 시간 + 호수는 그대로, 전화는 가림 ' + JSON.stringify(x));
   ok(!JSON.stringify([wbR, L]).includes('010 0000') && L.requests.main['302'] && L.requests.main['302'].from === '13:00', '전화는 해석 전에 가려짐 · 요청 시간은 예전 그대로'); }
+// 642: 완료 칸이 「노쇼」로 시작하는 방만 noshow = 1(글은 저장하지 않음). 「완료(노쇼)」처럼 정비한 방 · 메모에만 적힌 노쇼는 아님
+{ const row = (no, m, dn) => { const r = Array(18).fill(''); r[4] = 'A'; r[5] = no; r[6] = '1B'; r[7] = '객실청소'; r[8] = m; r[9] = dn; return r; };
+  const w = AD.toWorkbook({ valueRanges: [{ range: "'청소표(본관)'!A12:R12", values: [head['청소표(본관)']] }, { range: "'청소표(본관)'!A13:R18", values: [row(301, '', '노쇼'), row(302, '', ' 노 쇼 확인'), row(303, '', '완료(노쇼)'), row(304, '노쇼', ''), row(305, '', 'No-show'), row(306, '', '완료')] }] }, XLSX);
+  const x = AD.patchOf(globalThis.OPS.Rooms.cleanFrom(CT.learnFromCleanSheet(w), bm)).noshow;
+  ok(Object.keys(x).sort().join() === 'main-301,main-302,main-305' && Object.values(x).every(v => v === 1), '완료 칸 「노쇼」만 노쇼로 읽음 ' + JSON.stringify(x)); }
 const patch = AD.patchOf(aC), pj = JSON.stringify(Object.assign({}, patch, { memoTxt: {} }));
 const memoBits = ['정비 부탁', '수건 4장', '고정', '퇴실 완료', '※확인', '문자 주세요', '(연락처)', '손님폰', '전체 12/1'];
-ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,cleanType,date,memoFlag,memoTxt,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests · cleanType · memoFlag)에 메모 글이 없음 — 시간대 · 1만');
+ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,cleanType,date,memoFlag,memoTxt,noshow,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests · cleanType · memoFlag)에 메모 글이 없음 — 시간대 · 1만');
 ok(Object.keys(patch.memoFlag).length >= 1 && Object.values(patch.memoFlag).every(v => v === 1) && patch.memoFlag['main-216'] === 1 && Object.keys(patch.memoFlag).every(k => patch.cleanSheet[k]), '0060 메모 있음: 메모 칸에 글이 있는 방 = 1(글 없음), 청소 종류가 있는 방만: ' + Object.keys(patch.memoFlag).length + '실');
 ok(patch.memoTxt['main-216'] && Object.keys(patch.memoTxt).sort().join() === Object.keys(patch.memoFlag).sort().join() && !JSON.stringify(patch.memoTxt).includes(P.memoPhone), '0118 메모 글(결정 596): 메모 있는 방마다, 전화번호는 가려짐');
 ok(Object.keys(AD.patchOf(nC).memoTxt).length === 0 && Object.keys(AD.patchOf(nC).memoFlag).length === 0, '메모 칸을 받지 않으면(Q1 전) 메모 있음도 0실');

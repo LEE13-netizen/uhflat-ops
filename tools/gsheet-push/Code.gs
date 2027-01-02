@@ -1277,7 +1277,7 @@ function makeRead_(id) {
     var v = get([r(T.no, O.done), r(O.ct, O.ct + 2)]), raw = T.pw ? get([r(T.pw, T.pw)], true)[0] : [];
     v[0].forEach(function (row, i) {
       var m = String((row || [])[0] || '').trim().match(/^(\d{3,4})\s*호?$/); if (!m) return;
-      var no = String(+m[1]), at = function (c) { return String((row || [])[c - T.no] || ''); }, x = { kind: at(T.kind).trim(), memo: at(O.memo), done: /완료/.test(at(O.done)), sent: /발송완료/.test(String((v[1][i] || [])[2] || '')), ct: String((v[1][i] || [])[0] || '').trim(), via: String((v[1][i] || [])[1] || '').trim(), at: 13 + i };
+      var no = String(+m[1]), at = function (c) { return String((row || [])[c - T.no] || ''); }, x = { kind: at(T.kind).trim(), memo: at(O.memo), done: /완료/.test(at(O.done)), ns: /노\s*쇼/.test(at(O.done)), sent: /발송완료/.test(String((v[1][i] || [])[2] || '')), ct: String((v[1][i] || [])[0] || '').trim(), via: String((v[1][i] || [])[1] || '').trim(), at: 13 + i };
       if (T.pw) { var f = at(T.pw).trim(), u = (raw[i] || [])[0]; x.pw = f === '' ? '' : typeof u === 'number' && String(u) === f ? u : f; }   // 앞자리 0이 있는 비번은 보이는 글자 그대로
       O.n++; O.last = 13 + i;
       if (O.room[no]) { O.dup.push(no); if (T.pw && String(O.room[no].pw) !== String(x.pw)) O.room[no].pw = ''; if (O.room[no].ct !== x.ct) O.room[no].ct = O.room[no].via = ''; return; }   // 같은 호수가 두 번이고 비번 · 연락처가 다르면 모르는 것으로
@@ -1434,6 +1434,7 @@ function makeReal_(secret, date, y, trial) {
         x.ct = ct[0]; x.via = via; if (stay(x.k) && !x.ct) chk.k.push(no);
         row = b === 'main' ? [x.t, x.c, x.u, x.d, x.no, x.g, x.k, x.m] : [x.t, x.u, x.no, x.pw, x.g, x.k, x.m];
         while (T.from + row.length < O.ct) row.push('');   // 완료 · 담당 · 확인(과 그 사이 칸)은 비움
+        if (((r.noshow || {})[b] || []).indexOf(no) >= 0 && O.done < O.ct) { x.ns = 1; row[O.done - T.from] = '노쇼'; }   // 642: 완료 칸에 「노쇼」(직원이 손으로 적던 방식)
         return row.concat([ct[0], via, stay(x.k) && stay(old.kind) && old.sent ? '발송완료' : '']);
       });
       Object.keys(O.room).forEach(function (no) { if (has[no]) return; chk.g.push(no); if (fixedOf_(O.room[no].memo)) chk.l.push(no); });
@@ -1465,7 +1466,7 @@ function makeReal_(secret, date, y, trial) {
     var N = makeRead_(tmp), bad = !N ? 1 : 0;
     if (N) ['main', 'annex'].forEach(function (b) {
       if (N[b].n !== W[b].length || N[b].dup.length) bad++;
-      W[b].forEach(function (x, i) { var g = N[b].room[String(x.no)]; if (!g || g.at !== 13 + i || g.kind !== x.k || g.done || (b === 'annex' && String(g.pw) !== String(x.pw)) || (x.fx && g.memo.trim() !== x.fx.trim()) || flat(g.ct) !== flat(x.ct)) bad++; });
+      W[b].forEach(function (x, i) { var g = N[b].room[String(x.no)]; if (!g || g.at !== 13 + i || g.kind !== x.k || g.done || g.ns !== !!x.ns || (b === 'annex' && String(g.pw) !== String(x.pw)) || (x.fx && g.memo.trim() !== x.fx.trim()) || flat(g.ct) !== flat(x.ct)) bad++; });
     });
     if (bad) return fail('verify', '다시 읽기 어긋남 ' + bad);
     var line = '본관 ' + r.main + ' · 신관 ' + r.annex + ' · 넘긴 전체재실 ' + r.carried + ' · 비번 없음 ' + chk.p.length + ' · 고정 메모 확인 ' + (chk.o.length + chk.l.length + chk.s.length) + ' · 전날 표에만 있는 방 ' + chk.g.length + ' · 연락처 빈 방 ' + chk.k.length + (stays ? '' : ' · 연락처 못 넣음') + (FM ? '' : ' · 서식 못 맞춤') + (again ? ' · 전날 표를 다시 못 읽음(마지막 연동 값으로)' : ' · 전날 표 다시 읽음');

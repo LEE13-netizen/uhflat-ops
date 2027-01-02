@@ -173,6 +173,7 @@ ui-nlog	68
 ui-noentry	11
 ui-noname	21
 ui-noshow-carry	13
+ui-noshow-clean	16
 ui-notice	69
 ui-num-match	10
 ui-ops-order	17

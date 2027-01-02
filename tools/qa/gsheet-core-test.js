@@ -92,6 +92,11 @@ ok(d3.changed === 1 && d3.revert.length === 0 && d3.changes[0].fields.join() ===
   const old = {}; Object.keys(a.seen).forEach(k => { old[k] = Object.assign({}, a.seen[k]); delete old[k].x; }); ok(C.diff(old, q('가짜 지시 하나')).changes[0].fields.join() === 'memoTxt', '0118 전 지문과 비교하면 메모 글만 한 번 보냄'); }
 
 // DB에 넘길 묶음: 허용 칸만(0041 clean_sheet_keys_ok와 같은 모양)
+// 642: 완료 칸 「노쇼」 — 생김 · 지움만 보내고, 비었으면 묶음에 넣지 않음(0127 전 DB도 받게). 예전 지문과 비교해도 다른 방을 다시 보내지 않음
+{ const q = n => Object.assign(P({ 'main-206': '객실청소' }, {}, {}), { noshow: n ? { 'main-206': 1 } : {} }), m = { date: '2026-12-08', fileId: 'F', fileName: 'x', modified: 'm', ms: 1, why: 'cron' }, a = C.diff(null, q(0)), b = C.diff(a.seen, q(1)), z = C.diff(b.seen, q(0)), same = C.diff(b.seen, q(1));
+  ok(b.changes[0].fields.join() === 'noshow' && b.set.noshow['main-206'] === 1 && z.del.noshow.join() === 'main-206' && !same.changed && !b.revert.length, '노쇼: 생김 · 지움 · 같으면 다시 안 보냄 · 담당 되돌림 없음');
+  const pa = C.applyPayload(a, m), pb = C.applyPayload(b, m), pz = C.applyPayload(z, m); ok(!('noshow' in pa.set) && !('noshow' in pa.del) && pb.set.noshow['main-206'] === 1 && !('noshow' in pb.del) && pz.del.noshow.join() === 'main-206' && !('noshow' in pz.set), '노쇼가 비었으면 보내지 않음(예전 DB도 받음)');
+  ok(!Object.values(a.seen).some(v => 'n' in v), '노쇼 없는 방의 지문은 예전과 글자까지 같음(올린 직후 전부 다시 보내지 않음)'); }
 const pay = C.applyPayload(d2, { date: '2026-12-08', fileId: 'F', fileName: '1208 청소표', modified: 'm', ms: 5, why: 'cron' });
 ok(Object.keys(pay.set).sort().join() === 'assign,cleanSheet,cleanType,memoFlag,memoTxt,requests' && Object.keys(pay.del).sort().join() === 'assign,cleanSheet,cleanType,memoFlag,memoTxt,requests'
    && Object.values(pay.set.requests).every(v => Object.keys(v).sort().join() === 'from,to') && Object.keys(pay.set.assign).every(k => /^[A-Za-z0-9_]{1,30}-\d{3,4}$/.test(k)),

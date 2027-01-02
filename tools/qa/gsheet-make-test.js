@@ -80,7 +80,7 @@ function world(o) {
     W.ops.push(b); const date = new Date(W.now + 2 * 3600e3 + 864e5).toISOString().slice(0, 10);
     if (o.server) { const r = o.server(W, b); if (r) return r; }
     if (b.step === 'makeq') return { status: 'ok', want: W.marks.length ? (W.marks[W.marks.length - 1].status === 'retry' ? o.want : '') : o.want, real: o.real, date };
-    if (b.step === 'make') { const y = b.yfiles[0]; return { status: 'go', real: true, date, name: MK.fileNameOf(date), template: y.id, folder: y.parents[0], serial: MK.serialOf(date), writes: MK.writePlan(o.rows), main: o.rows.main.length, annex: o.rows.annex.length, carried: 1, resv_at: 'x' }; }
+    if (b.step === 'make') { const y = b.yfiles[0]; return { status: 'go', real: true, date, ...(o.noshow ? { noshow: o.noshow } : {}), name: MK.fileNameOf(date), template: y.id, folder: y.parents[0], serial: MK.serialOf(date), writes: MK.writePlan(o.rows), main: o.rows.main.length, annex: o.rows.annex.length, carried: 1, resv_at: 'x' }; }
     if (b.step === 'made') { W.marks.push({ status: 'made', msg: MK.madeMsg(b.fid, b.chk), main: b.main, annex: b.annex }); return { status: 'ok', held: false }; }
     if (b.step === 'file') return { status: 'nochange' };
     if (b.step === 'makefail') { const p = MK.failOf(b.code, b.n); W.marks.push(p); return { status: 'ok', held: p.status === 'held' }; }
@@ -123,6 +123,13 @@ const SECRET = /0123|4567|7788|9911|수건만|창문|서버메모|가짜담당|0
   ok(md && md.f === got[0][0] && md.p.rooms.join() === '402' && md.o.rooms.join() === '1203' && md.l.rooms.join() === '1810' && md.s.rooms.join() === '1507' && md.g.rooms.join() === '999,1810,401' && !md.c && !md.m, '알림: 비번 모르는 방 402 · 퇴실이라 옮기지 않은 고정 메모 1203 · 줄 없는 고정 메모 1810 · 한 번짜리로 보이는 메모 1507 · 전날 표에만 있는 방 999 · 1810 · 401', W.marks[0].msg);
   ok(!SECRET.test(JSON.stringify(W.ops)) && !SECRET.test(W.log.join('\n') + line), '서버로 보낸 것 · 실행 기록에 비번 · 메모 글 · 연락처 · 담당 이름 없음');
   const n = W.writes.length; W.now += 3e5; ok(W.tick() === '' && W.writes.length === n, '만든 뒤 다음 5분 실행은 구글에 아무것도 쓰지 않음'); }
+
+// 642: 노쇼 방은 줄을 그대로 두고 완료 칸에만 「노쇼」 · 서버가 안 보내면 예전과 같음(왼쪽 left 시험) · 다시 읽어 다르면 버림
+{ const W = world({ noshow: { main: ['1203'], annex: ['310'] } }); W.tick(); const t = live(W, '1225 청소표').find(([id]) => id !== 'OLD')[1].tabs, m = t[M], a = t[A], col = (T, L) => Object.keys(T.v).filter(k => new RegExp('^' + L + '\\d+$').test(k) && +k.slice(1) >= 13).map(k => k + '=' + T.v[k]).join();
+  ok(col(m, 'J') === 'J' + rowOf(m, 1203, 'main') + '=노쇼' && col(a, 'I') === 'I' + rowOf(a, 310, 'annex') + '=노쇼' && col(m, 'K') === '' && col(a, 'J') === '', '노쇼 방만 완료 칸에 「노쇼」(본관 J · 신관 I), 담당 · 다른 방은 빈칸');
+  ok(W.marks[0].status === 'made' && m.v['H' + rowOf(m, 1203, 'main')] === '객실청소', '줄 · 청소 종류는 그대로, 만들기 끝');
+  const X = world({ noshow: { main: ['1203'], annex: [] }, google: (w, u, me) => { if (me === 'post' && /:batchUpdate/.test(u) && !/values:/.test(u)) delete w.F[w.last].tabs[M].v.J13; } }); X.tick();
+  ok(X.marks[0].code === 'verify' && live(X, '1225 청소표').length === 1, '「노쇼」가 안 적혔으면 쓰지 않고 버림'); }
 
 // ---- ② 덮어쓰지 않음 · 실패하면 만들던 것만 버림 ----
 // 637: 이름을 조금 다르게 적은 표 — 바탕으로 쓰고, 만들 날짜에 이미 있으면 두 장 만들지 않음

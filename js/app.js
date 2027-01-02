@@ -2864,7 +2864,7 @@
   function cfClear() { CF.q.value = ""; CF.id = ""; CF.show = CF.ask = false; cfMark(); cfPaint(); }
   function cfEl() {
     if (CF.el) return CF.el; const el = CF.el = document.createElement("div"); el.className = "ccfind"; el.dataset.noi18n = ""; el.setAttribute("role", "search");
-    el.innerHTML = `<input id="ccFind" type="text" inputmode="numeric" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20" role="combobox" aria-expanded="false" aria-controls="ccFindPop"><kbd aria-hidden="true">/</kbd><button type="button" class="cfx">×</button><div id="ccFindPop" class="cfpop" hidden></div>`;
+    el.innerHTML = `<div class="cfin"><input id="ccFind" type="text" inputmode="numeric" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20" role="combobox" aria-expanded="false" aria-controls="ccFindPop"><kbd aria-hidden="true">/</kbd><button type="button" class="cfx">×</button></div><div id="ccFindPop" class="cfpop" hidden></div>`;
     CF.q = el.querySelector("input"); CF.pop = el.querySelector(".cfpop"); CF.x = el.querySelector(".cfx");
     CF.q.addEventListener("input", cfType);
     CF.q.addEventListener("click", () => { if (CF.q.value && !CF.show) { CF.show = true; cfPaint(); } });

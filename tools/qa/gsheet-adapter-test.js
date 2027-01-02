@@ -117,7 +117,7 @@ ok(!JSON.stringify([wbM, adL]).includes(P.memoPhone) && JSON.stringify(wbM).incl
   const vals = [['11-13', ser(11, 13), '11:00~13:00'], ['9-17', ser(9, 17), '09:00~17:00'], ['14:00', 14 / 24, '14:00~16:00'], ['진짜 날짜 12-28', ser(12, 28), ''], ['진짜 날짜 1-3', ser(1, 3), ''], ['수 4', 4, '']];
   const row = v => ['', '', 1, 1, 'A', 0, '1B', '전체재실', v, '완료', '', '', '', '', '', '', '', ''];
   const mk = (tab, rows, at) => ({ range: "'" + tab + "'!" + at, values: rows }), rows = vals.map((x, i) => { const r = row(x[1]); r[5] = 301 + i; return r; });
-  const L = CT.learnFromCleanSheet(AD.toWorkbook({ valueRanges: [mk('청소표(본관)', [head['청소표(본관)']], 'A12:R12'), mk('청소표(본관)', rows, 'A13:R18')] }, XLSX));
+  const L = CT.learnFromCleanSheet(AD.toWorkbook({ valueRanges: [mk('청소표(본관)', [head['청소표(본관)']], 'A12:R12'), mk('청소표(본관)', rows, 'A13:R24')] }, XLSX));
   vals.forEach((x, i) => { const q = L.requests.main[String(301 + i)], got = q ? q.from + '~' + q.to : ''; ok(got === x[2], '메모 "' + x[0] + '"를 시트가 숫자로 바꿔도 요청 시간 = ' + (x[2] || '없음') + (got === x[2] ? '' : ' (지금 ' + got + ')')); });
   const src = (f, re) => { const m = re.exec(require('fs').readFileSync(ROOT + '/' + f, 'utf8')); return m ? new Function('v', m[1]) : null; };
   const A = src('settle/clean-calc.js', /const memoMd = v => \{(.*)\};\n/), B = src('tools/gsheet-push/Settle.gs', /function csMd_\(v\) \{(.*)\}\n/); let bad = 0; for (let v = 45990; v < 46800; v++) if (A(v) !== AD.memoMd(v) || B(v) !== AD.memoMd(v)) bad++;
@@ -127,11 +127,11 @@ ok(!JSON.stringify([wbM, adL]).includes(P.memoPhone) && JSON.stringify(wbM).incl
   const wbR = AD.toWorkbook({ valueRanges: [mk([head['청소표(본관)']], 'A12:R12'), mk([row(301, '301 302 방 옮김'), row(302, '13-21 301'), row(303, '010 0000 0000\n수건 4장'), row(304, '1301 9999')], 'A13:R16')] }, XLSX), L = CT.learnFromCleanSheet(wbR), x = globalThis.OPS.Rooms.cleanFrom(L, bm).memoTxt;
   ok(x['main-301'] === '301 302 방 옮김' && x['main-302'] === '13-21 301' && x['main-303'] === '(연락처)\n수건 4장' && x['main-304'] === '(연락처)', '메모 글: 호수 둘 · 시간 + 호수는 그대로, 전화는 가림 ' + JSON.stringify(x));
   ok(!JSON.stringify([wbR, L]).includes('010 0000') && L.requests.main['302'] && L.requests.main['302'].from === '13:00', '전화는 해석 전에 가려짐 · 요청 시간은 예전 그대로'); }
-// 642: 완료 칸이 「노쇼」로 시작하는 방만 noshow = 1(글은 저장하지 않음). 「완료(노쇼)」처럼 정비한 방 · 메모에만 적힌 노쇼는 아님
+// 642: 완료 칸이 「노쇼」뿐인 방만 noshow = 1(글은 저장하지 않음). 「완료(노쇼)」처럼 정비한 방 · 메모에만 적힌 노쇼는 아님
 { const row = (no, m, dn) => { const r = Array(18).fill(''); r[4] = 'A'; r[5] = no; r[6] = '1B'; r[7] = '객실청소'; r[8] = m; r[9] = dn; return r; };
-  const w = AD.toWorkbook({ valueRanges: [{ range: "'청소표(본관)'!A12:R12", values: [head['청소표(본관)']] }, { range: "'청소표(본관)'!A13:R18", values: [row(301, '', '노쇼'), row(302, '', ' 노 쇼 확인'), row(303, '', '완료(노쇼)'), row(304, '노쇼', ''), row(305, '', 'No-show'), row(306, '', '완료')] }] }, XLSX);
+  const w = AD.toWorkbook({ valueRanges: [{ range: "'청소표(본관)'!A12:R12", values: [head['청소표(본관)']] }, { range: "'청소표(본관)'!A13:R18", values: [row(301, '', '노쇼'), row(302, '', ' 노 쇼 확인'), row(303, '', '완료(노쇼)'), row(304, '노쇼', ''), row(305, '', 'No-show'), row(306, '', '완료'), row(307, '', '노쇼X'), row(308, '', '노쇼 아님'), row(309, '', '노쇼→입실'), row(310, '', '노쇼 취소'), row(311, '', '노쇼 후 입실'), row(312, '', '노쇼?')] }] }, XLSX);
   const x = AD.patchOf(globalThis.OPS.Rooms.cleanFrom(CT.learnFromCleanSheet(w), bm)).noshow;
-  ok(Object.keys(x).sort().join() === 'main-301,main-302,main-305' && Object.values(x).every(v => v === 1), '완료 칸 「노쇼」만 노쇼로 읽음 ' + JSON.stringify(x)); }
+  ok(Object.keys(x).sort().join() === 'main-301,main-302,main-305' && Object.values(x).every(v => v === 1), '완료 칸이 「노쇼」뿐일 때만 노쇼로 읽음(노쇼X · 아님 · →입실 · 취소 · ? 는 아님) ' + JSON.stringify(x)); }
 const patch = AD.patchOf(aC), pj = JSON.stringify(Object.assign({}, patch, { memoTxt: {} }));
 const memoBits = ['정비 부탁', '수건 4장', '고정', '퇴실 완료', '※확인', '문자 주세요', '(연락처)', '손님폰', '전체 12/1'];
 ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,cleanType,date,memoFlag,memoTxt,noshow,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests · cleanType · memoFlag)에 메모 글이 없음 — 시간대 · 1만');

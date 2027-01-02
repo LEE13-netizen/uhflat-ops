@@ -1067,7 +1067,7 @@ if (sm) out.done[b].sig[room] = sm[0].replace(/\s+/g, "");
 if (/^(객실청소|재실청소|전체재실)$/.test(k)) {
 nK++;
 const side = [ 1, 2, 3 ].map(o => s((g(r, memoC + o) || {}).v));
-if (/^노\s*쇼|^no\s*-?\s*show/i.test(side[0].trim())) (out.done[b].ns = out.done[b].ns || {})[room] = 1;   // [web] 642: 완료 칸에 「노쇼」라고 적은 방
+if (/^(노\s*쇼|no\s*-?\s*show)\s*(확인|처리|방|객실)?[.!]?$/i.test(side[0].trim())) (out.done[b].ns = out.done[b].ns || {})[room] = 1;   // [web] 642: 완료 칸에 「노쇼」라고만 적은 방. 「노쇼X」 · 「노쇼 아님」 · 「노쇼→입실」처럼 다른 말이 붙으면 노쇼로 보지 않는다(잘못 빼는 쪽이 더 위험)
 if (/완료/.test(side[0])) { nDone++; out.done[b].ok[room] = 1; }   // [web] 2026-12-10 결정 177 = 다: 방별 완료 칸(전날 전체재실 넘김 판단, 0056)
 if (side.some(v => /전체/.test(v))) out.done[b].full[room] = 1;
 if (k === "전체재실") {

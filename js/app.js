@@ -2066,7 +2066,12 @@
   // 2027-01-02 대표 지시 642 "청소표 노쇼 인경우 정비가 안들어가니까 노쇼 반영 가능하게": 노쇼 손님의 퇴실 예정일 = 나갈 손님이 없음 → 퇴실은 공실로, 퇴실·입실은 입실로 본다. roomState 한 곳에서만 바꿔 모든 화면(청소표 · 룸메이드 · 배정 · 판)이 따라온다.
   //   노쇼인 줄 아는 길 둘: ① 입실일 [노쇼] 기록(뒤에 [입실]이 없을 때) ② 직원이 그날 청소표 완료 칸에 적은 「노쇼」(roomDays.noshow, DB 규칙 0127)
   //   빼지 않는 때: 퇴실 완료 · 청소를 이미 눌렀음 · [정비 필요]를 누름 · 연장 · 확인 필요 · 같은 날 다시 팔린 방(nsResold). 앞 손님 정비가 남았거나 모르면 owedAdd가 퇴실 청소 줄로 남긴다
-  const nsSheet = (id, date) => { const d = svcDay(id) || {}; return ((dayDoc(date) || {}).noshow || {})[id] && !(d.ci || d.co || d.start || d.cleaned || d.done || d.ext) ? { at: 0, sheet: true, date } : null; };
+  //   청소표의 「노쇼」만 있을 때는 어젯밤을 본다(sleptIn): 어제 [입실] 기록이 있거나 어제 재실 · 전체재실이던 방 = 묵은 손님이 있음 → 빼지 않는다(오늘 밤 손님이 안 온 뜻일 수 있음). 어제도 「노쇼」면 이어진 노쇼. 어제 자료가 없으면 모름 = 빼지 않음. 실제 47줄: 39 빠짐 · 8 남음
+  function sleptIn(id, date) {
+    const Y = OPS.Rooms.addDays(date, -1), D = dayDoc(Y), p = (st.svcPrev || {})[id]; if (!D || p && p.date === Y && p.ci) return true; if ((D.noshow || {})[id]) return false;
+    return /^(재실청소|전체재실)$/.test((D.cleanSheet || {})[id] || "") || (baseState(id, Y) || {}).stay === "연박";
+  }
+  const nsSheet = (id, date) => { const d = svcDay(id) || {}; return ((dayDoc(date) || {}).noshow || {})[id] && !(d.ci || d.co || d.start || d.cleaned || d.done || d.ext) && !sleptIn(id, date) ? { at: 0, sheet: true, date } : null; };
   const nsResold = id => !!(st.nsC && st.nsC.date === st.rdate && st.nsC.resold && st.nsC.resold.has(id));
   function nsGone(id, date) {
     const q = nsSheet(id, date); if (q) return q;

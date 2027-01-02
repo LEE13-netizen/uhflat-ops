@@ -117,6 +117,8 @@
   }
   const nsMarks = rows => { const o = {}; ["main", "annex"].forEach(b => { o[b] = ((rows && rows[b]) || []).filter(x => x.ns).map(x => x.room); }); return o; };   // 스크립트가 완료 칸에 적을 호수
   // yNs = 어제 노쇼로 청소하지 않은 방(어제 표 완료 칸 「노쇼」 · 어제의 noShows) → 방은 그대로 깨끗하므로 준비완료
+  // 642: 전날 청소표 완료 칸의 「노쇼」 중 그 전날 묵은 손님이 없던 방만 — 그 전날 재실 · 전체재실이면 나간 손님이 있어 청소가 필요하다(화면 js/app.js sleptIn과 같은 뜻)
+  function sheetNs(yNoshow, y2Kinds) { const o = {}; Object.keys(yNoshow || {}).forEach(id => { if (!/^(재실청소|전체재실)$/.test((y2Kinds || {})[id] || "")) o[id] = yNoshow[id]; }); return o; }
   function readyRooms(rooms, yKinds, yDone, ySheet, yNs) {
     const out = {}, ready = [], redo = [], unsure = [], norec = [], D = yDone || {}, bOf = id => String(id).slice(0, String(id).indexOf("-")), B = {};
     Object.keys(D).forEach(id => { const b = B[bOf(id)] = B[bOf(id)] || { n: 0, k: 0, any: 0 }; b.any++; });
@@ -236,7 +238,7 @@
 
   const dailyOf = rooms => { const o = {}; Object.keys(rooms || {}).forEach(id => { if (rooms[id] && rooms[id].hid) o[id] = 1; }); return o; };   // 매일 전체재실로 볼 방 = 예약표 숨긴 행(직원 거주 · 본사 사용)
 
-  const API = { NS_WORD, noShows, nsMarks, dailyOf, doneOf, madeMsg, readMade, failOf, MAKE_FAIL, fullOk, anchorFull, readyRooms, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, resvOf, quietH, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
+  const API = { NS_WORD, noShows, nsMarks, dailyOf, doneOf, madeMsg, readMade, failOf, MAKE_FAIL, fullOk, anchorFull, sheetNs, readyRooms, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, resvOf, quietH, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanMakeCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

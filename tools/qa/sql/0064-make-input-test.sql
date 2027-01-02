@@ -31,9 +31,9 @@ begin
     and j -> 'rooms' -> 'T64-2' = '{"stay":"입실","clean":""}'::jsonb and not (j -> 'rooms' ? 'T64-bad');
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 1 rooms = stay · clean · day만(손님 칸 빠짐, 객체 아닌 줄 빼기) — ' || (j -> 'rooms')::text || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
-  ok := j -> 'y' = '{"cleanSheet":{"T64-1":"전체재실"},"cleanType":{"T64-1":"1CT"}}'::jsonb
+  ok := j -> 'y' = '{"cleanSheet":{"T64-1":"전체재실"},"cleanType":{"T64-1":"1CT"},"noshow":{}}'::jsonb
     and j -> 'y2' = '{"cleanSheet":{},"cleanType":{"T64-2":"2BT"}}'::jsonb;
-  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 2 y · y2 = cleanSheet · cleanType만(담당 이름 빠짐) — ' || (j -> 'y')::text || ' / ' || (j -> 'y2')::text || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 2 y · y2 = cleanSheet · cleanType(y는 0127의 noshow도)만(담당 이름 빠짐) — ' || (j -> 'y')::text || ' / ' || (j -> 'y2')::text || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
   ok := (select count(*) from jsonb_object_keys(j -> 'svc') k where k like '%__T64-%') = 2
     and j -> 'svc' ->> '2030-02-09__T64-2' = '객실청소' and j -> 'svc' ->> '2030-02-01__T64-1' = '전체재실';

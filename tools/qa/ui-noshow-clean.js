@@ -41,6 +41,10 @@ const svcOf = (p, id) => p.evaluate(k => JSON.parse(localStorage.getItem('opsFra
     const sheet = ns => p.evaluate(async ([D, ns]) => { const g = window.__guardRole; window.__guardRole = 'MG'; const c = await OPS.Store.get('roomDays', D), n = Object.assign({}, c, { noshow: ns, src: Object.assign({}, c.src, { clean: { file: '구글 연동', at: Date.now() } }) }); delete n.id; await OPS.Store.set('roomDays', D, n); window.__guardRole = g || ''; }, [D, ns]).then(() => p.waitForTimeout(700));
     await p.click(`tbody[data-ctns="${C.I}"] [data-svc="nswork"]`); await p.waitForTimeout(600); await shut(p); await sheet({ [C.I]: 1, [C.K]: 1, [C.L]: 1, [C.E]: 1 }); const a4 = await look(p);
     rec('⑥ [정비 필요] 뒤 청소표를 다시 읽어도 유지 · 새로 적힌 「노쇼」(305)는 빠짐', kinds(a4) === 'AnBnCnD1EnFnG1H1I1JnK1L1', kinds(a4)); await sheet({}); const a5 = await look(p); rec('⑥ 청소표에서 「노쇼」를 지우면 줄이 돌아옴', kinds(a5) === 'AnBnCnD1E1FnG1H1I1JnK1L1', kinds(a5));
+    // ⑧ 청소표의 「노쇼」만 있는 방은 어젯밤을 본다: 어제 [입실] 기록(307) · 어제 재실청소(305) = 묵은 손님이 있음 → 줄로 남음. 어제도 「노쇼」면 이어진 노쇼 → 빠짐
+    const yday = o => p.evaluate(async ([Y, o]) => { const g = window.__guardRole; window.__guardRole = 'MG'; const c = await OPS.Store.get('roomDays', Y), n = Object.assign({}, c, o, { src: Object.assign({}, c.src, { clean: { file: '구글 연동', at: Date.now() } }) }); delete n.id; await OPS.Store.set('roomDays', Y, n); window.__guardRole = g || ''; }, [Y, o]).then(() => p.waitForTimeout(700));
+    await yday({ cleanSheet: { [C.E]: '재실청소' } }); await sheet({ [C.E]: 1, [C.G]: 1, [C.L]: 1 }); const b1 = await look(p); await yday({ noshow: { [C.E]: 1 } }); const b2 = await look(p); await yday({ cleanSheet: {}, noshow: {} }); const b3 = await look(p);
+    rec('⑧ 어젯밤 묵은 방은 청소표에 「노쇼」가 있어도 남음 · 어제도 「노쇼」면 빠짐', /^ROW/.test(b1.E) && /^ROW/.test(b1.G) && /^NS/.test(b2.E) && /^NS/.test(b3.E), [b1, b2, b3].map(kinds).join(' ')); await sheet({});
     // ⑦ 같은 밤 다른 손님에게 다시 판 방(서버 noshow_resold) = 빼지 않음
     await p.evaluate(id => { const q = { select() { return q; }, eq() { return q; }, order() { return q; }, in() { return q; }, then(f) { return Promise.resolve({ data: [] }).then(f); } }; OPS.SB = { from: () => q, rpc: async n => n === 'noshow_resold' ? { data: [id] } : { data: null, error: { message: 'x' } } }; }, C.A); await p.clock.fastForward(11 * 60e3); await sheet({ [C.B]: 1 }); await p.waitForTimeout(900); const a6 = await look(p);
     rec('⑦ 같은 밤 다시 판 방(301)은 퇴실 청소 줄로 남음', /^ROW/.test(a6.A) && /^NS/.test(a6.C), kinds(a6));
@@ -57,5 +61,5 @@ const svcOf = (p, id) => p.evaluate(k => JSON.parse(localStorage.getItem('opsFra
     else if (en === 2) rec('④ 간편 화면: 노쇼 방 카드 없음 · 한 줄', !/^ROW/.test(a.A + a.F) && /301/.test(z.line) && /청소하지 마세요/.test(z.line) && !(await p.locator(`.ez [data-fsrow="${C.A}"]`).count()) && !!(await p.locator(`.ez [data-fsrow="${C.E}"]`).count()), kinds(a) + z.line);
     else rec('⑤ 영어 화면: 한 줄도 영어', /301/.test(z.line) && !/[가-힣]/.test(z.line), z.line);
     rec('⑤ 휴대폰 옆 넘침 · 오류 없음', z.over <= 0 && !log.some(x => /pageerror/.test(x)), z.over + log.filter(x => /pageerror/.test(x)).slice(0, 2).join()); await p.context().close(); }
-  await b.close(); const ok = R.length === 16 && R.every(Boolean); console.log(ok ? 'ALL PASS' : 'FAIL ' + R.length); process.exit(ok ? 0 : 1);
+  await b.close(); const ok = R.length === 17 && R.every(Boolean); console.log(ok ? 'ALL PASS' : 'FAIL ' + R.length); process.exit(ok ? 0 : 1);
 })();

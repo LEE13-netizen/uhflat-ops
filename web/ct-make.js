@@ -56,7 +56,7 @@
     Object.entries(svc).forEach(([id, k]) => { const i = id.indexOf("__"); if (k === "전체재실" && i > 0) keep(id.slice(i + 2), id.slice(0, i)); });
     const af = M.anchorFull(rooms, date, lastFull, yd.cleanSheet || {}, y2.cleanSheet || {}, M.dailyOf(P.rooms));
     const cf = M.carryFull(af.rooms, yd.cleanSheet || {}, yDone, yOk);
-    const yNs = Object.assign({}, yd.noshow || {}, M.noShows(inp.yns, y, svc).hit), ns = M.noShows(inp.ns, date, svc, ySheet);   // 642
+    const yNs = Object.assign({}, M.sheetNs(yd.noshow, y2.cleanSheet), M.noShows(inp.yns, y, svc).hit), ns = M.noShows(inp.ns, date, svc, ySheet);   // 642
     const rr = M.readyRooms(cf.rooms, yd.cleanSheet || {}, yDone, ySheet, yNs);
     const labels = Object.assign({}, y2.cleanType || {}, yd.cleanType || {});
     const rows = M.rowsOf(rr.rooms, P, { memos, labels, ns: ns.hit });

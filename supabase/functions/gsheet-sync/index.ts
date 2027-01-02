@@ -211,7 +211,7 @@ async function makeStep(admin: any, b: any, t0: number) {
   //   버튼: 스크립트가 전날 청소표의 완료 칸이 찍힌 호수만 보내 준다(ydone — 화면에 붙여 넣던 것과 같은 뜻, 재검수 A12)
   //   642: 노쇼 방 = 완료 칸에 「노쇼」(DB 규칙 0127이 ns · yns를 준다. 없으면 예전 그대로)
   const ySh = real ? MK.doneOf(b.ydone, P, yFromIs(b, from)) : undefined, ns = MK.noShows(inp.ns, mk.date, svc, ySh);
-  const rr = MK.readyRooms(cf.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, ySh, Object.assign({}, yd.data.noshow || {}, MK.noShows(inp.yns, y, svc).hit));
+  const rr = MK.readyRooms(cf.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, ySh, Object.assign({}, MK.sheetNs(yd.data.noshow, y2.data.cleanSheet), MK.noShows(inp.yns, y, svc).hit));
   const labels = Object.assign({}, (y2 && y2.data && y2.data.cleanType) || {}, (yd && yd.data && yd.data.cleanType) || {});
   const rows = MK.rowsOf(rr.rooms, P, { memos, labels, ns: ns.hit });
   const at = resv && resv.last_ok_at ? new Date(Date.parse(resv.last_ok_at) + 9 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "";
